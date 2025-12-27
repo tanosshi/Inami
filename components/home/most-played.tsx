@@ -40,6 +40,14 @@ export default function MostPlayed({ stats, onPlaySong }: MostPlayedProps) {
         song={stats.most_played_song}
         onPress={() => onPlaySong(stats.most_played_song!)}
       />
+      <SongCard
+        song={stats.most_played_song}
+        onPress={() => onPlaySong(stats.most_played_song!)}
+      />
+      <SongCard
+        song={stats.most_played_song}
+        onPress={() => onPlaySong(stats.most_played_song!)}
+      />
     </View>
   );
 }
