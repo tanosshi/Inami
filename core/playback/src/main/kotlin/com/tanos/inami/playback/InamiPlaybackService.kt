@@ -1,0 +1,183 @@
+package com.tanos.inami.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.playback.audio.GainAudioProcessor
+import com.tanos.inami.playback.audio.LoudnessEnhancerController
+import com.tanos.inami.playback.queue.MediaItemMapper
+import com.tanos.inami.playback.session.InamiLibrarySessionCallback
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import javax.inject.Inject
+
+@UnstableApi
+@AndroidEntryPoint
+class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.Handler {
+
+    @Inject lateinit var playerFactory: InamiPlayerFactory
+    @Inject lateinit var sleepTimer: SleepTimerControllerImpl
+    @Inject lateinit var settingsRepository: SettingsRepository
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private var player: ExoPlayer? = null
+    private var gainProcessor: GainAudioProcessor? = null
+    private var session: MediaLibrarySession? = null
+    private val loudnessEnhancer = LoudnessEnhancerController()
+    private var becomingNoisy: BecomingNoisyReceiver? = null
+
+    @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
+    @Volatile private var preAmpDb: Float = 0f
+
+    override fun onCreate() {
+        super.onCreate()
+
+        val built = playerFactory.create()
+        val exo = built.exoPlayer.also { player = it }
+        gainProcessor = built.gainProcessor
+        loudnessEnhancer.attach(exo)
+
+        exo.addListener(playerListener)
+        sleepTimer.attach(exo)
+
+        val callback = InamiLibrarySessionCallback(handler = this)
+        session = MediaLibrarySession.Builder(this, exo, callback)
+            .setId(SESSION_ID)
+            .setSessionActivity(buildSessionActivityIntent())
+            .build()
+
+        becomingNoisy = BecomingNoisyReceiver(this) {
+            sleepTimer.cancel()
+        }.also { it.register() }
+
+        observeSettings(exo)
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val p = player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
+            stopSelf()
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        becomingNoisy?.unregister()
+        becomingNoisy = null
+        sleepTimer.release()
+        loudnessEnhancer.release()
+        session?.run {
+            player.removeListener(playerListener)
+            player.release()
+            release()
+        }
+        session = null
+        player = null
+        gainProcessor = null
+        super.onDestroy()
+    }
+
+
+    override fun onSleepStart(durationMs: Long, fadeOut: Boolean) =
+        sleepTimer.start(durationMs, fadeOut)
+
+    override fun onSleepEndOfTrack() = sleepTimer.startEndOfTrack()
+
+    override fun onSleepExtend(extraMs: Long) = sleepTimer.extend(extraMs)
+
+    override fun onSleepCancel() = sleepTimer.cancel()
+
+    override fun onToggleNormalize(enabled: Boolean) {
+        normalizationMode = if (enabled) NormalizationMode.TRACK else NormalizationMode.OFF
+        loudnessEnhancer.setEnabled(normalizationMode != NormalizationMode.OFF || preAmpDb != 0f)
+        player?.let { applyGainFor(it.currentMediaItem) }
+    }
+
+
+    private fun observeSettings(player: ExoPlayer) {
+        settingsRepository.observeSettings()
+            .map { Triple(it.skipSilence, it.normalizationMode, it.preAmpDb) }
+            .distinctUntilChanged()
+            .onEach { (skipSilence, mode, preAmp) ->
+                player.setSkipSilenceEnabled(skipSilence)
+                normalizationMode = mode
+                preAmpDb = preAmp
+                // Enable the hardware LoudnessEnhancer whenever normalization (or a pre-amp boost)
+                loudnessEnhancer.setEnabled(mode != NormalizationMode.OFF || preAmp != 0f)
+                applyGainFor(player.currentMediaItem)
+            }
+            .launchIn(serviceScope)
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            applyGainFor(mediaItem)
+        }
+    }
+
+    private fun applyGainFor(item: MediaItem?) {
+        val processor = gainProcessor ?: return
+        if (item == null || normalizationMode == NormalizationMode.OFF) {
+            processor.setGain(dbGain = null, peak = null, preAmpDb = preAmpDb)
+            loudnessEnhancer.setTargetGainDb(preAmpDb)
+            return
+        }
+        val extras = item.mediaMetadata.extras
+        val trackGain: Float? = extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_GAIN_DB) }
+            ?.getFloat(MediaItemMapper.EXTRA_TRACK_GAIN_DB)
+        val albumGain: Float? = extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_ALBUM_GAIN_DB) }
+            ?.getFloat(MediaItemMapper.EXTRA_ALBUM_GAIN_DB)
+        val gainDb: Float? = when (normalizationMode) {
+            NormalizationMode.ALBUM -> albumGain ?: trackGain
+            NormalizationMode.TRACK -> trackGain
+            NormalizationMode.OFF -> null
+        }
+        val peak: Float? = extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_PEAK) }
+            ?.getFloat(MediaItemMapper.EXTRA_TRACK_PEAK)
+        processor.setGain(dbGain = gainDb, peak = peak, preAmpDb = preAmpDb)
+        loudnessEnhancer.setTargetGainDb((gainDb ?: 0f) + preAmpDb)
+    }
+
+    private fun buildSessionActivityIntent(): PendingIntent {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent().setPackage(packageName)
+        return PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
+    companion object {
+        const val NOTIFICATION_CHANNEL_ID = "inami_playback"
+        const val SESSION_ID = "inami_session"
+    }
+}
+
+internal val MusicAudioAttributes: AudioAttributes =
+    AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()

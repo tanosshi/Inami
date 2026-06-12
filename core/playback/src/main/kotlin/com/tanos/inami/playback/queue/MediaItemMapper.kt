@@ -1,0 +1,77 @@
+package com.tanos.inami.playback.queue
+
+import android.net.Uri
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+
+@UnstableApi
+object MediaItemMapper {
+
+    const val EXTRA_SOURCE = "com.tanos.inami.SOURCE"
+    const val EXTRA_ALBUM_GAIN_DB = "com.tanos.inami.ALBUM_GAIN_DB"
+    const val EXTRA_TRACK_GAIN_DB = "com.tanos.inami.TRACK_GAIN_DB"
+    const val EXTRA_TRACK_PEAK = "com.tanos.inami.TRACK_PEAK"
+
+    fun fromSpec(spec: MediaItemSpec): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(spec.title)
+            .setArtist(spec.artist)
+            .setArtworkUri(spec.artworkUri?.let(Uri::parse))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(android.os.Bundle().apply { putString(EXTRA_SOURCE, spec.source.name) })
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(spec.id)
+            .setUri(spec.uri)
+            .setRequestMetadata(
+                MediaItem.RequestMetadata.Builder()
+                    .setExtras(
+                        android.os.Bundle().apply {
+                            spec.httpHeaders.forEach { (name, value) ->
+                                putString(InamiMediaSourceFactory.HEADER_PREFIX + name, value)
+                            }
+                        },
+                    )
+                    .build(),
+            )
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
+    fun fromSong(song: Song): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(song.title)
+            .setArtist(song.artist)
+            .setAlbumTitle(song.album)
+            .setTrackNumber(song.trackNumber.takeIf { it > 0 })
+            .setRecordingYear(song.year.takeIf { it > 0 })
+            .setArtworkUri(song.artworkUri?.let(Uri::parse))
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setExtras(
+                android.os.Bundle().apply {
+                    putString(EXTRA_SOURCE, song.source.name)
+                    song.trackGainDb?.let { putFloat(EXTRA_TRACK_GAIN_DB, it.toFloat()) }
+                    song.albumGainDb?.let { putFloat(EXTRA_ALBUM_GAIN_DB, it.toFloat()) }
+                },
+            )
+            .build()
+        return MediaItem.Builder()
+            .setMediaId(song.id.toString())
+            .setUri(song.sourceUri)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
+    fun sourceOf(item: MediaItem): SongSource =
+        item.mediaMetadata.extras?.getString(EXTRA_SOURCE)
+            ?.let { runCatching { SongSource.valueOf(it) }.getOrNull() }
+            ?: SongSource.LOCAL
+
+    fun isStream(item: MediaItem): Boolean = sourceOf(item) == SongSource.STREAM
+}

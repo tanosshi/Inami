@@ -1,0 +1,158 @@
+package com.tanos.inami.feature.library.browse
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MusicOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.model.UiState
+
+@Composable
+fun LoadingState(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+    }
+}
+
+@Composable
+fun EmptyState(
+    message: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(24.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MusicOff,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (actionLabel != null) {
+                Button(
+                    onClick = onAction,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(actionLabel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ErrorState(message: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(24.dp),
+        )
+    }
+}
+
+@Composable
+fun <T> LibraryStateHost(
+    state: UiState<List<T>>,
+    emptyMessage: String,
+    modifier: Modifier = Modifier,
+    emptyHint: String? = null,
+    emptyActionLabel: String? = null,
+    onEmptyAction: () -> Unit = {},
+    content: @Composable (List<T>) -> Unit,
+) {
+    when (state) {
+        UiState.Loading -> LoadingState(modifier)
+        UiState.Empty -> EmptyState(emptyMessage, modifier, emptyHint, emptyActionLabel, onEmptyAction)
+        is UiState.Error -> ErrorState(state.message, modifier)
+        is UiState.Content -> content(state.data)
+    }
+}
+
+@Composable
+fun SongRow(
+    title: String,
+    artist: String,
+    album: String,
+    artworkUri: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    ListItem(
+        modifier = modifier.clickable(onClick = onClick),
+        headlineContent = {
+            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = {
+            val subtitle = listOf(artist, album).filter { it.isNotBlank() }.joinToString(" • ")
+            Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        leadingContent = {
+            ArtworkImage(
+                model = artworkUri,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(8.dp),
+            )
+        },
+        trailingContent = trailing,
+    )
+}
+
+@Composable
+fun IconRow(
+    title: String,
+    subtitle: String,
+    leadingIcon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    ListItem(
+        modifier = modifier,
+        headlineContent = {
+            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = { Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingContent = leadingIcon,
+        trailingContent = trailing,
+    )
+}

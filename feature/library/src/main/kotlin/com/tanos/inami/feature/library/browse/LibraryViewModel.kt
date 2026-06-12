@@ -1,0 +1,150 @@
+package com.tanos.inami.feature.library.browse
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.ScanState
+import com.tanos.inami.feature.library.model.FolderNode
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.songsInFolder
+import com.tanos.inami.feature.library.model.toFolderNodes
+import com.tanos.inami.feature.library.model.toUiState
+import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
+import com.tanos.inami.model.Genre
+import com.tanos.inami.model.ScanSource
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SortOrder
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class LibraryViewModel @Inject constructor(
+    private val musicRepository: MusicRepository,
+    private val libraryRepository: LibraryRepository,
+) : ViewModel() {
+
+    private val _sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
+    val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
+
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchActive = MutableStateFlow(false)
+    val searchActive: StateFlow<Boolean> = _searchActive.asStateFlow()
+
+    val tracks: StateFlow<UiState<List<Song>>> =
+        _sortOrder
+            .flatMapLatest { order -> musicRepository.observeSongs(order) }
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val albums: StateFlow<UiState<List<Album>>> =
+        _sortOrder
+            .flatMapLatest { order -> musicRepository.observeAlbums(order) }
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val artists: StateFlow<UiState<List<Artist>>> =
+        _sortOrder
+            .flatMapLatest { order -> musicRepository.observeArtists(order) }
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val genres: StateFlow<UiState<List<Genre>>> =
+        musicRepository.observeGenres()
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val folders: StateFlow<UiState<List<FolderNode>>> =
+        musicRepository.observeSongs(SortOrder.TITLE_ASC)
+            .map { it.toFolderNodes().toUiState() }
+            .asUiStateFlow()
+
+    val searchResults: StateFlow<UiState<List<Song>>> =
+        _searchQuery
+            .debounce(250)
+            .distinctUntilChanged()
+            .flatMapLatest { q ->
+                if (q.isBlank()) flowOf(emptyList()) else musicRepository.search(q)
+            }
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    /** Persisted SAF trees + live scan progress, combined for the picker/scan UI. */
+    val scanUiState: StateFlow<ScanUiState> =
+        combine(
+            libraryRepository.observeScanState(),
+            libraryRepository.observeSafTrees(),
+        ) { scan, trees -> ScanUiState(scan = scan, safTrees = trees) }
+            .catch { emit(ScanUiState(scan = ScanState.Error(it.message ?: "Scan state unavailable"))) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
+
+    private val _userMessage = MutableStateFlow<String?>(null)
+    val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
+
+    fun setSortOrder(order: SortOrder) = _sortOrder.update { order }
+
+    fun onSearchQueryChange(query: String) = _searchQuery.update { query }
+
+    fun onSearchActiveChange(active: Boolean) {
+        _searchActive.update { active }
+        if (!active) _searchQuery.update { "" }
+    }
+
+    fun rescan(source: ScanSource? = null) {
+        viewModelScope.launch {
+            when (val result = libraryRepository.rescan(source)) {
+                is InamiResult.Error ->
+                    _userMessage.update { result.throwable.message ?: "Rescan failed" }
+                else -> Unit
+            }
+        }
+    }
+
+    fun schedulePeriodicScan() = libraryRepository.schedulePeriodicScan()
+
+    fun addSafTree(treeUri: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.addSafTree(treeUri) }
+                .onSuccess { rescan(ScanSource.SAF_TREE) }
+                .onFailure { error -> _userMessage.update { error.message ?: "Could not add folder" } }
+        }
+    }
+
+    fun removeSafTree(treeUri: String) {
+        viewModelScope.launch { runCatching { libraryRepository.removeSafTree(treeUri) } }
+    }
+
+    fun consumeUserMessage() = _userMessage.update { null }
+
+    fun songsInFolder(songs: List<Song>, path: String): List<Song> = songs.songsInFolder(path)
+
+    private fun <T> kotlinx.coroutines.flow.Flow<UiState<T>>.asUiStateFlow(): StateFlow<UiState<T>> =
+        catch { emit(UiState.Error(it.message ?: "Failed to load")) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+}
+
+/** SAF trees + the live scan progress, surfaced together to the scan/picker UI. */
+data class ScanUiState(
+    val scan: ScanState = ScanState.Idle,
+    val safTrees: List<String> = emptyList(),
+)

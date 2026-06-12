@@ -1,0 +1,19 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.ArtistPlayCount
+import com.tanos.inami.model.GenrePlayCount
+import com.tanos.inami.model.PlayEvent
+import com.tanos.inami.model.SongPlayCount
+import kotlinx.coroutines.flow.Flow
+
+interface PlayStatsRepository {
+    suspend fun record(event: PlayEvent)
+
+    fun observeTopSongs(limit: Int = 50): Flow<List<SongPlayCount>>
+
+    fun observeTopArtists(limit: Int = 50): Flow<List<ArtistPlayCount>>
+
+    fun observeGenreHistogram(): Flow<List<GenrePlayCount>>
+
+    suspend fun playCount(songId: Long): Int
+}

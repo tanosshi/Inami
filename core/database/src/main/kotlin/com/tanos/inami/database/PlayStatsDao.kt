@@ -1,0 +1,103 @@
+package com.tanos.inami.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlayStatsDao {
+
+    @Insert
+    suspend fun record(event: PlayEventEntity): Long
+
+    @Query(
+        """
+        SELECT s.id AS songId, s.title AS title, COUNT(p.id) AS playCount,
+               MAX(p.playedAtSec) AS lastPlayedSec
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+        GROUP BY s.id
+        ORDER BY playCount DESC, lastPlayedSec DESC
+        LIMIT :limit
+        """,
+    )
+    fun topSongs(limit: Int): Flow<List<SongPlayCountRow>>
+
+    @Query(
+        """
+        SELECT a.id AS artistId, a.name AS name, COUNT(p.id) AS playCount
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN artists a ON a.id = s.artistId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+        GROUP BY a.id
+        ORDER BY playCount DESC
+        LIMIT :limit
+        """,
+    )
+    fun topArtists(limit: Int): Flow<List<ArtistPlayCountRow>>
+
+    @Query(
+        """
+        SELECT g.name AS tag, COUNT(p.id) AS playCount
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN song_genres sg ON sg.songId = s.id
+        JOIN genres g ON g.id = sg.genreId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+        GROUP BY g.id
+        ORDER BY playCount DESC
+        """,
+    )
+    fun genreHistogram(): Flow<List<GenreCountRow>>
+
+    @Query(
+        """
+        SELECT g.name AS tag, MAX(p.playedAtSec) AS lastPlayedSec, COUNT(p.id) AS playCount
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN song_genres sg ON sg.songId = s.id
+        JOIN genres g ON g.id = sg.genreId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+        GROUP BY g.id
+        ORDER BY lastPlayedSec ASC, playCount DESC
+        LIMIT :limit
+        """,
+    )
+    fun staleFavoriteGenres(limit: Int): Flow<List<GenreStaleRow>>
+
+    @Query("SELECT COUNT(*) FROM play_events WHERE songId = :songId AND completed = 1")
+    suspend fun playCount(songId: Long): Int
+
+    @Query("SELECT MAX(playedAtSec) FROM play_events WHERE songId = :songId AND completed = 1")
+    suspend fun lastPlayedSec(songId: Long): Long?
+
+    @Query("DELETE FROM play_events WHERE songId = :songId")
+    suspend fun clearForSong(songId: Long)
+}
+
+data class SongPlayCountRow(
+    val songId: Long,
+    val title: String,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+)
+
+data class ArtistPlayCountRow(
+    val artistId: Long,
+    val name: String,
+    val playCount: Int,
+)
+
+data class GenreCountRow(
+    val tag: String,
+    val playCount: Int,
+)
+
+data class GenreStaleRow(
+    val tag: String,
+    val lastPlayedSec: Long,
+    val playCount: Int,
+)

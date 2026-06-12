@@ -1,0 +1,47 @@
+pluginManagement {
+    includeBuild("build-logic")
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        // JitPack: required for NewPipeExtractor (com.github.TeamNewPipe) and the
+        // youtubedl-android JitPack alternate (com.github.yausername). See gradle/libs.versions.toml.
+        maven("https://jitpack.io")
+    }
+}
+
+rootProject.name = "Inami"
+
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+
+include(":app")
+
+include(":core:model")
+include(":core:common")
+include(":core:designsystem")
+include(":core:database")
+include(":core:data")
+include(":core:playback")
+include(":core:metadata")
+include(":core:network")
+
+include(":feature:shell")
+include(":feature:player")
+include(":feature:library")
+include(":feature:lyrics")
+include(":feature:streaming")
+include(":feature:profile")

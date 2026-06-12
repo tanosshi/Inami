@@ -1,0 +1,34 @@
+plugins {
+    id("inami.android.library")
+    id("inami.android.hilt")
+}
+
+android {
+    namespace = "com.tanos.inami.metadata"
+}
+
+dependencies {
+    api(project(":core:model"))
+    implementation(project(":core:common"))
+    // :core:data depends on :core:metadata (api), so we must NOT depend on :core:data here
+    implementation(project(":core:database"))
+
+    implementation(libs.coroutines.android)
+    implementation(libs.okhttp)
+    // jaudiotagger: reflective tag read/write (R8 keep rules live in :app/proguard-rules.pro).
+    implementation(libs.jaudiotagger)
+
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.palette)
+
+    implementation(libs.work.runtime)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.compiler)
+    ksp(libs.androidx.hilt.compiler)
+
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.work.testing)
+}

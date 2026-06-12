@@ -1,0 +1,81 @@
+plugins {
+    id("inami.android.application")
+    id("inami.android.compose")
+    id("inami.android.hilt")
+}
+
+android {
+    namespace = "com.tanos.inami"
+
+    defaultConfig {
+        applicationId = "com.tanos.inami"
+        testInstrumentationRunner = "com.tanos.inami.HiltTestRunner"
+    }
+
+    buildFeatures {
+        // runtime; AGP 9 disables it by default.
+        buildConfig = true
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    buildTypes {
+        release {
+            // AGP 9 enables R8 full mode; per-library keep rules live in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+        debug {
+            isMinifyEnabled = false
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core:model"))
+    implementation(project(":core:common"))
+    implementation(project(":core:designsystem"))
+    implementation(project(":core:database"))
+    implementation(project(":core:data"))
+    implementation(project(":core:playback"))
+    implementation(project(":core:metadata"))
+    implementation(project(":core:network"))
+
+    implementation(project(":feature:shell"))
+    implementation(project(":feature:player"))
+    implementation(project(":feature:library"))
+    implementation(project(":feature:lyrics"))
+    implementation(project(":feature:streaming"))
+    implementation(project(":feature:profile"))
+
+    implementation(libs.activity.compose)
+    implementation(libs.bundles.nav3)
+    implementation(libs.hilt.navigation.compose)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.compiler)
+    implementation(libs.work.runtime)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+
+    testImplementation(libs.junit4)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.hilt.android.testing)
+    kspAndroidTest(libs.hilt.compiler)
+}

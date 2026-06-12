@@ -1,0 +1,101 @@
+package com.tanos.inami.data.internal
+
+import com.tanos.inami.database.CommentEntity
+import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.database.PlaylistEntity
+import com.tanos.inami.database.SongEntity
+import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.model.ArtistPlayCount
+import com.tanos.inami.database.ArtistPlayCountRow
+import com.tanos.inami.database.GenreCountRow
+import com.tanos.inami.database.SongPlayCountRow
+import com.tanos.inami.model.GenrePlayCount
+import com.tanos.inami.model.PlayEvent
+import com.tanos.inami.database.PlayEventEntity
+import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongPlayCount
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.TrackComment
+
+
+internal fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber ?: 0,
+    year = year ?: 0,
+    genres = genres,
+    artworkUri = artworkUri,
+    sourceUri = mediaUri,
+    source = SongSource.LOCAL,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+)
+
+internal fun Song.toEntity(): SongEntity = SongEntity(
+    id = id,
+    mediaUri = sourceUri,
+    displayName = title,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber,
+    year = year,
+    artworkUri = artworkUri,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+)
+
+internal fun PlaylistEntity.toPlaylist(trackCount: Int = 0, artworkUris: List<String> = emptyList()): Playlist =
+    Playlist(
+        id = id,
+        name = name,
+        createdAtSec = createdAtSec,
+        isSmart = isSmart,
+        trackCount = trackCount,
+        artworkUris = artworkUris,
+    )
+
+internal fun PlayEvent.toEntity(): PlayEventEntity = PlayEventEntity(
+    id = id,
+    songId = songId,
+    playedAtSec = playedAtSec,
+    msPlayed = msPlayed,
+    completed = completed,
+)
+
+internal fun SongPlayCountRow.toModel(): SongPlayCount = SongPlayCount(
+    songId = songId,
+    title = title,
+    playCount = playCount,
+    lastPlayedSec = lastPlayedSec,
+)
+
+internal fun ArtistPlayCountRow.toModel(): ArtistPlayCount = ArtistPlayCount(
+    artistId = artistId,
+    name = name,
+    playCount = playCount,
+)
+
+internal fun GenreCountRow.toModel(): GenrePlayCount = GenrePlayCount(
+    genre = tag,
+    playCount = playCount,
+)
+
+internal fun CommentEntity.toModel(): TrackComment = TrackComment(
+    id = id,
+    trackId = trackId,
+    positionMs = positionMs,
+    author = author,
+    body = body,
+    createdAtSec = createdAtSec,
+    remoteId = remoteId,
+    synced = synced,
+)
+
+internal fun MetadataCacheEntity.genreList(): List<String> =
+    genres.split(',').map { it.trim() }.filter { it.isNotEmpty() }

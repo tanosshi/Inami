@@ -1,0 +1,161 @@
+package com.tanos.inami.data.internal
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+internal class SettingsDataStore(
+    private val dataStore: DataStore<Preferences>,
+) {
+    val settings: Flow<AppSettings> = dataStore.data.map { it.toAppSettings() }
+
+    /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
+    val safTrees: Flow<Set<String>> = dataStore.data.map { it[Keys.SAF_TREES] ?: emptySet() }
+
+    val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
+        prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
+    }
+
+    suspend fun edit(block: suspend (MutablePreferencesScope) -> Unit) {
+        dataStore.edit { prefs -> block(MutablePreferencesScope(prefs)) }
+    }
+
+    internal class MutablePreferencesScope(private val prefs: androidx.datastore.preferences.core.MutablePreferences) {
+        fun setNavMode(mode: NavMode) { prefs[Keys.NAV_MODE] = mode.name }
+        fun setThemeMode(mode: ThemeMode) { prefs[Keys.THEME_MODE] = mode.name }
+        fun setThemePreset(id: ThemePresetId) { prefs[Keys.THEME_PRESET] = id.name }
+        fun setUseDynamicColor(enabled: Boolean) { prefs[Keys.DYNAMIC_COLOR] = enabled }
+        fun setAmoledDark(enabled: Boolean) { prefs[Keys.AMOLED_DARK] = enabled }
+        fun setCustomSeedColor(argb: Long?) {
+            if (argb == null) prefs.remove(Keys.CUSTOM_SEED) else prefs[Keys.CUSTOM_SEED] = argb
+        }
+        fun setColorSource(source: ColorSource) { prefs[Keys.COLOR_SOURCE] = source.name }
+        fun setLauncherIcon(id: String) { prefs[Keys.LAUNCHER_ICON] = id }
+        fun setAppDisplayNameOverride(name: String?) {
+            if (name == null) prefs.remove(Keys.APP_NAME) else prefs[Keys.APP_NAME] = name
+        }
+        fun setUiPreset(preset: UiPreset) { prefs[Keys.UI_PRESET] = preset.name }
+        fun setAppFont(font: AppFont) { prefs[Keys.APP_FONT] = font.name }
+        fun setProgressBarStyle(style: ProgressBarStyle) { prefs[Keys.PROGRESS_BAR_STYLE] = style.name }
+        fun setFluidProgressEnabled(enabled: Boolean) { prefs[Keys.FLUID_PROGRESS] = enabled }
+        fun setAnimationSpeed(speed: AnimationSpeed) { prefs[Keys.ANIMATION_SPEED] = speed.name }
+        fun setVendorAnimationSpeed(speed: AnimationSpeed) {
+            prefs[Keys.VENDOR_ANIMATION_SPEED] = speed.name
+        }
+        fun setCornerRadiusDp(dp: Int?) {
+            if (dp == null) prefs.remove(Keys.CORNER_RADIUS) else prefs[Keys.CORNER_RADIUS] = dp
+        }
+        fun setEnabledTabs(tabs: List<LibraryTab>) {
+            prefs[Keys.ENABLED_TABS] = tabs.joinToString(",") { it.name }
+        }
+
+        fun setNormalizationMode(mode: NormalizationMode) { prefs[Keys.NORMALIZATION] = mode.name }
+        fun setPreAmpDb(db: Float) { prefs[Keys.PRE_AMP_DB] = db }
+        fun setSkipSilence(enabled: Boolean) { prefs[Keys.SKIP_SILENCE] = enabled }
+
+        fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
+        fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
+
+        fun setDownloadTreeUri(uri: String?) {
+            if (uri == null) prefs.remove(Keys.DOWNLOAD_TREE) else prefs[Keys.DOWNLOAD_TREE] = uri
+        }
+        fun setDefaultDownloadFormat(format: DownloadFormat) { prefs[Keys.DOWNLOAD_FORMAT] = format.name }
+        fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
+
+        fun setScrobblingEnabled(enabled: Boolean) { prefs[Keys.SCROBBLING] = enabled }
+
+        fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
+        fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
+    }
+
+    private object Keys {
+        val NAV_MODE = stringPreferencesKey("nav_mode")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
+        val CUSTOM_SEED = androidx.datastore.preferences.core.longPreferencesKey("custom_seed_argb")
+        val COLOR_SOURCE = stringPreferencesKey("color_source")
+        val LAUNCHER_ICON = stringPreferencesKey("launcher_icon")
+        val APP_NAME = stringPreferencesKey("app_name_override")
+        val NORMALIZATION = stringPreferencesKey("normalization_mode")
+        val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
+        val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
+        val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
+        val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
+        val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
+        val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
+        val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
+        val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
+        val SAF_TREES = stringSetPreferencesKey("saf_trees")
+        val UI_PRESET = stringPreferencesKey("ui_preset")
+        val APP_FONT = stringPreferencesKey("app_font")
+        val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
+        val FLUID_PROGRESS = booleanPreferencesKey("fluid_progress")
+        val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
+        val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
+        val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
+        val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
+    }
+
+    private fun Preferences.toAppSettings(): AppSettings {
+        val defaults = AppSettings()
+        return AppSettings(
+            navMode = enumOrDefault(this[Keys.NAV_MODE], defaults.navMode),
+            themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
+            themePresetId = enumOrDefault(this[Keys.THEME_PRESET], defaults.themePresetId),
+            useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
+            amoledDark = this[Keys.AMOLED_DARK] ?: defaults.amoledDark,
+            customSeedColor = this[Keys.CUSTOM_SEED],
+            colorSource = enumOrDefault(this[Keys.COLOR_SOURCE], defaults.colorSource),
+            launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
+            appDisplayNameOverride = this[Keys.APP_NAME],
+            uiPreset = enumOrDefault(this[Keys.UI_PRESET], defaults.uiPreset),
+            appFont = enumOrDefault(this[Keys.APP_FONT], defaults.appFont),
+            progressBarStyle = enumOrDefault(this[Keys.PROGRESS_BAR_STYLE], defaults.progressBarStyle),
+            fluidProgressEnabled = this[Keys.FLUID_PROGRESS] ?: defaults.fluidProgressEnabled,
+            animationSpeed = enumOrDefault(this[Keys.ANIMATION_SPEED], defaults.animationSpeed),
+            vendorAnimationSpeed = enumOrDefault(
+                this[Keys.VENDOR_ANIMATION_SPEED],
+                defaults.vendorAnimationSpeed,
+            ),
+            cornerRadiusDp = this[Keys.CORNER_RADIUS],
+            enabledTabs = this[Keys.ENABLED_TABS]
+                ?.split(",")
+                ?.mapNotNull { name -> runCatching { LibraryTab.valueOf(name) }.getOrNull() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: defaults.enabledTabs,
+            normalizationMode = enumOrDefault(this[Keys.NORMALIZATION], defaults.normalizationMode),
+            preAmpDb = this[Keys.PRE_AMP_DB] ?: defaults.preAmpDb,
+            skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
+            autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
+            floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
+            downloadTreeUri = this[Keys.DOWNLOAD_TREE],
+            defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
+            legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
+            scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,
+        )
+    }
+
+    private inline fun <reified E : Enum<E>> enumOrDefault(name: String?, default: E): E =
+        name?.let { runCatching { enumValueOf<E>(it) }.getOrNull() } ?: default
+}

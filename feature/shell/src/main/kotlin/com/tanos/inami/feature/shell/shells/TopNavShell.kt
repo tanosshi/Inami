@@ -1,0 +1,155 @@
+package com.tanos.inami.feature.shell.shells
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.shell.nav.InamiNavDisplay
+import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
+import com.tanos.inami.feature.shell.nav.TopLevelBackStack
+import com.tanos.inami.feature.shell.nav.routeMeta
+import com.tanos.inami.feature.shell.screens.TabPageContent
+import com.tanos.inami.model.AnimationSpeed
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TopNavShell(
+    backStack: TopLevelBackStack,
+    avatarUrl: String?,
+    onOpenProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    tabs: List<NavKey> = TOP_NAV_ROUTES,
+    showProfileAction: Boolean = true,
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    onOpenSettings: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    miniPlayer: @Composable () -> Unit = {},
+) {
+    val selectedIndex = tabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
+    val scope = rememberCoroutineScope()
+    val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
+
+    LaunchedEffect(pagerState, tabs) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            val route = tabs.getOrNull(page) ?: return@collect
+            if (backStack.topLevelRoute != route) backStack.switchTo(route)
+        }
+    }
+    LaunchedEffect(selectedIndex) {
+        if (!pagerState.isScrollInProgress && pagerState.currentPage != selectedIndex) {
+            pagerState.scrollToPage(selectedIndex)
+        }
+    }
+
+    fun goToPage(index: Int) {
+        scope.launch {
+            when (animationSpeed) {
+                AnimationSpeed.NONE -> pagerState.scrollToPage(index)
+                AnimationSpeed.FAST -> pagerState.animateScrollToPage(
+                    page = index,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                )
+                AnimationSpeed.SLOW -> pagerState.animateScrollToPage(
+                    page = index,
+                    animationSpec = tween(durationMillis = 450),
+                )
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            if (atTabRoot) Column {
+                TopAppBar(
+                    title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    actions = {
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
+                        if (showProfileAction) {
+                            IconButton(onClick = onOpenProfile) {
+                                ArtworkImage(
+                                    model = avatarUrl?.takeUnless { it.isEmpty() },
+                                    contentDescription = "Profile",
+                                    modifier = Modifier.size(32.dp),
+                                    shape = CircleShape,
+                                )
+                            }
+                        }
+                    },
+                )
+                PrimaryTabRow(selectedTabIndex = selectedIndex, divider = {}) {
+                    tabs.forEachIndexed { index, route ->
+                        val meta = routeMeta(route)
+                        Tab(
+                            selected = index == selectedIndex,
+                            onClick = { goToPage(index) },
+                            text = { Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (atTabRoot) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                miniPlayer()
+            }
+        },
+    ) { innerPadding ->
+        if (atTabRoot) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+            ) { page ->
+                TabPageContent(
+                    route = tabs[page],
+                    backStack = backStack,
+                    contentPadding = innerPadding,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+        } else {
+            InamiNavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = innerPadding,
+                onOpenSettings = onOpenSettings,
+            )
+        }
+    }
+}

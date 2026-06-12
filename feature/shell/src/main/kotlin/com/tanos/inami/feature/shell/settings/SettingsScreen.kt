@@ -1,0 +1,909 @@
+package com.tanos.inami.feature.shell.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.metadata.MetadataEnrichWorker
+import com.tanos.inami.designsystem.isDynamicColorSupported
+import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.feature.player.SleepTimerSheet
+import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+import com.tanos.inami.playback.SleepTimerState
+import kotlin.math.roundToInt
+
+@Composable
+fun SettingsRoute(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenLibrarySources: () -> Unit = {},
+    onConnectLastFm: () -> Unit = {},
+    onOpenUiPresets: () -> Unit = {},
+    onOpenProgressStyles: () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel(),
+    sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val scanState by viewModel.scanState.collectAsStateWithLifecycle()
+    val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
+    val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
+    val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    var showSleepSheet by remember { mutableStateOf(false) }
+
+    val downloadTreePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            viewModel.setDownloadTreeUri(uri.toString())
+        }
+    }
+
+    val backupExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? -> if (uri != null) viewModel.exportBackup(uri.toString()) }
+    val backupImporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? -> if (uri != null) viewModel.importBackup(uri.toString()) }
+
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeUserMessage()
+        }
+    }
+
+    androidx.compose.material3.Scaffold(
+        modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        SettingsScreen(
+            settings = settings,
+            profile = profileState,
+            scanState = scanState,
+            sleepTimerState = sleepTimerState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                top = innerPadding.calculateTopPadding() +
+                    contentPadding.calculateTopPadding(),
+                bottom = innerPadding.calculateBottomPadding() +
+                    contentPadding.calculateBottomPadding(),
+            ),
+            onThemeModeChange = viewModel::setThemeMode,
+            onThemePresetChange = viewModel::setThemePreset,
+            onUseDynamicColorChange = viewModel::setUseDynamicColor,
+            onAmoledDarkChange = viewModel::setAmoledDark,
+            onCustomSeedChange = viewModel::setCustomSeedColor,
+            onAppFontChange = viewModel::setAppFont,
+            onAnimationSpeedChange = viewModel::setAnimationSpeed,
+            onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
+            onCornerRadiusChange = viewModel::setCornerRadiusDp,
+            onEnabledTabsChange = viewModel::setEnabledTabs,
+            onOpenSleepTimer = { showSleepSheet = true },
+            onOpenUiPresets = onOpenUiPresets,
+            onOpenProgressStyles = onOpenProgressStyles,
+            onOpenLibrarySources = onOpenLibrarySources,
+            onRescan = viewModel::rescan,
+            onScrobblingChange = viewModel::setScrobblingEnabled,
+            onConnectLastFm = onConnectLastFm,
+            onSignOutLastFm = profileViewModel::signOut,
+            onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
+            onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
+            onEnrichNow = {
+                MetadataEnrichWorker.enqueue(context)
+                viewModel.notify("Metadata enrichment started in the background")
+            },
+            onPickDownloadFolder = { downloadTreePicker.launch(null) },
+            onExportBackup = { backupExporter.launch("inami-backup.json") },
+            onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
+        )
+    }
+
+    if (showSleepSheet) {
+        SleepTimerSheet(
+            state = sleepTimerState,
+            onStartDuration = { sleepTimerViewModel.start(it); showSleepSheet = false },
+            onStartEndOfTrack = { sleepTimerViewModel.startEndOfTrack(); showSleepSheet = false },
+            onExtend = sleepTimerViewModel::extend,
+            onCancel = { sleepTimerViewModel.cancel(); showSleepSheet = false },
+            onDismiss = { showSleepSheet = false },
+        )
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    modifier: Modifier = Modifier,
+    profile: ProfileUiState = ProfileUiState(),
+    scanState: ScanState = ScanState.Idle,
+    sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
+    contentPadding: PaddingValues = PaddingValues(),
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onThemePresetChange: (ThemePresetId) -> Unit = {},
+    onUseDynamicColorChange: (Boolean) -> Unit = {},
+    onAmoledDarkChange: (Boolean) -> Unit = {},
+    onCustomSeedChange: (Long?) -> Unit = {},
+    onAppFontChange: (AppFont) -> Unit = {},
+    onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
+    onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
+    onCornerRadiusChange: (Int?) -> Unit = {},
+    onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
+    onOpenUiPresets: () -> Unit = {},
+    onOpenProgressStyles: () -> Unit = {},
+    onOpenSleepTimer: () -> Unit = {},
+    onOpenLibrarySources: () -> Unit = {},
+    onRescan: () -> Unit = {},
+    onScrobblingChange: (Boolean) -> Unit = {},
+    onConnectLastFm: () -> Unit = {},
+    onSignOutLastFm: () -> Unit = {},
+    onFloatingLyricsChange: (Boolean) -> Unit = {},
+    onAutoEnrichChange: (Boolean) -> Unit = {},
+    onEnrichNow: () -> Unit = {},
+    onPickDownloadFolder: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
+) {
+    var showAnimationMenu by remember { mutableStateOf(false) }
+    var showLayoutMenu by remember { mutableStateOf(false) }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalSettingsSectionStyle provides settings.uiPreset,
+    ) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        SettingsSection("UI preset") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Choose the app layout and visual style.", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = onOpenUiPresets) { Text("Choose") }
+            }
+        }
+        SettingsSection("Theme") {
+            ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
+            SwitchRow(
+                title = "Material You dynamic color",
+                subtitle = if (isDynamicColorSupported) {
+                    "Use the system wallpaper accent (Android 12+)."
+                } else {
+                    "Not supported on this device."
+                },
+                checked = settings.useDynamicColor && isDynamicColorSupported,
+                enabled = isDynamicColorSupported,
+                onCheckedChange = onUseDynamicColorChange,
+            )
+            SwitchRow(
+                title = "AMOLED dark (pure black)",
+                subtitle = "Use true black surfaces in dark mode to save power on OLED screens.",
+                checked = settings.amoledDark,
+                onCheckedChange = onAmoledDarkChange,
+            )
+            Text("Preset", style = MaterialTheme.typography.titleSmall)
+            PresetPicker(
+                selected = settings.themePresetId.takeIf { settings.customSeedColor == null },
+                onSelect = onThemePresetChange,
+            )
+            Text("Custom accent", style = MaterialTheme.typography.titleSmall)
+            AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
+        }
+
+        SettingsSection("Appearance") {
+            Text("Font", style = MaterialTheme.typography.titleSmall)
+            FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
+            OutlinedButton(onClick = { showAnimationMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Animation speeds")
+            }
+            OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
+                Text("Progress bar style")
+            }
+            OutlinedButton(onClick = { showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Corner radius and manage tabs")
+            }
+        }
+
+        SettingsSection("Playback") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sleep timer", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = when (sleepTimerState) {
+                            SleepTimerState.Inactive -> "Off"
+                            is SleepTimerState.Running ->
+                                "${(sleepTimerState.remainingMs / 60_000) + 1} min left"
+                            SleepTimerState.EndOfTrack -> "Stopping after the current track"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onOpenSleepTimer) { Text("Set timer") }
+            }
+        }
+
+        SettingsSection("Library") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Music folders", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Add or remove the folders Inami scans for music.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onOpenLibrarySources) { Text("Manage") }
+            }
+            ScanStatusLine(scanState = scanState, onRescan = onRescan)
+            SwitchRow(
+                title = "Auto-enrich metadata",
+                subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
+                checked = settings.autoEnrichEnabled,
+                onCheckedChange = onAutoEnrichChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Run enrichment now", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Immediately fetch missing metadata for the whole library.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(onClick = onEnrichNow) { Text("Enrich now") }
+            }
+            SwitchRow(
+                title = "Floating lyrics",
+                subtitle = "Show synced lyrics in an overlay window.",
+                checked = settings.floatingLyricsEnabled,
+                onCheckedChange = onFloatingLyricsChange,
+            )
+        }
+
+        SettingsSection("Last.fm") {
+            SwitchRow(
+                title = "Last.fm scrobbling",
+                subtitle = "Submit plays to your Last.fm profile.",
+                checked = settings.scrobblingEnabled,
+                onCheckedChange = onScrobblingChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = if (profile.isLoggedIn) {
+                            "Your plays are linked to this Last.fm account."
+                        } else {
+                            "Sign in to scrobble and show your profile in the top bar."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (profile.isLoggedIn) {
+                    OutlinedButton(onClick = onSignOutLastFm) { Text("Sign out") }
+                } else {
+                    Button(onClick = onConnectLastFm) { Text("Connect") }
+                }
+            }
+        }
+
+        SettingsSection("Downloads") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Download folder", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = settings.downloadTreeUri ?: "No folder chosen yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onPickDownloadFolder) { Text("Choose folder") }
+            }
+        }
+
+        SettingsSection("Backup & sync") {
+            Text(
+                text = "Export or restore your playlists, smart playlists and play stats as a " +
+                    "local JSON backup. Local-first — no cloud account required.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = onExportBackup) { Text("Export backup") }
+                OutlinedButton(onClick = onImportBackup) { Text("Import backup") }
+            }
+        }
+    }
+        if (showAnimationMenu) {
+            AlertDialog(
+                onDismissRequest = { showAnimationMenu = false },
+                title = { Text("Animation speeds") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Default and Samsung Music", style = MaterialTheme.typography.titleSmall)
+                        AnimationSpeedSelector(settings.animationSpeed, onAnimationSpeedChange)
+                        Text("Spotify and YouTube Music", style = MaterialTheme.typography.titleSmall)
+                        AnimationSpeedSelector(settings.vendorAnimationSpeed, onVendorAnimationSpeedChange)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showAnimationMenu = false }) { Text("Done") } },
+            )
+        }
+        if (showLayoutMenu) {
+            AlertDialog(
+                onDismissRequest = { showLayoutMenu = false },
+                title = { Text("Layout") },
+                text = {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Corner radius", style = MaterialTheme.typography.titleSmall)
+                        CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
+                        Text("Manage tabs", style = MaterialTheme.typography.titleSmall)
+                        ManageTabs(settings.enabledTabs, onEnabledTabsChange)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showLayoutMenu = false }) { Text("Done") } },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(AppFont.entries, key = { it.name }) { font ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (font == selected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = { onSelect(font) },
+            ) {
+                Text(
+                    text = when (font) {
+                        AppFont.AUTO -> "Automatic"
+                        AppFont.SYSTEM -> "System"
+                        AppFont.SPOTIFY_CIRCULAR -> "Circular"
+                        AppFont.YOUTUBE_ROBOTO -> "Roboto"
+                        AppFont.SAMSUNG_ONE -> "Samsung One"
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+internal val LocalSettingsSectionStyle =
+    androidx.compose.runtime.compositionLocalOf { UiPreset.DEFAULT }
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+    val style = LocalSettingsSectionStyle.current
+    if (style == UiPreset.SAMSUNG_MUSIC) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    content()
+                }
+            }
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+@Composable
+private fun ScanStatusLine(scanState: ScanState, onRescan: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = when (scanState) {
+                ScanState.Idle -> "Scanner idle."
+                is ScanState.Scanning ->
+                    if (scanState.total > 0) {
+                        "Scanning ${scanState.scanned} of ${scanState.total} files…"
+                    } else {
+                        "Discovering files…"
+                    }
+                is ScanState.Done ->
+                    "Last scan: ${scanState.added} added, ${scanState.updated} updated, " +
+                        "${scanState.removed} removed."
+                is ScanState.Error -> "Scan failed: ${scanState.message}"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (scanState is ScanState.Error) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(onClick = onRescan, enabled = scanState !is ScanState.Scanning) {
+            Text("Scan now")
+        }
+    }
+}
+
+@Composable
+private fun AnimationSpeedSelector(
+    selected: AnimationSpeed,
+    onSelect: (AnimationSpeed) -> Unit,
+    labelFor: (AnimationSpeed) -> String = { speed ->
+        when (speed) {
+            AnimationSpeed.FAST -> "Fast — quick, smooth 120 Hz snaps"
+            AnimationSpeed.SLOW -> "Slow — relaxed Material pace"
+            AnimationSpeed.NONE -> "None — switch instantly"
+        }
+    },
+) {
+    val entries = listOf(AnimationSpeed.FAST, AnimationSpeed.SLOW, AnimationSpeed.NONE)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        entries.forEachIndexed { index, speed ->
+            SegmentRow(
+                shape = segmentShape(index, entries.lastIndex),
+                isSelected = speed == selected,
+                onClick = { onSelect(speed) },
+                label = labelFor(speed),
+            )
+        }
+    }
+}
+
+private val RadiusPresets: List<Int> = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
+
+@Composable
+private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
+    var showCustomDialog by remember { mutableStateOf(false) }
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = valueDp?.let { "$it px" } ?: "Preset default",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { showCustomDialog = true }) {
+                Icon(Icons.Filled.Edit, contentDescription = "Custom radius in px")
+            }
+            if (valueDp != null) {
+                TextButton(onClick = { onChange(null) }) { Text("Reset") }
+            }
+        }
+        Slider(
+            value = (valueDp ?: 16).toFloat(),
+            onValueChange = { raw -> onChange(raw.roundToInt().coerceIn(0, 32)) },
+            valueRange = 0f..32f,
+            steps = RadiusPresets.size - 2,
+        )
+    }
+
+    if (showCustomDialog) {
+        var text by remember { mutableStateOf(valueDp?.toString() ?: "") }
+        AlertDialog(
+            onDismissRequest = { showCustomDialog = false },
+            title = { Text("Custom corner radius") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter(Char::isDigit).take(3) },
+                    label = { Text("Radius (px)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        text.toIntOrNull()?.let { onChange(it.coerceIn(0, 48)) }
+                        showCustomDialog = false
+                    },
+                    enabled = text.toIntOrNull() != null,
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ManageTabs(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        LibraryTab.entries.forEach { tab ->
+            val isOn = tab in enabled
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = isOn,
+                    onCheckedChange = { on ->
+                        val next = if (on) enabled + tab else enabled - tab
+                        if (next.isNotEmpty()) onChange(next)
+                    },
+                )
+                Text(
+                    text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+        Text(
+            text = "At least one tab stays enabled. New tabs appear in the top navigation in this order.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun segmentShape(index: Int, lastIndex: Int): RoundedCornerShape = when {
+    index == 0 && index == lastIndex -> RoundedCornerShape(16.dp)
+    index == 0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    index == lastIndex -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+    else -> RoundedCornerShape(0.dp)
+}
+
+@Composable
+private fun SegmentRow(
+    shape: RoundedCornerShape,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+    label: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            leading?.invoke()
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val entries = ThemeMode.entries
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(entries, key = { it.name }) { mode ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (mode == selected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = { onSelect(mode) },
+            ) {
+                Text(
+                    text = when (mode) {
+                        ThemeMode.SYSTEM -> "Follow system"
+                        ThemeMode.LIGHT -> "Light"
+                        ThemeMode.DARK -> "Dark"
+                    },
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> Unit) {
+    val presets = ThemePresets.all
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(presets, key = { it.id.name }) { preset ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (preset.id == selected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = { onSelect(preset.id) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape),
+                        color = preset.darkScheme.primary,
+                    ) {}
+                    Text(preset.name, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RgbSliderBox(selected = selected, onSelect = onSelect)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(
+                        selected?.let { Color(it.toInt()) }
+                            ?: MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            )
+            Text(
+                text = selected?.let { String.format("#%06X", 0xFFFFFF and it.toInt()) }
+                    ?: "No custom accent — using preset colors",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected != null) {
+                TextButton(onClick = { onSelect(null) }) { Text("Reset") }
+            }
+        }
+    }
+}
+
+private val RainbowColors: List<Color> = listOf(
+    Color.hsv(0f, 1f, 1f),
+    Color.hsv(60f, 1f, 1f),
+    Color.hsv(120f, 1f, 1f),
+    Color.hsv(180f, 1f, 1f),
+    Color.hsv(240f, 1f, 1f),
+    Color.hsv(300f, 1f, 1f),
+    Color.hsv(359.9f, 1f, 1f),
+)
+
+private fun colorAtFraction(fraction: Float): Long {
+    val hue = (fraction.coerceIn(0f, 1f) * 359.9f)
+    val color = Color.hsv(hue, 1f, 1f)
+    return color.toArgb().toLong() and 0xFFFFFFFFL
+}
+
+private fun hueFraction(argb: Long): Float {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(argb.toInt(), hsv)
+    return (hsv[0] / 359.9f).coerceIn(0f, 1f)
+}
+
+@Composable
+private fun RgbSliderBox(selected: Long?, onSelect: (Long?) -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    var fraction by remember { mutableFloatStateOf(selected?.let(::hueFraction) ?: 0f) }
+    LaunchedEffect(selected) { selected?.let { fraction = hueFraction(it) } }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(shape)
+            .background(Brush.horizontalGradient(RainbowColors))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    fraction = (offset.x / size.width).coerceIn(0f, 1f)
+                    onSelect(colorAtFraction(fraction))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    fraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    onSelect(colorAtFraction(fraction))
+                }
+            },
+    ) {
+        val thumbOffset = 4.dp + (maxWidth - 18.dp) * fraction
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = thumbOffset)
+                .size(14.dp)
+                .clip(CircleShape)
+                .background(Color(colorAtFraction(fraction).toInt()))
+                .border(3.dp, Color.White, CircleShape),
+        )
+    }
+}

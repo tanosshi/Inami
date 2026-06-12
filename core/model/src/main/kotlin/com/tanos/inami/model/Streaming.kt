@@ -1,0 +1,53 @@
+package com.tanos.inami.model
+
+enum class StreamSource {
+    YT_DLP,
+    NEWPIPE,
+}
+
+data class RemoteTrack(
+    val sourceId: String,
+    val sourceUrl: String,
+    val title: String,
+    val artist: String? = null,
+    val durationMs: Long = 0L,
+    val thumbnailUrl: String? = null,
+    val backend: StreamSource,
+)
+
+data class StreamResult(
+    val url: String,
+    val mimeType: String? = null,
+    val bitrateKbps: Int? = null,
+    val isLossless: Boolean = false,
+    val httpHeaders: Map<String, String> = emptyMap(),
+    val expiresAtMillis: Long? = null,
+    val backend: StreamSource,
+)
+
+sealed interface ResolveError {
+    data class ExtractorFailed(val backend: StreamSource, val cause: Throwable) : ResolveError
+    data object NoAudioStream : ResolveError
+    data object Network : ResolveError
+    data object AllBackendsExhausted : ResolveError
+}
+
+enum class DownloadFormat(val ytArg: String) {
+    MP3("mp3"),
+    FLAC("flac"),
+}
+
+data class DownloadRequest(
+    val track: RemoteTrack,
+    val format: DownloadFormat,
+    val destTreeUri: String,
+    val embedThumbnail: Boolean = true,
+)
+
+sealed interface DownloadState {
+    data object Queued : DownloadState
+    data class Running(val progress: Float, val etaSeconds: Long, val line: String) : DownloadState
+    data class Completed(val libraryUri: String) : DownloadState
+    data class Failed(val reason: String) : DownloadState
+    data object Cancelled : DownloadState
+}

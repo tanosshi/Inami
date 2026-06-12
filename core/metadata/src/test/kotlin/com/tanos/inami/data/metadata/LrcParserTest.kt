@@ -1,0 +1,63 @@
+package com.tanos.inami.data.metadata
+
+import com.tanos.inami.model.Lyrics
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LrcParserTest {
+
+    @Test
+    fun `null or blank input maps to None`() {
+        assertTrue(LrcParser.parse(null) is Lyrics.None)
+        assertTrue(LrcParser.parse("   ") is Lyrics.None)
+    }
+
+    @Test
+    fun `literal instrumental maps to Instrumental`() {
+        assertTrue(LrcParser.parse("instrumental") is Lyrics.Instrumental)
+        assertTrue(LrcParser.parse("  Instrumental  ") is Lyrics.Instrumental)
+    }
+
+    @Test
+    fun `synced lyrics parse timestamps to milliseconds and sort`() {
+        val raw = """
+            [00:12.50]Second line
+            [00:01.00]First line
+            [01:00.123]Third line
+        """.trimIndent()
+
+        val lyrics = LrcParser.parse(raw)
+        assertTrue(lyrics is Lyrics.Synced)
+        val lines = (lyrics as Lyrics.Synced).lines
+
+        assertEquals(3, lines.size)
+        assertEquals(1_000L, lines[0].startMs)
+        assertEquals("First line", lines[0].text)
+        assertEquals(12_500L, lines[1].startMs)
+        assertEquals("Second line", lines[1].text)
+        assertEquals(60_123L, lines[2].startMs)
+    }
+
+    @Test
+    fun `two-digit fraction is normalized to milliseconds`() {
+        val lyrics = LrcParser.parse("[00:00.05]hi") as Lyrics.Synced
+        assertEquals(50L, lyrics.lines.single().startMs)
+    }
+
+    @Test
+    fun `text without timestamps falls back to Plain`() {
+        val raw = "Just some\nplain words"
+        val lyrics = LrcParser.parse(raw)
+        assertTrue(lyrics is Lyrics.Plain)
+        assertEquals(raw, (lyrics as Lyrics.Plain).text)
+    }
+
+    @Test
+    fun `blank lyric lines are dropped`() {
+        val raw = "[00:01.00]\n[00:02.00]real line"
+        val lines = (LrcParser.parse(raw) as Lyrics.Synced).lines
+        assertEquals(1, lines.size)
+        assertEquals("real line", lines.single().text)
+    }
+}

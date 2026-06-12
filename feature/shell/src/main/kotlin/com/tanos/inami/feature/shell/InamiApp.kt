@@ -1,0 +1,49 @@
+package com.tanos.inami.feature.shell
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+
+@Composable
+fun InamiApp(
+    modifier: Modifier = Modifier,
+    appViewModel: AppViewModel = hiltViewModel(),
+) {
+    val settings by appViewModel.settings.collectAsStateWithLifecycle()
+
+    val themedSettings = when (settings.uiPreset) {
+        UiPreset.SPOTIFY -> settings.copy(
+            themePresetId = ThemePresetId.SPOTIFY_REPLICA,
+            themeMode = ThemeMode.DARK,
+            useDynamicColor = false,
+            customSeedColor = null,
+        )
+        UiPreset.YOUTUBE_MUSIC -> settings.copy(
+            themePresetId = ThemePresetId.YOUTUBE_MUSIC,
+            themeMode = ThemeMode.DARK,
+            useDynamicColor = false,
+            customSeedColor = null,
+        )
+        UiPreset.SAMSUNG_MUSIC -> settings.copy(
+            themePresetId = ThemePresetId.SHARP_DARK,
+            themeMode = ThemeMode.DARK,
+            useDynamicColor = false,
+            customSeedColor = null,
+        )
+        UiPreset.DEFAULT -> settings
+    }
+
+    InamiTheme(settings = themedSettings) {
+        InamiShell(
+            settings = settings,
+            modifier = modifier.fillMaxSize(),
+        )
+    }
+}

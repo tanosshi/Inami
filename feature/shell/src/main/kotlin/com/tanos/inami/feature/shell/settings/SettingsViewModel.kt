@@ -1,0 +1,165 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val settingsRepository: SettingsRepository,
+    private val syncRepository: SyncRepository,
+    private val libraryRepository: LibraryRepository,
+) : ViewModel() {
+    private var customAccentJob: Job? = null
+
+    val settings: StateFlow<AppSettings> =
+        settingsRepository.observeSettings()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = AppSettings(),
+            )
+
+    val scanState: StateFlow<ScanState> =
+        libraryRepository.observeScanState()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = ScanState.Idle,
+            )
+
+    private val _userMessage = MutableStateFlow<String?>(null)
+    val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
+
+    fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
+
+    fun setThemePreset(id: ThemePresetId) =
+        launchUpdate {
+            settingsRepository.setThemePreset(id)
+            settingsRepository.setCustomSeedColor(null)
+        }
+
+    fun setUseDynamicColor(enabled: Boolean) =
+        launchUpdate { settingsRepository.setUseDynamicColor(enabled) }
+
+    fun setAmoledDark(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAmoledDark(enabled) }
+
+    fun setCustomSeedColor(color: Long?) {
+        customAccentJob?.cancel()
+        customAccentJob = viewModelScope.launch {
+            if (color != null) delay(24)
+            settingsRepository.setCustomSeedColor(color)
+            if (color != null) settingsRepository.setUseDynamicColor(false)
+        }
+    }
+
+    fun setUiPreset(preset: UiPreset) =
+        launchUpdate {
+            settingsRepository.setUiPreset(preset)
+            settingsRepository.setProgressBarStyle(
+                when (preset) {
+                    UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> ProgressBarStyle.ROUNDED
+                    UiPreset.SAMSUNG_MUSIC -> ProgressBarStyle.CAPSULE
+                    UiPreset.DEFAULT -> ProgressBarStyle.CAPSULE
+                },
+            )
+            if (preset != UiPreset.DEFAULT) settingsRepository.setAmoledDark(false)
+        }
+
+    fun setAppFont(font: AppFont) = launchUpdate { settingsRepository.setAppFont(font) }
+    fun setProgressBarStyle(style: ProgressBarStyle) =
+        launchUpdate { settingsRepository.setProgressBarStyle(style) }
+    fun setFluidProgressEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setFluidProgressEnabled(enabled) }
+
+    fun setAnimationSpeed(speed: AnimationSpeed) =
+        launchUpdate { settingsRepository.setAnimationSpeed(speed) }
+
+    fun setVendorAnimationSpeed(speed: AnimationSpeed) =
+        launchUpdate { settingsRepository.setVendorAnimationSpeed(speed) }
+
+    fun setCornerRadiusDp(dp: Int?) =
+        launchUpdate { settingsRepository.setCornerRadiusDp(dp) }
+
+    /** Persist the enabled tab set in canonical [LibraryTab] order; never lets it go empty. */
+    fun setEnabledTabs(tabs: List<LibraryTab>) {
+        val ordered = LibraryTab.entries.filter { it in tabs }
+        if (ordered.isEmpty()) return
+        launchUpdate { settingsRepository.setEnabledTabs(ordered) }
+    }
+
+    fun setScrobblingEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setScrobblingEnabled(enabled) }
+
+    fun setFloatingLyricsEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
+
+    fun setAutoEnrichEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAutoEnrichEnabled(enabled) }
+
+    fun setDownloadTreeUri(uri: String?) =
+        launchUpdate { settingsRepository.setDownloadTreeUri(uri) }
+
+    fun rescan() {
+        viewModelScope.launch {
+            libraryRepository.rescan()
+        }
+    }
+
+    fun notify(message: String) {
+        _userMessage.value = message
+    }
+
+    /** Export the full local-first JSON backup to the SAF document the user just created. */
+    fun exportBackup(destDocumentUri: String) {
+        viewModelScope.launch {
+            _userMessage.value = when (val result = syncRepository.exportBackup(destDocumentUri)) {
+                is InamiResult.Success -> "Library backup exported"
+                is InamiResult.Error -> "Export failed: ${result.throwable.message ?: "unknown error"}"
+                InamiResult.Loading -> null
+            }
+        }
+    }
+
+    /** Import a previously-exported JSON backup from the SAF document the user picked. */
+    fun importBackup(srcDocumentUri: String) {
+        viewModelScope.launch {
+            _userMessage.value = when (val result = syncRepository.importBackup(srcDocumentUri)) {
+                is InamiResult.Success -> "Restored ${result.data} playlist(s)"
+                is InamiResult.Error -> "Import failed: ${result.throwable.message ?: "unknown error"}"
+                InamiResult.Loading -> null
+            }
+        }
+    }
+
+    fun consumeUserMessage() {
+        _userMessage.value = null
+    }
+
+    private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+}

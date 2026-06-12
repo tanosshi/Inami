@@ -1,0 +1,107 @@
+package com.tanos.inami.data.di
+
+import com.tanos.inami.data.CommentsRepository
+import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.LyricsRepository
+import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayStatsRepository
+import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.RecommendationRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.SongRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.TagEditRepository
+import com.tanos.inami.data.ThemeRepository
+import com.tanos.inami.data.impl.CommentsRepositoryImpl
+import com.tanos.inami.data.impl.DownloadRepositoryImpl
+import com.tanos.inami.data.impl.FavoritesRepositoryImpl
+import com.tanos.inami.data.impl.LastFmRepositoryImpl
+import com.tanos.inami.data.impl.LibraryRepositoryImpl
+import com.tanos.inami.data.impl.LyricsRepositoryImpl
+import com.tanos.inami.data.impl.MetadataRepositoryImpl
+import com.tanos.inami.data.impl.MusicRepositoryImpl
+import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
+import com.tanos.inami.data.impl.PlaylistRepositoryImpl
+import com.tanos.inami.data.impl.RecommendationRepositoryImpl
+import com.tanos.inami.data.impl.SettingsRepositoryImpl
+import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
+import com.tanos.inami.data.impl.SongRepositoryImpl
+import com.tanos.inami.data.impl.StreamingRepositoryImpl
+import com.tanos.inami.data.impl.SyncRepositoryImpl
+import com.tanos.inami.data.impl.TagEditRepositoryImpl
+import com.tanos.inami.data.impl.ThemeRepositoryImpl
+import com.tanos.inami.data.internal.JAudioTaggerTagWriter
+import com.tanos.inami.data.internal.TagWriter
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface DataModule {
+
+    @Binds @Singleton
+    fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds @Singleton
+    fun bindMusicRepository(impl: MusicRepositoryImpl): MusicRepository
+
+    @Binds @Singleton
+    fun bindSongRepository(impl: SongRepositoryImpl): SongRepository
+
+    @Binds @Singleton
+    fun bindPlaylistRepository(impl: PlaylistRepositoryImpl): PlaylistRepository
+
+    @Binds @Singleton
+    fun bindSmartPlaylistRepository(impl: SmartPlaylistRepositoryImpl): SmartPlaylistRepository
+
+    @Binds @Singleton
+    fun bindPlayStatsRepository(impl: PlayStatsRepositoryImpl): PlayStatsRepository
+
+    @Binds @Singleton
+    fun bindRecommendationRepository(impl: RecommendationRepositoryImpl): RecommendationRepository
+
+    @Binds @Singleton
+    fun bindLastFmRepository(impl: LastFmRepositoryImpl): LastFmRepository
+
+    @Binds @Singleton
+    fun bindCommentsRepository(impl: CommentsRepositoryImpl): CommentsRepository
+
+    @Binds @Singleton
+    fun bindDownloadRepository(impl: DownloadRepositoryImpl): DownloadRepository
+
+    @Binds @Singleton
+    fun bindStreamingRepository(impl: StreamingRepositoryImpl): StreamingRepository
+
+    @Binds @Singleton
+    fun bindMetadataRepository(impl: MetadataRepositoryImpl): MetadataRepository
+
+    @Binds @Singleton
+    fun bindLyricsRepository(impl: LyricsRepositoryImpl): LyricsRepository
+
+    @Binds @Singleton
+    fun bindThemeRepository(impl: ThemeRepositoryImpl): ThemeRepository
+
+    @Binds @Singleton
+    fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
+
+    @Binds @Singleton
+    fun bindFavoritesRepository(impl: FavoritesRepositoryImpl): FavoritesRepository
+
+    @Binds @Singleton
+    fun bindTagWriter(impl: JAudioTaggerTagWriter): TagWriter
+
+    @Binds @Singleton
+    fun bindTagEditRepository(impl: TagEditRepositoryImpl): TagEditRepository
+
+    @Binds @Singleton
+    fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+}

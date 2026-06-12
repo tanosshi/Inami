@@ -1,0 +1,154 @@
+package com.tanos.inami.feature.player
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
+
+@Composable
+fun PlayerScreen(
+    modifier: Modifier = Modifier,
+    onNavigateUp: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
+    onOpenLyrics: () -> Unit = {},
+    progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    fluidProgressEnabled: Boolean = true,
+    viewModel: PlayerViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showSleepSheet by remember { mutableStateOf(false) }
+
+    PlayerScreenContent(
+        uiState = uiState,
+        showSleepSheet = showSleepSheet,
+        onShowSleepSheetChange = { showSleepSheet = it },
+        onPlayPause = viewModel::playPause,
+        onSkipNext = viewModel::skipToNext,
+        onSkipPrevious = viewModel::skipToPrevious,
+        onSeekFraction = viewModel::seekToFraction,
+        onToggleShuffle = viewModel::toggleShuffle,
+        onCycleRepeat = viewModel::cycleRepeatMode,
+        onToggleLike = viewModel::toggleLike,
+        onStartSleepTimer = viewModel::startSleepTimer,
+        onStartEndOfTrack = viewModel::startSleepTimerEndOfTrack,
+        onExtend = viewModel::extendSleepTimer,
+        onCancelSleepTimer = viewModel::cancelSleepTimer,
+        onNavigateUp = onNavigateUp,
+        onOpenQueue = onOpenQueue,
+        onOpenLyrics = onOpenLyrics,
+        progressBarStyle = progressBarStyle,
+        fluidProgressEnabled = fluidProgressEnabled,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun PlayerScreenContent(
+    uiState: PlayerUiState,
+    showSleepSheet: Boolean,
+    onShowSleepSheetChange: (Boolean) -> Unit,
+    onPlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekFraction: (Float) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleLike: () -> Unit,
+    onStartSleepTimer: (Long) -> Unit,
+    onStartEndOfTrack: () -> Unit,
+    onExtend: (Long) -> Unit,
+    onCancelSleepTimer: () -> Unit,
+    modifier: Modifier = Modifier,
+    onNavigateUp: () -> Unit = {},
+    onOpenQueue: () -> Unit = {},
+    onOpenLyrics: () -> Unit = {},
+    progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    fluidProgressEnabled: Boolean = true,
+) {
+    NowPlayingScreen(
+        state = uiState,
+        onNavigateUp = onNavigateUp,
+        onOpenQueue = onOpenQueue,
+        onOpenLyrics = onOpenLyrics,
+        progressBarStyle = progressBarStyle,
+        fluidProgressEnabled = fluidProgressEnabled,
+        onPlayPause = onPlayPause,
+        onSkipNext = onSkipNext,
+        onSkipPrevious = onSkipPrevious,
+        onSeekFraction = onSeekFraction,
+        onToggleShuffle = onToggleShuffle,
+        onCycleRepeat = onCycleRepeat,
+        onToggleLike = onToggleLike,
+        onOpenSleepTimer = { onShowSleepSheetChange(true) },
+        modifier = modifier,
+    )
+
+    if (showSleepSheet) {
+        SleepTimerSheet(
+            state = uiState.sleepTimer,
+            onStartDuration = { onStartSleepTimer(it); onShowSleepSheetChange(false) },
+            onStartEndOfTrack = { onStartEndOfTrack(); onShowSleepSheetChange(false) },
+            onExtend = onExtend,
+            onCancel = { onCancelSleepTimer(); onShowSleepSheetChange(false) },
+            onDismiss = { onShowSleepSheetChange(false) },
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PlayerScreenPreview() {
+    val sampleSong = Song(
+        id = 1L,
+        title = "Sample Song",
+        artist = "Sample Artist",
+        album = "Sample Album",
+        durationMs = 210_000L,
+        sourceUri = ""
+    )
+    val sampleState = PlayerUiState(
+        playback = PlaybackState(
+            currentSong = sampleSong,
+            isPlaying = true,
+            positionMs = 45_000L,
+            durationMs = 210_000L,
+            repeatMode = RepeatMode.OFF,
+            shuffleEnabled = false
+        ),
+        isLiked = true
+    )
+
+    InamiTheme {
+        PlayerScreenContent(
+            uiState = sampleState,
+            showSleepSheet = false,
+            onShowSleepSheetChange = {},
+            onPlayPause = {},
+            onSkipNext = {},
+            onSkipPrevious = {},
+            onSeekFraction = {},
+            onToggleShuffle = {},
+            onCycleRepeat = {},
+            onToggleLike = {},
+            onStartSleepTimer = {},
+            onStartEndOfTrack = {},
+            onExtend = {},
+            onCancelSleepTimer = {},
+            onNavigateUp = {},
+            onOpenQueue = {},
+            onOpenLyrics = {},
+            progressBarStyle = ProgressBarStyle.CAPSULE,
+            fluidProgressEnabled = true
+        )
+    }
+}

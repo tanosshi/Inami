@@ -1,0 +1,81 @@
+package com.tanos.inami.data.scan
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.absoluteValue
+
+@Singleton
+internal class EmbeddedTagReader @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    fun enrich(item: RawScanItem): RawScanItem {
+        val needsTags = item.artist == UNKNOWN_ARTIST ||
+            item.album == UNKNOWN_ALBUM ||
+            item.durationMs <= 0L ||
+            item.artworkUri == null
+        if (!needsTags) return item
+
+        val retriever = MediaMetadataRetriever()
+        val tagged = try {
+            retriever.setDataSource(context, Uri.parse(item.sourceUri))
+            val title = retriever.string(MediaMetadataRetriever.METADATA_KEY_TITLE)
+            val artist = retriever.string(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?: retriever.string(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+            val album = retriever.string(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            val durationMs = retriever.string(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+            val track = retriever.string(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                ?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
+            val year = retriever.string(MediaMetadataRetriever.METADATA_KEY_YEAR)?.toIntOrNull()
+                ?: retriever.string(MediaMetadataRetriever.METADATA_KEY_DATE)
+                    ?.take(4)?.toIntOrNull() ?: 0
+            val genre = retriever.string(MediaMetadataRetriever.METADATA_KEY_GENRE)
+            item.copy(
+                title = title ?: item.title,
+                artist = artist ?: item.artist,
+                album = album ?: item.album,
+                durationMs = if (item.durationMs > 0L) item.durationMs else durationMs,
+                trackNumber = if (item.trackNumber > 0) item.trackNumber else track,
+                year = if (item.year > 0) item.year else year,
+                genre = genre ?: item.genre,
+                artworkUri = item.artworkUri ?: extractEmbeddedArt(retriever, item.sourceUri),
+            )
+        } catch (_: Exception) {
+            item
+        } finally {
+            runCatching { retriever.release() }
+        }
+        return tagged.withFilenameFallback()
+    }
+
+    private fun RawScanItem.withFilenameFallback(): RawScanItem {
+        if (artist != UNKNOWN_ARTIST || " - " !in title) return this
+        val artistPart = title.substringBefore(" - ").trim()
+        val titlePart = title.substringAfter(" - ").trim()
+        if (artistPart.isEmpty() || titlePart.isEmpty()) return this
+        return copy(artist = artistPart, title = titlePart)
+    }
+
+    private fun extractEmbeddedArt(retriever: MediaMetadataRetriever, sourceUri: String): String? {
+        val bytes = retriever.embeddedPicture ?: return null
+        return runCatching {
+            val dir = File(context.cacheDir, "embedded_artwork").apply { mkdirs() }
+            val file = File(dir, "art_${sourceUri.hashCode().toLong().absoluteValue}.jpg")
+            if (!file.exists() || file.length() == 0L) file.writeBytes(bytes)
+            Uri.fromFile(file).toString()
+        }.getOrNull()
+    }
+
+    private fun MediaMetadataRetriever.string(key: Int): String? =
+        runCatching { extractMetadata(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
+    private companion object {
+        const val UNKNOWN_ARTIST = "Unknown Artist"
+        const val UNKNOWN_ALBUM = "Unknown Album"
+    }
+}

@@ -1,0 +1,159 @@
+package com.tanos.inami.feature.shell.nav
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.navigation3.runtime.NavKey
+
+class TopLevelBackStack(
+    startRoute: NavKey,
+    initialTopLevelOrder: List<NavKey> = listOf(startRoute),
+    initialStacks: Map<NavKey, List<NavKey>> = mapOf(startRoute to listOf(startRoute)),
+) {
+    private val stacks: MutableMap<NavKey, SnapshotStateList<NavKey>> =
+        linkedMapOf<NavKey, SnapshotStateList<NavKey>>().apply {
+            initialStacks.forEach { (route, keys) -> put(route, mutableStateListOf(*keys.toTypedArray())) }
+        }
+
+    private val topLevelOrder: SnapshotStateList<NavKey> =
+        mutableStateListOf(*initialTopLevelOrder.toTypedArray())
+
+    var topLevelRoute: NavKey by mutableStateOf(startRoute)
+        private set
+
+    val entries: List<NavKey>
+        get() = topLevelOrder.flatMap { route -> stacks[route].orEmpty() }
+
+    val currentTabDepth: Int
+        get() = stacks[topLevelRoute]?.size ?: 1
+
+    fun switchTo(route: NavKey) {
+        if (stacks[route] == null) {
+            stacks[route] = mutableStateListOf(route)
+        }
+        if (route !in topLevelOrder) {
+            topLevelOrder.add(route)
+        } else {
+            topLevelOrder.remove(route)
+            topLevelOrder.add(route)
+        }
+        topLevelRoute = route
+    }
+
+    fun add(key: NavKey) {
+        stacks.getOrPut(topLevelRoute) { mutableStateListOf(topLevelRoute) }.add(key)
+    }
+
+    fun removeLast() {
+        val current = stacks[topLevelRoute] ?: return
+        if (current.size > 1) {
+            current.removeAt(current.lastIndex)
+            return
+        }
+        if (topLevelOrder.size > 1) {
+            topLevelOrder.remove(topLevelRoute)
+            stacks.remove(topLevelRoute)
+            topLevelRoute = topLevelOrder.last()
+        }
+    }
+
+    fun contains(key: NavKey): Boolean = stacks.values.any { key in it }
+
+    fun remove(key: NavKey) {
+        stacks.values.forEach { stack ->
+            if (stack.size > 1) stack.remove(key)
+        }
+    }
+
+    internal fun snapshotStacks(): Map<NavKey, List<NavKey>> =
+        stacks.mapValues { (_, v) -> v.toList() }
+
+    internal fun snapshotOrder(): List<NavKey> = topLevelOrder.toList()
+
+    companion object {
+        fun saver(startRoute: NavKey, keyResolver: (String) -> NavKey?): Saver<TopLevelBackStack, Any> =
+            Saver(
+                save = { holder ->
+                    val order = holder.snapshotOrder().map { keyId(it) }
+                    val stacks = holder.snapshotStacks().mapKeys { keyId(it.key) }
+                        .mapValues { entry -> entry.value.map { keyId(it) } }
+                    listOf(keyId(holder.topLevelRoute), order, stacks)
+                },
+                restore = { saved ->
+                    @Suppress("UNCHECKED_CAST")
+                    val parts = saved as List<Any>
+                    val currentId = parts[0] as String
+                    val order = (parts[1] as List<String>).mapNotNull(keyResolver)
+                    val stacks = (parts[2] as Map<String, List<String>>)
+                        .mapNotNull { (k, v) ->
+                            val route = keyResolver(k) ?: return@mapNotNull null
+                            route to v.mapNotNull(keyResolver)
+                        }
+                        .toMap()
+                    TopLevelBackStack(
+                        startRoute = keyResolver(currentId) ?: startRoute,
+                        initialTopLevelOrder = order.ifEmpty { listOf(startRoute) },
+                        initialStacks = stacks.ifEmpty { mapOf(startRoute to listOf(startRoute)) },
+                    )
+                },
+            )
+    }
+}
+
+fun keyId(key: NavKey): String = when (key) {
+    Home -> "home"
+    Tracks -> "tracks"
+    Albums -> "albums"
+    Artists -> "artists"
+    Playlists -> "playlists"
+    Folders -> "folders"
+    Genres -> "genres"
+    Favourites -> "favourites"
+    Profile -> "profile"
+    Settings -> "settings"
+    Search -> "search"
+    Help -> "help"
+    is AlbumDetail -> "album:${key.albumId}"
+    is ArtistDetail -> "artist:${key.artistId}"
+    is PlaylistDetail -> "playlist:${key.id}"
+    is TagEditor -> "tagEditor:${key.songId}"
+    is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
+    MostPlayed -> "mostPlayed"
+    FolderPicker -> "folderPicker"
+    else -> key.toString()
+}
+
+fun resolveKey(id: String): NavKey? = when {
+    id == "home" -> Home
+    id == "tracks" -> Tracks
+    id == "albums" -> Albums
+    id == "artists" -> Artists
+    id == "playlists" -> Playlists
+    id == "folders" -> Folders
+    id == "genres" -> Genres
+    id == "favourites" -> Favourites
+    id == "profile" -> Profile
+    id == "settings" -> Settings
+    id == "search" -> Search
+    id == "help" -> Help
+    id.startsWith("album:") -> AlbumDetail(id.removePrefix("album:"))
+    id.startsWith("artist:") -> ArtistDetail(id.removePrefix("artist:"))
+    id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
+    id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
+    id.startsWith("smartEditor:") ->
+        SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
+    id == "mostPlayed" -> MostPlayed
+    id == "folderPicker" -> FolderPicker
+    else -> null
+}
+
+@Composable
+fun rememberTopLevelBackStack(startRoute: NavKey): TopLevelBackStack =
+    rememberSaveable(saver = TopLevelBackStack.saver(startRoute, ::resolveKey)) {
+        TopLevelBackStack(startRoute)
+    }

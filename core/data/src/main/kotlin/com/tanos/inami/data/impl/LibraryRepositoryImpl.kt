@@ -1,0 +1,118 @@
+package com.tanos.inami.data.impl
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.scan.LibraryIndexer
+import com.tanos.inami.data.scan.MediaStoreScanner
+import com.tanos.inami.data.scan.SafScanner
+import com.tanos.inami.data.work.LibraryScanWorker
+import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.SongDao
+import com.tanos.inami.model.ScanSource
+import com.tanos.inami.model.Song
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+internal class LibraryRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsStore: SettingsDataStore,
+    private val indexer: LibraryIndexer,
+    private val mediaStoreScanner: MediaStoreScanner,
+    private val safScanner: SafScanner,
+    private val songDao: SongDao,
+    private val metadataCacheDao: MetadataCacheDao,
+    private val workManager: WorkManager,
+    @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+) : LibraryRepository {
+
+    override fun observeScanState(): Flow<ScanState> = indexer.scanState
+
+    override suspend fun addSafTree(treeUri: String) = withContext(ioDispatcher) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                Uri.parse(treeUri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
+        settingsStore.edit { it.setSafTrees(trees) }
+        indexer.scanState.value = ScanState.Scanning(scanned = 0, total = 0)
+        indexer.index(safScanner.scan(listOf(treeUri)))
+        Unit
+    }
+
+    override suspend fun removeSafTree(treeUri: String) = withContext(ioDispatcher) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                Uri.parse(treeUri),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        val trees = settingsStore.safTrees.first().toMutableSet().apply { remove(treeUri) }
+        settingsStore.edit { it.setSafTrees(trees) }
+    }
+
+    override fun observeSafTrees(): Flow<List<String>> =
+        settingsStore.safTrees.map { it.toList().sorted() }
+
+    override suspend fun rescan(source: ScanSource?): InamiResult<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            val request = OneTimeWorkRequestBuilder<LibraryScanWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .setInputData(workDataOf(LibraryScanWorker.KEY_SOURCE to source?.name))
+                .build()
+            workManager.enqueueUniqueWork(
+                LibraryScanWorker.UNIQUE_ONE_SHOT,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }.fold(
+            onSuccess = { InamiResult.Success(Unit) },
+            onFailure = { InamiResult.Error(it) },
+        )
+    }
+
+    override fun schedulePeriodicScan() {
+        val request = PeriodicWorkRequestBuilder<LibraryScanWorker>(12, TimeUnit.HOURS)
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            LibraryScanWorker.UNIQUE_PERIODIC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
+    }
+
+    override suspend fun songsNeedingEnrichment(limit: Int): List<Song> = withContext(ioDispatcher) {
+        val ids = metadataCacheDao.songIdsNeedingEnrichment(limit).toHashSet()
+        if (ids.isEmpty()) return@withContext emptyList()
+        songDao.observeAll().first().filter { it.id in ids }.map { it.toSong() }
+    }
+}

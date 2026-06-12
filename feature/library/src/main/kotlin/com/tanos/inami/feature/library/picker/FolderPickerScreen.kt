@@ -1,0 +1,214 @@
+package com.tanos.inami.feature.library.picker
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.ScanState
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.browse.ScanUiState
+import com.tanos.inami.model.ScanSource
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FolderPickerScreen(
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val scanState by viewModel.scanUiState.collectAsStateWithLifecycle()
+    val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    val treePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            // Persist the grant so the SAF scanner + tag writer keep access across reboots.
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.addSafTree(uri.toString())
+        }
+    }
+
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.consumeUserMessage()
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        topBar = { InamiTopBar(title = "Library sources", onNavigateUp = onNavigateUp) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+    ) { innerPadding ->
+        FolderPickerContent(
+            state = scanState,
+            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            onPickFolder = { treePicker.launch(null) },
+            onRemoveTree = viewModel::removeSafTree,
+            onRescan = { viewModel.rescan(null) },
+            onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
+            onSchedulePeriodic = viewModel::schedulePeriodicScan,
+        )
+    }
+}
+
+@Composable
+private fun FolderPickerContent(
+    state: ScanUiState,
+    onPickFolder: () -> Unit,
+    onRemoveTree: (String) -> Unit,
+    onRescan: () -> Unit,
+    onRescanMediaStore: () -> Unit,
+    onSchedulePeriodic: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScanStatusRow(state.scan)
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("  Rescan all")
+            }
+            OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning) {
+                Text("MediaStore only")
+            }
+        }
+
+        OutlinedButton(onClick = onSchedulePeriodic) {
+            Text("Schedule periodic background scan (12h)")
+        }
+
+        HorizontalDivider()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Folders (SAF)", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onPickFolder) {
+                Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("  Add folder")
+            }
+        }
+
+        if (state.safTrees.isEmpty()) {
+            Text(
+                "No folders added. MediaStore is scanned by default; add a folder for write access " +
+                    "(needed by the tag editor) or to index music MediaStore misses.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn {
+                items(state.safTrees, key = { it }) { treeUri ->
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = prettyTreeUri(treeUri),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                        trailingContent = {
+                            IconButton(onClick = { onRemoveTree(treeUri) }) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Remove folder")
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanStatusRow(scan: ScanState) {
+    when (scan) {
+        ScanState.Idle ->
+            Text("Idle", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        is ScanState.Scanning -> {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = if (scan.total > 0) {
+                        "Scanning ${scan.scanned} / ${scan.total}"
+                    } else {
+                        "Discovering files… this can take a moment for large folders"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (scan.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { scan.scanned.toFloat() / scan.total.toFloat() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        is ScanState.Done ->
+            Text(
+                "Done: +${scan.added} added, ${scan.updated} updated, ${scan.removed} removed",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+        is ScanState.Error ->
+            Text(
+                "Scan error: ${scan.message}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+    }
+}
+
+/** Render a SAF tree URI as the trailing path-ish segment for readability. */
+private fun prettyTreeUri(treeUri: String): String {
+    val decoded = Uri.decode(treeUri)
+    return decoded.substringAfterLast(':').ifBlank { decoded }
+}

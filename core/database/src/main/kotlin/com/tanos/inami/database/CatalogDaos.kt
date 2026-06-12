@@ -1,0 +1,162 @@
+package com.tanos.inami.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ArtistDao {
+
+    @Query(
+        """
+        SELECT a.id AS id, a.name AS name, a.mbid AS mbid, a.country AS country,
+               a.imageUri AS imageUri,
+               (SELECT COUNT(DISTINCT al.id) FROM albums al WHERE al.artistId = a.id) AS albumCount,
+               (SELECT COUNT(*) FROM songs s WHERE s.artistId = a.id AND s.isDeleted = 0) AS trackCount
+        FROM artists a
+        ORDER BY a.name COLLATE NOCASE ASC
+        """,
+    )
+    fun observeAll(): Flow<List<ArtistWithCountsRow>>
+
+    @Query("SELECT * FROM artists WHERE id = :artistId")
+    fun observeById(artistId: Long): Flow<ArtistEntity?>
+
+    @Query("SELECT * FROM artists WHERE name = :name")
+    suspend fun getByName(name: String): ArtistEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(artist: ArtistEntity): Long
+
+    @Update
+    suspend fun update(artist: ArtistEntity)
+
+    @Upsert
+    suspend fun upsertArtists(artists: List<ArtistEntity>)
+
+    @Transaction
+    suspend fun getOrCreate(name: String): Long {
+        val id = insert(ArtistEntity(name = name))
+        return if (id != -1L) id else getByName(name)?.id ?: error("artist insert/lookup failed: $name")
+    }
+
+    @Query("DELETE FROM artists")
+    suspend fun clear()
+}
+
+@Dao
+interface AlbumDao {
+
+    @Query(
+        """
+        SELECT al.id AS id, al.name AS name, al.artistId AS artistId,
+               COALESCE(ar.name, '') AS artistName, al.year AS year, al.artworkUri AS artworkUri,
+               (SELECT COUNT(*) FROM songs s WHERE s.albumId = al.id AND s.isDeleted = 0) AS trackCount
+        FROM albums al
+        LEFT JOIN artists ar ON ar.id = al.artistId
+        ORDER BY al.name COLLATE NOCASE ASC
+        """,
+    )
+    fun observeAll(): Flow<List<AlbumWithCountsRow>>
+
+    @Query("SELECT * FROM albums WHERE id = :albumId")
+    fun observeById(albumId: Long): Flow<AlbumEntity?>
+
+    @Query("SELECT * FROM albums WHERE name = :name AND (artistId IS :artistId)")
+    suspend fun getByNameAndArtist(name: String, artistId: Long?): AlbumEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(album: AlbumEntity): Long
+
+    @Update
+    suspend fun update(album: AlbumEntity)
+
+    @Upsert
+    suspend fun upsertAlbums(albums: List<AlbumEntity>)
+
+    @Transaction
+    suspend fun getOrCreate(name: String, artistId: Long?, year: Int?, artworkUri: String?): Long {
+        val id = insert(AlbumEntity(name = name, artistId = artistId, year = year, artworkUri = artworkUri))
+        return if (id != -1L) {
+            id
+        } else {
+            getByNameAndArtist(name, artistId)?.id ?: error("album insert/lookup failed: $name")
+        }
+    }
+
+    @Query("DELETE FROM albums")
+    suspend fun clear()
+}
+
+@Dao
+interface GenreDao {
+
+    @Query(
+        """
+        SELECT g.id AS id, g.name AS name,
+               (SELECT COUNT(*) FROM song_genres sg
+                JOIN songs s ON s.id = sg.songId
+                WHERE sg.genreId = g.id AND s.isDeleted = 0) AS trackCount
+        FROM genres g
+        ORDER BY g.name COLLATE NOCASE ASC
+        """,
+    )
+    fun observeAll(): Flow<List<GenreWithCountRow>>
+
+    @Query("SELECT * FROM genres WHERE name = :name")
+    suspend fun getByName(name: String): GenreEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(genre: GenreEntity): Long
+
+    @Upsert
+    suspend fun upsertGenres(genres: List<GenreEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun link(crossRef: SongGenreCrossRef)
+
+    @Query("DELETE FROM song_genres WHERE songId = :songId")
+    suspend fun clearLinksForSong(songId: Long)
+
+    @Transaction
+    suspend fun tag(songId: Long, name: String): Long {
+        val id = insert(GenreEntity(name = name))
+        val genreId = if (id != -1L) id else getByName(name)?.id ?: error("genre insert/lookup failed: $name")
+        link(SongGenreCrossRef(songId = songId, genreId = genreId))
+        return genreId
+    }
+
+    @Query("DELETE FROM genres")
+    suspend fun clear()
+}
+
+data class ArtistWithCountsRow(
+    val id: Long,
+    val name: String,
+    val mbid: String?,
+    val country: String?,
+    val imageUri: String?,
+    val albumCount: Int,
+    val trackCount: Int,
+)
+
+data class AlbumWithCountsRow(
+    val id: Long,
+    val name: String,
+    val artistId: Long?,
+    val artistName: String,
+    val year: Int?,
+    val artworkUri: String?,
+    val trackCount: Int,
+)
+
+data class GenreWithCountRow(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+)

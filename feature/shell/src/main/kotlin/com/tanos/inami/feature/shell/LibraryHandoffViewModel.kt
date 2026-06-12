@@ -1,0 +1,59 @@
+package com.tanos.inami.feature.shell
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SortOrder
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class LibraryHandoffViewModel @Inject constructor(
+    private val musicRepository: MusicRepository,
+    private val playerController: PlayerController,
+) : ViewModel() {
+
+    fun playSong(songId: Long) {
+        viewModelScope.launch {
+            val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first()
+            playFrom(songs, songs.indexOfFirst { it.id == songId })
+        }
+    }
+
+    fun playAlbum(albumId: Long) {
+        viewModelScope.launch { playFrom(musicRepository.observeAlbumTracks(albumId).first(), 0) }
+    }
+
+    fun playArtist(artistId: Long) {
+        viewModelScope.launch { playFrom(musicRepository.observeArtistTracks(artistId).first(), 0) }
+    }
+
+    fun shuffleAll() {
+        viewModelScope.launch {
+            val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first().shuffled()
+            playFrom(songs, 0)
+            playerController.setShuffleEnabled(true)
+        }
+    }
+
+    private fun playFrom(songs: List<Song>, startIndex: Int) {
+        if (songs.isEmpty()) return
+        val specs = songs.map { it.toSpec() }
+        playerController.setQueue(specs, startIndex = startIndex.coerceAtLeast(0))
+        playerController.play()
+    }
+
+    private fun Song.toSpec() = MediaItemSpec(
+        id = id.toString(),
+        uri = sourceUri,
+        title = title,
+        artist = artist,
+        artworkUri = artworkUri,
+        source = source,
+    )
+}

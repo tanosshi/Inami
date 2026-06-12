@@ -1,0 +1,58 @@
+package com.tanos.inami.data.impl
+
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+import kotlinx.coroutines.flow.Flow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+internal class SettingsRepositoryImpl @Inject constructor(
+    private val store: SettingsDataStore,
+) : SettingsRepository {
+
+    override fun observeSettings(): Flow<AppSettings> = store.settings
+
+    override suspend fun setNavMode(mode: NavMode) = store.edit { it.setNavMode(mode) }
+    override suspend fun setThemeMode(mode: ThemeMode) = store.edit { it.setThemeMode(mode) }
+    override suspend fun setThemePreset(id: ThemePresetId) = store.edit { it.setThemePreset(id) }
+    override suspend fun setUseDynamicColor(enabled: Boolean) = store.edit { it.setUseDynamicColor(enabled) }
+    override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
+    override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
+    override suspend fun setLauncherIcon(iconId: String) = store.edit { it.setLauncherIcon(iconId) }
+    override suspend fun setAppDisplayNameOverride(name: String?) = store.edit { it.setAppDisplayNameOverride(name) }
+    override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
+    override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }
+    override suspend fun setProgressBarStyle(style: ProgressBarStyle) =
+        store.edit { it.setProgressBarStyle(style) }
+    override suspend fun setFluidProgressEnabled(enabled: Boolean) =
+        store.edit { it.setFluidProgressEnabled(enabled) }
+    override suspend fun setAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setAnimationSpeed(speed) }
+    override suspend fun setVendorAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setVendorAnimationSpeed(speed) }
+    override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
+    override suspend fun setEnabledTabs(tabs: List<LibraryTab>) = store.edit { it.setEnabledTabs(tabs) }
+
+    override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }
+    override suspend fun setPreAmpDb(db: Float) = store.edit { it.setPreAmpDb(db) }
+    override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
+
+    override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
+    override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
+
+    override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
+    override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }
+    override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }
+
+    override suspend fun setScrobblingEnabled(enabled: Boolean) = store.edit { it.setScrobblingEnabled(enabled) }
+}

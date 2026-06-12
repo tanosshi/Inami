@@ -1,0 +1,40 @@
+package com.tanos.inami.database
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
+
+@Database(
+    entities = [
+        SongEntity::class,
+        SongFtsEntity::class,
+        ArtistEntity::class,
+        AlbumEntity::class,
+        GenreEntity::class,
+        SongGenreCrossRef::class,
+        PlaylistEntity::class,
+        PlaylistSongEntity::class,
+        SmartPlaylistEntity::class,
+        PlayEventEntity::class,
+        CommentEntity::class,
+        MetadataCacheEntity::class,
+    ],
+    version = 2,
+    exportSchema = true,
+)
+@TypeConverters(InamiTypeConverters::class)
+abstract class InamiDatabase : RoomDatabase() {
+    abstract fun songDao(): SongDao
+    abstract fun artistDao(): ArtistDao
+    abstract fun albumDao(): AlbumDao
+    abstract fun genreDao(): GenreDao
+    abstract fun playlistDao(): PlaylistDao
+    abstract fun smartPlaylistDao(): SmartPlaylistDao
+    abstract fun playStatsDao(): PlayStatsDao
+    abstract fun commentDao(): CommentDao
+    abstract fun metadataCacheDao(): MetadataCacheDao
+
+    companion object {
+        const val NAME = "inami.db"
+    }
+}

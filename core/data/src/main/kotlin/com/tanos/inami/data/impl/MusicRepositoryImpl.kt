@@ -1,0 +1,119 @@
+package com.tanos.inami.data.impl
+
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
+import com.tanos.inami.model.Genre
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SortOrder
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+internal class MusicRepositoryImpl @Inject constructor(
+    private val songDao: SongDao,
+    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
+) : MusicRepository {
+
+    private val allSongs: Flow<List<SongEntity>> = songDao.observeAll()
+
+    override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
+        allSongs.map { rows -> rows.map { it.toSong() }.sortedWith(comparator(sortOrder)) }
+
+    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
+        allSongs.map { rows ->
+            rows.groupBy { it.album.ifBlank { "Unknown Album" } }
+                .map { (name, tracks) ->
+                    Album(
+                        id = name.hashCode().toLong(),
+                        name = name,
+                        artistId = null,
+                        artistName = tracks.firstOrNull()?.artist.orEmpty(),
+                        year = tracks.firstOrNull { (it.year ?: 0) > 0 }?.year,
+                        artworkUri = tracks.firstNotNullOfOrNull { it.artworkUri },
+                        trackCount = tracks.size,
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        }
+
+    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
+        allSongs.map { rows ->
+            rows.groupBy { it.artist.ifBlank { "Unknown Artist" } }
+                .map { (name, tracks) ->
+                    Artist(
+                        id = name.hashCode().toLong(),
+                        name = name,
+                        albumCount = tracks.map { it.album }.distinct().size,
+                        trackCount = tracks.size,
+                    )
+                }
+                .sortedBy { it.name.lowercase() }
+        }
+
+    override fun observeGenres(): Flow<List<Genre>> =
+        flowOf(emptyList())
+
+    override fun observeSong(songId: Long): Flow<Song?> =
+        allSongs.map { rows -> rows.firstOrNull { it.id == songId }?.toSong() }
+
+    override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
+        allSongs.map { rows ->
+            rows.filter { it.album.ifBlank { "Unknown Album" }.hashCode().toLong() == albumId }
+                .map { it.toSong() }
+        }
+
+    override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
+        allSongs.map { rows ->
+            rows.filter { it.artist.ifBlank { "Unknown Artist" }.hashCode().toLong() == artistId }
+                .map { it.toSong() }
+        }
+
+    override fun observeGenreTracks(genreId: Long): Flow<List<Song>> =
+        flowOf(emptyList())
+
+    override fun search(query: String): Flow<List<Song>> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return flowOf(emptyList())
+        return allSongs.map { rows ->
+            rows.filter {
+                it.title.lowercase().contains(q) ||
+                    it.artist.lowercase().contains(q) ||
+                    it.album.lowercase().contains(q)
+            }.map { it.toSong() }
+        }
+    }
+
+    override suspend fun getSong(songId: Long): Song? = withContext(defaultDispatcher) {
+        allSongs.first().firstOrNull { it.id == songId }?.toSong()
+    }
+
+    private fun comparator(sortOrder: SortOrder): Comparator<Song> = when (sortOrder) {
+        SortOrder.TITLE_ASC -> compareBy { it.title.lowercase() }
+        SortOrder.TITLE_DESC -> compareByDescending { it.title.lowercase() }
+        SortOrder.ARTIST_ASC -> compareBy { it.artist.lowercase() }
+        SortOrder.ARTIST_DESC -> compareByDescending { it.artist.lowercase() }
+        SortOrder.ALBUM_ASC -> compareBy { it.album.lowercase() }
+        SortOrder.ALBUM_DESC -> compareByDescending { it.album.lowercase() }
+        SortOrder.YEAR_ASC -> compareBy { it.year }
+        SortOrder.YEAR_DESC -> compareByDescending { it.year }
+        SortOrder.DURATION_ASC -> compareBy { it.durationMs }
+        SortOrder.DURATION_DESC -> compareByDescending { it.durationMs }
+        SortOrder.DATE_ADDED_DESC,
+        SortOrder.DATE_ADDED_ASC,
+        SortOrder.PLAY_COUNT_DESC,
+        SortOrder.LAST_PLAYED_DESC,
+        -> compareBy { it.title.lowercase() }
+    }
+}
