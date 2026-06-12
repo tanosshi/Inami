@@ -1,0 +1,21 @@
+package com.tanos.inami.database
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "metadata_cache")
+data class MetadataCacheEntity(
+    @PrimaryKey val songId: Long,
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null,
+    val artworkUrl: String? = null,
+    val lyrics: String? = null,
+    val releaseDate: String? = null,
+    val genres: String = "",
+    val artistMbid: String? = null,
+    val artistCountry: String? = null,
+    val sources: String = "",
+    val fetchedAtEpochMs: Long = 0L,
+    val enriched: Boolean = true,
+)

@@ -1,0 +1,29 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RepeatMode
+import kotlinx.coroutines.flow.StateFlow
+
+interface PlayerController {
+    val state: StateFlow<PlaybackState>
+
+    fun setQueue(items: List<MediaItemSpec>, startIndex: Int)
+    fun play()
+    fun pause()
+    fun seekTo(positionMs: Long)
+    fun seekToIndex(index: Int)
+    fun skipToNext()
+    fun skipToPrevious()
+
+    /** Sets the player's repeat mode (OFF/ONE/ALL); mapped onto the Media3 `Player.RepeatMode`. */
+    fun setRepeatMode(mode: RepeatMode)
+
+    fun setShuffleEnabled(enabled: Boolean)
+
+    fun setFavorite(mediaId: Long, favorite: Boolean)
+
+    fun enqueueResolved(spec: MediaItemSpec)
+
+    fun release()
+}

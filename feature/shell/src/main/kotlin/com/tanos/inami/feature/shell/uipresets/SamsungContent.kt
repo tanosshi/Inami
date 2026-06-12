@@ -1,0 +1,552 @@
+package com.tanos.inami.feature.shell.uipresets
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.nav.AlbumDetail
+import kotlinx.coroutines.launch
+
+
+@Composable
+fun SamsungTracksContent(
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val songs = (tracks as? UiState.Content)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        SamsungSortRow(
+            trailing = {
+                IconButton(
+                    onClick = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                    modifier = Modifier.size(46.dp),
+                ) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(24.dp))
+                }
+                FilledIconButton(
+                    onClick = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                    modifier = Modifier.size(46.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color(0xFF2B2B30),
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play all", modifier = Modifier.size(25.dp))
+                }
+            },
+        )
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                items(songs, key = { it.id }) { song ->
+                    SamsungListRow(
+                        title = song.title,
+                        subtitle = song.artist,
+                        artworkUri = song.artworkUri,
+                        onClick = { handoff.playSong(song.id) },
+                    )
+                }
+            }
+            AlphabetIndexStrip(
+                onLetter = { letter ->
+                    val index = songs.indexOfFirst {
+                        it.title.firstOrNull()?.uppercaseChar() == letter
+                    }
+                    if (index >= 0) scope.launch { listState.scrollToItem(index) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun SamsungFoldersContent(
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val foldersState by libraryViewModel.folders.collectAsStateWithLifecycle()
+    val folders = (foldersState as? UiState.Content)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        SamsungSortRow()
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                items(folders, key = { it.path }) { folder ->
+                    SamsungListRow(
+                        title = folder.displayName,
+                        subtitle = folder.path,
+                        artworkUri = null,
+                        onClick = {},
+                    )
+                }
+            }
+            AlphabetIndexStrip(
+                onLetter = { letter ->
+                    val index = folders.indexOfFirst { it.displayName.startsWith(letter, ignoreCase = true) }
+                    if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun SamsungPlaylistsContent(
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenSmartPlaylist: (Long) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    playlistViewModel: PlaylistViewModel = hiltViewModel(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
+    val trackCount = (tracksState as? UiState.Content)?.data.orEmpty().size
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    val headerCount = 2
+    Row(Modifier.fillMaxSize().padding(contentPadding)) {
+        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            item { SamsungSortRow() }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(playlists.take(3).ifEmpty { emptyList() }, key = { "featured-${it.id}" }) { playlist ->
+                        Column(Modifier.width(136.dp).clickable {
+                            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                        }) {
+                            PlaylistArtworkCollage(
+                                artworkUris = playlist.artworkUris,
+                                modifier = Modifier.size(136.dp),
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                            Text(
+                                text = playlist.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(top = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${playlist.trackCount} tracks",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            items(playlists, key = { it.id }) { playlist ->
+                SamsungListRow(
+                    title = playlist.name,
+                    subtitle = "${playlist.trackCount} tracks",
+                    artworkUris = playlist.artworkUris,
+                    onClick = {
+                        if (playlist.isSmart) {
+                            onOpenSmartPlaylist(playlist.id)
+                        } else {
+                            onOpenPlaylist(playlist.id)
+                        }
+                    },
+                )
+            }
+            if (playlists.isEmpty()) {
+                item {
+                    Text(
+                        text = "No playlists yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+        }
+        AlphabetIndexStrip(
+            onLetter = { letter ->
+                val index = playlists.indexOfFirst {
+                    it.name.firstOrNull()?.uppercaseChar() == letter
+                }
+                if (index >= 0) scope.launch { listState.scrollToItem(index + headerCount) }
+            },
+        )
+    }
+}
+
+@Composable
+fun SamsungArtistsContent(
+    onOpenArtist: (String) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
+    val artists = (artistsState as? UiState.Content)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        SamsungSortRow()
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                items(artists, key = { it.id }) { artist ->
+                    SamsungListRow(
+                        title = artist.name,
+                        subtitle = "${artist.albumCount} album | ${artist.trackCount} " +
+                            if (artist.trackCount == 1) "track" else "tracks",
+                        artworkUri = artist.imageUri,
+                        onClick = { onOpenArtist(artist.id.toString()) },
+                    )
+                }
+            }
+            AlphabetIndexStrip(
+                onLetter = { letter ->
+                    val index = artists.indexOfFirst {
+                        it.name.firstOrNull()?.uppercaseChar() == letter
+                    }
+                    if (index >= 0) scope.launch { listState.scrollToItem(index) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun SamsungAlbumsContent(
+    onOpenAlbum: (Long) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    val albums = (albumsState as? UiState.Content)?.data.orEmpty()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        SamsungSortRow()
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            gridItems(albums, key = { it.id }) { album ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenAlbum(album.id) },
+                ) {
+                    ArtworkImage(
+                        model = album.artworkUri,
+                        contentDescription = album.name,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Text(
+                        text = album.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 19.sp,
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    Text(
+                        text = album.artistName,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.55f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SamsungAlbumDetailContent(
+    key: AlbumDetail,
+    onNavigateUp: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    val albumId = key.albumId.toLongOrNull()
+    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
+    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
+        .filter { album != null && it.album == album.name }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onNavigateUp) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                }
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ArtworkImage(
+                    model = album?.artworkUri,
+                    contentDescription = album?.name,
+                    modifier = Modifier.size(196.dp),
+                    shape = RoundedCornerShape(18.dp),
+                )
+                Text(
+                    text = album?.name ?: "Album",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 25.sp,
+                        lineHeight = 31.sp,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    text = listOfNotNull(
+                        album?.artistName,
+                        album?.year?.takeIf { it > 0 }?.toString(),
+                        "${songs.size} tracks",
+                    ).joinToString("  |  "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.58f),
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    IconButton(
+                        onClick = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.width(18.dp))
+                    FilledIconButton(
+                        onClick = { albumId?.let(handoff::playAlbum) },
+                        modifier = Modifier.size(48.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.White,
+                            contentColor = Color.Black,
+                        ),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play album", modifier = Modifier.size(27.dp))
+                    }
+                }
+            }
+        }
+        items(songs, key = { it.id }) { song ->
+            SamsungListRow(
+                title = song.title,
+                subtitle = song.artist,
+                artworkUri = song.artworkUri,
+                onClick = { handoff.playSong(song.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.Sort,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = "Name",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp).weight(1f),
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(27.dp)
+            .padding(vertical = 8.dp, horizontal = 2.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF3A3A3D),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxHeight(),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            ('A'..'Z').forEach { letter ->
+                Box(
+                    modifier = Modifier.clickable { onLetter(letter) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = letter.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.62f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SamsungListRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    artworkUri: String? = null,
+    artworkUris: List<String> = emptyList(),
+) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 18.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (artworkUris.isNotEmpty()) {
+                PlaylistArtworkCollage(
+                    artworkUris = artworkUris,
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            } else {
+                ArtworkImage(
+                    model = artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 20.sp,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                    ),
+                    color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Filled.MoreVert,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.55f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 90.dp, end = 2.dp),
+            color = Color.White.copy(alpha = 0.12f),
+        )
+    }
+}

@@ -1,0 +1,61 @@
+package com.tanos.inami.model
+
+enum class NormalizationMode {
+    OFF,
+    TRACK,
+    ALBUM,
+}
+
+data class AppSettings(
+    val navMode: NavMode = NavMode.TOP_AUXIO,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themePresetId: ThemePresetId = ThemePresetId.DYNAMIC,
+    val useDynamicColor: Boolean = true,
+    val amoledDark: Boolean = true,
+    val customSeedColor: Long? = null,
+    val colorSource: ColorSource = ColorSource.WALLPAPER,
+    val launcherIconId: String = "default",
+    val appDisplayNameOverride: String? = null,
+    val uiPreset: UiPreset = UiPreset.DEFAULT,
+    val appFont: AppFont = AppFont.AUTO,
+    val progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    val fluidProgressEnabled: Boolean = true,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    val cornerRadiusDp: Int? = null,
+    val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
+
+    val normalizationMode: NormalizationMode = NormalizationMode.OFF,
+    val preAmpDb: Float = 0f,
+    val skipSilence: Boolean = false,
+    val sleepTimerFadeOut: Boolean = true,
+
+    val autoEnrichEnabled: Boolean = false,
+    val floatingLyricsEnabled: Boolean = false,
+
+    val downloadTreeUri: String? = null,
+    val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
+    val allowLossyToFlac: Boolean = false,
+    val legalDisclaimerAccepted: Boolean = false,
+
+    val scrobblingEnabled: Boolean = false,
+    val engagePublishEnabled: Boolean = false,
+    val appFunctionsEnabled: Boolean = false,
+)
+
+enum class AppFont {
+    AUTO,
+    SYSTEM,
+    SPOTIFY_CIRCULAR,
+    YOUTUBE_ROBOTO,
+    SAMSUNG_ONE,
+}
+
+enum class ProgressBarStyle {
+    ROUNDED,
+    WAVY,
+    FLAT,
+    SEGMENTED,
+    DOTS,
+    CAPSULE,
+}

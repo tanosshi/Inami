@@ -1,0 +1,48 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.UiPreset
+import kotlinx.coroutines.flow.Flow
+
+interface SettingsRepository {
+    fun observeSettings(): Flow<AppSettings>
+
+    suspend fun setNavMode(mode: NavMode)
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setThemePreset(id: ThemePresetId)
+    suspend fun setUseDynamicColor(enabled: Boolean)
+    suspend fun setAmoledDark(enabled: Boolean)
+    suspend fun setCustomSeedColor(color: Long?)
+    suspend fun setLauncherIcon(iconId: String)
+    suspend fun setAppDisplayNameOverride(name: String?)
+    suspend fun setUiPreset(preset: UiPreset)
+    suspend fun setAppFont(font: AppFont)
+    suspend fun setProgressBarStyle(style: ProgressBarStyle)
+    suspend fun setFluidProgressEnabled(enabled: Boolean)
+    suspend fun setAnimationSpeed(speed: AnimationSpeed)
+    suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)
+    suspend fun setCornerRadiusDp(dp: Int?)
+    suspend fun setEnabledTabs(tabs: List<LibraryTab>)
+
+    suspend fun setNormalizationMode(mode: NormalizationMode)
+    suspend fun setPreAmpDb(db: Float)
+    suspend fun setSkipSilence(enabled: Boolean)
+
+    suspend fun setAutoEnrichEnabled(enabled: Boolean)
+    suspend fun setFloatingLyricsEnabled(enabled: Boolean)
+
+    suspend fun setDownloadTreeUri(uri: String?)
+    suspend fun setDefaultDownloadFormat(format: DownloadFormat)
+    suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
+
+    suspend fun setScrobblingEnabled(enabled: Boolean)
+}

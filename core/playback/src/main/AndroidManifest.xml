@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Foreground media playback (plan/01 §2). FOREGROUND_SERVICE_MEDIA_PLAYBACK is required on
+         API 34+; the base FOREGROUND_SERVICE permission covers API 28+. POST_NOTIFICATIONS is
+         requested at runtime by :app on API 33+ for the MediaStyle notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application>
+        <!-- The single shared Media3 service. Exported so external media controllers
+             (Android Auto, notification, Bluetooth) can bind to the one session.
+             foregroundServiceType="mediaPlayback" maps to FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+             Media3 promotes the service to foreground with this type automatically. -->
+        <service
+            android:name=".InamiPlaybackService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!-- Media-button / headset hardware-key routing (plan/01 "Better headset support").
+             Declared explicitly for robustness; Media3 routes MEDIA_BUTTON intents to the
+             session through this receiver. -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

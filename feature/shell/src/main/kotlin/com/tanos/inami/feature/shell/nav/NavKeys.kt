@@ -1,0 +1,89 @@
+package com.tanos.inami.feature.shell.nav
+
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.model.LibraryTab
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object Home : NavKey
+
+@Serializable
+data object Tracks : NavKey
+
+@Serializable
+data object Albums : NavKey
+
+@Serializable
+data object Artists : NavKey
+
+@Serializable
+data object Playlists : NavKey
+
+@Serializable
+data object Folders : NavKey
+
+@Serializable
+data object Genres : NavKey
+
+@Serializable
+data object Favourites : NavKey
+
+@Serializable
+data object Profile : NavKey
+
+@Serializable
+data object Settings : NavKey
+
+@Serializable
+data object Search : NavKey
+
+@Serializable
+data object Help : NavKey
+
+@Serializable
+data class AlbumDetail(val albumId: String) : NavKey
+
+@Serializable
+data class ArtistDetail(val artistId: String) : NavKey
+
+@Serializable
+data class PlaylistDetail(val id: Long) : NavKey
+
+@Serializable
+data class TagEditor(val songId: Long) : NavKey
+
+@Serializable
+data class SmartPlaylistEditor(val id: Long? = null) : NavKey
+
+@Serializable
+data object MostPlayed : NavKey
+
+@Serializable
+data object FolderPicker : NavKey
+
+@Serializable
+data object Lyrics : NavKey
+
+@Serializable
+data object Streaming : NavKey
+
+@Serializable
+data object ProfileFull : NavKey
+
+fun LibraryTab.toNavKey(): NavKey = when (this) {
+    LibraryTab.HOME -> Home
+    LibraryTab.TRACKS -> Tracks
+    LibraryTab.ALBUMS -> Albums
+    LibraryTab.ARTISTS -> Artists
+    LibraryTab.PLAYLISTS -> Playlists
+    LibraryTab.FOLDERS -> Folders
+    LibraryTab.GENRES -> Genres
+    LibraryTab.FAVOURITES -> Favourites
+}
+
+fun topNavRoutes(tabs: List<LibraryTab>): List<NavKey> =
+    tabs.map(LibraryTab::toNavKey).ifEmpty { TOP_NAV_ROUTES }
+
+val TOP_NAV_ROUTES: List<NavKey> = listOf(Tracks, Albums, Artists, Playlists)
+
+val BOTTOM_NAV_ROUTES: List<NavKey> = listOf(Home, Tracks, Playlists)

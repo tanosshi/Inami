@@ -1,0 +1,19 @@
+plugins {
+    id("inami.android.feature")
+}
+
+android {
+    namespace = "com.tanos.inami.feature.lyrics"
+}
+
+dependencies {
+    implementation(project(":core:metadata"))
+    implementation(project(":core:network"))
+
+    implementation(project(":core:playback"))
+
+    implementation(libs.lifecycle.service)
+
+    implementation(libs.palette)
+    implementation(libs.material.kolor)
+}

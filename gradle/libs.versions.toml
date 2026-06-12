@@ -1,0 +1,216 @@
+[versions]
+# --- Toolchain (grounded: agp-9-upgrade SKILL.md + agp-9-0-0-release-notes compat table) ---
+agp = "9.0.1"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
+kotlin = "2.2.10"              # matches AGP 9.0.1 built-in KGP (compose-compiler plugin tracks this)
+ksp = "2.3.6"                  # KSP new single-version scheme; >= 2.3.6 required by + compatible with AGP 9 built-in Kotlin
+jvmTarget = "21"               # JDK 21 (project toolchain baseline)
+compileSdk = "36"
+minSdk = "26"
+targetSdk = "36"
+
+# --- Compose / UI ---
+composeBom = "2026.04.01"
+activityCompose = "1.10.1"
+# Pinned to the 1.2.0-alpha line: 1.3.0-beta02 requires compileSdk 37 + AGP 9.1.0 (only 36 installed).
+material3Adaptive = "1.2.0-alpha04"
+adaptiveNav3 = "1.2.0-alpha04"        # unused (adaptive-navigation3 only ships >=1.3.0); kept for future
+nav3 = "1.0.0-alpha04"
+lifecycle = "2.9.4"
+lifecycleVmNav3 = "2.11.0-beta02"   # lifecycle-viewmodel-navigation3 only ships on the 2.11.0 train
+glance = "1.1.1"
+windowManager = "1.3.0"
+coil = "3.1.0"
+palette = "1.0.0"
+materialKolor = "2.1.1"
+
+# --- Media3 (single value across all clusters) ---
+media3 = "1.9.0"
+
+# --- DI / async / work ---
+hilt = "2.59.2"                # >= 2.59.2 required by AGP 9 (SKILL.md Step 1)
+hiltExt = "1.2.0"              # hilt-navigation-compose, hilt-work, androidx hilt-compiler
+javaxInject = "1"
+coroutines = "1.10.2"
+workManager = "2.11.2"
+coreKtx = "1.15.0"
+
+# --- Persistence ---
+room = "2.7.2"
+datastore = "1.1.1"
+securityCrypto = "1.1.0-alpha07"
+documentFile = "1.0.1"
+
+# --- Network / serialization ---
+okhttp = "4.12.0"
+retrofit = "2.11.0"
+serialization = "1.7.3"
+
+# --- Metadata / tags / extractors ---
+jaudiotagger = "2.3.15"
+youtubedl = "0.18.1"
+newpipe = "v0.24.6"
+
+# --- Optional (gated, off by default) ---
+engage = "1.5.12"
+appfunctions = "1.0.0-alpha04"
+ossLicenses = "17.5.1"
+
+# --- Testing ---
+junit4 = "4.13.2"
+androidxJunit = "1.2.1"
+testRunner = "1.6.2"
+espresso = "3.6.1"
+robolectric = "4.14"
+mockk = "1.13.13"
+turbine = "1.2.0"
+
+[libraries]
+# Compose (BOM-managed; no versions on BOM members)
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+compose-ui = { module = "androidx.compose.ui:ui" }
+compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+compose-foundation = { module = "androidx.compose.foundation:foundation" }
+compose-material3 = { module = "androidx.compose.material3:material3" }
+compose-material3-window = { module = "androidx.compose.material3:material3-window-size-class" }
+compose-material3-adaptive-navsuite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
+compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+
+# Material 3 Adaptive
+material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
+material3-adaptive-layout = { module = "androidx.compose.material3.adaptive:adaptive-layout", version.ref = "material3Adaptive" }
+material3-adaptive-navigation3 = { module = "androidx.compose.material3.adaptive:adaptive-navigation3", version.ref = "adaptiveNav3" }
+
+# Navigation 3
+nav3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3" }
+nav3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3" }
+lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleVmNav3" }
+
+# Lifecycle
+lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
+
+# Media3 (one shared service)
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
+media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
+media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
+media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
+media3-test-utils = { module = "androidx.media3:media3-test-utils", version.ref = "media3" }
+
+# DI
+hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
+hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
+hilt-navigation-compose = { module = "androidx.hilt:hilt-navigation-compose", version.ref = "hiltExt" }
+hilt-work = { module = "androidx.hilt:hilt-work", version.ref = "hiltExt" }
+androidx-hilt-compiler = { module = "androidx.hilt:hilt-compiler", version.ref = "hiltExt" }
+hilt-android-testing = { module = "com.google.dagger:hilt-android-testing", version.ref = "hilt" }
+
+# javax.inject (DI qualifiers without full Hilt, for pure-JVM/lightweight modules)
+javax-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInject" }
+
+# Coroutines
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutines" }
+coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
+
+# WorkManager
+work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
+work-testing = { module = "androidx.work:work-testing", version.ref = "workManager" }
+
+# Room
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+
+# DataStore / security / SAF
+datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
+documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentFile" }
+
+# Imaging / color
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
+material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+
+# Glance widgets
+glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
+glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
+
+# Window
+window = { module = "androidx.window:window", version.ref = "windowManager" }
+
+# AndroidX core (WindowCompat for edge-to-edge system-bar legibility)
+androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+
+# Network / serialization
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-logging = { module = "com.squareup.okhttp3:logging-interceptor", version.ref = "okhttp" }
+retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
+retrofit-kotlinx-serialization = { module = "com.squareup.retrofit2:converter-kotlinx-serialization", version.ref = "retrofit" }
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+
+# Metadata / extractors (reflection-heavy -> see R8 section of plan/00)
+jaudiotagger = { module = "com.github.Adonai:jaudiotagger", version.ref = "jaudiotagger" }
+youtubedl-android = { module = "io.github.junkfood02.youtubedl-android:library", version.ref = "youtubedl" }
+youtubedl-ffmpeg = { module = "io.github.junkfood02.youtubedl-android:ffmpeg", version.ref = "youtubedl" }
+youtubedl-aria2c = { module = "io.github.junkfood02.youtubedl-android:aria2c", version.ref = "youtubedl" }
+newpipe-extractor = { module = "com.github.teamnewpipe:NewPipeExtractor", version.ref = "newpipe" }
+
+# yt-dlp / NewPipe (JitPack alternates per task brief).
+# TODO: these resolve via JitPack -- add maven("https://jitpack.io") to dependencyResolutionManagement
+#       repositories in settings.gradle.kts before using these aliases (already added there).
+ytdlp-jitpack = { module = "com.github.yausername.youtubedl-android:library", version.ref = "youtubedl" }
+newpipe-extractor-jitpack = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
+
+# Optional (gated)
+engage-core = { module = "com.google.android.engage:engage-core", version.ref = "engage" }
+oss-licenses = { module = "com.google.android.gms:play-services-oss-licenses", version.ref = "ossLicenses" }
+appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
+appfunctions-service = { module = "androidx.appfunctions:appfunctions-service", version.ref = "appfunctions" }
+appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
+
+# Testing
+junit4 = { module = "junit:junit", version.ref = "junit4" }
+androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
+test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
+espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+mockk-android = { module = "io.mockk:mockk-android", version.ref = "mockk" }
+turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
+
+# Build-logic dependencies (convention plugins reference AGP/KGP/KSP via these)
+android-gradlePlugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
+kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
+ksp-gradlePlugin = { module = "com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin", version.ref = "ksp" }
+compose-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
+room-gradlePlugin = { module = "androidx.room:room-gradle-plugin", version.ref = "room" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
+room = { id = "androidx.room", version.ref = "room" }
+
+[bundles]
+compose = ["compose-ui", "compose-foundation", "compose-material3", "compose-material-icons-extended", "compose-ui-tooling-preview"]
+nav3 = ["nav3-runtime", "nav3-ui"]   # lifecycle-viewmodel-navigation3 dropped: only on API-37 2.11.0 train
+media3 = ["media3-exoplayer", "media3-session", "media3-ui", "media3-common", "media3-datasource"]
+room = ["room-runtime", "room-ktx"]
+network = ["okhttp", "okhttp-logging", "retrofit", "retrofit-kotlinx-serialization", "serialization-json"]
+extractors = ["youtubedl-android", "youtubedl-ffmpeg", "youtubedl-aria2c", "newpipe-extractor"]

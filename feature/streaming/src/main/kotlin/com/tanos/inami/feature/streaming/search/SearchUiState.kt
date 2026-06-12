@@ -1,0 +1,25 @@
+package com.tanos.inami.feature.streaming.search
+
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+
+data class SearchUiState(
+    val query: String = "",
+    val phase: SearchPhase = SearchPhase.Idle,
+    val localResults: List<Song> = emptyList(),
+    val resolvingIds: Set<String> = emptySet(),
+    val disclaimerAccepted: Boolean = true,
+    val message: String? = null,
+)
+
+sealed interface SearchPhase {
+    data object Idle : SearchPhase
+
+    data object Loading : SearchPhase
+
+    data object Empty : SearchPhase
+
+    data class Results(val results: List<RemoteTrack>) : SearchPhase
+
+    data class Error(val reason: String) : SearchPhase
+}

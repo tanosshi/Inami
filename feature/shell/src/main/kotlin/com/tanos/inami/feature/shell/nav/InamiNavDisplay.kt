@@ -1,0 +1,183 @@
+package com.tanos.inami.feature.shell.nav
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.entry
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.ui.NavDisplay
+import com.tanos.inami.feature.library.picker.FolderPickerScreen
+import com.tanos.inami.feature.lyrics.LyricsRoute
+import com.tanos.inami.feature.profile.ProfileScreen
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.feature.shell.screens.AlbumDetailScreen
+import com.tanos.inami.feature.shell.screens.AlbumsScreen
+import com.tanos.inami.feature.shell.screens.ArtistDetailScreen
+import com.tanos.inami.feature.shell.screens.ArtistsScreen
+import com.tanos.inami.feature.shell.screens.DetailPlaceholder
+import com.tanos.inami.feature.shell.screens.FavouritesScreen
+import com.tanos.inami.feature.shell.screens.FoldersScreen
+import com.tanos.inami.feature.shell.screens.GenresScreen
+import com.tanos.inami.feature.shell.screens.HomeScreen
+import com.tanos.inami.feature.shell.screens.MostPlayedScreen
+import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
+import com.tanos.inami.feature.shell.screens.PlaylistsScreen
+import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
+import com.tanos.inami.feature.shell.screens.TagEditorScreen
+import com.tanos.inami.feature.shell.screens.TracksScreen
+import com.tanos.inami.feature.shell.settings.SettingsRoute
+
+@Composable
+fun InamiNavDisplay(
+    backStack: TopLevelBackStack,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
+    onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
+    onOpenSettings: () -> Unit = {},
+) {
+    val twoPane = supportsTwoPane()
+    NavDisplay(
+        backStack = backStack.entries,
+        onBack = { backStack.removeLast() },
+        modifier = modifier,
+        entryProvider = entryProvider {
+            entry<Home> {
+                HomeScreen(
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenArtist = onOpenArtist,
+                    onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
+                    onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                    onOpenMostPlayed = { backStack.add(MostPlayed) },
+                    onOpenFolderPicker = { backStack.add(FolderPicker) },
+                    onOpenSettings = onOpenSettings,
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<Tracks> {
+                TracksScreen(
+                    contentPadding = contentPadding,
+                    onOpenFolderPicker = { backStack.add(FolderPicker) },
+                )
+            }
+            entry<Playlists> {
+                PlaylistsScreen(
+                    onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
+                    onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<Folders> { FoldersScreen(contentPadding = contentPadding) }
+            entry<Genres> { GenresScreen(contentPadding = contentPadding) }
+            entry<Favourites> { FavouritesScreen(contentPadding = contentPadding) }
+
+            entry<Albums> {
+                if (twoPane) {
+                    AlbumsTwoPane(contentPadding = contentPadding)
+                } else {
+                    AlbumsScreen(onOpen = onOpenAlbum, contentPadding = contentPadding)
+                }
+            }
+            entry<AlbumDetail> { key ->
+                AlbumDetailScreen(key, contentPadding = contentPadding)
+            }
+
+            entry<Artists> {
+                if (twoPane) {
+                    ArtistsTwoPane(contentPadding = contentPadding)
+                } else {
+                    ArtistsScreen(onOpen = onOpenArtist, contentPadding = contentPadding)
+                }
+            }
+            entry<ArtistDetail> { key ->
+                ArtistDetailScreen(
+                    key = key,
+                    contentPadding = contentPadding,
+                    onNavigateUp = { backStack.removeLast() },
+                )
+            }
+
+            entry<PlaylistDetail> { key ->
+                PlaylistDetailScreen(key, onNavigateUp = { backStack.removeLast() })
+            }
+            entry<TagEditor> { key ->
+                TagEditorScreen(key, onNavigateUp = { backStack.removeLast() })
+            }
+            entry<SmartPlaylistEditor> { key ->
+                SmartPlaylistEditorScreen(key, onNavigateUp = { backStack.removeLast() })
+            }
+            entry<MostPlayed> {
+                MostPlayedScreen(
+                    onNavigateUp = { backStack.removeLast() },
+                    onOpenArtist = onOpenArtist,
+                )
+            }
+            entry<FolderPicker> {
+                FolderPickerScreen(onNavigateUp = { backStack.removeLast() })
+            }
+
+            entry<Settings> { SettingsRoute(contentPadding = contentPadding) }
+            entry<Search> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
+            entry<Help> { HelpScreen(contentPadding = contentPadding) }
+
+            entry<Lyrics> {
+                LyricsRoute(
+                    modifier = Modifier.fillMaxSize(),
+                    onNavigateUp = { backStack.removeLast() },
+                )
+            }
+            entry<Streaming> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
+            entry<ProfileFull> {
+                ProfileScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
+                    onConnectLastFm = onOpenSettings,
+                    onArtistClick = { artistId -> backStack.add(ArtistDetail(artistId)) },
+                )
+            }
+
+            entry<Profile> { HomeScreen(contentPadding = contentPadding) }
+        },
+    )
+}
+
+@Composable
+private fun AlbumsTwoPane(contentPadding: PaddingValues) {
+    var selected by remember { mutableStateOf<AlbumDetail?>(null) }
+    Row(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
+            AlbumsScreen(onOpen = { selected = it }, contentPadding = contentPadding)
+        }
+        Box(modifier = Modifier.weight(0.6f).fillMaxSize()) {
+            val current = selected
+            if (current == null) DetailPlaceholder() else AlbumDetailScreen(current, contentPadding = contentPadding)
+        }
+    }
+}
+
+@Composable
+private fun ArtistsTwoPane(contentPadding: PaddingValues) {
+    var selected by remember { mutableStateOf<ArtistDetail?>(null) }
+    Row(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.weight(0.4f).fillMaxSize()) {
+            ArtistsScreen(onOpen = { selected = it }, contentPadding = contentPadding)
+        }
+        Box(modifier = Modifier.weight(0.6f).fillMaxSize()) {
+            val current = selected
+            if (current == null) DetailPlaceholder() else ArtistDetailScreen(current, contentPadding = contentPadding)
+        }
+    }
+}
+
+@Composable
+private fun HelpScreen(contentPadding: PaddingValues) {
+    HomeScreen(contentPadding = contentPadding)
+}

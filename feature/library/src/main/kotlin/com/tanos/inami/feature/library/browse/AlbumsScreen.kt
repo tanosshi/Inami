@@ -1,0 +1,134 @@
+package com.tanos.inami.feature.library.browse
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.Album
+
+@Composable
+fun AlbumsScreen(
+    onAlbumClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    viewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val state by viewModel.albums.collectAsStateWithLifecycle()
+    AlbumsContent(state = state, onAlbumClick = onAlbumClick, modifier = modifier, contentPadding = contentPadding)
+}
+
+@Composable
+private fun AlbumsContent(
+    state: UiState<List<Album>>,
+    onAlbumClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryStateHost(
+        state = state,
+        emptyMessage = "No albums yet",
+        modifier = modifier,
+    ) { albums ->
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 140.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                end = 12.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 12.dp,
+            ),
+        ) {
+            items(albums, key = { it.id }) { album ->
+                AlbumTile(album = album, onClick = { onAlbumClick(album.id) }, modifier = Modifier.padding(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .clickable(onClick = onClick),
+    ) {
+        ArtworkImage(
+            model = album.artworkUri,
+            contentDescription = album.name,
+            contentScale = ContentScale.Crop,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                    ),
+                )
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+        ) {
+            androidx.compose.foundation.layout.Column {
+                Text(
+                    text = album.artistName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = album.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun AlbumsContentPreview() {
+    InamiTheme {
+        AlbumsContent(
+            state = UiState.Content(
+                listOf(
+                    Album(1, "OutRun", 1, "Kavinsky", 2013, null, 13),
+                    Album(2, "Odyssey", 2, "Home", 2014, null, 10),
+                ),
+            ),
+            onAlbumClick = {},
+        )
+    }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Launch-window theme used before Compose takes over. The runtime UI is Material 3 via
+      InamiTheme (:core:designsystem); this XML theme only styles the very first frame. We base it
+      on the platform DeviceDefault theme so :app needs no com.google.android.material dependency
+      (the project is Compose-M3 only). The DayNight variant is provided in values-v28; this base
+      (minSdk 26..27) uses the light DeviceDefault. Transparent bars keep the frame edge-to-edge.
+    -->
+    <style name="Theme.Inami" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

@@ -1,0 +1,23 @@
+# R8 full mode is ON for release (AGP 9 default). Rules are scoped PER LIBRARY, never package-wide
+# (plan/00 §5; r8-analyzer SKILL.md flags broad rules). Media3/Room/Hilt/Coil/AndroidX ship consumer
+# keep rules — we add none for them (REDUNDANT-RULES guidance).
+
+# --- NewPipeExtractor: service loading + Rhino/JS engine reflection (loaded-by-name pattern) ---
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class org.mozilla.javascript.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.schabi.newpipe.extractor.**
+
+# --- youtubedl-android: JNI / asset-driven Python runtime ---
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
+-keep class com.yausername.aria2c.** { *; }
+
+# --- jaudiotagger: reflective tag-frame instantiation (getDeclaredConstructor pattern) ---
+-keep class org.jaudiotagger.** { *; }
+-dontwarn org.jaudiotagger.**
+-dontwarn java.awt.**            # desktop refs unused on Android (optional-dependency pattern)
+
+# --- kotlinx-serialization: keep generated $serializer companions only (NOT package-wide) ---
+-keepclassmembers,allowshrinking,allowoptimization class **$$serializer { *; }
+-keepclasseswithmembers class com.tanos.inami.**$Companion { *; }

@@ -1,0 +1,38 @@
+plugins {
+    id("inami.android.library")
+    id("inami.android.hilt")
+    alias(libs.plugins.kotlin.serialization)
+}
+
+android {
+    namespace = "com.tanos.inami.data"
+}
+
+dependencies {
+    api(project(":core:model"))
+    api(project(":core:common"))
+    // (defined in :core:metadata) in their signatures, so it must be on the API surface.
+    api(project(":core:metadata"))
+    implementation(project(":core:database"))
+    implementation(project(":core:network"))
+
+    implementation(libs.coroutines.android)
+    implementation(libs.work.runtime)
+    implementation(libs.hilt.work)
+    ksp(libs.hilt.compiler)
+
+    implementation(libs.room.ktx)
+
+    implementation(libs.datastore.preferences)
+    implementation(libs.security.crypto)
+    // SAF DocumentFile tree walk (LibraryScanner) + download copy target.
+    implementation(libs.documentfile)
+    implementation(libs.jaudiotagger)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.bundles.network)
+
+    testImplementation(libs.junit4)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.turbine)
+}

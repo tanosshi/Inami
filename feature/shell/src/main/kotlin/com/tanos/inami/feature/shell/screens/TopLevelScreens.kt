@@ -1,0 +1,482 @@
+package com.tanos.inami.feature.shell.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.LibraryScreen
+import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.Song
+import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScreen
+import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
+import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouritesScreen
+import com.tanos.inami.feature.library.browse.FoldersScreen as LibraryFoldersScreen
+import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
+import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
+import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
+import com.tanos.inami.feature.library.playlist.PlaylistsScreen as LibraryPlaylistsScreen
+import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as LibrarySmartPlaylistEditorScreen
+import com.tanos.inami.feature.library.stats.MostPlayedScreen as LibraryMostPlayedScreen
+import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
+import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.nav.AlbumDetail
+import com.tanos.inami.feature.shell.nav.Albums
+import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.Artists
+import com.tanos.inami.feature.shell.nav.Favourites
+import com.tanos.inami.feature.shell.nav.FolderPicker
+import com.tanos.inami.feature.shell.nav.Folders
+import com.tanos.inami.feature.shell.nav.Genres
+import com.tanos.inami.feature.shell.nav.Home
+import com.tanos.inami.feature.shell.nav.MostPlayed
+import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.Playlists
+import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
+import com.tanos.inami.feature.shell.nav.TagEditor
+import com.tanos.inami.feature.shell.nav.TopLevelBackStack
+import com.tanos.inami.feature.shell.nav.Tracks
+
+
+@Composable
+fun HomeScreen(
+    onSongClick: (Long) -> Unit = {},
+    onOpenAlbum: (AlbumDetail) -> Unit = {},
+    onOpenArtist: (ArtistDetail) -> Unit = {},
+    onOpenPlaylist: (Long) -> Unit = {},
+    onOpenSmartPlaylist: (Long) -> Unit = {},
+    onOpenMostPlayed: () -> Unit = {},
+    onOpenFolderPicker: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryScreen(
+        onSongClick = { songId -> handoff.playSong(songId); onSongClick(songId) },
+        onAlbumClick = { albumId -> onOpenAlbum(AlbumDetail(albumId.toString())) },
+        onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
+        onGenreClick = { /* genres are not a top-level shell destination */ },
+        onFolderClick = { /* folder browse is reached from the library's folders tab */ },
+        onOpenPlaylist = onOpenPlaylist,
+        onOpenSmartPlaylist = onOpenSmartPlaylist,
+        onOpenFolderPicker = onOpenFolderPicker,
+        onOpenMostPlayed = onOpenMostPlayed,
+        onOpenSettings = onOpenSettings,
+        modifier = modifier.fillMaxSize().padding(contentPadding),
+    )
+}
+
+@Composable
+fun TracksScreen(
+    onSongClick: (Long) -> Unit = {},
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenFolderPicker: () -> Unit = {},
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryTracksScreen(
+        onSongClick = { songId -> handoff.playSong(songId); onSongClick(songId) },
+        onShuffle = handoff::shuffleAll,
+        modifier = modifier,
+        contentPadding = contentPadding,
+        onOpenFolderPicker = onOpenFolderPicker,
+    )
+}
+
+@Composable
+fun FoldersScreen(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryFoldersScreen(
+        onFolderClick = { /* folder drill-down is owned by the library's folder browser */ },
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun GenresScreen(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryGenresScreen(
+        onGenreClick = { /* genre detail is not a shell destination yet */ },
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun FavouritesScreen(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryFavouritesScreen(
+        onSongClick = handoff::playSong,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun TabPageContent(
+    route: NavKey,
+    backStack: TopLevelBackStack,
+    contentPadding: PaddingValues = PaddingValues(),
+    onOpenSettings: () -> Unit = {},
+) {
+    when (route) {
+        Home -> HomeScreen(
+            onOpenAlbum = backStack::add,
+            onOpenArtist = backStack::add,
+            onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
+            onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+            onOpenMostPlayed = { backStack.add(MostPlayed) },
+            onOpenFolderPicker = { backStack.add(FolderPicker) },
+            onOpenSettings = onOpenSettings,
+            contentPadding = contentPadding,
+        )
+        Tracks -> TracksScreen(
+            contentPadding = contentPadding,
+            onOpenFolderPicker = { backStack.add(FolderPicker) },
+        )
+        Albums -> AlbumsScreen(onOpen = backStack::add, contentPadding = contentPadding)
+        Artists -> ArtistsScreen(onOpen = backStack::add, contentPadding = contentPadding)
+        Playlists -> PlaylistsScreen(
+            onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
+            onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+            contentPadding = contentPadding,
+        )
+        Folders -> FoldersScreen(contentPadding = contentPadding)
+        Genres -> GenresScreen(contentPadding = contentPadding)
+        Favourites -> FavouritesScreen(contentPadding = contentPadding)
+        else -> TracksScreen(contentPadding = contentPadding)
+    }
+}
+
+@Composable
+fun PlaylistsScreen(
+    onOpenPlaylist: (Long) -> Unit = {},
+    onOpenSmartPlaylist: (Long) -> Unit = {},
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryPlaylistsScreen(
+        onOpenPlaylist = onOpenPlaylist,
+        onOpenSmartPlaylist = onOpenSmartPlaylist,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun AlbumsScreen(
+    onOpen: (AlbumDetail) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryAlbumsScreen(
+        onAlbumClick = { albumId -> onOpen(AlbumDetail(albumId = albumId.toString())) },
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun ArtistsScreen(
+    onOpen: (ArtistDetail) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryArtistsScreen(
+        onArtistClick = { artistId -> onOpen(ArtistDetail(artistId = artistId.toString())) },
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun PlaylistDetailScreen(
+    key: PlaylistDetail,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryPlaylistBuilderScreen(
+        playlistId = key.id,
+        onNavigateUp = onNavigateUp,
+        onSongClick = { songId -> handoff.playSong(songId) },
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+fun TagEditorScreen(
+    key: TagEditor,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LibraryTagEditorScreen(
+        songId = key.songId,
+        onNavigateUp = onNavigateUp,
+        onWritten = onNavigateUp,
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+fun SmartPlaylistEditorScreen(
+    key: SmartPlaylistEditor,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LibrarySmartPlaylistEditorScreen(
+        smartPlaylistId = key.id,
+        onNavigateUp = onNavigateUp,
+        onSaved = onNavigateUp,
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+fun MostPlayedScreen(
+    onNavigateUp: () -> Unit,
+    onOpenArtist: (ArtistDetail) -> Unit,
+    modifier: Modifier = Modifier,
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryMostPlayedScreen(
+        onNavigateUp = onNavigateUp,
+        onSongClick = { songId -> handoff.playSong(songId) },
+        onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+fun AlbumDetailScreen(
+    key: AlbumDetail,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val albumId = key.albumId.toLongOrNull()
+    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
+    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
+        .filter { album != null && it.album == album.name }
+
+    DetailHero(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        artworkUri = album?.artworkUri,
+        circularArt = false,
+        title = album?.name ?: "Album",
+        subtitle = listOfNotNull(
+            album?.artistName?.takeIf { it.isNotBlank() },
+            album?.year?.takeIf { it > 0 }?.toString(),
+            "${songs.size} tracks",
+        ).joinToString(" • "),
+        playLabel = "Play album",
+        playEnabled = albumId != null,
+        onPlay = { albumId?.let(handoff::playAlbum) },
+        songs = songs,
+        onSongClick = handoff::playSong,
+    )
+}
+
+@Composable
+fun ArtistDetailScreen(
+    key: ArtistDetail,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    onNavigateUp: () -> Unit = {},
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val artistId = key.artistId.toLongOrNull()
+    val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
+    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
+        .filter { artist != null && it.artist == artist.name }
+
+    DetailHero(
+        modifier = modifier,
+        contentPadding = contentPadding,
+        artworkUri = artist?.imageUri ?: songs.firstOrNull()?.artworkUri,
+        circularArt = true,
+        title = artist?.name ?: "Artist",
+        subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} tracks",
+        playLabel = "Play all",
+        playEnabled = artistId != null,
+        onPlay = { artistId?.let(handoff::playArtist) },
+        songs = songs,
+        onSongClick = handoff::playSong,
+        listHeading = "Top songs",
+        onNavigateUp = onNavigateUp,
+    )
+}
+
+@Composable
+private fun DetailHero(
+    artworkUri: String?,
+    circularArt: Boolean,
+    title: String,
+    subtitle: String,
+    playLabel: String,
+    playEnabled: Boolean,
+    onPlay: () -> Unit,
+    songs: List<Song>,
+    onSongClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    listHeading: String? = null,
+    onNavigateUp: (() -> Unit)? = null,
+) {
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (onNavigateUp != null) {
+                    IconButton(
+                        onClick = onNavigateUp,
+                        modifier = Modifier.align(Alignment.Start),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                ArtworkImage(
+                    model = artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.size(220.dp),
+                    shape = if (circularArt) CircleShape else RoundedCornerShape(16.dp),
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Button(
+                    onClick = onPlay,
+                    enabled = playEnabled,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.padding(top = 16.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(text = playLabel, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+        }
+        if (listHeading != null && songs.isNotEmpty()) {
+            item {
+                Text(
+                    text = listHeading,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        items(songs, key = { it.id }) { song ->
+            ListItem(
+                modifier = Modifier.clickable { onSongClick(song.id) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                headlineContent = {
+                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                supportingContent = {
+                    Text(
+                        text = song.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                leadingContent = {
+                    ArtworkImage(
+                        model = song.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                },
+            )
+        }
+        if (songs.isEmpty()) {
+            item {
+                Text(
+                    text = "No tracks indexed for this entry yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DetailPlaceholder(modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = "Select an item",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

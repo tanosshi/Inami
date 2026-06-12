@@ -1,0 +1,374 @@
+package com.tanos.inami.feature.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.MiniPlayerBar
+import com.tanos.inami.designsystem.component.ProfileSheetContent
+import com.tanos.inami.feature.library.picker.FolderPickerScreen
+import com.tanos.inami.feature.player.PlayerScreen
+import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
+import com.tanos.inami.feature.shell.nav.Help
+import com.tanos.inami.feature.shell.nav.Home
+import com.tanos.inami.feature.shell.nav.Lyrics
+import com.tanos.inami.feature.shell.nav.ProfileFull
+import com.tanos.inami.feature.shell.nav.Tracks
+import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
+import com.tanos.inami.feature.shell.nav.topNavRoutes
+import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.settings.SettingsRoute
+import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
+import com.tanos.inami.feature.shell.settings.UiPresetRoute
+import com.tanos.inami.feature.shell.shells.TopNavShell
+import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
+import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.SamsungShell
+import com.tanos.inami.feature.shell.uipresets.SpotifyMiniPlayer
+import com.tanos.inami.feature.shell.uipresets.SpotifyPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.SpotifyShell
+import com.tanos.inami.feature.shell.uipresets.YtmMiniPlayer
+import com.tanos.inami.feature.shell.uipresets.YtmPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.YtmShell
+import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.UiPreset
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InamiShell(
+    settings: AppSettings,
+    modifier: Modifier = Modifier,
+    profileViewModel: ProfileViewModel = hiltViewModel(),
+    playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
+) {
+    val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
+    val startRoute = tabs.firstOrNull() ?: Tracks
+    val backStack = rememberTopLevelBackStack(startRoute)
+
+    // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
+    LaunchedEffect(tabs, settings.uiPreset) {
+        when (settings.uiPreset) {
+            UiPreset.DEFAULT -> if (backStack.topLevelRoute !in tabs || backStack.currentTabDepth > 1) {
+                backStack.switchTo(startRoute)
+            }
+            UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> backStack.switchTo(Home)
+            UiPreset.SAMSUNG_MUSIC -> backStack.switchTo(Tracks)
+        }
+    }
+
+    val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
+    val playbackState by playerBarViewModel.state.collectAsStateWithLifecycle()
+
+    var showProfileSheet by rememberSaveable { mutableStateOf(false) }
+    var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showUiPresets by rememberSaveable { mutableStateOf(false) }
+    var showProgressStyles by rememberSaveable { mutableStateOf(false) }
+    var showLibrarySources by rememberSaveable { mutableStateOf(false) }
+    var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
+
+    val showProfileAction = settings.scrobblingEnabled && profileState.isLoggedIn
+    val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
+
+    when (settings.uiPreset) {
+        UiPreset.DEFAULT -> TopNavShell(
+            backStack = backStack,
+            avatarUrl = profileState.avatarUrl,
+            onOpenProfile = { showProfileSheet = true },
+            modifier = modifier.fillMaxSize(),
+            tabs = tabs,
+            showProfileAction = showProfileAction,
+            animationSpeed = settings.animationSpeed,
+            onOpenSettings = { showSettings = true },
+            onOpenSearch = { showSearch = true },
+            miniPlayer = {
+                MiniPlayerBar(
+                    state = playbackState,
+                    onPlayPause = playerBarViewModel::playPause,
+                    onSkipNext = playerBarViewModel::skipNext,
+                    onClick = { showFullPlayer = true },
+                )
+            },
+        )
+
+        UiPreset.SPOTIFY -> SpotifyShell(
+            backStack = backStack,
+            profileLetter = profileLetter,
+            onOpenProfile = { showProfileSheet = true },
+            modifier = modifier.fillMaxSize(),
+            animationSpeed = settings.vendorAnimationSpeed,
+            onOpenSettings = { showSettings = true },
+            onOpenSearch = { showSearch = true },
+            miniPlayer = {
+                SpotifyMiniPlayer(
+                    state = playbackState,
+                    onPlayPause = playerBarViewModel::playPause,
+                    onSkipNext = playerBarViewModel::skipNext,
+                    onClick = { showFullPlayer = true },
+                )
+            },
+        )
+
+        UiPreset.YOUTUBE_MUSIC -> YtmShell(
+            backStack = backStack,
+            avatarUrl = profileState.avatarUrl,
+            profileLetter = profileLetter,
+            onOpenProfile = { showProfileSheet = true },
+            modifier = modifier.fillMaxSize(),
+            showProfileAction = showProfileAction,
+            animationSpeed = settings.vendorAnimationSpeed,
+            onOpenSettings = { showSettings = true },
+            onOpenSearch = { showSearch = true },
+            miniPlayer = {
+                YtmMiniPlayer(
+                    state = playbackState,
+                    onPlayPause = playerBarViewModel::playPause,
+                    onSkipNext = playerBarViewModel::skipNext,
+                    onClick = { showFullPlayer = true },
+                )
+            },
+        )
+
+        UiPreset.SAMSUNG_MUSIC -> SamsungShell(
+            backStack = backStack,
+            modifier = modifier.fillMaxSize(),
+            animationSpeed = settings.animationSpeed,
+            onOpenSettings = { showSettings = true },
+            onOpenSearch = { showSearch = true },
+            miniPlayer = {
+                SamsungMiniPlayer(
+                    state = playbackState,
+                    onPlayPause = playerBarViewModel::playPause,
+                    onSkipNext = playerBarViewModel::skipNext,
+                    onSkipPrevious = playerBarViewModel::skipPrevious,
+                    onClick = { showFullPlayer = true },
+                )
+            },
+        )
+    }
+
+    if (showProfileSheet) {
+        val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showProfileSheet = false },
+            sheetState = profileSheetState,
+        ) {
+            ProfileSheetContent(
+                state = profileState,
+                onViewProfile = {
+                    showProfileSheet = false
+                    backStack.add(ProfileFull)
+                },
+                onSwitchAccount = { /* TODO: account switcher. */ },
+                onSupport = { /* TODO: in-app support / donate sheet. */ },
+                onConfigure = {
+                    showProfileSheet = false
+                    showSettings = true
+                },
+                onSearch = {
+                    showProfileSheet = false
+                    showSearch = true
+                },
+                onHelp = {
+                    showProfileSheet = false
+                    backStack.add(Help)
+                },
+                onSignIn = {
+                    profileViewModel.requestSignIn { _ ->
+                        // TODO: open the authorize URL in a Custom Tab from the host
+                    }
+                },
+            )
+        }
+    }
+
+    if (showFullPlayer) {
+        val playerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetScope = rememberCoroutineScope()
+        val closePlayer: () -> Unit = {
+            sheetScope.launch { playerSheetState.hide() }.invokeOnCompletion {
+                showFullPlayer = false
+            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showFullPlayer = false },
+            sheetState = playerSheetState,
+            // Match the player's own background so over-dragging never exposes a different
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentWindowInsets = { WindowInsets(0) },
+            dragHandle = null,
+            shape = if (settings.uiPreset == UiPreset.SPOTIFY) {
+                RectangleShape
+            } else {
+                RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+            },
+        ) {
+            when (settings.uiPreset) {
+                UiPreset.DEFAULT -> Box(Modifier.fillMaxSize()) {
+                    PlayerScreen(
+                        onNavigateUp = closePlayer,
+                        progressBarStyle = settings.progressBarStyle,
+                        fluidProgressEnabled = settings.fluidProgressEnabled,
+                        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                    )
+                    PlayerSheetPill(
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
+                UiPreset.SPOTIFY -> SpotifyPlayerSheet(
+                    onClose = closePlayer,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpeed = settings.vendorAnimationSpeed,
+                    progressBarStyle = settings.progressBarStyle,
+                    fluidProgressEnabled = settings.fluidProgressEnabled,
+                )
+                UiPreset.YOUTUBE_MUSIC -> YtmPlayerSheet(
+                    onClose = closePlayer,
+                    modifier = Modifier.fillMaxSize(),
+                    animationSpeed = settings.vendorAnimationSpeed,
+                    progressBarStyle = settings.progressBarStyle,
+                    fluidProgressEnabled = settings.fluidProgressEnabled,
+                )
+                UiPreset.SAMSUNG_MUSIC -> SamsungPlayerSheet(
+                    onClose = closePlayer,
+                    progressBarStyle = settings.progressBarStyle,
+                    fluidProgressEnabled = settings.fluidProgressEnabled,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+
+    if (showSettings) {
+        FullScreenOverlay(
+            title = "Settings",
+            onBack = { showSettings = false },
+            centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
+                settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
+        ) { padding ->
+            SettingsRoute(
+                contentPadding = padding,
+                onOpenLibrarySources = { showLibrarySources = true },
+                onConnectLastFm = { showLastFmConnect = true },
+                onOpenUiPresets = { showUiPresets = true },
+                onOpenProgressStyles = { showProgressStyles = true },
+            )
+        }
+    }
+
+    if (showUiPresets) {
+        FullScreenOverlay(title = "UI preset", onBack = { showUiPresets = false }) { padding ->
+            UiPresetRoute(contentPadding = padding)
+        }
+    }
+
+    if (showProgressStyles) {
+        FullScreenOverlay(title = "Progress bar style", onBack = { showProgressStyles = false }) { padding ->
+            ProgressBarStyleRoute(contentPadding = padding)
+        }
+    }
+
+    if (showSearch) {
+        FullScreenOverlay(title = "Search", onBack = { showSearch = false }) { padding ->
+            StreamingScreen(modifier = Modifier.fillMaxSize().padding(padding))
+        }
+    }
+
+    if (showLibrarySources) {
+        BackHandler { showLibrarySources = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            FolderPickerScreen(onNavigateUp = { showLibrarySources = false })
+        }
+    }
+
+    if (showLastFmConnect) {
+        FullScreenOverlay(title = "Last.fm", onBack = { showLastFmConnect = false }) { padding ->
+            LastFmConnectScreen(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                onConnected = { showLastFmConnect = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(top = 8.dp)
+            .size(width = 36.dp, height = 4.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(color),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FullScreenOverlay(
+    title: String,
+    onBack: () -> Unit,
+    centeredTitle: Boolean = false,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Scaffold(
+            topBar = {
+                val navIcon: @Composable () -> Unit = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                if (centeredTitle) {
+                    androidx.compose.material3.CenterAlignedTopAppBar(
+                        title = { Text(title) },
+                        navigationIcon = navIcon,
+                    )
+                } else {
+                    TopAppBar(title = { Text(title) }, navigationIcon = navIcon)
+                }
+            },
+        ) { padding ->
+            content(padding)
+        }
+    }
+}

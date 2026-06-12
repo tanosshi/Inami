@@ -1,0 +1,253 @@
+package com.tanos.inami.playback
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.playback.queue.InamiMediaSourceFactory
+import com.tanos.inami.playback.queue.MediaItemMapper
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@UnstableApi
+@Singleton
+class PlayerControllerImpl @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    @param:ApplicationScope private val appScope: CoroutineScope,
+    @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
+    private val favoritesRepository: FavoritesRepository,
+) : PlayerController {
+
+    private val _state = MutableStateFlow(PlaybackState())
+    override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+
+    private var controller: MediaController? = null
+    private var connectJob: Job? = null
+    private var tickerJob: Job? = null
+    private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
+
+    private val scope = appScope + mainDispatcher
+
+    init {
+        favoritesRepository.observeFavorites()
+            .onEach { ids -> _state.value = _state.value.copy(favoriteSongIds = ids) }
+            .launchIn(scope)
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            pushState(player)
+            manageTicker(player)
+        }
+    }
+
+    private fun ensureConnected(onReady: (MediaController) -> Unit = {}) {
+        controller?.let { onReady(it); return }
+        pendingControllerActions += onReady
+        if (connectJob?.isActive == true) return
+        connectJob = scope.launch {
+            val token = SessionToken(
+                context,
+                ComponentName(context, InamiPlaybackService::class.java),
+            )
+            val future: ListenableFuture<MediaController> =
+                MediaController.Builder(context, token).buildAsync()
+            val c = future.await()
+            controller = c
+            c.addListener(listener)
+            pushState(c)
+            pendingControllerActions.toList().also { pendingControllerActions.clear() }
+                .forEach { action -> action(c) }
+        }
+    }
+
+    override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        ensureConnected { c ->
+            val mediaItems = items.map(MediaItemMapper::fromSpec)
+            val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
+            c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    fun setQueueOfSongs(songs: List<Song>, startIndex: Int) {
+        ensureConnected { c ->
+            val mediaItems = songs.map(MediaItemMapper::fromSong)
+            val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
+            c.setMediaItems(mediaItems, safeIndex, 0L)
+            c.prepare()
+            c.play()
+        }
+    }
+
+    override fun play() = ensureConnected { it.play() }
+
+    override fun pause() = ensureConnected { it.pause() }
+
+    override fun seekTo(positionMs: Long) = ensureConnected { it.seekTo(positionMs) }
+
+    override fun seekToIndex(index: Int) = ensureConnected {
+        if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index)
+    }
+
+    override fun skipToNext() = ensureConnected { it.seekToNextMediaItem() }
+
+    override fun skipToPrevious() = ensureConnected { it.seekToPreviousMediaItem() }
+
+    override fun setRepeatMode(mode: RepeatMode) = ensureConnected {
+        it.repeatMode = mode.toPlayerRepeat()
+    }
+
+    override fun setShuffleEnabled(enabled: Boolean) = ensureConnected {
+        it.shuffleModeEnabled = enabled
+    }
+
+    override fun setFavorite(mediaId: Long, favorite: Boolean) {
+        _state.value = _state.value.copy(
+            favoriteSongIds = _state.value.favoriteSongIds.let {
+                if (favorite) it + mediaId else it - mediaId
+            },
+        )
+        scope.launch { favoritesRepository.setFavorite(mediaId, favorite) }
+    }
+
+    override fun enqueueResolved(spec: MediaItemSpec) {
+        ensureConnected { c ->
+            val item = MediaItemMapper.fromSpec(spec)
+            c.addMediaItem(item)
+            if (c.mediaItemCount == 1) {
+                c.prepare()
+                c.play()
+            }
+        }
+    }
+
+    fun enqueueStream(spec: MediaItemSpec, httpHeaders: Map<String, String>) {
+        ensureConnected { c ->
+            val base = MediaItemMapper.fromSpec(spec.copy(source = SongSource.STREAM))
+            val extras = android.os.Bundle().apply {
+                httpHeaders.forEach { (k, v) ->
+                    putString(InamiMediaSourceFactory.HEADER_PREFIX + k, v)
+                }
+            }
+            val item = base.buildUpon()
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder().setExtras(extras).build(),
+                )
+                .build()
+            c.addMediaItem(item)
+            if (c.mediaItemCount == 1) {
+                c.prepare()
+                c.play()
+            }
+        }
+    }
+
+    override fun release() {
+        tickerJob?.cancel()
+        connectJob?.cancel()
+        scope.launch {
+            controller?.let {
+                it.removeListener(listener)
+                it.release()
+            }
+            controller = null
+        }
+    }
+
+    private fun pushState(player: Player) {
+        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        _state.value = _state.value.copy(
+            currentSong = player.currentMediaItem?.toSong(),
+            queue = items,
+            currentIndex = player.currentMediaItemIndex,
+            isPlaying = player.isPlaying,
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = player.duration.coerceAtLeast(0L),
+            repeatMode = player.repeatMode.toDomainRepeat(),
+            shuffleEnabled = player.shuffleModeEnabled,
+        )
+    }
+
+    private fun manageTicker(player: Player) {
+        if (player.isPlaying) {
+            if (tickerJob?.isActive == true) return
+            tickerJob = scope.launch {
+                while (isActive) {
+                    withContext(mainDispatcher) {
+                        _state.value = _state.value.copy(
+                            positionMs = player.currentPosition.coerceAtLeast(0L),
+                            durationMs = player.duration.coerceAtLeast(0L),
+                        )
+                    }
+                    delay(POSITION_POLL_MS)
+                }
+            }
+        } else {
+            tickerJob?.cancel()
+            tickerJob = null
+        }
+    }
+
+    private fun MediaItem.toSong(): Song {
+        val md = mediaMetadata
+        return Song(
+            id = mediaId.toLongOrNull() ?: mediaId.hashCode().toLong(),
+            title = md.title?.toString().orEmpty(),
+            artist = md.artist?.toString().orEmpty(),
+            album = md.albumTitle?.toString().orEmpty(),
+            durationMs = 0L, // authoritative duration comes from the player, not the item.
+            trackNumber = md.trackNumber ?: 0,
+            year = md.recordingYear ?: 0,
+            artworkUri = md.artworkUri?.toString(),
+            sourceUri = localConfiguration?.uri?.toString().orEmpty(),
+            source = MediaItemMapper.sourceOf(this),
+        )
+    }
+
+    private fun Int.toDomainRepeat(): RepeatMode = when (this) {
+        Player.REPEAT_MODE_ONE -> RepeatMode.ONE
+        Player.REPEAT_MODE_ALL -> RepeatMode.ALL
+        else -> RepeatMode.OFF
+    }
+
+    private fun RepeatMode.toPlayerRepeat(): Int = when (this) {
+        RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+        RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+    }
+
+    private companion object {
+        const val POSITION_POLL_MS = 500L
+    }
+}

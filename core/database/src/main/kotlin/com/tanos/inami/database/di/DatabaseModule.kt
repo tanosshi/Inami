@@ -1,0 +1,52 @@
+package com.tanos.inami.database.di
+
+import android.content.Context
+import androidx.room.Room
+import com.tanos.inami.database.ALL_MIGRATIONS
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.ArtistDao
+import com.tanos.inami.database.CommentDao
+import com.tanos.inami.database.GenreDao
+import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.PlaylistDao
+import com.tanos.inami.database.SmartPlaylistDao
+import com.tanos.inami.database.SongDao
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+
+    @Provides
+    @Singleton
+    fun provideInamiDatabase(@ApplicationContext context: Context): InamiDatabase =
+        Room.databaseBuilder(context, InamiDatabase::class.java, InamiDatabase.NAME)
+            .addMigrations(*ALL_MIGRATIONS)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+
+    @Provides fun provideSongDao(db: InamiDatabase): SongDao = db.songDao()
+
+    @Provides fun provideArtistDao(db: InamiDatabase): ArtistDao = db.artistDao()
+
+    @Provides fun provideAlbumDao(db: InamiDatabase): AlbumDao = db.albumDao()
+
+    @Provides fun provideGenreDao(db: InamiDatabase): GenreDao = db.genreDao()
+
+    @Provides fun providePlaylistDao(db: InamiDatabase): PlaylistDao = db.playlistDao()
+
+    @Provides fun provideSmartPlaylistDao(db: InamiDatabase): SmartPlaylistDao = db.smartPlaylistDao()
+
+    @Provides fun providePlayStatsDao(db: InamiDatabase): PlayStatsDao = db.playStatsDao()
+
+    @Provides fun provideCommentDao(db: InamiDatabase): CommentDao = db.commentDao()
+
+    @Provides fun provideMetadataCacheDao(db: InamiDatabase): MetadataCacheDao = db.metadataCacheDao()
+}

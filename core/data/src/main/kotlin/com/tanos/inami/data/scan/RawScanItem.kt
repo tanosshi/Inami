@@ -1,0 +1,39 @@
+package com.tanos.inami.data.scan
+
+import com.tanos.inami.database.SongEntity
+
+internal data class RawScanItem(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val trackNumber: Int,
+    val year: Int,
+    val sourceUri: String,
+    val artworkUri: String?,
+    val dateModifiedSec: Long,
+    val sizeBytes: Long,
+    val trackGainDb: Double? = null,
+    val albumGainDb: Double? = null,
+    val genre: String? = null,
+) {
+    val diffKey: String get() = "$sourceUri|$dateModifiedSec|$sizeBytes"
+
+    fun toEntity(): SongEntity = SongEntity(
+        id = id,
+        mediaUri = sourceUri,
+        displayName = title,
+        title = title,
+        artist = artist,
+        album = album,
+        durationMs = durationMs,
+        trackNumber = trackNumber,
+        year = year,
+        dateModifiedSec = dateModifiedSec,
+        sizeBytes = sizeBytes,
+        artworkUri = artworkUri,
+        trackGainDb = trackGainDb,
+        albumGainDb = albumGainDb,
+    )
+}

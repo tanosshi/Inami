@@ -1,0 +1,169 @@
+package com.tanos.inami.feature.player
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.model.ProgressBarStyle
+import kotlin.math.PI
+import kotlin.math.sin
+
+@Composable
+fun PlaybackProgressBar(
+    progress: Float,
+    onProgressChange: (Float) -> Unit,
+    onProgressChangeFinished: (Float) -> Unit,
+    style: ProgressBarStyle,
+    activeColor: Color,
+    inactiveColor: Color,
+    fluid: Boolean = true,
+    isScrubbing: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val fraction = progress.coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = if (fluid && !isScrubbing) tween(durationMillis = 950) else tween(0),
+        label = "playbackProgress",
+    )
+    var lastDragFraction by remember { mutableFloatStateOf(fraction) }
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(36.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onProgressChangeFinished((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        lastDragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        onProgressChange(lastDragFraction)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        lastDragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                        onProgressChange(lastDragFraction)
+                    },
+                    onDragEnd = { onProgressChangeFinished(lastDragFraction) },
+                )
+            },
+    ) {
+        val centerY = size.height / 2f
+        val activeX = size.width * animatedFraction
+        when (style) {
+            ProgressBarStyle.ROUNDED -> {
+                drawLine(inactiveColor, Offset(0f, centerY), Offset(size.width, centerY), 7.dp.toPx(), StrokeCap.Round)
+                drawLine(activeColor, Offset(0f, centerY), Offset(activeX, centerY), 7.dp.toPx(), StrokeCap.Round)
+                drawCircle(activeColor, 7.dp.toPx(), Offset(activeX, centerY))
+            }
+            ProgressBarStyle.WAVY -> {
+                drawLine(inactiveColor, Offset(0f, centerY), Offset(size.width, centerY), 3.dp.toPx(), StrokeCap.Round)
+                val path = Path().apply {
+                    moveTo(0f, centerY)
+                    var x = 0f
+                    while (x <= activeX) {
+                        val y = centerY + sin((x / 22.dp.toPx()) * PI * 2).toFloat() * 5.dp.toPx()
+                        lineTo(x, y)
+                        x += 2.dp.toPx()
+                    }
+                }
+                drawPath(path, activeColor, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+                drawCircle(activeColor, 5.dp.toPx(), Offset(activeX, centerY))
+            }
+            ProgressBarStyle.FLAT -> {
+                drawRect(inactiveColor, Offset(0f, centerY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
+                drawRect(activeColor, Offset(0f, centerY - 2.dp.toPx()), Size(activeX, 4.dp.toPx()))
+            }
+            ProgressBarStyle.SEGMENTED -> {
+                val gap = 4.dp.toPx()
+                val segment = (size.width - gap * 11) / 12f
+                repeat(12) { index ->
+                    val left = index * (segment + gap)
+                    drawRoundRect(
+                        color = if (left < activeX) activeColor else inactiveColor,
+                        topLeft = Offset(left, centerY - 4.dp.toPx()),
+                        size = Size(segment, 8.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx()),
+                    )
+                }
+            }
+            ProgressBarStyle.DOTS -> {
+                repeat(18) { index ->
+                    val x = size.width * index / 17f
+                    drawCircle(
+                        color = if (x <= activeX) activeColor else inactiveColor,
+                        radius = if (x <= activeX) 3.5.dp.toPx() else 2.5.dp.toPx(),
+                        center = Offset(x, centerY),
+                    )
+                }
+            }
+            ProgressBarStyle.CAPSULE -> {
+                val radius = 7.dp.toPx()
+                drawLine(
+                    inactiveColor,
+                    Offset(radius, centerY),
+                    Offset(size.width - radius, centerY),
+                    radius * 2f,
+                    StrokeCap.Round,
+                )
+                if (activeX > 0f) {
+                    drawLine(
+                        activeColor,
+                        Offset(radius, centerY),
+                        Offset(activeX.coerceAtLeast(radius), centerY),
+                        radius * 2f,
+                        StrokeCap.Round,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PlaybackProgressBarPreview() {
+    InamiTheme {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            ProgressBarStyle.entries.forEach { style ->
+                PlaybackProgressBar(
+                    progress = 0.4f,
+                    onProgressChange = {},
+                    onProgressChangeFinished = {},
+                    style = style,
+                    activeColor = MaterialTheme.colorScheme.primary,
+                    inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
+                )
+            }
+        }
+    }
+}
