@@ -18,6 +18,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -105,6 +106,10 @@ import coil3.compose.AsyncImagePainter
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
+import com.tanos.inami.feature.lyrics.LyricsUiState
+import com.tanos.inami.feature.lyrics.LyricsViewModel
+import com.tanos.inami.feature.lyrics.YoutubeLyricsHeader
+import com.tanos.inami.feature.lyrics.YoutubeLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
@@ -469,65 +474,87 @@ fun YtmPlayerSheet(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(gradientTop, gradientBottom)))
+            .background(
+                Brush.verticalGradient(
+                    if (lyricsExpanded) {
+                        listOf(Color(0xFF171717), Color(0xFF171717))
+                    } else {
+                        listOf(gradientTop, gradientBottom)
+                    },
+                ),
+            )
             .statusBarsPadding()
-            .padding(horizontal = 28.dp),
+            .then(
+                if (lyricsExpanded) {
+                    Modifier
+                } else {
+                    Modifier.padding(horizontal = 28.dp)
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .padding(top = 18.dp)
-                .size(width = 36.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        AnimatedVisibility(
+            visible = !lyricsExpanded,
+            enter = fadeIn(),
+            exit = fadeOut(),
         ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
-            }
-            Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier.background(
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
-                    RoundedCornerShape(18.dp),
-                ),
-            ) {
-                Text(
-                    text = "Song",
-                    style = MaterialTheme.typography.labelLarge,
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
                     modifier = Modifier
-                        .background(
-                            MaterialTheme.colorScheme.surfaceContainerHighest,
-                            RoundedCornerShape(18.dp),
-                        )
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(top = 18.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)),
                 )
-                Text(
-                    text = "Video",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier
-                        .background(
-                            Color.Transparent,
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Row(
+                        modifier = Modifier.background(
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
                             RoundedCornerShape(18.dp),
+                        ),
+                    ) {
+                        Text(
+                            text = "Song",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    RoundedCornerShape(18.dp),
+                                )
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                        onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
-                    )
+                        Text(
+                            text = "Video",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .background(
+                                    Color.Transparent,
+                                    RoundedCornerShape(18.dp),
+                                )
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    var menuOpen by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
+                                onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -678,62 +705,55 @@ fun YtmPlayerSheet(
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         ) {
+            val lyricsViewModel: LyricsViewModel = hiltViewModel()
+            val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
+            val positionMs by lyricsViewModel.positionMs.collectAsStateWithLifecycle()
+            val progressiveGlow by lyricsViewModel.progressiveLyricGlowEnabled.collectAsStateWithLifecycle()
+
             Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ArtworkImage(
-                            model = song?.artworkUri,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            shape = RoundedCornerShape(4.dp),
-                        )
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text(song?.title ?: "Nothing is playing", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                song?.artist.orEmpty(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        TextButton(onClick = { lyricsExpanded = false }) { Text("PLAYER") }
-                    }
-                    EmbeddedLyricsPanel(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        textColor = MaterialTheme.colorScheme.onSurface,
-                        accentColor = MaterialTheme.colorScheme.onSurface,
-                        containerColor = Color.Black.copy(alpha = 0.30f),
-                    )
+                YoutubeLyricsHeader(
+                    state = lyricsState,
+                    onTogglePlayPause = lyricsViewModel::onTogglePlayPause,
+                    onNavigateUp = { lyricsExpanded = false },
+                )
+                YoutubeLyricsPanel(
+                    state = lyricsState,
+                    positionMs = positionMs,
+                    onSeek = lyricsViewModel::onSeek,
+                    onLoad = lyricsViewModel::onLoad,
+                    progressiveGlow = progressiveGlow,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 8.dp)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, dragAmount ->
-                        if (dragAmount < -6f) lyricsExpanded = true
-                        else if (dragAmount > 6f) lyricsExpanded = false
-                    }
-                },
-            horizontalArrangement = Arrangement.SpaceEvenly,
+        AnimatedVisibility(
+            visible = !lyricsExpanded,
+            enter = fadeIn(),
+            exit = fadeOut(),
         ) {
-            TextButton(onClick = {}) { Text("UP NEXT") }
-            TextButton(onClick = { lyricsExpanded = !lyricsExpanded }) {
-                Text(
-                    text = "LYRICS",
-                    color = if (lyricsExpanded) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = 8.dp)
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures { _, dragAmount ->
+                            if (dragAmount < -6f) lyricsExpanded = true
+                            else if (dragAmount > 6f) lyricsExpanded = false
+                        }
                     },
-                )
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                TextButton(onClick = {}) { Text("UP NEXT") }
+                TextButton(onClick = { lyricsExpanded = true }) {
+                    Text(
+                        text = "LYRICS",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = {}) { Text("RELATED") }
             }
-            TextButton(onClick = {}) { Text("RELATED") }
         }
     }
 

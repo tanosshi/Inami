@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -62,6 +63,8 @@ class LyricsViewModel @Inject constructor(
                             songId = song.id,
                             title = song.title,
                             artist = song.artist,
+                            artworkUri = song.artworkUri,
+                            isPlaying = playback.isPlaying,
                             isLoading = transientState.loadingSongId == song.id,
                             errorMessage = transientState.errorForSongId
                                 ?.takeIf { transientState.errorSongId == song.id },
@@ -78,6 +81,16 @@ class LyricsViewModel @Inject constructor(
                     onLoad()
                 }
             }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.observeSettings()
+                .map { Triple(it.themeMode, it.themePresetId, it.uiPreset) }
+                .distinctUntilChanged()
+                .drop(1)
+                .collectLatest {
+                    onLoad()
+                }
         }
     }
 
@@ -113,6 +126,14 @@ class LyricsViewModel @Inject constructor(
 
     fun onSeek(positionMs: Long) {
         playerController.seekTo(positionMs)
+    }
+
+    fun onTogglePlayPause() {
+        if (playerController.state.value.isPlaying) {
+            playerController.pause()
+        } else {
+            playerController.play()
+        }
     }
 
     private data class TransientState(

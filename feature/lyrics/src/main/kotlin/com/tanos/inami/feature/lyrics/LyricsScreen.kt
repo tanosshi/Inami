@@ -1,40 +1,67 @@
 package com.tanos.inami.feature.lyrics
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.designsystem.component.InamiTopBar
+import coil3.compose.AsyncImage
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 
@@ -52,6 +79,7 @@ fun LyricsRoute(
         positionMs = positionMs,
         onSeek = viewModel::onSeek,
         onLoad = viewModel::onLoad,
+        onTogglePlayPause = viewModel::onTogglePlayPause,
         onNavigateUp = onNavigateUp,
         progressiveGlow = progressiveGlow,
         modifier = modifier,
@@ -64,63 +92,294 @@ fun LyricsScreen(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     onLoad: () -> Unit,
+    onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
     progressiveGlow: Boolean = false,
 ) {
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            InamiTopBar(
-                title = state.title.ifBlank { "Lyrics" },
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(YoutubeHeaderColor),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            YoutubeLyricsHeader(
+                state = state,
+                onTogglePlayPause = onTogglePlayPause,
                 onNavigateUp = onNavigateUp,
             )
-        },
-    ) { innerPadding ->
-        when (val lyrics = state.lyrics) {
-            is Lyrics.Synced -> SyncedLyricsView(
-                lines = lyrics.lines,
+            YoutubeLyricsPanel(
+                state = state,
                 positionMs = positionMs,
                 onSeek = onSeek,
-                contentPadding = innerPadding,
-                progressiveGlow = progressiveGlow,
-            )
-
-            is Lyrics.Plain -> PlainLyricsView(
-                text = lyrics.text,
-                contentPadding = innerPadding,
-            )
-
-            Lyrics.Instrumental -> CenteredLabel(
-                label = "Instrumental",
-                modifier = Modifier.padding(innerPadding),
-            )
-
-            Lyrics.None -> LoadLyricsPrompt(
-                isLoading = state.isLoading,
-                canLoad = state.canLoad,
-                errorMessage = state.errorMessage,
                 onLoad = onLoad,
-                modifier = Modifier.padding(innerPadding),
+                progressiveGlow = progressiveGlow,
+                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
 @Composable
-private fun SyncedLyricsView(
+fun YoutubeLyricsPanel(
+    state: LyricsUiState,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+    onLoad: () -> Unit,
+    modifier: Modifier = Modifier,
+    progressiveGlow: Boolean = false,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+            .background(YoutubePanelColor),
+    ) {
+        AsyncImage(
+            model = state.artworkUri,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(110.dp)
+                .alpha(0.24f),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to Color.Black.copy(alpha = 0.34f),
+                            0.20f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            1f to YoutubeHeaderColor.copy(alpha = 0.78f),
+                        ),
+                    ),
+                ),
+        )
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            YoutubeTabs()
+            Box(modifier = Modifier.weight(1f)) {
+                when (val lyrics = state.lyrics) {
+                    is Lyrics.Synced -> SyncedLyricsView(
+                        lines = lyrics.lines,
+                        positionMs = positionMs,
+                        onSeek = onSeek,
+                        contentPadding = PaddingValues(bottom = 124.dp),
+                        progressiveGlow = progressiveGlow,
+                    )
+
+                    is Lyrics.Plain -> PlainLyricsView(
+                        text = lyrics.text,
+                        contentPadding = PaddingValues(bottom = 124.dp),
+                    )
+
+                    Lyrics.Instrumental -> CenteredLabel(label = "Instrumental")
+
+                    Lyrics.None -> LoadLyricsPrompt(
+                        isLoading = state.isLoading,
+                        canLoad = state.canLoad,
+                        errorMessage = state.errorMessage,
+                        onLoad = onLoad,
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(148.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, YoutubeHeaderColor.copy(alpha = 0.94f)),
+                    ),
+                ),
+        )
+        ShareButton(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 28.dp),
+        )
+    }
+}
+
+@Composable
+fun YoutubeLyricsHeader(
+    state: LyricsUiState,
+    onTogglePlayPause: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onNavigateUp: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = state.artworkUri,
+            contentDescription = null,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            contentScale = ContentScale.Crop,
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = state.title,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = state.artist,
+                fontSize = 13.sp,
+                color = Color.White.copy(alpha = 0.62f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onTogglePlayPause,
+            modifier = Modifier.size(40.dp),
+        ) {
+            YoutubePlaybackGlyph(isPlaying = state.isPlaying)
+        }
+    }
+}
+
+@Composable
+private fun YoutubePlaybackGlyph(
+    isPlaying: Boolean,
+) {
+    if (isPlaying) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(2) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(22.dp)
+                        .background(Color.White),
+                )
+            }
+        }
+    } else {
+        Icon(
+            imageVector = Icons.Default.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(32.dp),
+        )
+    }
+}
+
+@Composable
+fun YoutubeTabs(
+    modifier: Modifier = Modifier,
+) {
+    var selectedTabIndex by remember { mutableIntStateOf(1) }
+    val tabs = listOf("UP NEXT", "LYRICS", "RELATED")
+
+    TabRow(
+        selectedTabIndex = selectedTabIndex,
+        containerColor = Color.Transparent,
+        contentColor = Color.White,
+        divider = {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Color.White.copy(alpha = 0.12f)),
+            )
+        },
+        indicator = { tabPositions ->
+            if (selectedTabIndex < tabPositions.size) {
+                TabRowDefaults.SecondaryIndicator(
+                    Modifier
+                        .tabIndicatorOffset(tabPositions[selectedTabIndex])
+                        .padding(horizontal = 1.dp),
+                    color = Color.White,
+                    height = 3.dp,
+                )
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(79.dp)
+            .padding(top = 2.dp, start = 16.dp, end = 16.dp),
+    ) {
+        tabs.forEachIndexed { index, title ->
+            Tab(
+                selected = selectedTabIndex == index,
+                onClick = { selectedTabIndex = index },
+                text = {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selectedTabIndex == index) Color.White else Color.White.copy(alpha = 0.58f),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+fun ShareButton(
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = { /* Handle share */ },
+        shape = CircleShape,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = Color.White,
+            contentColor = Color.Black,
+        ),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.AutoMirrored.Outlined.Reply,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { scaleX = -1f },
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Share", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun SyncedLyricsView(
     lines: List<LyricLine>,
     positionMs: Long,
     onSeek: (Long) -> Unit,
     contentPadding: PaddingValues,
     progressiveGlow: Boolean = false,
 ) {
-    val activeIndex = remember(positionMs, lines) { activeLineIndex(lines, positionMs) }
+    val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
+    val activeIndex = remember(positionMs, visibleLines) { activeLineIndex(visibleLines, positionMs) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(activeIndex, lines.size) {
-        if (lines.isNotEmpty()) {
-            listState.animateScrollToItem(activeIndex, scrollOffset = -240)
+    LaunchedEffect(activeIndex, visibleLines.size) {
+        if (visibleLines.isNotEmpty()) {
+            listState.animateScrollToItem(activeIndex, scrollOffset = -160)
         }
     }
 
@@ -130,26 +389,28 @@ private fun SyncedLyricsView(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        itemsIndexed(lines, key = { index, line -> "$index:${line.startMs}" }) { index, line ->
+        itemsIndexed(visibleLines, key = { index, line -> "$index:${line.startMs}" }) { index, line ->
             val isActive = index == activeIndex
             val lineAlpha by animateFloatAsState(
-                targetValue = if (isActive) 1f else 0.45f,
+                targetValue = if (isActive) 1f else 0.32f,
                 label = "lyricAlpha",
             )
-            val baseColor = MaterialTheme.colorScheme.onSurface
+            val baseColor = if (isActive) Color.White else Color.White.copy(alpha = 0.82f)
             val glowColor = MaterialTheme.colorScheme.primary
-            val dimColor = MaterialTheme.colorScheme.onSurfaceVariant
+            val dimColor = Color.White.copy(alpha = 0.5f)
             val rowModifier = Modifier
                 .fillMaxWidth()
                 .alpha(lineAlpha)
                 .clickable { onSeek(line.startMs) }
-                .padding(horizontal = 24.dp, vertical = 6.dp)
+                .padding(horizontal = 22.dp)
+
             if (progressiveGlow && isActive) {
-                val nextStartMs = lines.getOrNull(index + 1)?.startMs
+                val nextStartMs = visibleLines.getOrNull(index + 1)?.startMs
                 val progress = lineProgress(line, nextStartMs, positionMs)
                 Text(
                     text = buildGlowingLine(line.text, progress, glowColor, dimColor),
-                    style = MaterialTheme.typography.headlineSmall,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Start,
                     modifier = rowModifier,
@@ -158,8 +419,9 @@ private fun SyncedLyricsView(
                 Text(
                     text = line.text,
                     color = baseColor,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Start,
                     modifier = rowModifier,
                 )
@@ -180,8 +442,8 @@ internal fun lineProgress(line: LyricLine, nextStartMs: Long?, positionMs: Long)
 private fun buildGlowingLine(
     text: String,
     progress: Float,
-    glowColor: androidx.compose.ui.graphics.Color,
-    dimColor: androidx.compose.ui.graphics.Color,
+    glowColor: Color,
+    dimColor: Color,
 ) = buildAnnotatedString {
     if (text.isEmpty()) {
         append(text)
@@ -197,7 +459,7 @@ private fun buildGlowingLine(
 }
 
 @Composable
-private fun PlainLyricsView(
+fun PlainLyricsView(
     text: String,
     contentPadding: PaddingValues,
 ) {
@@ -206,18 +468,22 @@ private fun PlainLyricsView(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 32.dp, vertical = 20.dp),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White.copy(alpha = 0.8f),
         )
     }
 }
 
+private val YoutubeHeaderColor = Color(0xFF171717)
+private val YoutubePanelColor = Color(0xFF575454)
+
 @Composable
-private fun CenteredLabel(
+fun CenteredLabel(
     label: String,
     modifier: Modifier = Modifier,
 ) {
@@ -225,13 +491,13 @@ private fun CenteredLabel(
         Text(
             text = label,
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Color.White.copy(alpha = 0.5f),
         )
     }
 }
 
 @Composable
-private fun LoadLyricsPrompt(
+fun LoadLyricsPrompt(
     isLoading: Boolean,
     canLoad: Boolean,
     errorMessage: String?,
@@ -247,21 +513,28 @@ private fun LoadLyricsPrompt(
             Text(
                 text = "No lyrics yet",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color.White,
                 textAlign = TextAlign.Center,
             )
-            if (errorMessage != null) {
+            errorMessage?.let {
                 Text(
-                    text = errorMessage,
+                    text = it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                 )
             }
             if (isLoading) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = Color.White)
             } else {
-                Button(onClick = onLoad, enabled = canLoad) {
+                Button(
+                    onClick = onLoad,
+                    enabled = canLoad,
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black,
+                    ),
+                ) {
                     Text("Load lyrics")
                 }
             }
