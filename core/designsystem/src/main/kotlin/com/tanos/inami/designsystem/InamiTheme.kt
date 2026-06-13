@@ -128,9 +128,10 @@ private val YouTubeFamily = FontFamily(
     Font(R.font.ytm_roboto_bold, FontWeight.Bold),
 )
 private val SamsungFamily = FontFamily(
-    Font(R.font.samsung_one_bold, FontWeight.Normal),
-    Font(R.font.samsung_one_bold, FontWeight.SemiBold),
-    Font(R.font.samsung_one_bold, FontWeight.Bold),
+    Font(R.font.spotify_circular_regular, FontWeight.Normal),
+    Font(R.font.spotify_circular_medium, FontWeight.Medium),
+    Font(R.font.spotify_circular_medium, FontWeight.SemiBold),
+    Font(R.font.spotify_circular_bold, FontWeight.Bold),
 )
 
 private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): Typography {

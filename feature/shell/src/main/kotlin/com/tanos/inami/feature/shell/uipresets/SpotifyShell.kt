@@ -92,10 +92,20 @@ fun SpotifyShell(
                 Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                     miniPlayer()
                 }
+                if (atRoot) Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.12f)),
+                            ),
+                        ),
+                )
                 if (atRoot) NavigationBar(
                     modifier = Modifier.background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
+                            listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.18f)),
                         ),
                     ),
                     containerColor = Color.Transparent,
@@ -233,7 +243,9 @@ private fun SpotifyHomeScreen(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier
+                .padding(start = 16.dp, top = 16.dp)
+                .horizontalScroll(rememberScrollState()),
         ) {
             Box(
                 modifier = Modifier

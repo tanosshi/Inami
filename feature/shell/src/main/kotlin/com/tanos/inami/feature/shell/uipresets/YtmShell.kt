@@ -9,12 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.Genres
@@ -74,36 +72,22 @@ fun YtmShell(
         topBar = {
             if (atRoot) TopAppBar(
                 title = {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                        )
-                        Text(
-                            text = " Inami",
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = "Inami",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 },
                 actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Cast, contentDescription = "Cast")
-                    }
                     IconButton(onClick = { searchMode = true }) {
                         Icon(Icons.Filled.Search, contentDescription = "Search")
                     }
-                    if (showProfileAction) {
-                        IconButton(onClick = onOpenProfile) {
-                            ArtworkImage(
-                                model = avatarUrl?.takeUnless { it.isEmpty() },
-                                contentDescription = "Profile ($profileLetter)",
-                                modifier = Modifier.size(30.dp),
-                                shape = CircleShape,
-                            )
-                        }
+                    IconButton(onClick = onOpenProfile) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 },
             )

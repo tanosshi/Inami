@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ScanState
-import com.tanos.inami.data.metadata.MetadataEnrichWorker
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.player.SleepTimerSheet
@@ -87,6 +86,7 @@ fun SettingsRoute(
     onConnectLastFm: () -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
+    onOpenMetadataInspector: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -162,11 +162,14 @@ fun SettingsRoute(
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = profileViewModel::signOut,
             onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
+            onProgressiveLyricGlowChange = viewModel::setProgressiveLyricGlowEnabled,
+            onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
+            onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
+            onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
+            onPlayerTopShowLyricsChange = viewModel::setPlayerTopShowLyrics,
+            onPlayerTopShowQueueChange = viewModel::setPlayerTopShowQueue,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
-            onEnrichNow = {
-                MetadataEnrichWorker.enqueue(context)
-                viewModel.notify("Metadata enrichment started in the background")
-            },
+            onEnrichNow = onOpenMetadataInspector,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
             onExportBackup = { backupExporter.launch("inami-backup.json") },
             onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
@@ -212,6 +215,12 @@ fun SettingsScreen(
     onConnectLastFm: () -> Unit = {},
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
+    onProgressiveLyricGlowChange: (Boolean) -> Unit = {},
+    onPlayerCommentButtonChange: (Boolean) -> Unit = {},
+    onPlayerTopShowBackChange: (Boolean) -> Unit = {},
+    onPlayerTopShowSleepTimerChange: (Boolean) -> Unit = {},
+    onPlayerTopShowLyricsChange: (Boolean) -> Unit = {},
+    onPlayerTopShowQueueChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
     onEnrichNow: () -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
@@ -306,6 +315,39 @@ fun SettingsScreen(
             }
         }
 
+        SettingsSection("Player") {
+            SwitchRow(
+                title = "Comment button on player",
+                subtitle = "Show a comment button next to the favorite icon.",
+                checked = settings.playerCommentButtonEnabled,
+                onCheckedChange = onPlayerCommentButtonChange,
+            )
+            SwitchRow(
+                title = "Show back button",
+                subtitle = "Show the back button in the player top bar.",
+                checked = settings.playerTopShowBack,
+                onCheckedChange = onPlayerTopShowBackChange,
+            )
+            SwitchRow(
+                title = "Show sleep timer",
+                subtitle = "Show the sleep timer action in the player top bar.",
+                checked = settings.playerTopShowSleepTimer,
+                onCheckedChange = onPlayerTopShowSleepTimerChange,
+            )
+            SwitchRow(
+                title = "Show lyrics button",
+                subtitle = "Show the lyrics action in the player top bar.",
+                checked = settings.playerTopShowLyrics,
+                onCheckedChange = onPlayerTopShowLyricsChange,
+            )
+            SwitchRow(
+                title = "Show queue button",
+                subtitle = "Show the queue action in the player top bar.",
+                checked = settings.playerTopShowQueue,
+                onCheckedChange = onPlayerTopShowQueueChange,
+            )
+        }
+
         SettingsSection("Library") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -335,20 +377,26 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Run enrichment now", style = MaterialTheme.typography.bodyLarge)
+                    Text("Metadata inspector", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Immediately fetch missing metadata for the whole library.",
+                        text = "Open the verbose inspector to see which fields each song has and refresh them.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = onEnrichNow) { Text("Enrich now") }
+                Button(onClick = onEnrichNow) { Text("Inspect") }
             }
             SwitchRow(
                 title = "Floating lyrics",
                 subtitle = "Show synced lyrics in an overlay window.",
                 checked = settings.floatingLyricsEnabled,
                 onCheckedChange = onFloatingLyricsChange,
+            )
+            SwitchRow(
+                title = "Progressive lyric glow",
+                subtitle = "A lyric line glows across its words as the next line approaches.",
+                checked = settings.progressiveLyricGlowEnabled,
+                onCheckedChange = onProgressiveLyricGlowChange,
             )
         }
 
@@ -495,7 +543,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column(
@@ -507,13 +555,25 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             }
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 4.dp),
             )
-            content()
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    content()
+                }
+            }
         }
     }
 }

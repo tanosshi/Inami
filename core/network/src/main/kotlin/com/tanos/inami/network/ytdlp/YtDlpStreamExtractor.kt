@@ -7,6 +7,8 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpResult
+import com.tanos.inami.network.expiryFromUrl
+import com.tanos.inami.network.streamPlaybackHeaders
 import javax.inject.Inject
 
 class YtDlpStreamExtractor @Inject constructor(
@@ -38,8 +40,8 @@ class YtDlpStreamExtractor @Inject constructor(
             mimeType = null,
             bitrateKbps = audioBitrateKbps,
             isLossless = audioCodec?.contains("flac", ignoreCase = true) == true,
-            httpHeaders = emptyMap(),
-            expiresAtMillis = null,
+            httpHeaders = streamPlaybackHeaders(),
+            expiresAtMillis = expiryFromUrl(resolvedUrl),
             backend = StreamSource.YT_DLP,
         )
     }

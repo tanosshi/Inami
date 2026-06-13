@@ -6,6 +6,7 @@ enum class ThemePresetId {
     PLAYFUL_PINK,
     SPOTIFY_REPLICA,
     SHARP_DARK,
+    SAMSUNG_MUSIC,
 }
 
 data class ThemePreset(

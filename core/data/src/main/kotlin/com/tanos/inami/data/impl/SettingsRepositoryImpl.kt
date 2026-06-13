@@ -49,6 +49,12 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
+    override suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean) = store.edit { it.setProgressiveLyricGlow(enabled) }
+    override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
+    override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }
+    override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = store.edit { it.setPlayerTopSleep(enabled) }
+    override suspend fun setPlayerTopShowLyrics(enabled: Boolean) = store.edit { it.setPlayerTopLyrics(enabled) }
+    override suspend fun setPlayerTopShowQueue(enabled: Boolean) = store.edit { it.setPlayerTopQueue(enabled) }
 
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }

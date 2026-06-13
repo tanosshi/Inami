@@ -23,6 +23,12 @@ fun PlayerScreen(
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
+    commentButtonEnabled: Boolean = false,
+    onOpenComments: () -> Unit = {},
+    showBack: Boolean = true,
+    showSleepTimer: Boolean = true,
+    showLyrics: Boolean = true,
+    showQueue: Boolean = true,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -32,6 +38,12 @@ fun PlayerScreen(
         uiState = uiState,
         showSleepSheet = showSleepSheet,
         onShowSleepSheetChange = { showSleepSheet = it },
+        commentButtonEnabled = commentButtonEnabled,
+        onOpenComments = onOpenComments,
+        showBack = showBack,
+        showSleepTimer = showSleepTimer,
+        showLyrics = showLyrics,
+        showQueue = showQueue,
         onPlayPause = viewModel::playPause,
         onSkipNext = viewModel::skipToNext,
         onSkipPrevious = viewModel::skipToPrevious,
@@ -74,6 +86,12 @@ internal fun PlayerScreenContent(
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
+    commentButtonEnabled: Boolean = false,
+    onOpenComments: () -> Unit = {},
+    showBack: Boolean = true,
+    showSleepTimer: Boolean = true,
+    showLyrics: Boolean = true,
+    showQueue: Boolean = true,
 ) {
     NowPlayingScreen(
         state = uiState,
@@ -90,6 +108,12 @@ internal fun PlayerScreenContent(
         onCycleRepeat = onCycleRepeat,
         onToggleLike = onToggleLike,
         onOpenSleepTimer = { onShowSleepSheetChange(true) },
+        commentButtonEnabled = commentButtonEnabled,
+        onOpenComments = onOpenComments,
+        showBack = showBack,
+        showSleepTimer = showSleepTimer,
+        showLyricsAction = showLyrics,
+        showQueue = showQueue,
         modifier = modifier,
     )
 

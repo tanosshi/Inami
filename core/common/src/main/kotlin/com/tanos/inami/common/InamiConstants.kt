@@ -3,6 +3,12 @@ package com.tanos.inami.common
 object InamiConstants {
     const val USER_AGENT = "Inami/1.0 ( https://github.com/tanos/inami )"
 
+    const val BROWSER_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
+    const val YOUTUBE_ORIGIN = "https://www.youtube.com"
+
     /** Foreground-service notification channel id for the single Media3 playback service. */
     const val PLAYBACK_CHANNEL_ID = "inami_playback"
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
@@ -130,6 +131,12 @@ fun NowPlayingScreen(
     fluidProgressEnabled: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
     currentLyric: String? = rememberCurrentLyricLine(),
+    commentButtonEnabled: Boolean = false,
+    onOpenComments: () -> Unit = {},
+    showBack: Boolean = true,
+    showSleepTimer: Boolean = true,
+    showLyricsAction: Boolean = true,
+    showQueue: Boolean = true,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(lyricsAvailable) {
@@ -143,36 +150,42 @@ fun NowPlayingScreen(
             InamiTopBar(
                 title = "",
                 modifier = Modifier.padding(top = 8.dp),
-                onNavigateUp = onNavigateUp,
+                onNavigateUp = if (showBack) onNavigateUp else null,
                 actions = {
                     val sleepLabel = state.sleepTimer.remainingLabel()
-                    IconButton(onClick = onOpenSleepTimer) {
-                        Icon(
-                            imageVector = Icons.Filled.Bedtime,
-                            contentDescription = "Sleep timer",
-                            tint = if (state.sleepTimerActive) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                    if (showSleepTimer) {
+                        IconButton(onClick = onOpenSleepTimer) {
+                            Icon(
+                                imageVector = Icons.Filled.Bedtime,
+                                contentDescription = "Sleep timer",
+                                tint = if (state.sleepTimerActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                     }
-                    IconButton(onClick = { showLyrics = !showLyrics }) {
-                        Icon(
-                            imageVector = Icons.Filled.Lyrics,
-                            contentDescription = if (showLyrics) "Hide lyrics" else "Show lyrics",
-                            tint = if (showLyrics) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                    if (showLyricsAction) {
+                        IconButton(onClick = { showLyrics = !showLyrics }) {
+                            Icon(
+                                imageVector = Icons.Filled.Lyrics,
+                                contentDescription = if (showLyrics) "Hide lyrics" else "Show lyrics",
+                                tint = if (showLyrics) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                     }
-                    IconButton(onClick = onOpenQueue) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = "Open queue",
-                        )
+                    if (showQueue) {
+                        IconButton(onClick = onOpenQueue) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                contentDescription = "Open queue",
+                            )
+                        }
                     }
                     if (sleepLabel != null && state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running) {
                         Text(
@@ -271,6 +284,15 @@ fun NowPlayingScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                if (commentButtonEnabled) {
+                    IconButton(onClick = onOpenComments) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Comment,
+                            contentDescription = "Comments",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleLike) {
                     Icon(

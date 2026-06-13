@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.PlaybackState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,7 @@ import javax.inject.Inject
 class LyricsViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val playerController: PlayerController,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(TransientState())
@@ -37,6 +39,12 @@ class LyricsViewModel @Inject constructor(
             .map { it.positionMs }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    val progressiveLyricGlowEnabled: StateFlow<Boolean> =
+        settingsRepository.observeSettings()
+            .map { it.progressiveLyricGlowEnabled }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val uiState: StateFlow<LyricsUiState> =
         combine(

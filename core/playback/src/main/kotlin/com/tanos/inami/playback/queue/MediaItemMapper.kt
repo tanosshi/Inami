@@ -15,6 +15,8 @@ object MediaItemMapper {
     const val EXTRA_ALBUM_GAIN_DB = "com.tanos.inami.ALBUM_GAIN_DB"
     const val EXTRA_TRACK_GAIN_DB = "com.tanos.inami.TRACK_GAIN_DB"
     const val EXTRA_TRACK_PEAK = "com.tanos.inami.TRACK_PEAK"
+    const val EXTRA_STREAM_SOURCE_URL = "com.tanos.inami.STREAM_SOURCE_URL"
+    const val EXTRA_STREAM_BACKEND = "com.tanos.inami.STREAM_BACKEND"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -35,6 +37,8 @@ object MediaItemMapper {
                             spec.httpHeaders.forEach { (name, value) ->
                                 putString(InamiMediaSourceFactory.HEADER_PREFIX + name, value)
                             }
+                            spec.sourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
+                            spec.sourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it) }
                         },
                     )
                     .build(),
@@ -42,6 +46,12 @@ object MediaItemMapper {
             .setMediaMetadata(metadata)
             .build()
     }
+
+    fun streamSourceUrlOf(item: MediaItem): String? =
+        item.requestMetadata.extras?.getString(EXTRA_STREAM_SOURCE_URL)
+
+    fun streamBackendOf(item: MediaItem): String? =
+        item.requestMetadata.extras?.getString(EXTRA_STREAM_BACKEND)
 
     fun fromSong(song: Song): MediaItem {
         val metadata = MediaMetadata.Builder()

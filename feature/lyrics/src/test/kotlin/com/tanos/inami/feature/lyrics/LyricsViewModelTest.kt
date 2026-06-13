@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
@@ -13,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -47,7 +50,7 @@ class LyricsViewModelTest {
         val lyrics = MutableStateFlow<Lyrics>(Lyrics.None)
         val repo = FakeLyricsRepository(lyrics)
         val controller = FakePlayerController(PlaybackState(currentSong = song))
-        val vm = LyricsViewModel(repo, controller)
+        val vm = LyricsViewModel(repo, controller, FakeSettingsRepository())
 
         vm.uiState.test {
             assertEquals(Lyrics.None, awaitItem().lyrics)
@@ -64,7 +67,7 @@ class LyricsViewModelTest {
             loadResult = InamiResult.Error(IllegalStateException("offline")),
         )
         val controller = FakePlayerController(PlaybackState(currentSong = song))
-        val vm = LyricsViewModel(repo, controller)
+        val vm = LyricsViewModel(repo, controller, FakeSettingsRepository())
 
         vm.uiState.test {
             assertEquals(Lyrics.None, awaitItem().lyrics)
@@ -79,7 +82,7 @@ class LyricsViewModelTest {
     @Test
     fun `onSeek delegates to player controller`() {
         val controller = FakePlayerController(PlaybackState(currentSong = song))
-        val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller)
+        val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller, FakeSettingsRepository())
         vm.onSeek(12_345L)
         assertEquals(12_345L, controller.lastSeekMs)
     }
@@ -87,7 +90,7 @@ class LyricsViewModelTest {
     @Test
     fun `no current song yields empty state`() = runTest(dispatcher) {
         val controller = FakePlayerController(PlaybackState(currentSong = null))
-        val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller)
+        val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller, FakeSettingsRepository())
         vm.uiState.test {
             val state = awaitItem()
             assertNull(state.songId)
@@ -120,6 +123,42 @@ class LyricsViewModelTest {
         override fun setShuffleEnabled(enabled: Boolean) = Unit
         override fun setFavorite(mediaId: Long, favorite: Boolean) = Unit
         override fun enqueueResolved(spec: MediaItemSpec) = Unit
+        override fun reResolveCurrentStream() = Unit
         override fun release() = Unit
+    }
+
+    private class FakeSettingsRepository : SettingsRepository {
+        override fun observeSettings(): Flow<AppSettings> = flowOf(AppSettings())
+        override suspend fun setNavMode(mode: com.tanos.inami.model.NavMode) = Unit
+        override suspend fun setThemeMode(mode: com.tanos.inami.model.ThemeMode) = Unit
+        override suspend fun setThemePreset(id: com.tanos.inami.model.ThemePresetId) = Unit
+        override suspend fun setUseDynamicColor(enabled: Boolean) = Unit
+        override suspend fun setAmoledDark(enabled: Boolean) = Unit
+        override suspend fun setCustomSeedColor(color: Long?) = Unit
+        override suspend fun setLauncherIcon(iconId: String) = Unit
+        override suspend fun setAppDisplayNameOverride(name: String?) = Unit
+        override suspend fun setUiPreset(preset: com.tanos.inami.model.UiPreset) = Unit
+        override suspend fun setAppFont(font: com.tanos.inami.model.AppFont) = Unit
+        override suspend fun setProgressBarStyle(style: com.tanos.inami.model.ProgressBarStyle) = Unit
+        override suspend fun setFluidProgressEnabled(enabled: Boolean) = Unit
+        override suspend fun setAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
+        override suspend fun setVendorAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
+        override suspend fun setCornerRadiusDp(dp: Int?) = Unit
+        override suspend fun setEnabledTabs(tabs: List<com.tanos.inami.model.LibraryTab>) = Unit
+        override suspend fun setNormalizationMode(mode: com.tanos.inami.model.NormalizationMode) = Unit
+        override suspend fun setPreAmpDb(db: Float) = Unit
+        override suspend fun setSkipSilence(enabled: Boolean) = Unit
+        override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
+        override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
+        override suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean) = Unit
+        override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
+        override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
+        override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit
+        override suspend fun setPlayerTopShowLyrics(enabled: Boolean) = Unit
+        override suspend fun setPlayerTopShowQueue(enabled: Boolean) = Unit
+        override suspend fun setDownloadTreeUri(uri: String?) = Unit
+        override suspend fun setDefaultDownloadFormat(format: com.tanos.inami.model.DownloadFormat) = Unit
+        override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = Unit
+        override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit
     }
 }
