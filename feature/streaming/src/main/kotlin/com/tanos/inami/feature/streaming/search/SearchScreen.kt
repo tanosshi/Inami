@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteTrack
@@ -129,5 +131,26 @@ private fun SearchScaffoldContent(
                 showBackendBadge = showBackendBadge,
             )
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SearchScaffoldContentPreview() {
+    InamiTheme {
+        SearchScaffoldContent(
+            state = SearchUiState(
+                query = "TWICE",
+                phase = SearchPhase.Idle
+            ),
+            onQueryChange = {},
+            onClearQuery = {},
+            onOpenDownloads = {},
+            onPlay = {},
+            onPlayLocal = {},
+            onEnqueue = {},
+            onDownload = { _, _ -> },
+            showBackendBadge = false
+        )
     }
 }

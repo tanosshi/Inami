@@ -57,11 +57,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 
@@ -539,5 +541,32 @@ fun LoadLyricsPrompt(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LyricsScreenPreview() {
+    val sampleLines = listOf(
+        LyricLine(0L, "I'm feeling like my heart is hollow"),
+        LyricLine(4000L, "I'm feeling like I'm not whole"),
+        LyricLine(8000L, "And I'm falling in a deep black hole")
+    )
+    val state = LyricsUiState(
+        lyrics = Lyrics.Synced(sampleLines),
+        title = "Moonlight Sunrise",
+        artist = "TWICE",
+        artworkUri = null,
+        isPlaying = true
+    )
+    InamiTheme {
+        LyricsScreen(
+            state = state,
+            positionMs = 2000L,
+            onSeek = {},
+            onLoad = {},
+            onTogglePlayPause = {},
+            progressiveGlow = true
+        )
     }
 }

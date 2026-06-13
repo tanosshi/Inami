@@ -7,12 +7,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +42,21 @@ fun FavouritesScreen(
         else -> t
     }
 
+    FavouritesContent(
+        state = state,
+        onSongClick = onSongClick,
+        modifier = modifier,
+        contentPadding = contentPadding
+    )
+}
+
+@Composable
+private fun FavouritesContent(
+    state: UiState<List<Song>>,
+    onSongClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
     LibraryStateHost(
         state = state,
         emptyMessage = "No favourites yet",
@@ -69,4 +88,19 @@ class FavouritesViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = emptySet(),
             )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FavouritesContentPreview() {
+    val sampleSongs = listOf(
+        Song(1, "Resonance", "Home", "Odyssey", 212_000, sourceUri = "content://1", source = SongSource.LOCAL),
+        Song(2, "Nightcall", "Kavinsky", "OutRun", 257_000, sourceUri = "content://2", source = SongSource.LOCAL)
+    )
+    InamiTheme {
+        FavouritesContent(
+            state = UiState.Content(sampleSongs),
+            onSongClick = {}
+        )
+    }
 }

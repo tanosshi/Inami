@@ -26,15 +26,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.StatItem
 import com.tanos.inami.feature.profile.component.ArtistFanBoard
 import com.tanos.inami.feature.profile.component.EnergyScoreGauge
 import com.tanos.inami.feature.profile.component.TagCloud
+import com.tanos.inami.feature.profile.viewmodel.FanBoardUiState
 import com.tanos.inami.feature.profile.viewmodel.FanBoardViewModel
+import com.tanos.inami.feature.profile.viewmodel.ProfileScreenUiState
 import com.tanos.inami.feature.profile.viewmodel.ProfileViewModel
 import com.tanos.inami.model.ProfileUiState
 
@@ -51,6 +55,29 @@ fun ProfileScreen(
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
     val fanBoardState by fanBoardViewModel.uiState.collectAsStateWithLifecycle()
 
+    ProfileContent(
+        uiState = uiState,
+        fanBoardState = fanBoardState,
+        onOpenGenreRecs = onOpenGenreRecs,
+        onConnectLastFm = onConnectLastFm,
+        onTagClick = onTagClick,
+        onArtistClick = onArtistClick,
+        onUpload = { artist, uri -> fanBoardViewModel.saveUpload(artist, uri) },
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ProfileContent(
+    uiState: ProfileScreenUiState,
+    fanBoardState: FanBoardUiState,
+    onOpenGenreRecs: () -> Unit,
+    onConnectLastFm: () -> Unit,
+    onTagClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit,
+    onUpload: (String, Uri) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -89,7 +116,7 @@ fun ProfileScreen(
         SectionTitle("Artists")
         ArtistFanBoard(
             images = fanBoardState.images,
-            onUpload = { artist: String, uri: Uri -> fanBoardViewModel.saveUpload(artist, uri) },
+            onUpload = onUpload,
             onArtistClick = onArtistClick,
             modifier = Modifier.heightIn(max = 520.dp),
         )
@@ -152,4 +179,29 @@ private fun SectionTitle(text: String) {
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface,
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProfileContentPreview() {
+    val sampleProfile = ProfileUiState(
+        username = "tanos",
+        isLoggedIn = true,
+        scrobblesToday = 42,
+        totalScrobbles = 128433,
+        artistCount = 1204,
+        albumCount = 3011,
+        trackCount = 9877
+    )
+    InamiTheme {
+        ProfileContent(
+            uiState = ProfileScreenUiState(profile = sampleProfile),
+            fanBoardState = FanBoardUiState(),
+            onOpenGenreRecs = {},
+            onConnectLastFm = {},
+            onTagClick = {},
+            onArtistClick = {},
+            onUpload = { _, _ -> }
+        )
+    }
 }

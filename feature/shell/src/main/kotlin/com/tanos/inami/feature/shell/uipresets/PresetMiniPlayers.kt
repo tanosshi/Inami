@@ -28,17 +28,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.ThemePresetId
 
 
 @Composable
 fun SpotifyMiniPlayer(
     state: PlaybackState,
     onPlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,7 +114,6 @@ fun SpotifyMiniPlayer(
 fun YtmMiniPlayer(
     state: PlaybackState,
     onPlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -214,5 +217,88 @@ fun SamsungMiniPlayer(
                 Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", modifier = Modifier.size(26.dp))
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SpotifyMiniPlayerPreview() {
+    val sampleSong = Song(
+        id = 1L,
+        title = "Moonlight",
+        artist = "Kali Uchis",
+        album = "Red Moon in Venus",
+        durationMs = 180_000L,
+        sourceUri = "content://media/1",
+        artworkUri = null,
+    )
+    val sampleState = PlaybackState(
+        currentSong = sampleSong,
+        isPlaying = true,
+        positionMs = 45_000L,
+        durationMs = 180_000L
+    )
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.SPOTIFY_REPLICA), darkTheme = true) {
+        SpotifyMiniPlayer(
+            state = sampleState,
+            onPlayPause = {},
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun YtmMiniPlayerPreview() {
+    val sampleSong = Song(
+        id = 1L,
+        title = "Moonlight",
+        artist = "Kali Uchis",
+        album = "Red Moon in Venus",
+        durationMs = 180_000L,
+        sourceUri = "content://media/1",
+        artworkUri = null,
+    )
+    val sampleState = PlaybackState(
+        currentSong = sampleSong,
+        isPlaying = true,
+        positionMs = 45_000L,
+        durationMs = 180_000L
+    )
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.YOUTUBE_MUSIC), darkTheme = true) {
+        YtmMiniPlayer(
+            state = sampleState,
+            onPlayPause = {},
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SamsungMiniPlayerPreview() {
+    val sampleSong = Song(
+        id = 1L,
+        title = "Moonlight",
+        artist = "Kali Uchis",
+        album = "Red Moon in Venus",
+        durationMs = 180_000L,
+        sourceUri = "content://media/1",
+        artworkUri = null,
+    )
+    val sampleState = PlaybackState(
+        currentSong = sampleSong,
+        isPlaying = true,
+        positionMs = 45_000L,
+        durationMs = 180_000L
+    )
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.SAMSUNG_MUSIC), darkTheme = true) {
+        SamsungMiniPlayer(
+            state = sampleState,
+            onPlayPause = {},
+            onSkipNext = {},
+            onSkipPrevious = {},
+            onClick = {}
+        )
     }
 }

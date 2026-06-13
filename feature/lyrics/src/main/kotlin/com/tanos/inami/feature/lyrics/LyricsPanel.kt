@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,9 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 
 @Composable
@@ -43,6 +47,29 @@ fun EmbeddedLyricsPanel(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
 
+    EmbeddedLyricsContent(
+        state = state,
+        positionMs = positionMs,
+        onSeek = viewModel::onSeek,
+        onLoad = viewModel::onLoad,
+        textColor = textColor,
+        accentColor = accentColor,
+        containerColor = containerColor,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun EmbeddedLyricsContent(
+    state: LyricsUiState,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+    onLoad: () -> Unit,
+    modifier: Modifier = Modifier,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -54,7 +81,7 @@ fun EmbeddedLyricsPanel(
                 positionMs = positionMs,
                 textColor = textColor,
                 accentColor = accentColor,
-                onSeek = viewModel::onSeek,
+                onSeek = onSeek,
             )
 
             is Lyrics.Plain -> Column(
@@ -83,7 +110,7 @@ fun EmbeddedLyricsPanel(
                     color = textColor.copy(alpha = 0.7f),
                     textAlign = TextAlign.Center,
                 )
-                TextButton(onClick = viewModel::onLoad, enabled = state.canLoad) {
+                TextButton(onClick = onLoad, enabled = state.canLoad) {
                     Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
                 }
             }
@@ -152,6 +179,25 @@ private fun CenteredHint(text: String, textColor: Color) {
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = textColor.copy(alpha = 0.7f),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EmbeddedLyricsContentPreview() {
+    val sampleLines = listOf(
+        LyricLine(0L, "First line of the song"),
+        LyricLine(5000L, "Second line is here"),
+        LyricLine(10000L, "Third line follows")
+    )
+    InamiTheme {
+        EmbeddedLyricsContent(
+            state = LyricsUiState(lyrics = Lyrics.Synced(sampleLines)),
+            positionMs = 6000L,
+            onSeek = {},
+            onLoad = {},
+            modifier = Modifier.height(300.dp)
         )
     }
 }

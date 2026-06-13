@@ -22,6 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.AlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen
@@ -47,12 +51,53 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    val tabs = LibraryTab.entries
-    var selected by remember { mutableStateOf(LibraryTab.TRACKS) }
-
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchActive by viewModel.searchActive.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+
+    LibraryContent(
+        searchQuery = query,
+        searchActive = searchActive,
+        searchResults = searchResults,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        onSearchActiveChange = viewModel::onSearchActiveChange,
+        onSongClick = onSongClick,
+        onOpenPlaylist = onOpenPlaylist,
+        onOpenSmartPlaylist = onOpenSmartPlaylist,
+        onOpenFolderPicker = onOpenFolderPicker,
+        onOpenMostPlayed = onOpenMostPlayed,
+        onOpenSettings = onOpenSettings,
+        modifier = modifier,
+        tracksTab = { TracksScreen(onSongClick = onSongClick, viewModel = viewModel) },
+        albumsTab = { AlbumsScreen(onAlbumClick = onAlbumClick, viewModel = viewModel) },
+        artistsTab = { ArtistsScreen(onArtistClick = onArtistClick, viewModel = viewModel) },
+        genresTab = { GenresScreen(onGenreClick = onGenreClick, viewModel = viewModel) },
+        foldersTab = { FoldersScreen(onFolderClick = onFolderClick, viewModel = viewModel) }
+    )
+}
+
+@Composable
+private fun LibraryContent(
+    searchQuery: String,
+    searchActive: Boolean,
+    searchResults: UiState<List<Song>>,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchActiveChange: (Boolean) -> Unit,
+    onSongClick: (Long) -> Unit,
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenSmartPlaylist: (Long) -> Unit,
+    onOpenFolderPicker: () -> Unit,
+    onOpenMostPlayed: () -> Unit,
+    onOpenSettings: () -> Unit,
+    tracksTab: @Composable () -> Unit,
+    albumsTab: @Composable () -> Unit,
+    artistsTab: @Composable () -> Unit,
+    genresTab: @Composable () -> Unit,
+    foldersTab: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tabs = LibraryTab.entries
+    var selected by remember { mutableStateOf(LibraryTab.TRACKS) }
 
     Scaffold(
         modifier = modifier,
@@ -75,13 +120,13 @@ fun LibraryScreen(
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
             LibrarySearchBar(
-                query = query,
+                query = searchQuery,
                 active = searchActive,
                 results = searchResults,
-                onQueryChange = viewModel::onSearchQueryChange,
-                onActiveChange = viewModel::onSearchActiveChange,
+                onQueryChange = onSearchQueryChange,
+                onActiveChange = onSearchActiveChange,
                 onSongClick = { song ->
-                    viewModel.onSearchActiveChange(false)
+                    onSearchActiveChange(false)
                     onSongClick(song.id)
                 },
             )
@@ -98,11 +143,11 @@ fun LibraryScreen(
                         }
                     }
                     when (selected) {
-                        LibraryTab.TRACKS -> TracksScreen(onSongClick = onSongClick, viewModel = viewModel)
-                        LibraryTab.ALBUMS -> AlbumsScreen(onAlbumClick = onAlbumClick, viewModel = viewModel)
-                        LibraryTab.ARTISTS -> ArtistsScreen(onArtistClick = onArtistClick, viewModel = viewModel)
-                        LibraryTab.GENRES -> GenresScreen(onGenreClick = onGenreClick, viewModel = viewModel)
-                        LibraryTab.FOLDERS -> FoldersScreen(onFolderClick = onFolderClick, viewModel = viewModel)
+                        LibraryTab.TRACKS -> tracksTab()
+                        LibraryTab.ALBUMS -> albumsTab()
+                        LibraryTab.ARTISTS -> artistsTab()
+                        LibraryTab.GENRES -> genresTab()
+                        LibraryTab.FOLDERS -> foldersTab()
                         LibraryTab.PLAYLISTS -> PlaylistsScreen(
                             onOpenPlaylist = onOpenPlaylist,
                             onOpenSmartPlaylist = onOpenSmartPlaylist,
@@ -122,4 +167,29 @@ enum class LibraryTab(val title: String) {
     GENRES("Genres"),
     FOLDERS("Folders"),
     PLAYLISTS("Playlists"),
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LibraryContentPreview() {
+    InamiTheme {
+        LibraryContent(
+            searchQuery = "",
+            searchActive = false,
+            searchResults = UiState.Empty,
+            onSearchQueryChange = {},
+            onSearchActiveChange = {},
+            onSongClick = {},
+            onOpenPlaylist = {},
+            onOpenSmartPlaylist = {},
+            onOpenFolderPicker = {},
+            onOpenMostPlayed = {},
+            onOpenSettings = {},
+            tracksTab = { Text("Tracks content") },
+            albumsTab = { Text("Albums content") },
+            artistsTab = { Text("Artists content") },
+            genresTab = { Text("Genres content") },
+            foldersTab = { Text("Folders content") }
+        )
+    }
 }

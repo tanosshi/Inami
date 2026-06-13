@@ -27,7 +27,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.time.Duration.Companion.minutes
 
@@ -113,7 +115,7 @@ private fun SleepTimerSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PRESET_MINUTES.forEach { minutes ->
+            for (minutes in PRESET_MINUTES) {
                 AssistChip(
                     onClick = { onStartDuration(minutes.minutes.inWholeMilliseconds) },
                     label = { Text("$minutes min") },
@@ -164,5 +166,33 @@ private fun SleepTimerSheetContent(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SleepTimerSheetPreview() {
+    InamiTheme {
+        SleepTimerSheetContent(
+            state = SleepTimerState.Inactive,
+            onStartDuration = {},
+            onStartEndOfTrack = {},
+            onExtend = {},
+            onCancel = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SleepTimerSheetRunningPreview() {
+    InamiTheme {
+        SleepTimerSheetContent(
+            state = SleepTimerState.Running(0L, 60_000L * 15),
+            onStartDuration = {},
+            onStartEndOfTrack = {},
+            onExtend = {},
+            onCancel = {}
+        )
     }
 }

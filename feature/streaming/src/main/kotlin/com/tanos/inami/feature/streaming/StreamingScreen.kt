@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.search.SearchScreen
 
@@ -36,6 +38,14 @@ fun StreamingScreen(
             StreamingTab.DOWNLOADS ->
                 DownloadsScreen(onNavigateUp = { screen = StreamingTab.SEARCH })
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StreamingScreenPreview() {
+    InamiTheme {
+        StreamingScreen()
     }
 }
 

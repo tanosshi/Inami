@@ -3,6 +3,7 @@ package com.tanos.inami.designsystem.component
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -13,6 +14,8 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,4 +45,21 @@ fun InamiTopBar(
         colors = TopAppBarDefaults.topAppBarColors(),
         scrollBehavior = scrollBehavior,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true)
+@Composable
+private fun InamiTopBarPreview() {
+    InamiTheme {
+        InamiTopBar(
+            title = "Library",
+            onNavigateUp = {},
+            actions = {
+                IconButton(onClick = {}) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More")
+                }
+            }
+        )
+    }
 }

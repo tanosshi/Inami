@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -14,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
 
 @Composable
 fun MetricChip(
@@ -75,5 +79,24 @@ fun StatItem(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun MetricChipPreview() {
+    InamiTheme {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricChip(icon = Icons.Default.PlayArrow, value = "128k", label = "Scrobbles")
+            MetricChip(icon = Icons.Default.PlayArrow, value = "42")
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StatItemPreview() {
+    InamiTheme {
+        StatItem(icon = Icons.Default.PlayArrow, value = "1.2k", contentDescription = "Plays")
     }
 }

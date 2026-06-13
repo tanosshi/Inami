@@ -35,11 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.EmptyState
@@ -61,6 +63,32 @@ fun PlaylistBuilderScreen(
     LaunchedEffect(playlistId) { viewModel.observeDetail(playlistId) }
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+
+    PlaylistBuilderContent(
+        detail = detail,
+        libraryTracks = libraryTracks,
+        onNavigateUp = onNavigateUp,
+        onSongClick = onSongClick,
+        onMoveTrack = viewModel::moveTrack,
+        onCommitReorder = viewModel::commitReorder,
+        onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },
+        onAddToPlaylist = { viewModel.addToPlaylist(playlistId, it) },
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun PlaylistBuilderContent(
+    detail: PlaylistDetailState,
+    libraryTracks: UiState<List<Song>>,
+    onNavigateUp: () -> Unit,
+    onSongClick: (Long) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onCommitReorder: () -> Unit,
+    onRemoveFromPlaylist: (Long) -> Unit,
+    onAddToPlaylist: (List<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var showAddMusic by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -88,9 +116,9 @@ fun PlaylistBuilderScreen(
 
             else -> ReorderableTrackList(
                 tracks = detail.tracks,
-                onMove = viewModel::moveTrack,
-                onDrop = viewModel::commitReorder,
-                onRemove = { viewModel.removeFromPlaylist(playlistId, it) },
+                onMove = onMoveTrack,
+                onDrop = onCommitReorder,
+                onRemove = onRemoveFromPlaylist,
                 onSongClick = onSongClick,
                 modifier = content,
             )
@@ -119,7 +147,7 @@ fun PlaylistBuilderScreen(
                                 )
                             },
                             modifier = Modifier.clickable {
-                                viewModel.addToPlaylist(playlistId, listOf(song.id))
+                                onAddToPlaylist(listOf(song.id))
                             },
                         )
                     }
@@ -197,5 +225,31 @@ private fun ReorderableTrackList(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PlaylistBuilderContentPreview() {
+    val sampleSongs = listOf(
+        Song(1, "Nightcall", "Kavinsky", "OutRun", 257_000, sourceUri = ""),
+        Song(2, "Resonance", "Home", "Odyssey", 212_000, sourceUri = "")
+    )
+    val state = PlaylistDetailState(
+        loaded = true,
+        playlist = com.tanos.inami.model.Playlist(1, "Synthwave Mix", 0),
+        tracks = sampleSongs
+    )
+    InamiTheme {
+        PlaylistBuilderContent(
+            detail = state,
+            libraryTracks = UiState.Content(sampleSongs),
+            onNavigateUp = {},
+            onSongClick = {},
+            onMoveTrack = { _, _ -> },
+            onCommitReorder = {},
+            onRemoveFromPlaylist = {},
+            onAddToPlaylist = {}
+        )
     }
 }

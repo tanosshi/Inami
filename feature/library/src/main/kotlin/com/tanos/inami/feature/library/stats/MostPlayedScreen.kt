@@ -27,8 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.EmptyState
+import com.tanos.inami.model.ArtistPlayCount
+import com.tanos.inami.model.GenrePlayCount
+import com.tanos.inami.model.SongPlayCount
 
 @Composable
 fun MostPlayedScreen(
@@ -41,6 +46,28 @@ fun MostPlayedScreen(
     val songs by viewModel.topSongs.collectAsStateWithLifecycle()
     val artists by viewModel.topArtists.collectAsStateWithLifecycle()
     val genres by viewModel.genreHistogram.collectAsStateWithLifecycle()
+
+    MostPlayedContent(
+        songs = songs,
+        artists = artists,
+        genres = genres,
+        onNavigateUp = onNavigateUp,
+        onSongClick = onSongClick,
+        onArtistClick = onArtistClick,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun MostPlayedContent(
+    songs: List<SongPlayCount>,
+    artists: List<ArtistPlayCount>,
+    genres: List<GenrePlayCount>,
+    onNavigateUp: () -> Unit,
+    onSongClick: (Long) -> Unit,
+    onArtistClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var tab by remember { mutableStateOf(StatsTab.SONGS) }
 
     Scaffold(
@@ -136,4 +163,28 @@ private fun StatsTab.title(): String = when (this) {
     StatsTab.SONGS -> "Songs"
     StatsTab.ARTISTS -> "Artists"
     StatsTab.GENRES -> "Genres"
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun MostPlayedContentPreview() {
+    InamiTheme {
+        MostPlayedContent(
+            songs = listOf(
+                SongPlayCount(1, "Moonlight Sunrise", 42, 0L),
+                SongPlayCount(2, "Ditto", 24, 0L)
+            ),
+            artists = listOf(
+                ArtistPlayCount(1, "TWICE", 128),
+                ArtistPlayCount(2, "NewJeans", 86)
+            ),
+            genres = listOf(
+                GenrePlayCount("K-Pop", 256),
+                GenrePlayCount("Pop", 128)
+            ),
+            onNavigateUp = {},
+            onSongClick = {},
+            onArtistClick = {}
+        )
+    }
 }

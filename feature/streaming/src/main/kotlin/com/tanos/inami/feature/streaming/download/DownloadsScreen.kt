@@ -27,9 +27,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
 
 @Composable
@@ -124,5 +126,20 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DownloadsScreenEmptyPreview() {
+    InamiTheme {
+        DownloadsScreen(
+            state = DownloadsUiState(),
+            onCancel = {},
+            onRetry = {},
+            onUpdateYtDlp = {},
+            onConsumeMessage = {},
+            onNavigateUp = {}
+        )
     }
 }
