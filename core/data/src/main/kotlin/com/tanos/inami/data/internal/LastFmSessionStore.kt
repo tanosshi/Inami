@@ -1,7 +1,10 @@
+@file:Suppress("DEPRECATION")
+
 package com.tanos.inami.data.internal
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.tanos.inami.model.LastFmProfile
@@ -10,14 +13,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 internal class LastFmSessionStore(context: Context) {
 
     private val prefs: SharedPreferences = runCatching {
-        val masterKey = MasterKey.Builder(context)
+        val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
         EncryptedSharedPreferences.create(
@@ -39,20 +41,20 @@ internal class LastFmSessionStore(context: Context) {
 
     fun save(profile: LastFmProfile) {
         if (!encrypted) return // never persist the key without encryption
-        prefs.edit()
-            .putString(KEY_USERNAME, profile.username)
-            .putString(KEY_SESSION, profile.sessionKey)
-            .putString(KEY_AVATAR, profile.avatarUrl)
-            .apply()
+        prefs.edit {
+            putString(KEY_USERNAME, profile.username)
+            putString(KEY_SESSION, profile.sessionKey)
+            putString(KEY_AVATAR, profile.avatarUrl)
+        }
         _profile.value = profile
     }
 
     fun clear() {
-        prefs.edit()
-            .remove(KEY_USERNAME)
-            .remove(KEY_SESSION)
-            .remove(KEY_AVATAR)
-            .apply()
+        prefs.edit {
+            remove(KEY_USERNAME)
+            remove(KEY_SESSION)
+            remove(KEY_AVATAR)
+        }
         _profile.value = null
     }
 
@@ -72,7 +74,7 @@ internal class LastFmSessionStore(context: Context) {
     fun pending(): List<Scrobble> = readQueue().map { it.toModel() }
 
     fun clearPending() {
-        prefs.edit().remove(KEY_QUEUE).apply()
+        prefs.edit { remove(KEY_QUEUE) }
     }
 
     private fun readQueue(): List<ScrobbleDto> {
@@ -81,7 +83,7 @@ internal class LastFmSessionStore(context: Context) {
     }
 
     private fun writeQueue(queue: List<ScrobbleDto>) {
-        prefs.edit().putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)).apply()
+        prefs.edit { putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)) }
     }
 
     @Serializable
