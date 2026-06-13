@@ -37,7 +37,7 @@ coreKtx = "1.15.0"
 # --- Persistence ---
 room = "2.7.2"
 datastore = "1.1.1"
-securityCrypto = "1.1.0-alpha07"
+securityCrypto = "1.1.0"
 documentFile = "1.0.1"
 
 # --- Network / serialization ---
