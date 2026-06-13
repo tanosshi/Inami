@@ -11,9 +11,11 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.data.metadata.diffFrom
+import com.tanos.inami.data.metadata.toEntity
+import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
-import com.tanos.inami.database.MetadataCacheEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -49,6 +51,16 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override suspend fun isEnriched(songId: Long): Boolean =
         withContext(ioDispatcher) { dao.isEnriched(songId) }
 
+    override suspend fun fetchComments(artist: String, title: String): List<SongComment> =
+        withContext(ioDispatcher) {
+            runCatching { fetcher.fetchSongComments(artist, title) }.getOrDefault(emptyList())
+        }
+
+    override suspend fun fetchArtistComments(name: String): List<SongComment> =
+        withContext(ioDispatcher) {
+            runCatching { fetcher.fetchArtistComments(name) }.getOrDefault(emptyList())
+        }
+
     override suspend fun cachedArtworkUri(artworkUrl: String): String? = withContext(ioDispatcher) {
         val key = artworkUrl
         imageLoader.diskCache?.openSnapshot(key)?.use { snapshot ->
@@ -68,33 +80,4 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun MetadataResult.toEntity(songId: Long): MetadataCacheEntity = MetadataCacheEntity(
-        songId = songId,
-        title = title,
-        artist = artist,
-        album = album,
-        artworkUrl = artworkUrl,
-        lyrics = lyrics,
-        releaseDate = releaseDate,
-        genres = genres.joinToString(","),
-        artistMbid = artistMbid,
-        artistCountry = artistCountry,
-        sources = sources.joinToString(","),
-        fetchedAtEpochMs = System.currentTimeMillis(),
-        enriched = true,
-    )
-
-    private fun MetadataCacheEntity.toResult(): MetadataResult = MetadataResult(
-        title = title,
-        artist = artist,
-        album = album,
-        artworkUrl = artworkUrl,
-        lyrics = lyrics,
-        releaseDate = releaseDate,
-        genres = genres.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-        artistMbid = artistMbid,
-        artistCountry = artistCountry,
-        sources = sources.split(',').map { it.trim() }.filter { it.isNotEmpty() },
-        notes = emptyList(),
-    )
 }

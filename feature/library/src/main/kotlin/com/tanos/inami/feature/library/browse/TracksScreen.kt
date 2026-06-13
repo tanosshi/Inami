@@ -29,6 +29,7 @@ fun TracksScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
     onShuffle: () -> Unit = {},
+    miniPlayerActive: Boolean = false,
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.tracks.collectAsStateWithLifecycle()
@@ -39,6 +40,7 @@ fun TracksScreen(
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
         onShuffle = onShuffle,
+        miniPlayerActive = miniPlayerActive,
     )
 }
 
@@ -50,6 +52,7 @@ private fun TracksContent(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
     onShuffle: () -> Unit = {},
+    miniPlayerActive: Boolean = false,
 ) {
     LibraryStateHost(
         state = state,
@@ -73,7 +76,9 @@ private fun TracksContent(
             }
             FloatingActionButton(
                 onClick = onShuffle,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = if (miniPlayerActive) 88.dp else 20.dp),
             ) {
                 Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
             }

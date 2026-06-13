@@ -27,7 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,8 +43,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +64,8 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.nav.AlbumDetail
+import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import kotlinx.coroutines.launch
 
 
@@ -74,22 +83,10 @@ fun SamsungTracksContent(
     Column(Modifier.fillMaxSize().padding(contentPadding)) {
         SamsungSortRow(
             trailing = {
-                IconButton(
-                    onClick = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
-                    modifier = Modifier.size(46.dp),
-                ) {
-                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(24.dp))
-                }
-                FilledIconButton(
-                    onClick = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
-                    modifier = Modifier.size(46.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color(0xFF2B2B30),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = "Play all", modifier = Modifier.size(25.dp))
-                }
+                SamsungShufflePlayCluster(
+                    onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                    onPlay = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                )
             },
         )
         Row(Modifier.fillMaxSize()) {
@@ -284,7 +281,7 @@ fun SamsungAlbumsContent(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 18.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
@@ -298,7 +295,7 @@ fun SamsungAlbumsContent(
                         model = album.artworkUri,
                         contentDescription = album.name,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                     )
                     Text(
                         text = album.name,
@@ -348,13 +345,19 @@ fun SamsungAlbumDetailContent(
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onNavigateUp) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.FavoriteBorder, contentDescription = "Favourite")
+                }
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                }
                 IconButton(onClick = {}) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "More")
                 }
@@ -394,24 +397,29 @@ fun SamsungAlbumDetailContent(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    FilledIconButton(
                         onClick = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(44.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(0xFF2A2A2D),
+                            contentColor = Color.White,
+                        ),
                     ) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(24.dp))
+                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(22.dp))
                     }
-                    Spacer(Modifier.width(18.dp))
+                    Spacer(Modifier.width(12.dp))
                     FilledIconButton(
                         onClick = { albumId?.let(handoff::playAlbum) },
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier.size(44.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Color.White,
                             contentColor = Color.Black,
                         ),
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play album", modifier = Modifier.size(27.dp))
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Play album", modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -430,20 +438,20 @@ fun SamsungAlbumDetailContent(
 @Composable
 private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).padding(horizontal = 18.dp),
+        modifier = Modifier.fillMaxWidth().height(72.dp).padding(start = 18.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.Sort,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = Color.White,
             modifier = Modifier.size(18.dp),
         )
         Text(
             text = "Name",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Color.White,
             modifier = Modifier.padding(start = 8.dp).weight(1f),
         )
         trailing?.invoke()
@@ -451,14 +459,27 @@ private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
 }
 
 @Composable
+private fun SamsungShufflePlayCluster(onShuffle: () -> Unit, onPlay: () -> Unit) {
+    val chipColors = IconButtonDefaults.filledIconButtonColors(
+        containerColor = Color(0xFF2A2A2D),
+        contentColor = Color.White,
+    )
+    FilledIconButton(onClick = onShuffle, modifier = Modifier.size(40.dp), colors = chipColors) {
+        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(20.dp))
+    }
+    Spacer(Modifier.width(10.dp))
+    FilledIconButton(onClick = onPlay, modifier = Modifier.size(40.dp), colors = chipColors) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = "Play all", modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
 private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(27.dp)
+            .width(22.dp)
             .padding(vertical = 8.dp, horizontal = 2.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF3A3A3D),
     ) {
         Column(
             modifier = Modifier.fillMaxHeight(),
@@ -472,8 +493,8 @@ private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
                 ) {
                     Text(
                         text = letter.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.62f),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = Color.White.copy(alpha = 0.55f),
                     )
                 }
             }
@@ -493,26 +514,26 @@ private fun SamsungListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(76.dp)
+                .height(66.dp)
                 .clickable(onClick = onClick)
-                .padding(start = 18.dp, end = 12.dp),
+                .padding(start = 16.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (artworkUris.isNotEmpty()) {
                 PlaylistArtworkCollage(
                     artworkUris = artworkUris,
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
                 )
             } else {
                 ArtworkImage(
                     model = artworkUri,
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
                 )
             }
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(14.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center,
@@ -545,8 +566,221 @@ private fun SamsungListRow(
             )
         }
         HorizontalDivider(
-            modifier = Modifier.padding(start = 90.dp, end = 2.dp),
+            modifier = Modifier.padding(start = 78.dp, end = 2.dp),
             color = Color.White.copy(alpha = 0.12f),
         )
+    }
+}
+
+@Composable
+fun SamsungArtistDetailContent(
+    key: ArtistDetail,
+    onNavigateUp: () -> Unit,
+    onOpenAlbum: (Long) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    val artistId = key.artistId.toLongOrNull()
+    val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
+    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
+        .filter { artist != null && it.artist == artist.name }
+    val albums = (albumsState as? UiState.Content)?.data.orEmpty()
+        .filter { artist != null && (it.artistId == artistId || it.artistName == artist.name) }
+
+    var selectedTab by remember { mutableStateOf(0) }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onNavigateUp) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+            Text(
+                text = artist?.name ?: "Artist",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+            )
+            IconButton(onClick = {}) {
+                Icon(Icons.Filled.FavoriteBorder, contentDescription = "Favourite")
+            }
+            IconButton(onClick = {}) {
+                Icon(Icons.Filled.Search, contentDescription = "Search")
+            }
+            IconButton(onClick = {}) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "More")
+            }
+        }
+        SamsungSegmentedControl(
+            labels = listOf("Track (${songs.size})", "Album (${albums.size})"),
+            selected = selectedTab,
+            onSelect = { selectedTab = it },
+        )
+        if (selectedTab == 0) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                item {
+                    SamsungSortRow(
+                        trailing = {
+                            SamsungShufflePlayCluster(
+                                onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                                onPlay = { artistId?.let(handoff::playArtist) },
+                            )
+                        },
+                    )
+                }
+                items(songs, key = { it.id }) { song ->
+                    SamsungListRow(
+                        title = song.title,
+                        subtitle = song.album,
+                        artworkUri = song.artworkUri,
+                        onClick = { handoff.playSong(song.id) },
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+            ) {
+                items(albums, key = { it.id }) { album ->
+                    SamsungListRow(
+                        title = album.name,
+                        subtitle = album.year?.takeIf { it > 0 }?.toString() ?: album.artistName,
+                        artworkUri = album.artworkUri,
+                        onClick = { onOpenAlbum(album.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SamsungSegmentedControl(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val active = index == selected
+            Surface(
+                modifier = Modifier.weight(1f).height(44.dp).clickable { onSelect(index) },
+                shape = RoundedCornerShape(22.dp),
+                color = if (active) Color(0xFF26262A) else Color.Transparent,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        color = Color.White.copy(alpha = if (active) 1f else 0.6f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SamsungPlaylistDetailContent(
+    key: PlaylistDetail,
+    onNavigateUp: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+    playlistViewModel: PlaylistViewModel = hiltViewModel(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(key.id) { playlistViewModel.observeDetail(key.id) }
+    val detail by playlistViewModel.detail.collectAsStateWithLifecycle()
+    val playlist = detail.playlist
+    val songs = detail.tracks
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onNavigateUp) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.FavoriteBorder, contentDescription = "Favourite")
+                }
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add tracks")
+                }
+                IconButton(onClick = {}) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                }
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                PlaylistArtworkCollage(
+                    artworkUris = playlist?.artworkUris ?: songs.mapNotNull { it.artworkUri },
+                    modifier = Modifier.size(196.dp),
+                    shape = RoundedCornerShape(18.dp),
+                )
+                Text(
+                    text = playlist?.name ?: "Playlist",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 25.sp,
+                        lineHeight = 31.sp,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(
+                    text = "${songs.size} tracks",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.58f),
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+            }
+        }
+        item {
+            SamsungSortRow(
+                trailing = {
+                    SamsungShufflePlayCluster(
+                        onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                        onPlay = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                    )
+                },
+            )
+        }
+        items(songs, key = { it.id }) { song ->
+            SamsungListRow(
+                title = song.title,
+                subtitle = song.artist,
+                artworkUri = song.artworkUri,
+                onClick = { handoff.playSong(song.id) },
+            )
+        }
     }
 }

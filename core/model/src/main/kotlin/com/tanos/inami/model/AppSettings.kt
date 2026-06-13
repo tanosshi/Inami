@@ -32,6 +32,12 @@ data class AppSettings(
 
     val autoEnrichEnabled: Boolean = false,
     val floatingLyricsEnabled: Boolean = false,
+    val progressiveLyricGlowEnabled: Boolean = false,
+    val playerCommentButtonEnabled: Boolean = false,
+    val playerTopShowBack: Boolean = true,
+    val playerTopShowSleepTimer: Boolean = true,
+    val playerTopShowLyrics: Boolean = true,
+    val playerTopShowQueue: Boolean = true,
 
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,

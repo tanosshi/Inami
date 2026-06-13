@@ -125,6 +125,7 @@ fun keyId(key: NavKey): String = when (key) {
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
     MostPlayed -> "mostPlayed"
     FolderPicker -> "folderPicker"
+    MetadataInspector -> "metaInspector"
     else -> key.toString()
 }
 
@@ -149,6 +150,7 @@ fun resolveKey(id: String): NavKey? = when {
         SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
     id == "mostPlayed" -> MostPlayed
     id == "folderPicker" -> FolderPicker
+    id == "metaInspector" -> MetadataInspector
     else -> null
 }
 

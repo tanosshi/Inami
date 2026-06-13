@@ -32,7 +32,7 @@ fun InamiApp(
             customSeedColor = null,
         )
         UiPreset.SAMSUNG_MUSIC -> settings.copy(
-            themePresetId = ThemePresetId.SHARP_DARK,
+            themePresetId = ThemePresetId.SAMSUNG_MUSIC,
             themeMode = ThemeMode.DARK,
             useDynamicColor = false,
             customSeedColor = null,

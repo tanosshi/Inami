@@ -126,12 +126,25 @@ object ThemePresets {
         shapes = InamiShapes.Sharp,
     )
 
+    private val samsungMusic = ResolvedThemePreset(
+        id = ThemePresetId.SAMSUNG_MUSIC,
+        name = "Samsung Music",
+        isBuiltIn = true,
+        seedColor = InamiPalette.SamsungAccent.toArgbLong(),
+        lightScheme = seedScheme(InamiPalette.SamsungAccent, dark = false, style = PaletteStyle.Vibrant),
+        darkScheme = seedScheme(InamiPalette.SamsungAccent, dark = true, style = PaletteStyle.Vibrant)
+            .withDarkSurfaces(InamiPalette.SamsungBlack, InamiPalette.SamsungSurfaceContainer),
+        typography = InamiType.SharpDark,
+        shapes = InamiShapes.Sharp,
+    )
+
     val builtIns: Map<ThemePresetId, ResolvedThemePreset> = linkedMapOf(
         ThemePresetId.DYNAMIC to dynamic,
         ThemePresetId.YOUTUBE_MUSIC to youtubeMusic,
         ThemePresetId.PLAYFUL_PINK to playfulPink,
         ThemePresetId.SPOTIFY_REPLICA to spotify,
         ThemePresetId.SHARP_DARK to sharpDark,
+        ThemePresetId.SAMSUNG_MUSIC to samsungMusic,
     )
 
     val all: List<ResolvedThemePreset> = builtIns.values.toList()

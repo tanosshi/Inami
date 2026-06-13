@@ -39,6 +39,12 @@ interface SettingsRepository {
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
+    suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean)
+    suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
+    suspend fun setPlayerTopShowBack(enabled: Boolean)
+    suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)
+    suspend fun setPlayerTopShowLyrics(enabled: Boolean)
+    suspend fun setPlayerTopShowQueue(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)

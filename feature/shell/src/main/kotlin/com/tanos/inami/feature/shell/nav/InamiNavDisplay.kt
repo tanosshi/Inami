@@ -4,6 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +22,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
 import com.tanos.inami.feature.profile.ProfileScreen
+import com.tanos.inami.feature.profile.screen.CommentsScreen
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.shell.screens.AlbumDetailScreen
@@ -33,6 +40,7 @@ import com.tanos.inami.feature.shell.screens.PlaylistsScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
+import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 
 @Composable
@@ -49,6 +57,18 @@ fun InamiNavDisplay(
         backStack = backStack.entries,
         onBack = { backStack.removeLast() },
         modifier = modifier,
+        transitionSpec = {
+            (slideInHorizontally(tween(280)) { it / 3 } + fadeIn(tween(200))) togetherWith
+                fadeOut(tween(180))
+        },
+        popTransitionSpec = {
+            fadeIn(tween(180)) togetherWith
+                (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(200)))
+        },
+        predictivePopTransitionSpec = {
+            fadeIn(tween(180)) togetherWith
+                (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(200)))
+        },
         entryProvider = entryProvider {
             entry<Home> {
                 HomeScreen(
@@ -124,7 +144,15 @@ fun InamiNavDisplay(
                 FolderPickerScreen(onNavigateUp = { backStack.removeLast() })
             }
 
-            entry<Settings> { SettingsRoute(contentPadding = contentPadding) }
+            entry<Settings> {
+                SettingsRoute(
+                    contentPadding = contentPadding,
+                    onOpenMetadataInspector = { backStack.add(MetadataInspector) },
+                )
+            }
+            entry<MetadataInspector> {
+                MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })
+            }
             entry<Search> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
             entry<Help> { HelpScreen(contentPadding = contentPadding) }
 
@@ -141,6 +169,13 @@ fun InamiNavDisplay(
                     onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
                     onConnectLastFm = onOpenSettings,
                     onArtistClick = { artistId -> backStack.add(ArtistDetail(artistId)) },
+                )
+            }
+
+            entry<Comments> { key ->
+                CommentsScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    trackId = key.trackId,
                 )
             }
 

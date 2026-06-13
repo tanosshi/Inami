@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,9 +27,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,6 +111,7 @@ fun TracksScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
+    miniPlayerActive: Boolean = false,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryTracksScreen(
@@ -113,6 +120,7 @@ fun TracksScreen(
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
+        miniPlayerActive = miniPlayerActive,
     )
 }
 
@@ -159,6 +167,7 @@ fun TabPageContent(
     backStack: TopLevelBackStack,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSettings: () -> Unit = {},
+    miniPlayerActive: Boolean = false,
 ) {
     when (route) {
         Home -> HomeScreen(
@@ -174,6 +183,7 @@ fun TabPageContent(
         Tracks -> TracksScreen(
             contentPadding = contentPadding,
             onOpenFolderPicker = { backStack.add(FolderPicker) },
+            miniPlayerActive = miniPlayerActive,
         )
         Albums -> AlbumsScreen(onOpen = backStack::add, contentPadding = contentPadding)
         Artists -> ArtistsScreen(onOpen = backStack::add, contentPadding = contentPadding)
@@ -338,14 +348,25 @@ fun ArtistDetailScreen(
     val songs = (tracksState as? UiState.Content)?.data.orEmpty()
         .filter { artist != null && it.artist == artist.name }
 
-    DetailHero(
+    val backdropUri = remember(artist?.imageUri, songs, artistId) {
+        artist?.imageUri?.takeIf { it.isNotBlank() }
+            ?: run {
+                val covers = songs.mapNotNull { it.artworkUri?.takeIf { uri -> uri.isNotBlank() } }.distinct()
+                if (covers.isEmpty()) {
+                    null
+                } else {
+                    val seed = artistId ?: 0L
+                    covers[(seed.mod(covers.size.toLong())).toInt()]
+                }
+            }
+    }
+
+    ArtistHero(
         modifier = modifier,
         contentPadding = contentPadding,
-        artworkUri = artist?.imageUri ?: songs.firstOrNull()?.artworkUri,
-        circularArt = true,
+        backdropUri = backdropUri,
         title = artist?.name ?: "Artist",
         subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} tracks",
-        playLabel = "Play all",
         playEnabled = artistId != null,
         onPlay = { artistId?.let(handoff::playArtist) },
         songs = songs,
@@ -461,6 +482,139 @@ private fun DetailHero(
             item {
                 Text(
                     text = "No tracks indexed for this entry yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistHero(
+    backdropUri: String?,
+    title: String,
+    subtitle: String,
+    playEnabled: Boolean,
+    onPlay: () -> Unit,
+    songs: List<Song>,
+    onSongClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    listHeading: String? = null,
+    onNavigateUp: (() -> Unit)? = null,
+) {
+    val background = MaterialTheme.colorScheme.background
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item {
+            Box(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                ArtworkImage(
+                    model = backdropUri,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(360.dp)
+                        .blur(28.dp),
+                    shape = RoundedCornerShape(0.dp),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to background.copy(alpha = 0.15f),
+                                    0.55f to background.copy(alpha = 0.55f),
+                                    1.0f to background,
+                                ),
+                            ),
+                        ),
+                )
+                if (onNavigateUp != null) {
+                    IconButton(
+                        onClick = onNavigateUp,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Button(
+                        onClick = onPlay,
+                        enabled = playEnabled,
+                        shape = RoundedCornerShape(24.dp),
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(text = "Play", modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        }
+        if (listHeading != null && songs.isNotEmpty()) {
+            item {
+                Text(
+                    text = listHeading,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        items(songs, key = { it.id }) { song ->
+            ListItem(
+                modifier = Modifier.clickable { onSongClick(song.id) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                headlineContent = {
+                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                supportingContent = {
+                    Text(
+                        text = song.artist,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                leadingContent = {
+                    ArtworkImage(
+                        model = song.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                },
+            )
+        }
+        if (songs.isEmpty()) {
+            item {
+                Text(
+                    text = "No tracks indexed for this artist yet.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp),

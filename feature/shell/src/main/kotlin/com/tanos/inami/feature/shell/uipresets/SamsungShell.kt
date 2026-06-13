@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Icon
@@ -32,10 +33,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +85,9 @@ fun SamsungShell(
     val selectedIndex = SAMSUNG_TABS.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { SAMSUNG_TABS.size }
     val scope = rememberCoroutineScope()
+    val tabScrollState = rememberScrollState()
+    val tabPositions = remember { mutableStateMapOf<Int, Int>() }
+    var tabStripWidth by remember { mutableStateOf(0) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -87,6 +98,13 @@ fun SamsungShell(
     LaunchedEffect(selectedIndex) {
         if (!pagerState.isScrollInProgress && pagerState.currentPage != selectedIndex) {
             pagerState.scrollToPage(selectedIndex)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val center = tabPositions[page] ?: return@collect
+            val target = (center - tabStripWidth / 2).coerceAtLeast(0)
+            tabScrollState.animateScrollTo(target)
         }
     }
 
@@ -124,7 +142,7 @@ fun SamsungShell(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Inami",
+                        text = "Samsung Music",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontSize = 22.sp,
                         ),
@@ -132,6 +150,16 @@ fun SamsungShell(
                         color = Color.White,
                         modifier = Modifier.weight(1f),
                     )
+                    if (backStack.topLevelRoute == Playlists) {
+                        IconButton(onClick = {}) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = "New playlist",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSearch) {
                         Icon(
                             Icons.Filled.Search,
@@ -153,8 +181,9 @@ fun SamsungShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 0.dp),
+                        .onSizeChanged { tabStripWidth = it.width }
+                        .horizontalScroll(tabScrollState)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 )
                 {
@@ -166,12 +195,13 @@ fun SamsungShell(
                         Text(
                             text = routeMeta(route).label,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = (15f + 4f * emphasis).sp,
+                                fontSize = (16f + 7f * emphasis).sp,
                             ),
-                            fontWeight = if (emphasis > 0.5f) FontWeight.SemiBold else FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.68f + 0.32f * emphasis),
+                            fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal,
+                            color = Color.White.copy(alpha = 0.55f + 0.45f * emphasis),
                             modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 1.dp)
+                                .onPlaced { tabPositions[index] = it.positionInParent().x.toInt() + it.size.width / 2 }
+                                .padding(horizontal = 12.dp, vertical = 1.dp)
                                 .clickable { goToPage(index) },
                         )
                     }
@@ -195,8 +225,8 @@ fun SamsungShell(
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
                 .background(Color.Black),
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            color = Color(0xFF17171B),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color(0xFF0C0C0E),
         ) {
             val bodyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
             if (atRoot && backStack.topLevelRoute in SAMSUNG_TABS) {
@@ -216,6 +246,19 @@ fun SamsungShell(
                 val active = backStack.entries.lastOrNull()
                 if (active is AlbumDetail) {
                     SamsungAlbumDetailContent(
+                        key = active,
+                        onNavigateUp = backStack::removeLast,
+                        contentPadding = bodyPadding,
+                    )
+                } else if (active is ArtistDetail) {
+                    SamsungArtistDetailContent(
+                        key = active,
+                        onNavigateUp = backStack::removeLast,
+                        onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                        contentPadding = bodyPadding,
+                    )
+                } else if (active is PlaylistDetail) {
+                    SamsungPlaylistDetailContent(
                         key = active,
                         onNavigateUp = backStack::removeLast,
                         contentPadding = bodyPadding,

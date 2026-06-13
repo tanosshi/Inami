@@ -27,6 +27,10 @@ internal object InamiPalette {
     val SharpAccent = Color(0xFF4DD0E1)
     val SharpBlack = Color(0xFF000000)
     val SharpSurfaceContainer = Color(0xFF101012)
+
+    val SamsungAccent = Color(0xFFC9A7D4)
+    val SamsungBlack = Color(0xFF000000)
+    val SamsungSurfaceContainer = Color(0xFF1A1A1C)
 }
 
 internal fun Color.toArgbLong(): Long = (this.value shr 32).toLong() and 0xFFFFFFFFL

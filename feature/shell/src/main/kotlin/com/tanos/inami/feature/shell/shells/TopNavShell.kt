@@ -52,6 +52,7 @@ fun TopNavShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
+    miniPlayerActive: Boolean = false,
     miniPlayer: @Composable () -> Unit = {},
 ) {
     val selectedIndex = tabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
@@ -125,7 +126,7 @@ fun TopNavShell(
             }
         },
         bottomBar = {
-            if (atTabRoot) Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                 miniPlayer()
             }
         },
@@ -141,6 +142,7 @@ fun TopNavShell(
                     backStack = backStack,
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
+                    miniPlayerActive = miniPlayerActive,
                 )
             }
         } else {

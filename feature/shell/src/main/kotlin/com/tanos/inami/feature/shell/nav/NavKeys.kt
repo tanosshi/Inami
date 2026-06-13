@@ -53,6 +53,9 @@ data class PlaylistDetail(val id: Long) : NavKey
 data class TagEditor(val songId: Long) : NavKey
 
 @Serializable
+data object MetadataInspector : NavKey
+
+@Serializable
 data class SmartPlaylistEditor(val id: Long? = null) : NavKey
 
 @Serializable
@@ -69,6 +72,9 @@ data object Streaming : NavKey
 
 @Serializable
 data object ProfileFull : NavKey
+
+@Serializable
+data class Comments(val trackId: Long? = null) : NavKey
 
 fun LibraryTab.toNavKey(): NavKey = when (this) {
     LibraryTab.HOME -> Home

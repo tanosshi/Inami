@@ -11,4 +11,20 @@ val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN listeners INTEGER")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN popularity REAL")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN trackSmallInfo TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN trackBigInfo TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN artistImageUrl TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN artistImageSource TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN wikidataId TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN tumblrUrl TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN bandcampUrl TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN commentsJson TEXT")
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)

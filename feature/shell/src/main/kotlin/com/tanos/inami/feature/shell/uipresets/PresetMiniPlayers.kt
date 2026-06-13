@@ -118,7 +118,7 @@ fun YtmMiniPlayer(
     Surface(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(0.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.background,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -169,7 +169,7 @@ fun SamsungMiniPlayer(
     Surface(
         modifier = modifier.fillMaxWidth().height(64.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(32.dp),
-        color = Color(0xFF183747),
+        color = Color(0xFF2E3450),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),

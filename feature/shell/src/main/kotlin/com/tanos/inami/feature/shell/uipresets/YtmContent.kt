@@ -110,7 +110,7 @@ fun YtmHomeContent(
 
         if (tracks.isNotEmpty()) {
             item {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -209,7 +209,7 @@ fun YtmHomeContent(
         if (tracks.isNotEmpty()) {
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -236,7 +236,7 @@ fun YtmHomeContent(
             }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     items(tracks.take(16).chunked(4), key = { column -> "quick-${column.first().id}" }) { columnSongs ->
@@ -290,7 +290,7 @@ fun YtmHomeContent(
             item { YtmSectionHeader("Listen again") }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(tracks.drop(6).take(10), key = { "again-${it.id}" }) { song ->
@@ -330,7 +330,7 @@ fun YtmHomeContent(
             item { YtmSectionHeader("Albums for you") }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(albums.take(10), key = { "album-${it.id}" }) { album ->
@@ -369,7 +369,7 @@ fun YtmHomeContent(
             item { YtmSectionHeader("Artists for you") }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(artists.take(10), key = { "artist-${it.id}" }) { artist ->
@@ -622,7 +622,7 @@ private fun YtmSectionHeader(title: String) {
         fontWeight = FontWeight.Bold,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
     )
 }
 

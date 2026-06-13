@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,6 +45,7 @@ import com.tanos.inami.designsystem.component.ProfileSheetContent
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
+import com.tanos.inami.feature.shell.nav.Comments
 import com.tanos.inami.feature.shell.nav.Help
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
@@ -118,6 +120,7 @@ fun InamiShell(
             animationSpeed = settings.animationSpeed,
             onOpenSettings = { showSettings = true },
             onOpenSearch = { showSearch = true },
+            miniPlayerActive = playbackState.currentSong != null,
             miniPlayer = {
                 MiniPlayerBar(
                     state = playbackState,
@@ -246,6 +249,15 @@ fun InamiShell(
                         onNavigateUp = closePlayer,
                         progressBarStyle = settings.progressBarStyle,
                         fluidProgressEnabled = settings.fluidProgressEnabled,
+                        commentButtonEnabled = settings.playerCommentButtonEnabled,
+                        onOpenComments = {
+                            closePlayer()
+                            backStack.add(Comments())
+                        },
+                        showBack = settings.playerTopShowBack,
+                        showSleepTimer = settings.playerTopShowSleepTimer,
+                        showLyrics = settings.playerTopShowLyrics,
+                        showQueue = settings.playerTopShowQueue,
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                     )
                     PlayerSheetPill(
@@ -307,8 +319,32 @@ fun InamiShell(
     }
 
     if (showSearch) {
-        FullScreenOverlay(title = "Search", onBack = { showSearch = false }) { padding ->
-            StreamingScreen(modifier = Modifier.fillMaxSize().padding(padding))
+        BackHandler { showSearch = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text("Search") },
+                        navigationIcon = {
+                            IconButton(onClick = { showSearch = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                        },
+                    )
+                },
+                bottomBar = {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        MiniPlayerBar(
+                            state = playbackState,
+                            onPlayPause = playerBarViewModel::playPause,
+                            onSkipNext = playerBarViewModel::skipNext,
+                            onClick = { showFullPlayer = true },
+                        )
+                    }
+                },
+            ) { padding ->
+                StreamingScreen(modifier = Modifier.fillMaxSize().padding(padding))
+            }
         }
     }
 

@@ -48,12 +48,24 @@ fun StreamResultsList(
 ) {
     when (phase) {
         SearchPhase.Idle ->
-            EmptyState(
-                modifier = modifier,
-                icon = Icons.Filled.Stream,
-                title = "Search to stream",
-                body = "Find music that isn't on this device and stream it through the same player.",
-            )
+            if (localResults.isEmpty()) {
+                EmptyState(
+                    modifier = modifier,
+                    icon = Icons.Filled.Stream,
+                    title = "Search to stream",
+                    body = "Find music that isn't on this device and stream it through the same player.",
+                )
+            } else {
+                LazyColumn(
+                    modifier = modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                ) {
+                    item { SectionLabel("From your library") }
+                    items(items = localResults, key = { "idle:${it.id}" }) { song ->
+                        LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
+                    }
+                }
+            }
 
         else ->
             LazyColumn(
@@ -112,7 +124,7 @@ private fun SectionLabel(text: String) {
 @Composable
 private fun OnlineSectionDivider() {
     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        HorizontalDivider()
+        HorizontalDivider(modifier = Modifier.padding(vertical = 5.dp))
         SectionLabel("Online results")
     }
 }

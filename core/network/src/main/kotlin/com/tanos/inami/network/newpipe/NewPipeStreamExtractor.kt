@@ -6,6 +6,8 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.expiryFromUrl
+import com.tanos.inami.network.streamPlaybackHeaders
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -54,8 +56,8 @@ class NewPipeStreamExtractor @Inject constructor(
             mimeType = best.format?.mimeType,
             bitrateKbps = best.averageBitrate.takeIf { it > 0 },
             isLossless = best.format?.name?.contains("flac", ignoreCase = true) == true,
-            httpHeaders = emptyMap(),
-            expiresAtMillis = null,
+            httpHeaders = streamPlaybackHeaders(),
+            expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
         )
     }

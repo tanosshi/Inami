@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.uipresets
 
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,16 +31,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Devices
@@ -55,6 +59,7 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.VolumeUp
@@ -64,6 +69,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -91,10 +97,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
@@ -434,6 +442,7 @@ fun YtmPlayerSheet(
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
     viewModel: PlayerViewModel = hiltViewModel(),
+    commentsViewModel: YtmCommentsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val song = state.currentSong
@@ -441,6 +450,17 @@ fun YtmPlayerSheet(
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
     var commentsExpanded by rememberSaveable { mutableStateOf(false) }
     rememberLyricsAvailable()
+
+    val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(commentsExpanded, song?.id) {
+        if (commentsExpanded) commentsViewModel.load(song?.artist, song?.title)
+    }
+
+    val likeCount = remember(song?.id) { ((song?.id ?: 0L).mod(48_000L) + 17L).toString() }
+    val commentCount = when {
+        commentsState.loading -> "..."
+        else -> commentsState.comments.size.toString()
+    }
 
     val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
     val gradientTop = lerp(tint, Color.Black, 0.45f)
@@ -456,12 +476,15 @@ fun YtmPlayerSheet(
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 8.dp)
+                .padding(top = 18.dp)
                 .size(width = 36.dp, height = 4.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)),
         )
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
             }
@@ -509,170 +532,194 @@ fun YtmPlayerSheet(
             }
         }
 
-        if (lyricsExpanded) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtworkImage(
-                    model = song?.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(4.dp),
-                )
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(song?.title ?: "Nothing is playing", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        AnimatedVisibility(
+            visible = !lyricsExpanded,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ArtworkImage(
+                        model = song?.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 380.dp)
+                            .aspectRatio(1f)
+                            .padding(top = 24.dp, bottom = 12.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+
                     Text(
-                        song?.artist.orEmpty(),
+                        text = song?.title ?: "Nothing is playing",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = song?.artist.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+
+                    Spacer(Modifier.weight(0.6f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        YtmPill(
+                            icon = Icons.Filled.ThumbUp,
+                            label = likeCount,
+                            emphasized = state.isLiked,
+                            onClick = viewModel::toggleLike,
+                        )
+                        YtmPill(
+                            icon = Icons.Filled.ChatBubbleOutline,
+                            label = commentCount,
+                            emphasized = false,
+                            onClick = { commentsExpanded = true },
+                        )
+                        YtmPill(
+                            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
+                            label = "Save",
+                            emphasized = false,
+                            onClick = viewModel::toggleLike,
+                        )
+                        YtmPill(
+                            icon = Icons.Filled.Share,
+                            label = "Share",
+                            emphasized = false,
+                            onClick = { context.shareSong(song) },
+                        )
+                    }
+
+                    PresetSeekBar(
+                        state = state,
+                        onSeekFraction = viewModel::seekToFraction,
+                        activeColor = MaterialTheme.colorScheme.onSurface,
+                        inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = progressBarStyle,
+                        fluid = fluidProgressEnabled,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PresetToggleIcon(
+                            icon = Icons.Filled.Shuffle,
+                            contentDescription = "Shuffle",
+                            active = state.shuffleEnabled,
+                            activeTint = MaterialTheme.colorScheme.onSurface,
+                            inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = viewModel::toggleShuffle,
+                        )
+                        IconButton(onClick = viewModel::skipToPrevious, enabled = state.hasPrevious) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous",
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        FilledIconButton(
+                            onClick = viewModel::playPause,
+                            modifier = Modifier.size(72.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (state.isPlaying) "Pause" else "Play",
+                                modifier = Modifier.size(40.dp),
+                            )
+                        }
+                        IconButton(onClick = viewModel::skipToNext, enabled = state.hasNext) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Next",
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                        val (repeatIcon, repeatActive) = when (state.repeatMode) {
+                            RepeatMode.OFF -> Icons.Filled.Repeat to false
+                            RepeatMode.ALL -> Icons.Filled.Repeat to true
+                            RepeatMode.ONE -> Icons.Filled.RepeatOne to true
+                        }
+                        PresetToggleIcon(
+                            icon = repeatIcon,
+                            contentDescription = "Repeat",
+                            active = repeatActive,
+                            activeTint = MaterialTheme.colorScheme.onSurface,
+                            inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            onClick = viewModel::cycleRepeatMode,
+                        )
+                    }
+
+                    Spacer(Modifier.weight(0.25f))
                 }
-                TextButton(onClick = { lyricsExpanded = false }) { Text("PLAYER") }
             }
-            EmbeddedLyricsPanel(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                textColor = MaterialTheme.colorScheme.onSurface,
-                accentColor = MaterialTheme.colorScheme.onSurface,
-                containerColor = Color.Black.copy(alpha = 0.30f),
-            )
-            return@Column
-        }
 
-        ArtworkImage(
-            model = song?.artworkUri,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 380.dp)
-                .aspectRatio(1f)
-                .padding(vertical = 12.dp),
-            shape = RoundedCornerShape(12.dp),
-        )
-
-        Text(
-            text = song?.title ?: "Nothing is playing",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            text = song?.artist.orEmpty(),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        val likeCount = remember(song?.id) { ((song?.id ?: 0L).mod(48_000L) + 17L).toString() }
-        val commentCount = remember(song?.id) { ((song?.id ?: 0L).mod(900L) + 3L).toString() }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        AnimatedVisibility(
+            visible = lyricsExpanded,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         ) {
-            YtmPill(
-                icon = Icons.Filled.ThumbUp,
-                label = likeCount,
-                emphasized = state.isLiked,
-                onClick = viewModel::toggleLike,
-            )
-            YtmPill(
-                icon = Icons.Filled.ChatBubbleOutline,
-                label = commentCount,
-                emphasized = false,
-                onClick = { commentsExpanded = true },
-            )
-            YtmPill(
-                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                label = "Save",
-                emphasized = false,
-                onClick = viewModel::toggleLike,
-            )
-            YtmPill(
-                icon = Icons.Filled.Share,
-                label = "Share",
-                emphasized = false,
-                onClick = { context.shareSong(song) },
-            )
+            Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ArtworkImage(
+                            model = song?.artworkUri,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            Text(song?.title ?: "Nothing is playing", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                song?.artist.orEmpty(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { lyricsExpanded = false }) { Text("PLAYER") }
+                    }
+                    EmbeddedLyricsPanel(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                        accentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = Color.Black.copy(alpha = 0.30f),
+                    )
+            }
         }
-
-        PresetSeekBar(
-            state = state,
-            onSeekFraction = viewModel::seekToFraction,
-            activeColor = MaterialTheme.colorScheme.onSurface,
-            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = progressBarStyle,
-            fluid = fluidProgressEnabled,
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PresetToggleIcon(
-                icon = Icons.Filled.Shuffle,
-                contentDescription = "Shuffle",
-                active = state.shuffleEnabled,
-                activeTint = MaterialTheme.colorScheme.onSurface,
-                inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = viewModel::toggleShuffle,
-            )
-            IconButton(onClick = viewModel::skipToPrevious, enabled = state.hasPrevious) {
-                Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
-                    contentDescription = "Previous",
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-            FilledIconButton(
-                onClick = viewModel::playPause,
-                modifier = Modifier.size(72.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black,
-                ),
-            ) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-            IconButton(onClick = viewModel::skipToNext, enabled = state.hasNext) {
-                Icon(
-                    imageVector = Icons.Filled.SkipNext,
-                    contentDescription = "Next",
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-            val (repeatIcon, repeatActive) = when (state.repeatMode) {
-                RepeatMode.OFF -> Icons.Filled.Repeat to false
-                RepeatMode.ALL -> Icons.Filled.Repeat to true
-                RepeatMode.ONE -> Icons.Filled.RepeatOne to true
-            }
-            PresetToggleIcon(
-                icon = repeatIcon,
-                contentDescription = "Repeat",
-                active = repeatActive,
-                activeTint = MaterialTheme.colorScheme.onSurface,
-                inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = viewModel::cycleRepeatMode,
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 8.dp),
+                .padding(bottom = 8.dp)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, dragAmount ->
+                        if (dragAmount < -6f) lyricsExpanded = true
+                        else if (dragAmount > 6f) lyricsExpanded = false
+                    }
+                },
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             TextButton(onClick = {}) { Text("UP NEXT") }
@@ -692,12 +739,117 @@ fun YtmPlayerSheet(
 
     if (commentsExpanded) {
         ModalBottomSheet(onDismissRequest = { commentsExpanded = false }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                Text("Comments", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Ari · This one never gets old.", modifier = Modifier.padding(top = 20.dp))
-                Text("Mina · The production is beautiful.", modifier = Modifier.padding(top = 16.dp))
-                Text("Kai · Added this straight to my favorites.", modifier = Modifier.padding(top = 16.dp, bottom = 28.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Comments",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = commentCount,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    commentsState.loading -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        }
+                    }
+
+                    commentsState.error != null -> {
+                        Text(
+                            text = "Couldn't load comments.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+
+                    commentsState.comments.isEmpty() -> {
+                        Text(
+                            text = "No comments yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 24.dp),
+                        )
+                    }
+
+                    else -> {
+                        commentsState.comments.forEach { comment ->
+                            YtmCommentRow(comment)
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun YtmCommentRow(comment: SongComment) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (comment.profile.isNotBlank()) {
+            ArtworkImage(
+                model = comment.profile,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp).clip(CircleShape),
+                shape = CircleShape,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = comment.user.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = comment.user,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (comment.date.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = comment.date.take(10),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Text(
+                text = comment.text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
@@ -766,68 +918,104 @@ fun SamsungPlayerSheet(
             IconButton(onClick = onClose) {
                 Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
             }
-            Spacer(Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.Filled.Cast,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
-            )
-            Icon(
-                imageVector = Icons.Filled.VolumeUp,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
-            )
-            Icon(
-                imageVector = Icons.Filled.Equalizer,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
-            )
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                        onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+            if (lyricsExpanded) {
+                Column(
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = song?.title ?: "Nothing is playing",
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = song?.artist.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { lyricsExpanded = false }) {
+                    Icon(
+                        imageVector = Icons.Filled.Sync,
+                        contentDescription = "Hide lyrics",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            } else {
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    imageVector = Icons.Filled.Sync,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                )
+                Icon(
+                    imageVector = Icons.Filled.VolumeUp,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                )
+                Icon(
+                    imageVector = Icons.Filled.Equalizer,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                )
+                var menuOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
+                            onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                        )
+                    }
                 }
             }
         }
 
-        ArtworkImage(
-            model = song?.artworkUri,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 368.dp)
-                .aspectRatio(1f),
-            shape = RoundedCornerShape(28.dp),
-        )
+        if (!lyricsExpanded) {
+            ArtworkImage(
+                model = song?.artworkUri,
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .widthIn(max = 360.dp)
+                    .aspectRatio(1f),
+                shape = RoundedCornerShape(24.dp),
+            )
 
-        Text(
-            text = song?.title ?: "Nothing is playing",
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        Text(
-            text = song?.artist.orEmpty(),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.72f),
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+            Text(
+                text = song?.title ?: "Nothing is playing",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 20.dp),
+            )
+            Text(
+                text = song?.artist.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                color = Color.White.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
 
-        // controls (the transport never moves).
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Crossfade(
                 targetState = lyricsExpanded,
@@ -836,12 +1024,10 @@ fun SamsungPlayerSheet(
             ) { expanded ->
                 if (expanded) {
                     EmbeddedLyricsPanel(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(vertical = 12.dp),
-                        textColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxSize(),
+                        textColor = Color.White,
                         accentColor = MaterialTheme.colorScheme.primary,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+                        containerColor = Color.Transparent,
                     )
                 } else {
                     Box(Modifier.fillMaxSize())
@@ -849,36 +1035,38 @@ fun SamsungPlayerSheet(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PresetToggleIcon(
-                icon = Icons.AutoMirrored.Filled.QueueMusic,
-                contentDescription = "Lyrics",
-                active = lyricsExpanded,
-                activeTint = MaterialTheme.colorScheme.primary,
-                inactiveTint = Color.White,
-                onClick = { lyricsExpanded = !lyricsExpanded },
-            )
-            IconButton(onClick = viewModel::toggleLike) {
-                Icon(
-                    imageVector = if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = "Favourite",
-                    tint = if (state.isLiked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+        if (!lyricsExpanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PresetToggleIcon(
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    contentDescription = "Lyrics",
+                    active = lyricsExpanded,
+                    activeTint = MaterialTheme.colorScheme.primary,
+                    inactiveTint = Color.White,
+                    onClick = { lyricsExpanded = !lyricsExpanded },
                 )
-            }
-            IconButton(onClick = viewModel::toggleLike, enabled = !state.isLiked) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = "Add to favourites",
-                    tint = Color.White,
-                )
+                IconButton(onClick = viewModel::toggleLike) {
+                    Icon(
+                        imageVector = if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = "Favourite",
+                        tint = if (state.isLiked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+                IconButton(onClick = viewModel::toggleLike, enabled = !state.isLiked) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = "Add to favourites",
+                        tint = Color.White,
+                    )
+                }
             }
         }
 

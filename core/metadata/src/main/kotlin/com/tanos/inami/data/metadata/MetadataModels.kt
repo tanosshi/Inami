@@ -6,6 +6,13 @@ data class MetadataInput(
     val album: String
 )
 
+data class SongComment(
+    val user: String,
+    val text: String,
+    val profile: String,
+    val date: String,
+)
+
 data class MetadataResult(
     val title: String?,
     val artist: String?,
@@ -17,7 +24,17 @@ data class MetadataResult(
     val artistMbid: String?,
     val artistCountry: String?,
     val sources: List<String>,
-    val notes: List<String>
+    val notes: List<String>,
+    val listeners: Long? = null,
+    val popularity: Double? = null,
+    val trackSmallInfo: String? = null,
+    val trackBigInfo: String? = null,
+    val artistImageUrl: String? = null,
+    val artistImageSource: String? = null,
+    val wikidataId: String? = null,
+    val tumblrUrl: String? = null,
+    val bandcampUrl: String? = null,
+    val comments: List<SongComment> = emptyList(),
 )
 
 data class MetadataDiff(
@@ -37,7 +54,14 @@ fun MetadataResult.diffFrom(input: MetadataInput): List<MetadataDiff> {
         MetadataDiff("Artist MBID", "", artistMbid.orEmpty(), !artistMbid.isNullOrBlank()),
         MetadataDiff("Artist country", "", artistCountry.orEmpty(), !artistCountry.isNullOrBlank()),
         MetadataDiff("Artwork", "", artworkUrl.orEmpty(), !artworkUrl.isNullOrBlank()),
-        MetadataDiff("Lyrics", "", lyrics?.lineSequence()?.take(4)?.joinToString("\n").orEmpty(), !lyrics.isNullOrBlank())
+        MetadataDiff("Lyrics", "", lyrics?.lineSequence()?.take(4)?.joinToString("\n").orEmpty(), !lyrics.isNullOrBlank()),
+        MetadataDiff("Listeners", "", listeners?.toString().orEmpty(), listeners != null),
+        MetadataDiff("Popularity", "", popularity?.let { "%.1f".format(it) }.orEmpty(), popularity != null),
+        MetadataDiff("Artist image", "", artistImageUrl.orEmpty(), !artistImageUrl.isNullOrBlank()),
+        MetadataDiff("Wikidata ID", "", wikidataId.orEmpty(), !wikidataId.isNullOrBlank()),
+        MetadataDiff("Tumblr URL", "", tumblrUrl.orEmpty(), !tumblrUrl.isNullOrBlank()),
+        MetadataDiff("Bandcamp URL", "", bandcampUrl.orEmpty(), !bandcampUrl.isNullOrBlank()),
+        MetadataDiff("Comments", "", comments.size.toString(), comments.isNotEmpty()),
     )
 }
 

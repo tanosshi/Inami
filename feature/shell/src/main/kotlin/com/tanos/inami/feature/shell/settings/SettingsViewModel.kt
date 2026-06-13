@@ -117,6 +117,24 @@ class SettingsViewModel @Inject constructor(
     fun setFloatingLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
 
+    fun setProgressiveLyricGlowEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setProgressiveLyricGlowEnabled(enabled) }
+
+    fun setPlayerCommentButtonEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerCommentButtonEnabled(enabled) }
+
+    fun setPlayerTopShowBack(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerTopShowBack(enabled) }
+
+    fun setPlayerTopShowSleepTimer(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerTopShowSleepTimer(enabled) }
+
+    fun setPlayerTopShowLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerTopShowLyrics(enabled) }
+
+    fun setPlayerTopShowQueue(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerTopShowQueue(enabled) }
+
     fun setAutoEnrichEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoEnrichEnabled(enabled) }
 

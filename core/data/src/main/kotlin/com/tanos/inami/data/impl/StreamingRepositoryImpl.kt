@@ -31,8 +31,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val resolveOrder: List<StreamExtractor>
         get() = extractors.sortedBy { ext ->
             when (ext.backend) {
-                StreamSource.YT_DLP -> 0
-                StreamSource.NEWPIPE -> 1
+                StreamSource.NEWPIPE -> 0
+                StreamSource.YT_DLP -> 1
             }
         }
 
@@ -110,6 +110,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         artworkUri = track.thumbnailUrl,
         source = SongSource.STREAM,
         httpHeaders = httpHeaders,
+        sourceUrl = track.sourceUrl,
+        sourceBackend = track.backend.name,
     )
 
     private companion object {

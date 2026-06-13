@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -120,31 +121,25 @@ private fun SyncedPanel(
         lines.indexOfLast { (startMs, _) -> startMs <= positionMs }.coerceAtLeast(0)
     }
     LaunchedEffect(activeIndex) {
-        listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+        listState.animateScrollToItem(activeIndex.coerceAtLeast(0), scrollOffset = -240)
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         itemsIndexed(lines) { index, (startMs, text) ->
             val isActive = index == activeIndex
             Text(
                 text = text.ifBlank { "♪" },
-                style = if (isActive) {
-                    MaterialTheme.typography.titleMedium
-                } else {
-                    MaterialTheme.typography.bodyMedium
-                },
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                color = when {
-                    isActive -> accentColor
-                    index == activeIndex - 1 || index == lines.lastIndex -> textColor.copy(alpha = 0.32f)
-                    else -> textColor.copy(alpha = 0.55f)
-                },
+                color = if (isActive) textColor else textColor.copy(alpha = 0.45f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onSeek(startMs) }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
             )
         }
     }

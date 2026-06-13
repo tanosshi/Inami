@@ -10,6 +10,7 @@ import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.EnrichmentSettings
 import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.NoOpWordTimingProvider
 import com.tanos.inami.data.metadata.WordTimingProvider
 import dagger.Module
@@ -36,9 +37,12 @@ object MetadataModule {
     @MetadataHttpClient
     fun provideMetadataOkHttpClient(): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
-            val request = chain.request().newBuilder()
-                .header("User-Agent", InamiConstants.USER_AGENT)
-                .build()
+            val original = chain.request()
+            val request = if (original.header("User-Agent") == null) {
+                original.newBuilder().header("User-Agent", InamiConstants.USER_AGENT).build()
+            } else {
+                original
+            }
             chain.proceed(request)
         }
         return OkHttpClient.Builder()
@@ -52,7 +56,12 @@ object MetadataModule {
     @Singleton
     fun provideMetadataFetcher(
         @MetadataHttpClient client: OkHttpClient,
-    ): MetadataFetcher = MetadataFetcher(client)
+        rateLimiter: MusicBrainzRateLimiter,
+    ): MetadataFetcher = MetadataFetcher(
+        client = client,
+        musicBrainzRateLimit = { rateLimiter.awaitSlot() },
+        lastFmApiKey = { "" },
+    )
 
     @Provides
     @Singleton

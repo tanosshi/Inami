@@ -3,21 +3,27 @@ package com.tanos.inami.playback
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.MediaItemMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,6 +51,7 @@ class PlayerControllerImpl @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
     private val favoritesRepository: FavoritesRepository,
+    private val streamingRepository: StreamingRepository,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -63,11 +70,32 @@ class PlayerControllerImpl @Inject constructor(
             .launchIn(scope)
     }
 
+    @Volatile
+    private var reResolvingStream = false
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             pushState(player)
             manageTicker(player)
         }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (isStreamAuthError(error)) reResolveCurrentStream()
+        }
+    }
+
+    private fun isStreamAuthError(error: PlaybackException): Boolean {
+        val current = controller?.currentMediaItem ?: return false
+        if (MediaItemMapper.sourceOf(current) != SongSource.STREAM) return false
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is HttpDataSource.InvalidResponseCodeException) {
+                val code = cause.responseCode
+                if (code == 403 || code == 401 || code == 410) return true
+            }
+            cause = cause.cause
+        }
+        return false
     }
 
     private fun ensureConnected(onReady: (MediaController) -> Unit = {}) {
@@ -114,7 +142,11 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun pause() = ensureConnected { it.pause() }
 
-    override fun seekTo(positionMs: Long) = ensureConnected { it.seekTo(positionMs) }
+    override fun seekTo(positionMs: Long) = ensureConnected {
+        val wasPlaying = it.playWhenReady
+        it.seekTo(positionMs)
+        if (wasPlaying) it.play()
+    }
 
     override fun seekToIndex(index: Int) = ensureConnected {
         if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index)
@@ -148,6 +180,48 @@ class PlayerControllerImpl @Inject constructor(
             if (c.mediaItemCount == 1) {
                 c.prepare()
                 c.play()
+            }
+        }
+    }
+
+    override fun reResolveCurrentStream() {
+        if (reResolvingStream) return
+        ensureConnected { c ->
+            val index = c.currentMediaItemIndex
+            val item = c.currentMediaItem ?: return@ensureConnected
+            if (MediaItemMapper.sourceOf(item) != SongSource.STREAM) return@ensureConnected
+            val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return@ensureConnected
+            val backend = MediaItemMapper.streamBackendOf(item)
+                ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() }
+                ?: return@ensureConnected
+            val positionMs = c.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = c.playWhenReady
+            reResolvingStream = true
+            scope.launch {
+                try {
+                    val track = RemoteTrack(
+                        sourceId = item.mediaId,
+                        sourceUrl = sourceUrl,
+                        title = item.mediaMetadata.title?.toString().orEmpty(),
+                        artist = item.mediaMetadata.artist?.toString(),
+                        thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
+                        backend = backend,
+                    )
+                    val resolved = streamingRepository.resolveToSpec(track)
+                    if (resolved is InamiResult.Success) {
+                        val newItem = MediaItemMapper.fromSpec(resolved.data)
+                        controller?.let { ctrl ->
+                            if (index in 0 until ctrl.mediaItemCount) {
+                                ctrl.replaceMediaItem(index, newItem)
+                                ctrl.seekTo(index, positionMs)
+                                ctrl.prepare()
+                                if (wasPlaying) ctrl.play()
+                            }
+                        }
+                    }
+                } finally {
+                    reResolvingStream = false
+                }
             }
         }
     }

@@ -89,9 +89,9 @@ fun SpotifyLibraryScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(horizontal = 10.dp),
+            .padding(start = 4.dp, end = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Box(
                 modifier = Modifier
                     .size(34.dp)
@@ -244,7 +244,7 @@ fun SpotifySearchScreen(
             .padding(contentPadding)
             .padding(horizontal = 16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
             Box(
                 modifier = Modifier
                     .size(34.dp)

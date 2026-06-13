@@ -1,21 +1,53 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.data.metadata.fetchers.AlbumFromTrack
+import com.tanos.inami.data.metadata.fetchers.AlbumFromTrackFetcher
+import com.tanos.inami.data.metadata.fetchers.ArtistImageFetcher
+import com.tanos.inami.data.metadata.fetchers.ArtistRelationsFetcher
+import com.tanos.inami.data.metadata.fetchers.ArtworkFetcher
+import com.tanos.inami.data.metadata.fetchers.ArtworkResult
+import com.tanos.inami.data.metadata.fetchers.GenresFetcher
+import com.tanos.inami.data.metadata.fetchers.ListenersFetcher
+import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
+import com.tanos.inami.data.metadata.fetchers.MetadataHttp
+import com.tanos.inami.data.metadata.fetchers.ShoutboxCommentsFetcher
+import com.tanos.inami.data.metadata.fetchers.optStr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
-import kotlin.math.min
 
 class MetadataFetcher(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(18, TimeUnit.SECONDS)
-        .build()
+        .build(),
+    private val musicBrainzRateLimit: suspend () -> Unit = {},
+    private val lastFmApiKey: () -> String = { "" },
 ) {
+    private val http = MetadataHttp(client)
+    private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
+    private val lyricsFetcher = LyricsFetcher(http)
+    private val artworkFetcher = ArtworkFetcher(http)
+    private val genresFetcher = GenresFetcher(http, lastFmApiKey)
+    private val listenersFetcher = ListenersFetcher(http, lastFmApiKey)
+    private val relationsFetcher = ArtistRelationsFetcher(http, musicBrainzRateLimit)
+    private val artistImageFetcher = ArtistImageFetcher(http)
+    private val commentsFetcher = ShoutboxCommentsFetcher(http)
+
+    suspend fun fetchSongComments(artist: String, title: String): List<SongComment> =
+        withContext(Dispatchers.IO) {
+            commentsFetcher.fetchSongComments(artist, title)
+        }
+
+    suspend fun fetchArtistComments(name: String): List<SongComment> =
+        withContext(Dispatchers.IO) {
+            commentsFetcher.fetchArtistComments(name)
+        }
+
     suspend fun fetch(input: MetadataInput): MetadataResult = withContext(Dispatchers.IO) {
         val notes = mutableListOf<String>()
         val sources = mutableListOf<String>()
@@ -23,51 +55,149 @@ class MetadataFetcher(
         var artist = input.artist.trim()
         var album = input.album.trim()
 
-        if (artist.isUnknownArtist()) {
-            splitTitle(title)?.let { split ->
-                artist = split.first
-                title = split.second
-                notes += "Split artist/title from the title, matching the legacy fallback."
-            }
-        }
-
-        val songLookup = fetchItunesSong(artist, title)
-        if (songLookup != null) {
-            sources += "iTunes song search"
-            val result = songLookup.optJSONArray("results")?.optJSONObject(0)
-            if (result != null) {
-                val iTunesArtist = result.optStringOrNull("artistName")
-                val iTunesTitle = result.optStringOrNull("trackName")
-                val iTunesAlbum = result.optStringOrNull("collectionName")
-                val similarity = similarity("$artist $title", "${iTunesArtist.orEmpty()} ${iTunesTitle.orEmpty()}")
-                if (similarity >= 0.35 || artist.isUnknownArtist()) {
-                    artist = iTunesArtist ?: artist
-                    title = iTunesTitle ?: title
-                    album = if (album.isBlank() || album.equals("Unknown Album", true)) iTunesAlbum.orEmpty() else album
+        if (artist.isMetaUnknownArtist()) {
+            val split = splitTitle(title)
+            if (split != null) {
+                val (p0, p1) = split
+                if (hasFaultyUnicode(p0) && !hasFaultyUnicode(p1)) {
+                    artist = p0
+                    title = p1
+                    notes += "Split artist/title via faulty-unicode quality gate (p0=artist)."
+                } else if (!hasFaultyUnicode(p0) && hasFaultyUnicode(p1)) {
+                    artist = p1
+                    title = p0
+                    notes += "Split artist/title via faulty-unicode quality gate (p1=artist)."
                 } else {
-                    notes += "iTunes result looked weak, so input title/artist were preserved."
+                    val tryA = albumFromTrack.fetch(p0, p1)
+                    if (tryA != null && (tryA.colName != null || tryA.songResult != null)) {
+                        artist = p0
+                        title = p1
+                        notes += "Split artist/title resolved by getAlbumFromTrack A."
+                    } else {
+                        val tryB = albumFromTrack.fetch(p1, p0)
+                        artist = p1
+                        title = p0
+                        if (tryB != null && (tryB.colName != null || tryB.songResult != null)) {
+                            notes += "Split artist/title resolved by getAlbumFromTrack B."
+                        } else {
+                            notes += "Split artist/title defaulted (p1=artist)."
+                        }
+                    }
                 }
             }
         }
 
-        val songResult = songLookup?.optJSONArray("results")?.optJSONObject(0)
-        val releaseDate = songResult?.optStringOrNull("releaseDate")
-        val genre = songResult?.optStringOrNull("primaryGenreName")?.lowercase()
-        var artworkUrl = songResult?.optStringOrNull("artworkUrl100")?.toLargeArtworkUrl()
+        val mainAlRes: AlbumFromTrack?
+        val resA = albumFromTrack.fetch(artist.ifBlank { " " }, title)
+        val resB = albumFromTrack.fetch(title, artist.ifBlank { " " })
+        val scoreA = if (resA != null && (resA.colName != null || resA.songResult != null)) 1 else 0
+        val scoreB = if (resB != null && (resB.colName != null || resB.songResult != null)) 1 else 0
+        if (scoreB > scoreA) {
+            val prevArtist = artist
+            artist = title
+            title = prevArtist
+            mainAlRes = resB
+            notes += "Artist/title swapped by getAlbumFromTrack score (B>A)."
+        } else {
+            mainAlRes = resA
+        }
 
-        if (artworkUrl == null && album.isNotBlank()) {
-            artworkUrl = fetchItunesAlbumCover(artist, album)?.also {
-                sources += "iTunes album artwork"
+        val songResult: JSONObject? = mainAlRes?.songResult
+        if (songResult != null) {
+            sources += "iTunes song search"
+            val iTunesArtist = songResult.optStr("artistName")
+            val iTunesTitle = songResult.optStr("trackName")
+            val sim = metaSimilarity("$artist $title", "${iTunesArtist.orEmpty()} ${iTunesTitle.orEmpty()}")
+            if (sim >= 0.35 || artist.isMetaUnknownArtist()) {
+                artist = iTunesArtist ?: artist
+                title = iTunesTitle ?: title
+            } else {
+                notes += "iTunes result looked weak, so input title/artist were preserved."
             }
         }
 
-        val lyrics = fetchLyrics(artist, title)?.also {
-            sources += "LRCLIB lyrics"
+        if (album.isBlank() || hasFaultyUnicode(album) || album.equals("Unknown Album", true)) {
+            val fromTrack = mainAlRes?.colName
+            if (fromTrack != null) {
+                album = fromTrack
+                notes += "Album resolved from getAlbumFromTrack (quality gate)."
+            }
         }
 
-        val artistInfo = fetchArtistInfo(artist)?.also {
-            sources += "MusicBrainz artist search"
+        var releaseDate = songResult?.optStr("releaseDate")
+        val itunesGenre = songResult?.optStr("primaryGenreName")
+        val resolvedArtist = artist
+        val resolvedTitle = title
+        val resolvedAlbum = album
+
+        val parallel = coroutineScope {
+            val genresDeferred = async { genresFetcher.fetch(resolvedArtist, resolvedTitle, itunesGenre) }
+            val artworkDeferred = async {
+                val songArt = songResult?.optStr("artworkUrl100")?.replace("100x100", "1000x1000")
+                when {
+                    songArt != null -> ArtworkResult(songArt, "iTunes song artwork", null)
+                    resolvedAlbum.isNotBlank() -> artworkFetcher.fetch(resolvedArtist, resolvedAlbum)
+                    else -> ArtworkResult(null, null, null)
+                }
+            }
+            val lyricsDeferred = async { lyricsFetcher.fetch(resolvedArtist, resolvedTitle) }
+            val listenersDeferred = async { listenersFetcher.fetchListeners(resolvedArtist) }
+            val trackInfoDeferred = async { listenersFetcher.fetchTrackInfo(resolvedArtist, resolvedTitle) }
+            val relationsDeferred = async { relationsFetcher.fetch(resolvedArtist) }
+            val commentsDeferred = async { commentsFetcher.fetchSongComments(resolvedArtist, resolvedTitle) }
+            ParallelResults(
+                genres = genresDeferred.await(),
+                artwork = artworkDeferred.await(),
+                lyrics = lyricsDeferred.await(),
+                listeners = listenersDeferred.await(),
+                trackInfo = trackInfoDeferred.await(),
+                relations = relationsDeferred.await(),
+                comments = commentsDeferred.await(),
+            )
         }
+
+        notes += parallel.genres.notes
+        if (parallel.genres.genres.isNotEmpty()) sources += "Genres (Last.fm/iTunes)"
+
+        val artworkUrl = parallel.artwork.imageUrl
+        parallel.artwork.source?.let { if (it !in sources) sources += it }
+        if (releaseDate == null) releaseDate = parallel.artwork.releaseDate
+
+        val lyrics = parallel.lyrics?.also { sources += "Lyrics (LRCLIB/NetEase/QQ)" }
+
+        var listeners = parallel.listeners
+        var trackSmallInfo: String? = null
+        var trackBigInfo: String? = null
+        var lastFmMbid: String? = null
+        parallel.trackInfo?.let { info ->
+            sources += "Last.fm track.getInfo"
+            info.listeners?.let { listeners = it }
+            trackSmallInfo = info.trackSmallInfo
+            trackBigInfo = info.trackBigInfo
+            lastFmMbid = info.mbid
+            if (album.isBlank()) info.album?.let { album = it }
+        }
+        if (listeners != null) sources += "Listeners (Last.fm/SoundCloud)"
+
+        val relations = parallel.relations
+        if (relations.mbid != null) sources += "MusicBrainz artist relations"
+
+        val artistImage = artistImageFetcher.fetch(
+            name = artist,
+            wikidataId = relations.wikidataId,
+            tumblrUrl = relations.tumblrUrl,
+            bandcampUrl = relations.bandcampUrl,
+        )
+        artistImage.imageUrl?.let { sources += "Artist image (${artistImage.source})" }
+        artistImage.error?.let { notes += "Artist image: $it" }
+
+        val comments = parallel.comments
+        if (comments.isNotEmpty()) sources += "Last.fm shoutbox"
+
+        val artistCountry = fetchArtistCountry(artist)
+        if (artistCountry != null) sources += "MusicBrainz artist country"
+
+        val popularity: Double? = listeners?.takeIf { it > 1 }?.let { it.toDouble() / 1000.0 }
 
         MetadataResult(
             title = title.ifBlank { null },
@@ -76,135 +206,51 @@ class MetadataFetcher(
             artworkUrl = artworkUrl,
             lyrics = lyrics,
             releaseDate = releaseDate,
-            genres = listOfNotNull(genre).distinct(),
-            artistMbid = artistInfo?.first,
-            artistCountry = artistInfo?.second,
+            genres = parallel.genres.genres.distinct(),
+            artistMbid = relations.mbid ?: lastFmMbid,
+            artistCountry = artistCountry,
             sources = sources.distinct(),
-            notes = notes
+            notes = notes,
+            listeners = listeners,
+            popularity = popularity,
+            trackSmallInfo = trackSmallInfo,
+            trackBigInfo = trackBigInfo,
+            artistImageUrl = artistImage.imageUrl,
+            artistImageSource = artistImage.source,
+            wikidataId = relations.wikidataId,
+            tumblrUrl = relations.tumblrUrl,
+            bandcampUrl = relations.bandcampUrl,
+            comments = comments,
         )
     }
 
-    private fun fetchItunesSong(artist: String, title: String): JSONObject? {
-        val term = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
-        if (term.isBlank()) return null
-        return getJson("https://itunes.apple.com/search?term=${term.encoded()}&entity=song&limit=1")
-    }
-
-    private fun fetchItunesAlbumCover(artist: String, album: String): String? {
-        val searchArtist = if (artist.isUnknownArtist()) "" else artist
-        val term = "$searchArtist $album".trim()
-        if (term.isBlank()) return null
-        val json = getJson("https://itunes.apple.com/search?term=${term.encoded()}&entity=album&limit=1")
-        return json
-            ?.optJSONArray("results")
-            ?.optJSONObject(0)
-            ?.optStringOrNull("artworkUrl100")
-            ?.toLargeArtworkUrl()
-    }
-
-    private fun fetchLyrics(artist: String, title: String): String? {
-        if (artist.isBlank() || title.isBlank()) return null
-        val url = "https://lrclib.net/api/get?artist_name=${artist.encoded()}&track_name=${title.encoded()}"
-        val json = getJson(url) ?: return null
-        if (json.optBoolean("instrumental", false)) return "instrumental"
-        val rawLyrics = json.optStringOrNull("syncedLyrics") ?: json.optStringOrNull("plainLyrics")
-        return rawLyrics?.cleanLyrics()
-    }
-
-    private fun fetchArtistInfo(artist: String): Pair<String?, String?>? {
-        if (artist.isBlank() || artist.isUnknownArtist()) return null
-        val url = "https://musicbrainz.org/ws/2/artist?query=artist:${artist.encoded()}&fmt=json&limit=1"
-        val artistJson = getJson(url)
+    private suspend fun fetchArtistCountry(artist: String): String? {
+        if (artist.isBlank() || artist.isMetaUnknownArtist()) return null
+        musicBrainzRateLimit()
+        val url = "https://musicbrainz.org/ws/2/artist?query=artist:${artist.metaEncoded()}&fmt=json&limit=1"
+        return http.getJson(url)
             ?.optJSONArray("artists")
             ?.optJSONObject(0)
-            ?: return null
-        return artistJson.optStringOrNull("id") to artistJson.optStringOrNull("country")
-    }
-
-    private fun getJson(url: String): JSONObject? {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Inami/1.0 metadata-debug (https://github.com/tanos/Inami)")
-            .build()
-        return runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
-                JSONObject(response.body?.string() ?: return null)
-            }
-        }.getOrNull()
+            ?.optStr("country")
     }
 }
+
+private data class ParallelResults(
+    val genres: com.tanos.inami.data.metadata.fetchers.GenresOutcome,
+    val artwork: ArtworkResult,
+    val lyrics: String?,
+    val listeners: Long?,
+    val trackInfo: com.tanos.inami.data.metadata.fetchers.TrackInfo?,
+    val relations: com.tanos.inami.data.metadata.fetchers.ArtistRelations,
+    val comments: List<SongComment>,
+)
 
 private fun String.cleanTitle(): String {
     return trim().replace(Regex("\\.(opus|mp3|flac|m4a|wav)$", RegexOption.IGNORE_CASE), "")
-}
-
-private fun String.cleanLyrics(): String {
-    val lines = replace("\\n", "\n")
-        .replace("\r\n", "\n")
-        .lineSequence()
-        .map { it.trim() }
-        .filter { it.isNotBlank() }
-        .filterNot { it.contains("[by:") || Regex("(作词|作曲|Producer|Writer)\\s*[:：]", RegexOption.IGNORE_CASE).containsMatchIn(it) }
-
-    val seenTimestamps = mutableSetOf<String>()
-    val cleaned = mutableListOf<String>()
-    for (line in lines) {
-        val timestamp = Regex("^\\[(\\d{2}:\\d{2}\\.\\d{2,3})]").find(line)?.groupValues?.getOrNull(1)
-        if (timestamp != null && !seenTimestamps.add(timestamp)) break
-        cleaned += line
-    }
-    return cleaned.joinToString("\n").ifBlank { this.trim() }
-}
-
-private fun String.isUnknownArtist(): Boolean {
-    return isBlank() || equals("Unknown Artist", true) || equals("Various Artists", true) || equals("<Unknown>", true)
 }
 
 private fun splitTitle(title: String): Pair<String, String>? {
     val parts = title.split(Regex("\\s[-–—]{1,2}\\s"), limit = 2).map { it.trim() }
     if (parts.size < 2 || parts.any { it.isBlank() }) return null
     return parts[0] to parts[1]
-}
-
-private fun String.toLargeArtworkUrl(): String {
-    return replace("100x100", "1000x1000")
-}
-
-private fun JSONObject.optStringOrNull(name: String): String? {
-    return optString(name, "").trim().takeIf { it.isNotBlank() }
-}
-
-private fun String.encoded(): String {
-    return URLEncoder.encode(this, StandardCharsets.UTF_8.toString())
-}
-
-private fun similarity(a: String, b: String): Double {
-    val left = a.lowercase()
-    val right = b.lowercase()
-    val longer = if (left.length > right.length) left else right
-    val shorter = if (left.length > right.length) right else left
-    if (longer.isEmpty()) return 1.0
-    return (longer.length - editDistance(longer, shorter)).toDouble() / longer.length
-}
-
-private fun editDistance(a: String, b: String): Int {
-    val costs = IntArray(b.length + 1)
-    for (i in 0..a.length) {
-        var lastValue = i
-        for (j in 0..b.length) {
-            if (i == 0) {
-                costs[j] = j
-            } else if (j > 0) {
-                var newValue = costs[j - 1]
-                if (a[i - 1] != b[j - 1]) {
-                    newValue = min(min(newValue, lastValue), costs[j]) + 1
-                }
-                costs[j - 1] = lastValue
-                lastValue = newValue
-            }
-        }
-        if (i > 0) costs[b.length] = lastValue
-    }
-    return costs[b.length]
 }
