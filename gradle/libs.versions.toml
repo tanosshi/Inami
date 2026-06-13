@@ -1,6 +1,6 @@
 [versions]
 # --- Toolchain (grounded: agp-9-upgrade SKILL.md + agp-9-0-0-release-notes compat table) ---
-agp = "9.0.1"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
+agp = "9.2.1"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
 kotlin = "2.2.10"              # matches AGP 9.0.1 built-in KGP (compose-compiler plugin tracks this)
 ksp = "2.3.6"                  # KSP new single-version scheme; >= 2.3.6 required by + compatible with AGP 9 built-in Kotlin
 jvmTarget = "21"               # JDK 21 (project toolchain baseline)
