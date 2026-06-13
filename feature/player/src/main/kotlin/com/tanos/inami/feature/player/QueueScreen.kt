@@ -28,11 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 
 @Composable
@@ -182,5 +185,29 @@ private fun QueueRow(
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun QueueScreenPreview() {
+    val songs = listOf(
+        Song(1L, "Moonlight Sunrise", "TWICE", "Ready to Be", 180_000L, sourceUri = ""),
+        Song(2L, "Ditto", "NewJeans", "OMG", 186_000L, sourceUri = ""),
+        Song(3L, "OMG", "NewJeans", "OMG", 213_000L, sourceUri = "")
+    )
+    val state = PlayerUiState(
+        playback = PlaybackState(
+            queue = songs,
+            currentIndex = 1,
+            isPlaying = true
+        )
+    )
+    InamiTheme {
+        QueueScreen(
+            state = state,
+            onNavigateUp = {},
+            onPlayIndex = {}
+        )
     }
 }

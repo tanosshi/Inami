@@ -38,16 +38,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.ScanUiState
 import com.tanos.inami.model.ScanSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FolderPickerScreen(
     onNavigateUp: () -> Unit,
@@ -57,7 +58,6 @@ fun FolderPickerScreen(
     val context = LocalContext.current
     val scanState by viewModel.scanUiState.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     val treePicker = rememberLauncherForActivityResult(
@@ -70,10 +70,40 @@ fun FolderPickerScreen(
         }
     }
 
+    FolderPickerScreen(
+        scanState = scanState,
+        userMessage = userMessage,
+        onNavigateUp = onNavigateUp,
+        onPickFolder = { treePicker.launch(null) },
+        onRemoveTree = viewModel::removeSafTree,
+        onRescan = { viewModel.rescan(null) },
+        onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
+        onSchedulePeriodic = viewModel::schedulePeriodicScan,
+        onConsumeMessage = viewModel::consumeUserMessage,
+        modifier = modifier,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FolderPickerScreen(
+    scanState: ScanUiState,
+    userMessage: String?,
+    onNavigateUp: () -> Unit,
+    onPickFolder: () -> Unit,
+    onRemoveTree: (String) -> Unit,
+    onRescan: () -> Unit,
+    onRescanMediaStore: () -> Unit,
+    onSchedulePeriodic: () -> Unit,
+    onConsumeMessage: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+
     LaunchedEffect(userMessage) {
         userMessage?.let {
             snackbarHostState.showSnackbar(it)
-            viewModel.consumeUserMessage()
+            onConsumeMessage()
         }
     }
 
@@ -85,11 +115,11 @@ fun FolderPickerScreen(
         FolderPickerContent(
             state = scanState,
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            onPickFolder = { treePicker.launch(null) },
-            onRemoveTree = viewModel::removeSafTree,
-            onRescan = { viewModel.rescan(null) },
-            onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
-            onSchedulePeriodic = viewModel::schedulePeriodicScan,
+            onPickFolder = onPickFolder,
+            onRemoveTree = onRemoveTree,
+            onRescan = onRescan,
+            onRescanMediaStore = onRescanMediaStore,
+            onSchedulePeriodic = onSchedulePeriodic,
         )
     }
 }
@@ -211,4 +241,25 @@ private fun ScanStatusRow(scan: ScanState) {
 private fun prettyTreeUri(treeUri: String): String {
     val decoded = Uri.decode(treeUri)
     return decoded.substringAfterLast(':').ifBlank { decoded }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FolderPickerScreenPreview() {
+    InamiTheme {
+        FolderPickerScreen(
+            scanState = ScanUiState(
+                scan = ScanState.Scanning(scanned = 42, total = 100),
+                safTrees = listOf("content://com.android.externalstorage.documents/tree/primary%3AMusic"),
+            ),
+            userMessage = null,
+            onNavigateUp = {},
+            onPickFolder = {},
+            onRemoveTree = {},
+            onRescan = {},
+            onRescanMediaStore = {},
+            onSchedulePeriodic = {},
+            onConsumeMessage = {},
+        )
+    }
 }

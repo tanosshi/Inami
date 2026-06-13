@@ -21,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
 
@@ -155,4 +157,29 @@ fun IconRow(
         leadingContent = leadingIcon,
         trailingContent = trailing,
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SongRowPreview() {
+    InamiTheme {
+        SongRow(
+            title = "Moonlight Sunrise",
+            artist = "TWICE",
+            album = "READY TO BE",
+            artworkUri = null
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EmptyStatePreview() {
+    InamiTheme {
+        EmptyState(
+            message = "No tracks yet",
+            hint = "Run a scan to find your music",
+            actionLabel = "Scan now"
+        )
+    }
 }

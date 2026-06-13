@@ -39,6 +39,10 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.feature.shell.nav.TopLevelBackStack
+import com.tanos.inami.model.LibraryTab
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.MiniPlayerBar
 import com.tanos.inami.designsystem.component.ProfileSheetContent
@@ -143,7 +147,6 @@ fun InamiShell(
                 SpotifyMiniPlayer(
                     state = playbackState,
                     onPlayPause = playerBarViewModel::playPause,
-                    onSkipNext = playerBarViewModel::skipNext,
                     onClick = { showFullPlayer = true },
                 )
             },
@@ -163,7 +166,6 @@ fun InamiShell(
                 YtmMiniPlayer(
                     state = playbackState,
                     onPlayPause = playerBarViewModel::playPause,
-                    onSkipNext = playerBarViewModel::skipNext,
                     onClick = { showFullPlayer = true },
                 )
             },
@@ -362,6 +364,17 @@ fun InamiShell(
                 onConnected = { showLastFmConnect = false },
             )
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun InamiShellDefaultPreview() {
+    val settings = AppSettings(
+        uiPreset = UiPreset.DEFAULT,
+        enabledTabs = listOf(LibraryTab.TRACKS, LibraryTab.ALBUMS, LibraryTab.ARTISTS)
+    )
+    InamiTheme {
     }
 }
 

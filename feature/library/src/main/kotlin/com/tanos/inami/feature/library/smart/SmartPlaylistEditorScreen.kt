@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library.smart
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,16 +36,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
 import com.tanos.inami.model.RuleOp
 import com.tanos.inami.model.SmartPlaylistRule
+import com.tanos.inami.model.SmartPlaylistRuleSet
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SmartPlaylistEditorScreen(
     smartPlaylistId: Long?,
@@ -57,6 +62,42 @@ fun SmartPlaylistEditorScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val preview by viewModel.preview.collectAsStateWithLifecycle()
 
+    SmartPlaylistEditorContent(
+        smartPlaylistId = smartPlaylistId,
+        state = state,
+        preview = preview,
+        onNavigateUp = onNavigateUp,
+        onDelete = { viewModel.delete(onSaved) },
+        onSetName = viewModel::setName,
+        onSetCombine = viewModel::setCombine,
+        onUpdateField = viewModel::updateField,
+        onUpdateOp = viewModel::updateOp,
+        onUpdateValue = viewModel::updateValue,
+        onRemoveRule = viewModel::removeRule,
+        onAddRule = viewModel::addRule,
+        onSave = { viewModel.save(onSaved) },
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SmartPlaylistEditorContent(
+    smartPlaylistId: Long?,
+    state: SmartEditorState,
+    preview: List<Song>,
+    onNavigateUp: () -> Unit,
+    onDelete: () -> Unit,
+    onSetName: (String) -> Unit,
+    onSetCombine: (RuleCombine) -> Unit,
+    onUpdateField: (Int, RuleField) -> Unit,
+    onUpdateOp: (Int, RuleOp) -> Unit,
+    onUpdateValue: (Int, Int, String) -> Unit,
+    onRemoveRule: (Int) -> Unit,
+    onAddRule: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -65,7 +106,7 @@ fun SmartPlaylistEditorScreen(
                 onNavigateUp = onNavigateUp,
                 actions = {
                     if (smartPlaylistId != null) {
-                        IconButton(onClick = { viewModel.delete(onSaved) }) {
+                        IconButton(onClick = onDelete) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete")
                         }
                     }
@@ -76,7 +117,7 @@ fun SmartPlaylistEditorScreen(
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
             OutlinedTextField(
                 value = state.name,
-                onValueChange = viewModel::setName,
+                onValueChange = onSetName,
                 label = { Text("Name") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -89,32 +130,32 @@ fun SmartPlaylistEditorScreen(
                 Text("Match", modifier = Modifier.padding(top = 8.dp))
                 FilterChip(
                     selected = state.ruleSet.combine == RuleCombine.ALL,
-                    onClick = { viewModel.setCombine(RuleCombine.ALL) },
+                    onClick = { onSetCombine(RuleCombine.ALL) },
                     label = { Text("All") },
                 )
                 FilterChip(
                     selected = state.ruleSet.combine == RuleCombine.ANY,
-                    onClick = { viewModel.setCombine(RuleCombine.ANY) },
+                    onClick = { onSetCombine(RuleCombine.ANY) },
                     label = { Text("Any") },
                 )
             }
 
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(state.ruleSet.rules) { index, rule ->
                     RuleRow(
                         rule = rule,
-                        onFieldChange = { viewModel.updateField(index, it) },
-                        onOpChange = { viewModel.updateOp(index, it) },
-                        onValueChange = { vi, v -> viewModel.updateValue(index, vi, v) },
-                        onRemove = { viewModel.removeRule(index) },
+                        onFieldChange = { onUpdateField(index, it) },
+                        onOpChange = { onUpdateOp(index, it) },
+                        onValueChange = { vi, v -> onUpdateValue(index, vi, v) },
+                        onRemove = { onRemoveRule(index) },
                     )
                 }
                 item {
-                    OutlinedButton(onClick = viewModel::addRule, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onAddRule, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text("  Add rule")
                     }
@@ -123,7 +164,7 @@ fun SmartPlaylistEditorScreen(
 
             if (state.validationError != null) {
                 Text(
-                    text = state.validationError!!,
+                    text = state.validationError,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -140,7 +181,7 @@ fun SmartPlaylistEditorScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
                 )
-                Button(onClick = { viewModel.save(onSaved) }) {
+                Button(onClick = onSave) {
                     Icon(Icons.Filled.Save, contentDescription = null)
                     Text("  Save")
                 }
@@ -149,7 +190,6 @@ fun SmartPlaylistEditorScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RuleRow(
     rule: SmartPlaylistRule,
@@ -227,7 +267,7 @@ private fun <T> EnumDropdown(
             readOnly = true,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor(MenuAnchorTypePrimaryNotEditable, true).width(160.dp),
+            modifier = Modifier.menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable, true).width(160.dp),
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -245,9 +285,6 @@ private fun <T> EnumDropdown(
         }
     }
 }
-
-private val MenuAnchorTypePrimaryNotEditable =
-    androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable
 
 private fun RuleField.label(): String = when (this) {
     RuleField.GENRE -> "Genre"
@@ -274,4 +311,42 @@ private fun RuleField.keyboardOptions() = when (this) {
         androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number)
     RuleField.GENRE, RuleField.ARTIST ->
         androidx.compose.foundation.text.KeyboardOptions.Default
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SmartPlaylistEditorPreview() {
+    val sampleRules = SmartPlaylistRuleSet(
+        combine = RuleCombine.ALL,
+        rules = listOf(
+            SmartPlaylistRule(RuleField.GENRE, RuleOp.EQ, listOf("K-Pop")),
+            SmartPlaylistRule(RuleField.YEAR, RuleOp.GT, listOf("2020"))
+        )
+    )
+    val state = SmartEditorState(
+        name = "Recent K-Pop",
+        ruleSet = sampleRules
+    )
+    val preview = listOf(
+        Song(1L, "Moonlight Sunrise", "TWICE", "Ready to Be", 180_000L, sourceUri = "", source = SongSource.LOCAL),
+        Song(2L, "Ditto", "NewJeans", "OMG", 186_000L, sourceUri = "", source = SongSource.LOCAL)
+    )
+
+    InamiTheme {
+        SmartPlaylistEditorContent(
+            smartPlaylistId = 1L,
+            state = state,
+            preview = preview,
+            onNavigateUp = {},
+            onDelete = {},
+            onSetName = {},
+            onSetCombine = {},
+            onUpdateField = { _, _ -> },
+            onUpdateOp = { _, _ -> },
+            onUpdateValue = { _, _, _ -> },
+            onRemoveRule = {},
+            onAddRule = {},
+            onSave = {}
+        )
+    }
 }

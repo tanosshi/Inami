@@ -27,11 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
 
 @Composable
 fun StreamResultsList(
@@ -196,5 +200,34 @@ private fun EmptyState(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun StreamResultsListPreview() {
+    val localSongs = listOf(
+        Song(1, "Resonance", "Home", "Odyssey", 212_000, sourceUri = "content://1", source = SongSource.LOCAL)
+    )
+    val remoteTracks = listOf(
+        RemoteTrack(
+            sourceId = "abc",
+            sourceUrl = "https://youtube.com/abc",
+            title = "Moonlight Sunrise",
+            artist = "TWICE",
+            durationMs = 180_000,
+            backend = StreamSource.YT_DLP
+        )
+    )
+    InamiTheme {
+        StreamResultsList(
+            phase = SearchPhase.Results(remoteTracks),
+            localResults = localSongs,
+            resolvingIds = emptySet(),
+            onPlay = {},
+            onPlayLocal = {},
+            onEnqueue = {},
+            onDownload = { _, _ -> }
+        )
     }
 }

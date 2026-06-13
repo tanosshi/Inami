@@ -19,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
+import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.model.SongSource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,5 +81,39 @@ fun LibrarySearchBar(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LibrarySearchBarEmptyPreview() {
+    InamiTheme {
+        LibrarySearchBar(
+            query = "",
+            active = true,
+            results = UiState.Empty,
+            onQueryChange = {},
+            onActiveChange = {},
+            onSongClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LibrarySearchBarResultsPreview() {
+    val songs = listOf(
+        Song(1L, "Moonlight Sunrise", "TWICE", "Ready to Be", 180_000L, sourceUri = "", source = SongSource.LOCAL),
+        Song(2L, "Ditto", "NewJeans", "OMG", 186_000L, sourceUri = "", source = SongSource.LOCAL)
+    )
+    InamiTheme {
+        LibrarySearchBar(
+            query = "TWICE",
+            active = true,
+            results = UiState.Content(songs),
+            onQueryChange = {},
+            onActiveChange = {},
+            onSongClick = {}
+        )
     }
 }

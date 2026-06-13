@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,15 +38,18 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.LibraryScreen
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
 import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouritesScreen
@@ -632,5 +636,56 @@ fun DetailPlaceholder(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DetailHeroPreview() {
+    val songs = listOf(
+        Song(1L, "Moonlight Sunrise", "TWICE", "Ready to Be", 180_000L, sourceUri = "", source = SongSource.LOCAL),
+        Song(2L, "Ditto", "NewJeans", "OMG", 186_000L, sourceUri = "", source = SongSource.LOCAL)
+    )
+    InamiTheme {
+        DetailHero(
+            artworkUri = null,
+            circularArt = false,
+            title = "Sample Album",
+            subtitle = "TWICE • 2023 • 2 tracks",
+            playLabel = "Play album",
+            playEnabled = true,
+            onPlay = {},
+            songs = songs,
+            onSongClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ArtistHeroPreview() {
+    val songs = listOf(
+        Song(1L, "Moonlight Sunrise", "TWICE", "Ready to Be", 180_000L, sourceUri = "", source = SongSource.LOCAL),
+        Song(2L, "Ditto", "NewJeans", "OMG", 186_000L, sourceUri = "", source = SongSource.LOCAL)
+    )
+    InamiTheme {
+        ArtistHero(
+            backdropUri = null,
+            title = "NewJeans",
+            subtitle = "1 albums • 2 tracks",
+            playEnabled = true,
+            onPlay = {},
+            songs = songs,
+            onSongClick = {},
+            listHeading = "Top songs"
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DetailPlaceholderPreview() {
+    InamiTheme {
+        DetailPlaceholder()
     }
 }
