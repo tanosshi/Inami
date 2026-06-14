@@ -9,14 +9,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +25,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,7 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.AnimationSpeed
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,10 +85,28 @@ fun YtmShell(
                         Icon(Icons.Filled.Search, contentDescription = "Search")
                     }
                     IconButton(onClick = onOpenProfile) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        if (!avatarUrl.isNullOrBlank()) {
+                            ArtworkImage(
+                                model = avatarUrl,
+                                contentDescription = "Open profile",
+                                modifier = Modifier.size(32.dp),
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Surface(
+                                modifier = Modifier.size(32.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    Text(
+                                        text = profileLetter,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )

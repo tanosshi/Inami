@@ -14,7 +14,6 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
-import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 
 @Composable
@@ -95,7 +94,6 @@ internal fun PlayerScreenContent(
     showLyrics: Boolean = true,
     showQueue: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
-    currentLyric: String? = rememberCurrentLyricLine(),
 ) {
     NowPlayingScreen(
         state = uiState,
@@ -119,7 +117,6 @@ internal fun PlayerScreenContent(
         showLyricsAction = showLyrics,
         showQueue = showQueue,
         lyricsAvailable = lyricsAvailable,
-        currentLyric = currentLyric,
         modifier = modifier,
     )
 
@@ -179,8 +176,7 @@ private fun PlayerScreenPreview() {
             onOpenLyrics = {},
             progressBarStyle = ProgressBarStyle.CAPSULE,
             fluidProgressEnabled = true,
-            lyricsAvailable = true,
-            currentLyric = "Sample lyric line"
+            lyricsAvailable = true
         )
     }
 }

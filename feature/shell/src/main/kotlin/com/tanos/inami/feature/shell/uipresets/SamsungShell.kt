@@ -144,9 +144,9 @@ fun SamsungShell(
                     Text(
                         text = "Samsung Music",
                         style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 22.sp,
+                            fontSize = 19.sp,
                         ),
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         modifier = Modifier.weight(1f),
                     )
@@ -195,7 +195,7 @@ fun SamsungShell(
                         Text(
                             text = routeMeta(route).label,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = (16f + 7f * emphasis).sp,
+                                fontSize = (14f + 8f * emphasis).sp,
                             ),
                             fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal,
                             color = Color.White.copy(alpha = 0.55f + 0.45f * emphasis),
@@ -226,7 +226,7 @@ fun SamsungShell(
                 .padding(top = innerPadding.calculateTopPadding())
                 .background(Color.Black),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color(0xFF0C0C0E),
+            color = Color(0xFF17171A),
         ) {
             val bodyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
             if (atRoot && backStack.topLevelRoute in SAMSUNG_TABS) {
@@ -299,6 +299,7 @@ private fun SamsungTabPage(
             contentPadding = contentPadding,
         )
         Folders -> SamsungFoldersContent(contentPadding = contentPadding)
+        Genres -> SamsungGenresContent(contentPadding = contentPadding)
         else -> TabPageContent(
             route = route,
             backStack = backStack,

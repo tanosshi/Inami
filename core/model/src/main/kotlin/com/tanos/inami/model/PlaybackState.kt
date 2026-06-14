@@ -5,6 +5,7 @@ data class PlaybackState(
     val queue: List<Song> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
+    val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val repeatMode: RepeatMode = RepeatMode.OFF,

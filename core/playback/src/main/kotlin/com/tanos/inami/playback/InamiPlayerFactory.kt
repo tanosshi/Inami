@@ -50,11 +50,12 @@ class InamiPlayerFactory @Inject constructor(
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                30_000,
-                120_000,
+                60_000,
+                180_000,
                 2_000,
-                5_000,
+                1_000,
             )
+            .setBackBuffer(60_000, true)
             .build()
 
         val exoPlayer = ExoPlayer.Builder(context, renderersFactory)

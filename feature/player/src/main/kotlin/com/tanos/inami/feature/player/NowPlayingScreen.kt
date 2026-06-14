@@ -1,10 +1,9 @@
 package com.tanos.inami.feature.player
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +34,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,7 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
+import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
@@ -130,7 +129,6 @@ fun NowPlayingScreen(
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
-    currentLyric: String? = rememberCurrentLyricLine(),
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
     showBack: Boolean = true,
@@ -139,9 +137,7 @@ fun NowPlayingScreen(
     showQueue: Boolean = true,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(lyricsAvailable) {
-        if (lyricsAvailable) showLyrics = true
-    }
+    BackHandler(enabled = showLyrics) { showLyrics = false }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         // player whenever AMOLED black wasn't flattening both colors.
@@ -150,7 +146,11 @@ fun NowPlayingScreen(
             InamiTopBar(
                 title = "",
                 modifier = Modifier.padding(top = 8.dp),
-                onNavigateUp = if (showBack) onNavigateUp else null,
+                onNavigateUp = when {
+                    showLyrics -> ({ showLyrics = false })
+                    showBack -> onNavigateUp
+                    else -> null
+                },
                 actions = {
                     val sleepLabel = state.sleepTimer.remainingLabel()
                     if (showSleepTimer) {
@@ -167,7 +167,10 @@ fun NowPlayingScreen(
                         }
                     }
                     if (showLyricsAction) {
-                        IconButton(onClick = { showLyrics = !showLyrics }) {
+                        IconButton(
+                            onClick = { showLyrics = !showLyrics },
+                            enabled = lyricsAvailable || showLyrics,
+                        ) {
                             Icon(
                                 imageVector = Icons.Filled.Lyrics,
                                 contentDescription = if (showLyrics) "Hide lyrics" else "Show lyrics",
@@ -223,48 +226,36 @@ fun NowPlayingScreen(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(16.dp))
-            ArtworkImage(
-                model = song.artworkUri,
-                contentDescription = "Album art for ${song.title}",
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                shape = RoundedCornerShape(24.dp),
-            )
-
-            Spacer(Modifier.weight(1f))
-
-            Box(
-                modifier = Modifier.fillMaxWidth().height(42.dp),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showLyrics && lyricsAvailable && currentLyric != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    AnimatedContent(
-                        targetState = currentLyric.orEmpty(),
-                        transitionSpec = {
-                            (slideInVertically { height -> height } + fadeIn()) togetherWith
-                                (slideOutVertically { height -> -height } + fadeOut())
-                        },
-                        label = "defaultPlayerLyric",
-                    ) { lyric ->
-                        Text(
-                            text = lyric,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            AnimatedContent(
+                targetState = showLyrics,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "defaultPlayerLyrics",
+            ) { lyricsVisible ->
+                if (lyricsVisible) {
+                    EmbeddedLyricsPanel(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 12.dp, bottom = 16.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 16.dp),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        ArtworkImage(
+                            model = song.artworkUri,
+                            contentDescription = "Album art for ${song.title}",
+                            modifier = Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(1f),
+                            shape = RoundedCornerShape(24.dp),
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -326,6 +317,7 @@ fun NowPlayingScreen(
 
             TransportControls(
                 isPlaying = state.isPlaying,
+                isBuffering = state.isStreamingBuffering,
                 hasNext = state.hasNext,
                 hasPrevious = state.hasPrevious,
                 repeatMode = state.repeatMode,
@@ -396,6 +388,7 @@ private fun SeekBar(
 @Composable
 private fun TransportControls(
     isPlaying: Boolean,
+    isBuffering: Boolean,
     hasNext: Boolean,
     hasPrevious: Boolean,
     repeatMode: RepeatMode,
@@ -432,11 +425,19 @@ private fun TransportControls(
             modifier = Modifier.size(72.dp),
             colors = IconButtonDefaults.filledIconButtonColors(),
         ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (isPlaying) "Pause" else "Play",
-                modifier = Modifier.size(40.dp),
-            )
+            if (isBuffering) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(36.dp),
+                    strokeWidth = 3.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(40.dp),
+                )
+            }
         }
 
         IconButton(onClick = onSkipNext, enabled = hasNext) {
@@ -520,7 +521,6 @@ private fun NowPlayingScreenPreview() {
             onToggleLike = {},
             onOpenSleepTimer = {},
             lyricsAvailable = true,
-            currentLyric = "This is a sample lyric line"
         )
     }
 }

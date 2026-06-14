@@ -76,16 +76,13 @@ fun StreamResultsList(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
-                item { SectionLabel("On this device") }
-                if (localResults.isEmpty()) {
-                    item { InlineMessage("No matching local files") }
-                } else {
+                if (localResults.isNotEmpty()) {
+                    item { SectionLabel("On this device") }
                     items(items = localResults, key = { "local:${it.id}" }) { song ->
                         LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
                     }
+                    item { OnlineSectionDivider() }
                 }
-
-                item { OnlineSectionDivider() }
 
                 when (phase) {
                     SearchPhase.Loading -> item {
@@ -127,10 +124,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun OnlineSectionDivider() {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        HorizontalDivider(modifier = Modifier.padding(vertical = 5.dp))
-        SectionLabel("Online results")
-    }
+    HorizontalDivider(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
 }
 
 @Composable

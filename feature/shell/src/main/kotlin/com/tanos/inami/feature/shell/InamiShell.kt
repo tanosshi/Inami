@@ -49,7 +49,6 @@ import com.tanos.inami.designsystem.component.ProfileSheetContent
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
-import com.tanos.inami.feature.shell.nav.Comments
 import com.tanos.inami.feature.shell.nav.Help
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
@@ -59,6 +58,7 @@ import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.SettingsRoute
+import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.shells.TopNavShell
@@ -109,6 +109,8 @@ fun InamiShell(
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
+    var showDefaultComments by rememberSaveable { mutableStateOf(false) }
+    var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
 
     val showProfileAction = settings.scrobblingEnabled && profileState.isLoggedIn
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
@@ -230,6 +232,7 @@ fun InamiShell(
         val closePlayer: () -> Unit = {
             sheetScope.launch { playerSheetState.hide() }.invokeOnCompletion {
                 showFullPlayer = false
+                showDefaultComments = false
             }
         }
         ModalBottomSheet(
@@ -252,10 +255,7 @@ fun InamiShell(
                         progressBarStyle = settings.progressBarStyle,
                         fluidProgressEnabled = settings.fluidProgressEnabled,
                         commentButtonEnabled = settings.playerCommentButtonEnabled,
-                        onOpenComments = {
-                            closePlayer()
-                            backStack.add(Comments())
-                        },
+                        onOpenComments = { showDefaultComments = true },
                         showBack = settings.playerTopShowBack,
                         showSleepTimer = settings.playerTopShowSleepTimer,
                         showLyrics = settings.playerTopShowLyrics,
@@ -266,6 +266,9 @@ fun InamiShell(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    if (showDefaultComments) {
+                        DefaultCommentsOverlay(onBack = { showDefaultComments = false })
+                    }
                 }
                 UiPreset.SPOTIFY -> SpotifyPlayerSheet(
                     onClose = closePlayer,
@@ -276,6 +279,8 @@ fun InamiShell(
                 )
                 UiPreset.YOUTUBE_MUSIC -> YtmPlayerSheet(
                     onClose = closePlayer,
+                    avatarUrl = profileState.avatarUrl,
+                    profileLetter = profileLetter,
                     modifier = Modifier.fillMaxSize(),
                     animationSpeed = settings.vendorAnimationSpeed,
                     progressBarStyle = settings.progressBarStyle,
@@ -304,7 +309,15 @@ fun InamiShell(
                 onConnectLastFm = { showLastFmConnect = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { showProgressStyles = true },
+                onOpenMetadataInspector = { showMetadataInspector = true },
             )
+        }
+    }
+
+    if (showMetadataInspector) {
+        BackHandler { showMetadataInspector = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
         }
     }
 

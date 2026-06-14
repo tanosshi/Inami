@@ -150,7 +150,6 @@ class LyricsViewModelTest {
         override suspend fun setSkipSilence(enabled: Boolean) = Unit
         override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
-        override suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit
