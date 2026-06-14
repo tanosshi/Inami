@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,11 +32,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.ThemePresetId
 
 
@@ -91,10 +94,7 @@ fun SpotifyMiniPlayer(
                     modifier = Modifier.padding(horizontal = 10.dp),
                 )
                 IconButton(onClick = onPlayPause) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    )
+                    MiniPlayerPlayIcon(state)
                 }
             }
             val fraction = if (state.durationMs > 0L) {
@@ -150,10 +150,7 @@ fun YtmMiniPlayer(
                 )
             }
             IconButton(onClick = onPlayPause) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                )
+                MiniPlayerPlayIcon(state)
             }
         }
     }
@@ -170,32 +167,33 @@ fun SamsungMiniPlayer(
 ) {
     val song = state.currentSong ?: return
     Surface(
-        modifier = modifier.fillMaxWidth().height(64.dp).clickable(onClick = onClick),
-        shape = RoundedCornerShape(32.dp),
-        color = Color(0xFF2E3450),
+        modifier = modifier.fillMaxWidth().height(68.dp).clickable(onClick = onClick),
+        shape = RoundedCornerShape(34.dp),
+        color = Color(0xFF1A3341),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ArtworkImage(
                 model = song.artworkUri,
                 contentDescription = null,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(38.dp),
                 shape = CircleShape,
             )
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     text = song.title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
                     fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFFAFAFF),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = song.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = Color(0xFFFAFAFF),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -204,11 +202,7 @@ fun SamsungMiniPlayer(
                 Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp))
             }
             IconButton(onClick = onPlayPause, modifier = Modifier.size(44.dp)) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    modifier = Modifier.size(26.dp),
-                )
+                MiniPlayerPlayIcon(state, modifier = Modifier.size(26.dp))
             }
             IconButton(onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp))
@@ -217,6 +211,22 @@ fun SamsungMiniPlayer(
                 Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue", modifier = Modifier.size(26.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun MiniPlayerPlayIcon(
+    state: PlaybackState,
+    modifier: Modifier = Modifier,
+) {
+    if (state.isBuffering && state.currentSong?.source == SongSource.STREAM) {
+        CircularProgressIndicator(modifier = modifier.size(22.dp), strokeWidth = 2.5.dp)
+    } else {
+        Icon(
+            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            contentDescription = if (state.isPlaying) "Pause" else "Play",
+            modifier = modifier,
+        )
     }
 }
 

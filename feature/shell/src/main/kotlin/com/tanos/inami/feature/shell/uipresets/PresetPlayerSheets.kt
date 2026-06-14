@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.uipresets
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -33,10 +34,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +54,7 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
@@ -59,6 +65,7 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Share
@@ -69,6 +76,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
@@ -102,6 +111,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -405,11 +415,7 @@ fun SpotifyPlayerSheetContent(
                         contentColor = Color.Black,
                     ),
                 ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        modifier = Modifier.size(36.dp),
-                    )
+                    PresetPlayIcon(state = state, size = 36.dp, tint = Color.Black)
                 }
                 IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                     Icon(
@@ -498,6 +504,8 @@ private fun SpotifyArtworkBackdrop(song: Song?) {
 @Composable
 fun YtmPlayerSheet(
     onClose: () -> Unit,
+    avatarUrl: String? = null,
+    profileLetter: String = "I",
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
@@ -510,7 +518,6 @@ fun YtmPlayerSheet(
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsPositionMs by lyricsViewModel.positionMs.collectAsStateWithLifecycle()
-    val progressiveGlow by lyricsViewModel.progressiveLyricGlowEnabled.collectAsStateWithLifecycle()
 
     val isLyricsAvailable = rememberLyricsAvailable(lyricsViewModel)
 
@@ -521,10 +528,11 @@ fun YtmPlayerSheet(
         commentsState = commentsState,
         lyricsUiState = lyricsState,
         lyricsPositionMs = lyricsPositionMs,
-        lyricsProgressiveGlow = progressiveGlow,
         isLyricsAvailable = isLyricsAvailable,
         tintColor = tint,
         onClose = onClose,
+        avatarUrl = avatarUrl,
+        profileLetter = profileLetter,
         onToggleLike = viewModel::toggleLike,
         onSeekFraction = viewModel::seekToFraction,
         onToggleShuffle = viewModel::toggleShuffle,
@@ -548,10 +556,11 @@ fun YtmPlayerSheetContent(
     commentsState: YtmCommentsUi,
     lyricsUiState: LyricsUiState,
     lyricsPositionMs: Long,
-    lyricsProgressiveGlow: Boolean,
     isLyricsAvailable: Boolean,
     tintColor: Color,
     onClose: () -> Unit,
+    avatarUrl: String? = null,
+    profileLetter: String = "I",
     onToggleLike: () -> Unit,
     onSeekFraction: (Float) -> Unit,
     onToggleShuffle: () -> Unit,
@@ -566,11 +575,16 @@ fun YtmPlayerSheetContent(
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
+    commentsInitiallyExpanded: Boolean = false,
 ) {
     val song = state.currentSong
     val context = LocalContext.current
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
-    var commentsExpanded by rememberSaveable { mutableStateOf(false) }
+    var commentsExpanded by rememberSaveable { mutableStateOf(commentsInitiallyExpanded) }
+    var lyricsDragDistance by remember { mutableStateOf(0f) }
+
+    BackHandler(enabled = commentsExpanded) { commentsExpanded = false }
+    BackHandler(enabled = lyricsExpanded && !commentsExpanded) { lyricsExpanded = false }
 
     LaunchedEffect(commentsExpanded, song?.id) {
         if (commentsExpanded) onLoadComments(song?.artist, song?.title)
@@ -644,7 +658,28 @@ fun YtmPlayerSheetContent(
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                        if (!avatarUrl.isNullOrBlank()) {
+                            ArtworkImage(
+                                model = avatarUrl,
+                                contentDescription = "Profile and more",
+                                modifier = Modifier.size(32.dp),
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(Color.White, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = profileLetter,
+                                    color = Color.Black,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -704,10 +739,18 @@ fun YtmPlayerSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     YtmPill(
-                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                        label = "Save",
-                        emphasized = false,
+                        icon = if (state.isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                        label = formatYtmCount(
+                            ((song?.id ?: 0L) * 37L).mod(98_000L) + if (state.isLiked) 1L else 0L,
+                        ),
+                        emphasized = state.isLiked,
                         onClick = onToggleLike,
+                    )
+                    YtmPill(
+                        icon = Icons.Filled.ChatBubbleOutline,
+                        label = commentCount,
+                        emphasized = false,
+                        onClick = { commentsExpanded = true },
                     )
                     YtmPill(
                         icon = Icons.AutoMirrored.Outlined.Reply,
@@ -765,11 +808,7 @@ fun YtmPlayerSheetContent(
                             contentColor = Color.Black,
                         ),
                     ) {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(40.dp),
-                        )
+                        PresetPlayIcon(state = state, size = 40.dp, tint = Color.Black)
                     }
                     IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                         Icon(
@@ -800,8 +839,14 @@ fun YtmPlayerSheetContent(
         AnimatedVisibility(
             visible = lyricsExpanded,
             modifier = Modifier.fillMaxWidth().weight(1f),
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            enter = slideInVertically(
+                animationSpec = tween(320),
+                initialOffsetY = { it },
+            ) + fadeIn(animationSpec = tween(220)),
+            exit = slideOutVertically(
+                animationSpec = tween(260),
+                targetOffsetY = { it },
+            ) + fadeOut(animationSpec = tween(160)),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 YoutubeLyricsHeader(
@@ -814,7 +859,6 @@ fun YtmPlayerSheetContent(
                     positionMs = lyricsPositionMs,
                     onSeek = onLyricsSeek,
                     onLoad = onLyricsLoad,
-                    progressiveGlow = lyricsProgressiveGlow,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -832,10 +876,18 @@ fun YtmPlayerSheetContent(
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 10.dp)
                     .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -6f) lyricsExpanded = true
-                            else if (dragAmount > 6f) lyricsExpanded = false
-                        }
+                        detectVerticalDragGestures(
+                            onDragStart = { lyricsDragDistance = 0f },
+                            onDragCancel = { lyricsDragDistance = 0f },
+                            onDragEnd = {
+                                if (lyricsDragDistance < -72.dp.toPx()) lyricsExpanded = true
+                                lyricsDragDistance = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                lyricsDragDistance += dragAmount
+                            },
+                        )
                     },
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -871,34 +923,33 @@ fun YtmPlayerSheetContent(
     }
 
     if (commentsExpanded) {
-        ModalBottomSheet(onDismissRequest = { commentsExpanded = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-            ) {
+        ModalBottomSheet(
+            onDismissRequest = { commentsExpanded = false },
+            containerColor = Color(0xFF212121),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 10.dp, bottom = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Comments",
-                        style = MaterialTheme.typography.titleLarge,
+                        fontSize = 24.sp,
+                        lineHeight = 30.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = commentCount,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { commentsExpanded = false }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close comments")
+                    }
                 }
+
                 when {
                     commentsState.loading -> {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp))
@@ -908,24 +959,33 @@ fun YtmPlayerSheetContent(
                     commentsState.error != null -> {
                         Text(
                             text = "Couldn't load comments.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp),
+                            modifier = Modifier.weight(1f).padding(20.dp),
                         )
                     }
 
                     commentsState.comments.isEmpty() -> {
                         Text(
                             text = "No comments yet.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp),
+                            modifier = Modifier.weight(1f).padding(20.dp),
                         )
                     }
 
                     else -> {
-                        commentsState.comments.forEach { comment ->
-                            YtmCommentRow(comment)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                horizontal = 16.dp,
+                                vertical = 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(commentsState.comments) { comment ->
+                                YtmCommentRow(comment)
+                            }
                         }
                     }
                 }
@@ -937,52 +997,77 @@ fun YtmPlayerSheetContent(
 @Composable
 private fun YtmCommentRow(comment: SongComment) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (comment.profile.isNotBlank()) {
             ArtworkImage(
                 model = comment.profile,
                 contentDescription = null,
-                modifier = Modifier.size(36.dp).clip(CircleShape),
+                modifier = Modifier.size(42.dp).clip(CircleShape),
                 shape = CircleShape,
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = comment.user.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Text(
-                    text = comment.user,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    text = buildString {
+                        append(comment.user)
+                        if (comment.date.isNotBlank()) append(" · ${comment.date.take(10)}")
+                    },
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    color = Color.White.copy(alpha = 0.62f),
+                    modifier = Modifier.weight(1f),
                 )
-                if (comment.date.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = comment.date.take(10),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "More comment options",
+                    tint = Color.White.copy(alpha = 0.62f),
+                    modifier = Modifier.size(20.dp),
+                )
             }
             Text(
                 text = comment.text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 4.dp),
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                modifier = Modifier.padding(top = 2.dp),
             )
+            Row(
+                modifier = Modifier.padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ThumbUp,
+                    contentDescription = "Like",
+                    modifier = Modifier.size(21.dp),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ThumbDown,
+                    contentDescription = "Dislike",
+                    modifier = Modifier.size(21.dp),
+                )
+                Icon(
+                    imageVector = Icons.Filled.ChatBubbleOutline,
+                    contentDescription = "Reply",
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -1073,7 +1158,7 @@ fun SamsungPlayerSheetContent(
 
     val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(
@@ -1083,12 +1168,40 @@ fun SamsungPlayerSheetContent(
                     1.0f to gradientBottom,
                 ),
             )
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        AsyncImage(
+            model = song?.artworkUri,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.22f
+                    scaleY = 1.22f
+                }
+                .blur(92.dp)
+                .alpha(0.36f),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black,
+                        0.48f to Color.Black,
+                        0.64f to Color.Black.copy(alpha = 0.72f),
+                        1.0f to Color.Black.copy(alpha = 0.38f),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 49.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onClose) {
@@ -1128,22 +1241,22 @@ fun SamsungPlayerSheetContent(
             } else {
                 Spacer(Modifier.weight(1f))
                 Icon(
-                    imageVector = Icons.Filled.Sync,
+                    imageVector = Icons.Filled.PlayCircleOutline,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp).size(24.dp),
                 )
                 Icon(
                     imageVector = Icons.Filled.VolumeUp,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp).size(24.dp),
                 )
                 Icon(
                     imageVector = Icons.Filled.Equalizer,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp).size(22.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp).size(24.dp),
                 )
                 var menuOpen by remember { mutableStateOf(false) }
                 Box {
@@ -1165,16 +1278,16 @@ fun SamsungPlayerSheetContent(
                 model = song?.artworkUri,
                 contentDescription = null,
                 modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .widthIn(max = 360.dp)
+                    .fillMaxWidth(0.895f)
+                    .widthIn(max = 380.dp)
                     .aspectRatio(1f),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(26.dp),
             )
 
             Text(
                 text = song?.title ?: "Nothing is playing",
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Normal,
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -1184,7 +1297,7 @@ fun SamsungPlayerSheetContent(
             Text(
                 text = song?.artist.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                color = Color.White.copy(alpha = 0.7f),
+                color = Color.White.copy(alpha = 0.9f),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1221,7 +1334,7 @@ fun SamsungPlayerSheetContent(
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     contentDescription = "Lyrics",
                     active = isLyricsAvailable,
-                    activeTint = MaterialTheme.colorScheme.primary,
+                    activeTint = Color.White,
                     inactiveTint = Color.White,
                     onClick = { lyricsExpanded = !lyricsExpanded },
                 )
@@ -1229,11 +1342,7 @@ fun SamsungPlayerSheetContent(
                     Icon(
                         imageVector = if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                         contentDescription = "Favourite",
-                        tint = if (state.isLiked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        tint = Color.White,
                     )
                 }
                 IconButton(onClick = onToggleLike, enabled = !state.isLiked) {
@@ -1249,18 +1358,24 @@ fun SamsungPlayerSheetContent(
         PresetSeekBar(
             state = state,
             onSeekFraction = onSeekFraction,
-            activeColor = MaterialTheme.colorScheme.onSurface,
-            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = progressBarStyle,
+            activeColor = Color.White,
+            inactiveColor = Color.White.copy(alpha = 0.35f),
+            labelColor = Color.White,
+            style = ProgressBarStyle.ROUNDED,
             fluid = fluidProgressEnabled,
+            canvasHeight = 30.dp,
+            roundedTrackWidth = 2.5.dp,
+            roundedThumbRadius = 7.dp,
+            progressOffsetY = 6.dp,
         )
+
+        Spacer(Modifier.height(17.dp))
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(bottom = 44.dp),
+                .padding(bottom = 56.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1268,7 +1383,7 @@ fun SamsungPlayerSheetContent(
                 icon = Icons.Filled.Shuffle,
                 contentDescription = "Shuffle",
                 active = state.shuffleEnabled,
-                activeTint = MaterialTheme.colorScheme.onSurface,
+                activeTint = Color.White,
                 inactiveTint = Color.White,
                 onClick = onToggleShuffle,
             )
@@ -1281,12 +1396,7 @@ fun SamsungPlayerSheetContent(
                 )
             }
             IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    tint = Color.White,
-                    modifier = Modifier.size(34.dp),
-                )
+                PresetPlayIcon(state = state, size = 34.dp, tint = Color.White)
             }
             IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                 Icon(
@@ -1305,12 +1415,13 @@ fun SamsungPlayerSheetContent(
                 icon = repeatIcon,
                 contentDescription = "Repeat",
                 active = repeatActive,
-                activeTint = MaterialTheme.colorScheme.onSurface,
+                activeTint = Color.White,
                 inactiveTint = Color.White,
                 onClick = onCycleRepeatMode,
             )
         }
     }
+}
 }
 
 
@@ -1332,6 +1443,10 @@ private fun PresetSeekBar(
     labelColor: Color,
     style: ProgressBarStyle,
     fluid: Boolean,
+    canvasHeight: Dp = 36.dp,
+    roundedTrackWidth: Dp = 7.dp,
+    roundedThumbRadius: Dp = 7.dp,
+    progressOffsetY: Dp = 0.dp,
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     val sliderValue = scrubFraction ?: state.progressFraction
@@ -1348,6 +1463,10 @@ private fun PresetSeekBar(
             isScrubbing = scrubFraction != null,
             activeColor = activeColor,
             inactiveColor = inactiveColor,
+            canvasHeight = canvasHeight,
+            roundedTrackWidth = roundedTrackWidth,
+            roundedThumbRadius = roundedThumbRadius,
+            modifier = Modifier.offset(y = progressOffsetY),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1436,7 +1555,6 @@ private fun YtmPlayerSheetPreview() {
             commentsState = sampleComments,
             lyricsUiState = LyricsUiState(),
             lyricsPositionMs = 0L,
-            lyricsProgressiveGlow = false,
             isLyricsAvailable = true,
             tintColor = Color(0xFFF44336), // Ultra Vibrant Red
             onClose = {},
@@ -1451,6 +1569,104 @@ private fun YtmPlayerSheetPreview() {
             onLyricsTogglePlayPause = {},
             onLyricsSeek = {},
             onLyricsLoad = {}
+        )
+    }
+}
+
+@Composable
+private fun PresetPlayIcon(
+    state: PlayerUiState,
+    size: Dp,
+    tint: Color,
+) {
+    if (state.isStreamingBuffering) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(size * 0.82f),
+            color = tint,
+            strokeWidth = 3.dp,
+        )
+    } else {
+        Icon(
+            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            contentDescription = if (state.isPlaying) "Pause" else "Play",
+            tint = tint,
+            modifier = Modifier.size(size),
+        )
+    }
+}
+
+@Preview(widthDp = 393, heightDp = 852)
+@Composable
+private fun YtmCommentsSheetPreview() {
+    val sampleSong = Song(
+        id = 4L,
+        title = "Weekend Friend",
+        artist = "Goth Babe",
+        album = "Weekend Friend",
+        durationMs = 210_000L,
+        sourceUri = "content://media/4",
+        artworkUri = "",
+    )
+    val sampleState = PlayerUiState(
+        playback = PlaybackState(
+            currentSong = sampleSong,
+            isPlaying = false,
+            positionMs = 64_000L,
+            durationMs = 210_000L,
+            repeatMode = RepeatMode.OFF,
+            shuffleEnabled = false,
+        ),
+    )
+    val sampleComments = YtmCommentsUi(
+        comments = listOf(
+            SongComment(
+                "Noe-wq4bu",
+                "This song deserves more recognition. I love playing this in a warm summer driving on the highway with no cars, windows down and nothing but trees around me.",
+                "",
+                "6 months ago",
+            ),
+            SongComment(
+                "lillymarie8713",
+                "Please don't stop making music, this is amazing.",
+                "",
+                "5 years ago",
+            ),
+            SongComment(
+                "pascal-janssen",
+                "I love how every song he makes sounds like a sunny spring morning.",
+                "",
+                "4 months ago",
+            ),
+            SongComment(
+                "tristanbarrett53",
+                "How is this not a song with like 120 million views, this is incredible!!!!!",
+                "",
+                "4 years ago",
+            ),
+        ),
+    )
+
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.YOUTUBE_MUSIC), darkTheme = true) {
+        YtmPlayerSheetContent(
+            state = sampleState,
+            commentsState = sampleComments,
+            lyricsUiState = LyricsUiState(),
+            lyricsPositionMs = 0L,
+            isLyricsAvailable = true,
+            tintColor = Color(0xFF212121),
+            onClose = {},
+            onToggleLike = {},
+            onSeekFraction = {},
+            onToggleShuffle = {},
+            onSkipToPrevious = {},
+            onPlayPause = {},
+            onSkipToNext = {},
+            onCycleRepeatMode = {},
+            onLoadComments = { _, _ -> },
+            onLyricsTogglePlayPause = {},
+            onLyricsSeek = {},
+            onLyricsLoad = {},
+            commentsInitiallyExpanded = true,
         )
     }
 }

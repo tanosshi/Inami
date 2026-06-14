@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,6 +29,7 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 
 @Composable
 fun MiniPlayerBar(
@@ -76,10 +78,14 @@ fun MiniPlayerBar(
                     )
                 }
                 IconButton(onClick = onPlayPause) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                    )
+                    if (state.isBuffering && song.source == SongSource.STREAM) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    } else {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        )
+                    }
                 }
                 IconButton(onClick = onSkipNext) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "Skip to next")

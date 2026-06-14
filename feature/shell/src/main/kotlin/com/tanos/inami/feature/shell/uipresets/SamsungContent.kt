@@ -268,6 +268,42 @@ fun SamsungArtistsContent(
 }
 
 @Composable
+fun SamsungGenresContent(
+    contentPadding: PaddingValues = PaddingValues(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+) {
+    val genresState by libraryViewModel.genres.collectAsStateWithLifecycle()
+    val genres = (genresState as? UiState.Content)?.data.orEmpty()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    Column(Modifier.fillMaxSize().padding(contentPadding)) {
+        SamsungSortRow()
+        Row(Modifier.fillMaxSize()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                items(genres, key = { it.id }) { genre ->
+                    SamsungListRow(
+                        title = genre.name,
+                        subtitle = "${genre.trackCount} " +
+                            if (genre.trackCount == 1) "track" else "tracks",
+                        artworkUri = null,
+                        onClick = {},
+                    )
+                }
+            }
+            AlphabetIndexStrip(
+                onLetter = { letter ->
+                    val index = genres.indexOfFirst {
+                        it.name.firstOrNull()?.uppercaseChar() == letter
+                    }
+                    if (index >= 0) scope.launch { listState.scrollToItem(index) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
 fun SamsungAlbumsContent(
     onOpenAlbum: (Long) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
@@ -438,20 +474,20 @@ fun SamsungAlbumDetailContent(
 @Composable
 private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).padding(start = 18.dp, end = 18.dp),
+        modifier = Modifier.fillMaxWidth().height(58.dp).padding(start = 18.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.Sort,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = "Name",
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = Color(0xFF99999E),
             modifier = Modifier.padding(start = 8.dp).weight(1f),
         )
         trailing?.invoke()
@@ -461,15 +497,15 @@ private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
 @Composable
 private fun SamsungShufflePlayCluster(onShuffle: () -> Unit, onPlay: () -> Unit) {
     val chipColors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = Color(0xFF2A2A2D),
+        containerColor = Color(0xFF2D2D30),
         contentColor = Color.White,
     )
-    FilledIconButton(onClick = onShuffle, modifier = Modifier.size(40.dp), colors = chipColors) {
-        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(20.dp))
+    FilledIconButton(onClick = onShuffle, modifier = Modifier.size(34.dp), colors = chipColors) {
+        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(18.dp))
     }
-    Spacer(Modifier.width(10.dp))
-    FilledIconButton(onClick = onPlay, modifier = Modifier.size(40.dp), colors = chipColors) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = "Play all", modifier = Modifier.size(22.dp))
+    Spacer(Modifier.width(14.dp))
+    FilledIconButton(onClick = onPlay, modifier = Modifier.size(34.dp), colors = chipColors) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = "Play all", modifier = Modifier.size(20.dp))
     }
 }
 
@@ -478,24 +514,31 @@ private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(22.dp)
-            .padding(vertical = 8.dp, horizontal = 2.dp),
+            .width(30.dp)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Surface(
+            modifier = Modifier.fillMaxHeight().width(22.dp),
+            shape = RoundedCornerShape(11.dp),
+            color = Color(0xFF333333),
         ) {
-            ('A'..'Z').forEach { letter ->
-                Box(
-                    modifier = Modifier.clickable { onLetter(letter) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = letter.toString(),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = Color.White.copy(alpha = 0.55f),
-                    )
+            Column(
+                modifier = Modifier.fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ('A'..'Z').forEach { letter ->
+                    Box(
+                        modifier = Modifier.clickable { onLetter(letter) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = letter.toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = Color(0xFF99999E),
+                        )
+                    }
                 }
             }
         }
@@ -514,9 +557,9 @@ private fun SamsungListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
+                .height(70.dp)
                 .clickable(onClick = onClick)
-                .padding(start = 16.dp, end = 12.dp),
+                .padding(start = 18.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (artworkUris.isNotEmpty()) {
@@ -530,10 +573,10 @@ private fun SamsungListRow(
                     model = artworkUri,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(11.dp),
                 )
             }
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(16.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center,
@@ -544,6 +587,7 @@ private fun SamsungListRow(
                         fontSize = 16.sp,
                         lineHeight = 20.sp,
                     ),
+                    color = Color(0xFFFAFAFF),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -553,7 +597,7 @@ private fun SamsungListRow(
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
                     ),
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color(0xFF99999E),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -561,13 +605,13 @@ private fun SamsungListRow(
             Icon(
                 Icons.Filled.MoreVert,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.55f),
+                tint = Color(0xFF99999E),
                 modifier = Modifier.size(20.dp),
             )
         }
         HorizontalDivider(
-            modifier = Modifier.padding(start = 78.dp, end = 2.dp),
-            color = Color.White.copy(alpha = 0.12f),
+            modifier = Modifier.padding(start = 82.dp, end = 0.dp),
+            color = Color(0xFF3A3A3D),
         )
     }
 }

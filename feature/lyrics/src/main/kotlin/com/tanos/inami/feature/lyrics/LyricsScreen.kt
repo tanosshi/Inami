@@ -51,12 +51,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,7 +72,6 @@ fun LyricsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
-    val progressiveGlow by viewModel.progressiveLyricGlowEnabled.collectAsStateWithLifecycle()
     LyricsScreen(
         state = uiState,
         positionMs = positionMs,
@@ -83,7 +79,6 @@ fun LyricsRoute(
         onLoad = viewModel::onLoad,
         onTogglePlayPause = viewModel::onTogglePlayPause,
         onNavigateUp = onNavigateUp,
-        progressiveGlow = progressiveGlow,
         modifier = modifier,
     )
 }
@@ -97,7 +92,6 @@ fun LyricsScreen(
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
-    progressiveGlow: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -115,7 +109,6 @@ fun LyricsScreen(
                 positionMs = positionMs,
                 onSeek = onSeek,
                 onLoad = onLoad,
-                progressiveGlow = progressiveGlow,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -129,7 +122,6 @@ fun YoutubeLyricsPanel(
     onSeek: (Long) -> Unit,
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
-    progressiveGlow: Boolean = false,
 ) {
     Box(
         modifier = modifier
@@ -170,7 +162,6 @@ fun YoutubeLyricsPanel(
                         positionMs = positionMs,
                         onSeek = onSeek,
                         contentPadding = PaddingValues(bottom = 124.dp),
-                        progressiveGlow = progressiveGlow,
                     )
 
                     is Lyrics.Plain -> PlainLyricsView(
@@ -373,7 +364,6 @@ fun SyncedLyricsView(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     contentPadding: PaddingValues,
-    progressiveGlow: Boolean = false,
 ) {
     val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
     val activeIndex = remember(positionMs, visibleLines) { activeLineIndex(visibleLines, positionMs) }
@@ -398,67 +388,27 @@ fun SyncedLyricsView(
                 label = "lyricAlpha",
             )
             val baseColor = if (isActive) Color.White else Color.White.copy(alpha = 0.82f)
-            val glowColor = MaterialTheme.colorScheme.primary
-            val dimColor = Color.White.copy(alpha = 0.5f)
             val rowModifier = Modifier
                 .fillMaxWidth()
                 .alpha(lineAlpha)
                 .clickable { onSeek(line.startMs) }
                 .padding(horizontal = 22.dp)
 
-            if (progressiveGlow && isActive) {
-                val nextStartMs = visibleLines.getOrNull(index + 1)?.startMs
-                val progress = lineProgress(line, nextStartMs, positionMs)
-                Text(
-                    text = buildGlowingLine(line.text, progress, glowColor, dimColor),
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Start,
-                    modifier = rowModifier,
-                )
-            } else {
-                Text(
-                    text = line.text,
-                    color = baseColor,
-                    fontSize = 20.sp,
-                    lineHeight = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Start,
-                    modifier = rowModifier,
-                )
-            }
+            Text(
+                text = line.text,
+                color = baseColor,
+                fontSize = 20.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Start,
+                modifier = rowModifier,
+            )
         }
     }
 }
 
 internal fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int =
     lines.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
-
-internal fun lineProgress(line: LyricLine, nextStartMs: Long?, positionMs: Long): Float {
-    val end = nextStartMs ?: (line.startMs + 4_000L)
-    val span = (end - line.startMs).coerceAtLeast(1L)
-    return ((positionMs - line.startMs).toFloat() / span.toFloat()).coerceIn(0f, 1f)
-}
-
-private fun buildGlowingLine(
-    text: String,
-    progress: Float,
-    glowColor: Color,
-    dimColor: Color,
-) = buildAnnotatedString {
-    if (text.isEmpty()) {
-        append(text)
-        return@buildAnnotatedString
-    }
-    val litCount = (text.length * progress).toInt().coerceIn(0, text.length)
-    if (litCount > 0) {
-        withStyle(SpanStyle(color = glowColor)) { append(text.substring(0, litCount)) }
-    }
-    if (litCount < text.length) {
-        withStyle(SpanStyle(color = dimColor)) { append(text.substring(litCount)) }
-    }
-}
 
 @Composable
 fun PlainLyricsView(
@@ -565,8 +515,7 @@ private fun LyricsScreenPreview() {
             positionMs = 2000L,
             onSeek = {},
             onLoad = {},
-            onTogglePlayPause = {},
-            progressiveGlow = true
+            onTogglePlayPause = {}
         )
     }
 }

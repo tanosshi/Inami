@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.ProgressBarStyle
@@ -42,6 +43,9 @@ fun PlaybackProgressBar(
     inactiveColor: Color,
     fluid: Boolean = true,
     isScrubbing: Boolean = false,
+    canvasHeight: Dp = 36.dp,
+    roundedTrackWidth: Dp = 7.dp,
+    roundedThumbRadius: Dp = 7.dp,
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
@@ -54,7 +58,7 @@ fun PlaybackProgressBar(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(canvasHeight)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     onProgressChangeFinished((offset.x / size.width).coerceIn(0f, 1f))
@@ -78,9 +82,21 @@ fun PlaybackProgressBar(
         val activeX = size.width * animatedFraction
         when (style) {
             ProgressBarStyle.ROUNDED -> {
-                drawLine(inactiveColor, Offset(0f, centerY), Offset(size.width, centerY), 7.dp.toPx(), StrokeCap.Round)
-                drawLine(activeColor, Offset(0f, centerY), Offset(activeX, centerY), 7.dp.toPx(), StrokeCap.Round)
-                drawCircle(activeColor, 7.dp.toPx(), Offset(activeX, centerY))
+                drawLine(
+                    inactiveColor,
+                    Offset(0f, centerY),
+                    Offset(size.width, centerY),
+                    roundedTrackWidth.toPx(),
+                    StrokeCap.Round,
+                )
+                drawLine(
+                    activeColor,
+                    Offset(0f, centerY),
+                    Offset(activeX, centerY),
+                    roundedTrackWidth.toPx(),
+                    StrokeCap.Round,
+                )
+                drawCircle(activeColor, roundedThumbRadius.toPx(), Offset(activeX, centerY))
             }
             ProgressBarStyle.WAVY -> {
                 drawLine(inactiveColor, Offset(0f, centerY), Offset(size.width, centerY), 3.dp.toPx(), StrokeCap.Round)

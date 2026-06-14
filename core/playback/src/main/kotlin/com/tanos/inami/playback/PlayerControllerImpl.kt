@@ -142,11 +142,7 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun pause() = ensureConnected { it.pause() }
 
-    override fun seekTo(positionMs: Long) = ensureConnected {
-        val wasPlaying = it.playWhenReady
-        it.seekTo(positionMs)
-        if (wasPlaying) it.play()
-    }
+    override fun seekTo(positionMs: Long) = ensureConnected { it.seekTo(positionMs) }
 
     override fun seekToIndex(index: Int) = ensureConnected {
         if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index)
@@ -266,6 +262,7 @@ class PlayerControllerImpl @Inject constructor(
             queue = items,
             currentIndex = player.currentMediaItemIndex,
             isPlaying = player.isPlaying,
+            isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.coerceAtLeast(0L),
             repeatMode = player.repeatMode.toDomainRepeat(),
