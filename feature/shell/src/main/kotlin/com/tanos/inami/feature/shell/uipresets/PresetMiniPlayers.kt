@@ -75,7 +75,7 @@ fun SpotifyMiniPlayer(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = song.artist,
+                        text = state.miniPlayerSubtitle(song.artist),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -142,7 +142,7 @@ fun YtmMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = song.artist,
+                    text = state.miniPlayerSubtitle(song.artist),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -191,7 +191,7 @@ fun SamsungMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = song.artist,
+                    text = state.miniPlayerSubtitle(song.artist),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = Color(0xFFFAFAFF),
                     maxLines = 1,
@@ -212,6 +212,12 @@ fun SamsungMiniPlayer(
             }
         }
     }
+}
+
+private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
+    playbackError != null -> "Playback failed: $playbackError"
+    isBuffering && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
+    else -> artist
 }
 
 @Composable

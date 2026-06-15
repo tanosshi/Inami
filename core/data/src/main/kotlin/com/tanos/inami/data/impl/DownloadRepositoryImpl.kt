@@ -10,7 +10,9 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.work.DownloadWorker
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
@@ -29,6 +31,7 @@ import javax.inject.Singleton
 internal class DownloadRepositoryImpl @Inject constructor(
     private val workManager: WorkManager,
     private val ytDlpEngine: YtDlpEngine,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
 
@@ -48,6 +51,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
                 ),
             )
             .addTag(downloadTag(downloadId))
+            .addTag(downloadTitleTag(request.track.title))
             .addTag(ALL_DOWNLOADS_TAG)
             .build()
         workManager.enqueueUniqueWork(downloadId, ExistingWorkPolicy.KEEP, work)
@@ -59,13 +63,17 @@ internal class DownloadRepositoryImpl @Inject constructor(
             infos.firstOrNull()?.toDownloadState() ?: DownloadState.Queued
         }
 
-    override fun observeAllDownloads(): Flow<Map<String, DownloadState>> =
+    override fun observeAllDownloads(): Flow<List<DownloadRecord>> =
         workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG).map { infos ->
-            infos.associate { info ->
+            infos.map { info ->
                 val id = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TAG_PREFIX) }
                     ?.removePrefix(DOWNLOAD_TAG_PREFIX)
                     ?: info.id.toString()
-                id to info.toDownloadState()
+                val title = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TITLE_TAG_PREFIX) }
+                    ?.removePrefix(DOWNLOAD_TITLE_TAG_PREFIX)
+                    ?.takeIf(String::isNotBlank)
+                    ?: "Previous download"
+                DownloadRecord(id = id, title = title, state = info.toDownloadState())
             }
         }
 
@@ -77,7 +85,11 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     override suspend fun updateYtDlp(): DownloadState = withContext(ioDispatcher) {
         when (val result = ytDlpEngine.selfUpdate()) {
-            is YtDlpResult.Ok -> DownloadState.Completed(libraryUri = result.value)
+            is YtDlpResult.Ok -> {
+                val version = runCatching { ytDlpEngine.version() }.getOrNull()
+                settingsRepository.setYtDlpEngineInfo(version, System.currentTimeMillis())
+                DownloadState.Completed(libraryUri = result.value)
+            }
             is YtDlpResult.Err -> DownloadState.Failed(result.message)
         }
     }
@@ -93,15 +105,21 @@ internal class DownloadRepositoryImpl @Inject constructor(
             libraryUri = outputData.getString(DownloadWorker.KEY_LIBRARY_URI).orEmpty(),
         )
         WorkInfo.State.FAILED -> DownloadState.Failed(
-            reason = outputData.getString(DownloadWorker.KEY_FAILURE) ?: "Download failed",
+            reason = outputData.getString(DownloadWorker.KEY_FAILURE)
+                ?: "Download worker failed before it could report a reason. Check Logcat for DownloadWorker.",
         )
         WorkInfo.State.CANCELLED -> DownloadState.Cancelled
     }
 
     private fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
+    private fun downloadTitleTag(title: String) =
+        "$DOWNLOAD_TITLE_TAG_PREFIX${title.trim().take(MAX_TITLE_TAG_LENGTH)}"
+
     private companion object {
         const val ALL_DOWNLOADS_TAG = "inami_download"
         const val DOWNLOAD_TAG_PREFIX = "inami_download_id:"
+        const val DOWNLOAD_TITLE_TAG_PREFIX = "inami_download_title:"
+        const val MAX_TITLE_TAG_LENGTH = 180
     }
 }

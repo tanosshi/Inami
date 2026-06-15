@@ -55,5 +55,7 @@ class LibraryHandoffViewModel @Inject constructor(
         artist = artist,
         artworkUri = artworkUri,
         source = source,
+        sourceUrl = streamSourceUrl,
+        sourceBackend = streamSourceBackend?.name,
     )
 }

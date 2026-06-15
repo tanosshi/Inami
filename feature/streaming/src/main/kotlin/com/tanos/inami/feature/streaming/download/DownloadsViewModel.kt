@@ -3,19 +3,24 @@ package com.tanos.inami.feature.streaming.download
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamLikeDownloadSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -23,6 +28,7 @@ import javax.inject.Inject
 class DownloadsViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
+    private val soulseekController: SoulseekDownloadController,
 ) : ViewModel() {
 
     private val titles = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -31,6 +37,10 @@ class DownloadsViewModel @Inject constructor(
 
     private val ytDlpStatus = MutableStateFlow<YtDlpStatus>(YtDlpStatus.Unknown)
     private val message = MutableStateFlow<String?>(null)
+    private val activityStatus = MutableStateFlow<String?>(null)
+    private val feedback = combine(message, activityStatus) { msg, status ->
+        DownloadFeedback(message = msg, activityStatus = status)
+    }
 
     val uiState: StateFlow<DownloadsUiState> =
         combine(
@@ -38,15 +48,16 @@ class DownloadsViewModel @Inject constructor(
             settingsRepository.observeSettings(),
             titles,
             ytDlpStatus,
-            message,
-        ) { downloads, settings, titleMap, status, msg ->
+            feedback,
+        ) { downloads, settings, titleMap, status, currentFeedback ->
             DownloadsUiState(
                 items = downloads.toSortedItems(titleMap),
                 downloadTreeUri = settings.downloadTreeUri,
                 defaultFormat = settings.defaultDownloadFormat,
                 allowLossyToFlac = settings.allowLossyToFlac,
                 ytDlp = status,
-                message = msg,
+                message = currentFeedback.message,
+                activityStatus = currentFeedback.activityStatus,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -55,16 +66,21 @@ class DownloadsViewModel @Inject constructor(
         )
 
     fun download(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
+        val formatName = format.name
+        activityStatus.value = "Preparing $formatName download for \"${track.title}\"..."
+        message.value = "Preparing $formatName download..."
         viewModelScope.launch {
             val settings = currentSettings()
-            val tree = settings.downloadTreeUri
-            if (tree.isNullOrBlank()) {
-                message.value = "Pick a download folder in Settings first."
+            if (settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK) {
+                soulseekController.startDownload(track, format, embedThumbnail)
                 return@launch
             }
-            if (format == DownloadFormat.FLAC && !settings.allowLossyToFlac) {
-                message.value =
-                    "FLAC requested. Lossy sources will download as-is unless \"Allow lossy to FLAC\" is on."
+            val tree = settings.downloadTreeUri
+            if (tree.isNullOrBlank()) {
+                val status = "Download cannot start: no download folder is configured in Settings."
+                activityStatus.value = status
+                message.value = status
+                return@launch
             }
             val request = DownloadRequest(
                 track = track,
@@ -72,10 +88,20 @@ class DownloadsViewModel @Inject constructor(
                 destTreeUri = tree,
                 embedThumbnail = embedThumbnail,
             )
-            val id = downloadRepository.enqueue(request)
-            titles.value = titles.value + (id to track.title)
-            retryPayloads.value = retryPayloads.value + (id to RetryPayload(track, format, embedThumbnail))
-            message.value = "Queued \"${track.title}\""
+            runCatching { downloadRepository.enqueue(request) }
+                .onSuccess { id ->
+                    titles.value = titles.value + (id to track.title)
+                    retryPayloads.value = retryPayloads.value + (id to RetryPayload(track, format, embedThumbnail))
+                    activityStatus.value =
+                        "$formatName request accepted for \"${track.title}\". Waiting for yt-dlp to start..."
+                    message.value = "$formatName download accepted for \"${track.title}\""
+                    monitorDownload(id, track.title, format)
+                }
+                .onFailure { error ->
+                    val status = "Could not start $formatName download: ${error.message ?: error.javaClass.simpleName}"
+                    activityStatus.value = status
+                    message.value = status
+                }
         }
     }
 
@@ -121,8 +147,46 @@ class DownloadsViewModel @Inject constructor(
     private suspend fun currentSettings(): AppSettings =
         settingsRepository.observeSettings().first()
 
-    private fun Map<String, DownloadState>.toSortedItems(titleMap: Map<String, String>): List<DownloadItem> =
-        map { (id, state) -> DownloadItem(id = id, title = titleMap[id] ?: id, state = state) }
+    private fun monitorDownload(id: String, title: String, format: DownloadFormat) {
+        viewModelScope.launch {
+            downloadRepository.observeDownload(id)
+                .takeWhile { state ->
+                    activityStatus.value = state.statusText(title, format)
+                    when (state) {
+                        is DownloadState.Completed -> message.value = "Saved \"$title\" as ${format.name}"
+                        is DownloadState.Failed -> message.value = "Download failed: ${state.reason}"
+                        DownloadState.Cancelled -> message.value = "Download cancelled: \"$title\""
+                        DownloadState.Queued, is DownloadState.Running -> Unit
+                    }
+                    state is DownloadState.Queued || state is DownloadState.Running
+                }
+                .collect()
+        }
+    }
+
+    private fun DownloadState.statusText(title: String, format: DownloadFormat): String = when (this) {
+        DownloadState.Queued ->
+            "${format.name} request for \"$title\" is queued; yt-dlp has not started yet."
+        is DownloadState.Running -> {
+            val percent = (progress * 100).toInt().coerceIn(0, 100)
+            val eta = etaSeconds.takeIf { it > 0 }?.let { ", ETA ${it}s" }.orEmpty()
+            val detail = line.trim().takeLast(180).takeIf(String::isNotBlank)
+            "Downloading \"$title\" as ${format.name}: $percent%$eta" +
+                detail?.let { "\n$it" }.orEmpty()
+        }
+        is DownloadState.Completed -> "Saved \"$title\" as ${format.name} to $libraryUri"
+        is DownloadState.Failed -> "Download failed for \"$title\": $reason"
+        DownloadState.Cancelled -> "Download cancelled: \"$title\""
+    }
+
+    private fun List<DownloadRecord>.toSortedItems(titleMap: Map<String, String>): List<DownloadItem> =
+        map { record ->
+            DownloadItem(
+                id = record.id,
+                title = titleMap[record.id] ?: record.title,
+                state = record.state,
+            )
+        }
             .sortedBy { it.state.sortKey() }
 
     private fun DownloadState.sortKey(): Int = when (this) {
@@ -137,6 +201,11 @@ class DownloadsViewModel @Inject constructor(
         val track: RemoteTrack,
         val format: DownloadFormat,
         val embedThumbnail: Boolean,
+    )
+
+    private data class DownloadFeedback(
+        val message: String?,
+        val activityStatus: String?,
     )
 
     private companion object {

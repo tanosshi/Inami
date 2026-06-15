@@ -74,6 +74,16 @@ object MediaItemMapper {
         return MediaItem.Builder()
             .setMediaId(song.id.toString())
             .setUri(song.sourceUri)
+            .setRequestMetadata(
+                MediaItem.RequestMetadata.Builder()
+                    .setExtras(
+                        android.os.Bundle().apply {
+                            song.streamSourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
+                            song.streamSourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it.name) }
+                        },
+                    )
+                    .build(),
+            )
             .setMediaMetadata(metadata)
             .build()
     }

@@ -2,9 +2,16 @@ package com.tanos.inami.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -25,9 +33,15 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val sleepTimerController: SleepTimerController,
+    private val downloadRepository: DownloadRepository,
+    private val settingsRepository: SettingsRepository,
+    private val soulseekController: SoulseekDownloadController,
 ) : ViewModel() {
 
     private val positionTick = MutableStateFlow(0L)
+
+    private val _findingDownloadSources = MutableStateFlow(false)
+    val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
 
     private var tickerJob: Job? = null
 
@@ -97,8 +111,42 @@ class PlayerViewModel @Inject constructor(
 
     fun toggleLike() {
         val state = playerController.state.value
-        val songId = state.currentSong?.id ?: return
-        playerController.setFavorite(songId, favorite = songId !in state.favoriteSongIds)
+        val song = state.currentSong ?: return
+        val favorite = song.id !in state.favoriteSongIds
+        playerController.setFavorite(song.id, favorite = favorite)
+
+        if (favorite && song.source == SongSource.STREAM && song.streamSourceUrl != null) {
+            viewModelScope.launch {
+                val settings = settingsRepository.observeSettings().first()
+                when (settings.streamLikeDownloadSource) {
+                    StreamLikeDownloadSource.SOULSEEK -> {
+                        _findingDownloadSources.value = true
+                        try {
+                            runCatching {
+                                soulseekController.startDownload(
+                                    track = RemoteTrack(
+                                        sourceId = song.id.toString(),
+                                        sourceUrl = song.streamSourceUrl.orEmpty(),
+                                        title = song.title,
+                                        artist = song.artist.takeIf { it.isNotBlank() },
+                                        durationMs = song.durationMs,
+                                        thumbnailUrl = song.artworkUri,
+                                        backend = song.streamSourceBackend ?: StreamSource.YT_DLP,
+                                    ),
+                                    format = settings.defaultDownloadFormat,
+                                )
+                            }
+                        } finally {
+                            _findingDownloadSources.value = false
+                        }
+                    }
+                    StreamLikeDownloadSource.YOUTUBE_MUSIC -> runCatching {
+                        song.toStreamDownloadRequest(settings)
+                            ?.let { downloadRepository.enqueue(it) }
+                    }
+                }
+            }
+        }
     }
 
 

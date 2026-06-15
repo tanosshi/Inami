@@ -86,6 +86,14 @@ fun DownloadsScreen(
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
             YtDlpStatusCard(status = state.ytDlp, onUpdate = onUpdateYtDlp)
+            state.activityStatus?.let { status ->
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
             HorizontalDivider()
             if (state.items.isEmpty()) {
                 EmptyDownloads(modifier = Modifier.weight(1f))

@@ -1,0 +1,229 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Calendar
+
+@Composable
+fun LogViewerRoute(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    viewModel: LogViewerViewModel = hiltViewModel(),
+) {
+    val lines by viewModel.lines.collectAsStateWithLifecycle()
+    val loading by viewModel.loading.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    LogViewerScreen(
+        lines = lines,
+        loading = loading,
+        onRefresh = viewModel::refresh,
+        onClear = viewModel::clear,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
+}
+
+private enum class TimeWindow(val label: String, val millis: Long) {
+    ALL("All", 0L),
+    S30("30s", 30_000L),
+    M1("1m", 60_000L),
+    M5("5m", 300_000L),
+    M15("15m", 900_000L),
+}
+
+@Composable
+fun LogViewerScreen(
+    lines: List<String>,
+    loading: Boolean,
+    onRefresh: () -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    var errorsOnly by rememberSaveable { mutableStateOf(false) }
+    var window by rememberSaveable { mutableStateOf(TimeWindow.ALL) }
+    val clipboard = LocalClipboardManager.current
+
+    val filtered = remember(lines, filter, errorsOnly, window) {
+        val cutoff = if (window == TimeWindow.ALL) 0L else System.currentTimeMillis() - window.millis
+        lines.filter { line ->
+            (filter.isBlank() || line.contains(filter, ignoreCase = true)) &&
+                (!errorsOnly || isErrorOrWarn(line)) &&
+                (cutoff == 0L || withinWindow(line, cutoff))
+        }
+    }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(filtered.size) {
+        if (filtered.isNotEmpty()) listState.scrollToItem(filtered.lastIndex)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+            .padding(horizontal = 12.dp),
+    ) {
+        OutlinedTextField(
+            value = filter,
+            onValueChange = { filter = it },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Filter by word or tag") },
+            trailingIcon = {
+                if (filter.isNotEmpty()) {
+                    IconButton(onClick = { filter = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                    }
+                }
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilterChip(
+                selected = errorsOnly,
+                onClick = { errorsOnly = !errorsOnly },
+                label = { Text("Errors only") },
+            )
+            IconButton(onClick = onRefresh) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+            }
+            IconButton(
+                onClick = { clipboard.setText(AnnotatedString(filtered.joinToString("\n"))) },
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy")
+            }
+            IconButton(onClick = onClear) {
+                Icon(Icons.Filled.Delete, contentDescription = "Clear")
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TimeWindow.entries.forEach { option ->
+                FilterChip(
+                    selected = window == option,
+                    onClick = { window = option },
+                    label = { Text(option.label) },
+                )
+            }
+        }
+        Text(
+            text = "${filtered.size} / ${lines.size} lines",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        if (loading) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            state = listState,
+        ) {
+            items(items = filtered) { line ->
+                Text(
+                    text = line,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    lineHeight = 11.sp,
+                    color = lineColor(line),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+private fun withinWindow(line: String, cutoffEpochMs: Long): Boolean {
+    val epoch = parseLineEpoch(line) ?: return true
+    return epoch >= cutoffEpochMs
+}
+
+private fun parseLineEpoch(line: String): Long? = runCatching {
+    if (line.length < 18) return null
+    val month = line.substring(0, 2).toInt()
+    val day = line.substring(3, 5).toInt()
+    val hour = line.substring(6, 8).toInt()
+    val minute = line.substring(9, 11).toInt()
+    val second = line.substring(12, 14).toInt()
+    val millis = line.substring(15, 18).toInt()
+    val calendar = Calendar.getInstance()
+    calendar.set(Calendar.MONTH, month - 1)
+    calendar.set(Calendar.DAY_OF_MONTH, day)
+    calendar.set(Calendar.HOUR_OF_DAY, hour)
+    calendar.set(Calendar.MINUTE, minute)
+    calendar.set(Calendar.SECOND, second)
+    calendar.set(Calendar.MILLISECOND, millis)
+    calendar.timeInMillis
+}.getOrNull()
+
+private fun isErrorOrWarn(line: String): Boolean {
+    val level = levelOf(line) ?: return false
+    return level == 'E' || level == 'W' || level == 'F'
+}
+
+private fun levelOf(line: String): Char? {
+    val slash = line.indexOf('/')
+    if (slash <= 0) return null
+    val candidate = line[slash - 1]
+    return candidate.takeIf { it in "VDIWEF" }
+}
+
+@Composable
+private fun lineColor(line: String): androidx.compose.ui.graphics.Color = when (levelOf(line)) {
+    'E', 'F' -> MaterialTheme.colorScheme.error
+    'W' -> MaterialTheme.colorScheme.tertiary
+    else -> MaterialTheme.colorScheme.onSurface
+}

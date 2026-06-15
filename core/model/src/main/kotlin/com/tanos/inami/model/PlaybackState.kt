@@ -11,6 +11,7 @@ data class PlaybackState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
     val favoriteSongIds: Set<Long> = emptySet(),
+    val playbackError: String? = null,
 )
 
 enum class RepeatMode {

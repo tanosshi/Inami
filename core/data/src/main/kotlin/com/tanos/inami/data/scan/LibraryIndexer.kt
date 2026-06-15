@@ -30,7 +30,10 @@ internal class LibraryIndexer @Inject constructor(
 ) {
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
 
-    suspend fun index(items: List<RawScanItem>): ScanState.Done = withContext(ioDispatcher) {
+    suspend fun index(
+        items: List<RawScanItem>,
+        removeMissing: Boolean = true,
+    ): ScanState.Done = withContext(ioDispatcher) {
         val existing = songDao.observeAll().first()
         val existingById = existing.associateBy { it.id }
 
@@ -56,7 +59,11 @@ internal class LibraryIndexer @Inject constructor(
         }
 
         val scannedIds = items.mapTo(HashSet()) { it.id }
-        val removedIds = existing.filter { !it.isDeleted && it.id !in scannedIds }.map { it.id }
+        val removedIds = if (removeMissing) {
+            existing.filter { !it.isDeleted && it.id !in scannedIds }.map { it.id }
+        } else {
+            emptyList()
+        }
         if (removedIds.isNotEmpty()) songDao.softDelete(removedIds)
 
         val done = ScanState.Done(added = added, updated = updated, removed = removedIds.size)

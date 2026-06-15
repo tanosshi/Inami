@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.uipresets
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -154,12 +155,14 @@ fun SpotifyPlayerSheet(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
 
     val currentLine = rememberCurrentLyricLine()
     val isLyricsAvailable = rememberLyricsAvailable()
 
     SpotifyPlayerSheetContent(
         state = state,
+        findingDownloadSources = findingDownloadSources,
         lyricsLine = currentLine,
         isLyricsAvailable = isLyricsAvailable,
         onClose = onClose,
@@ -181,6 +184,7 @@ fun SpotifyPlayerSheet(
 @Composable
 fun SpotifyPlayerSheetContent(
     state: PlayerUiState,
+    findingDownloadSources: Boolean = false,
     lyricsLine: String?,
     isLyricsAvailable: Boolean,
     onClose: () -> Unit,
@@ -200,6 +204,12 @@ fun SpotifyPlayerSheetContent(
     val song = state.currentSong
     val context = LocalContext.current
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(findingDownloadSources) {
+        if (findingDownloadSources) {
+            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         SpotifyArtworkBackdrop(song)
@@ -367,12 +377,20 @@ fun SpotifyPlayerSheetContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onToggleLike) {
-                    Icon(
-                        imageVector = if (state.isLiked) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
-                        contentDescription = if (state.isLiked) "In your library" else "Add to library",
-                        tint = if (state.isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
-                    )
+                IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                    if (findingDownloadSources) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isLiked) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
+                            contentDescription = if (state.isLiked) "In your library" else "Add to library",
+                            tint = if (state.isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
+                        )
+                    }
                 }
             }
 
@@ -515,6 +533,7 @@ fun YtmPlayerSheet(
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsPositionMs by lyricsViewModel.positionMs.collectAsStateWithLifecycle()
@@ -525,6 +544,7 @@ fun YtmPlayerSheet(
 
     YtmPlayerSheetContent(
         state = state,
+        findingDownloadSources = findingDownloadSources,
         commentsState = commentsState,
         lyricsUiState = lyricsState,
         lyricsPositionMs = lyricsPositionMs,
@@ -553,6 +573,7 @@ fun YtmPlayerSheet(
 @Composable
 fun YtmPlayerSheetContent(
     state: PlayerUiState,
+    findingDownloadSources: Boolean = false,
     commentsState: YtmCommentsUi,
     lyricsUiState: LyricsUiState,
     lyricsPositionMs: Long,
@@ -588,6 +609,12 @@ fun YtmPlayerSheetContent(
 
     LaunchedEffect(commentsExpanded, song?.id) {
         if (commentsExpanded) onLoadComments(song?.artist, song?.title)
+    }
+
+    LaunchedEffect(findingDownloadSources) {
+        if (findingDownloadSources) {
+            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
+        }
     }
 
     val commentCount = when {
@@ -744,6 +771,7 @@ fun YtmPlayerSheetContent(
                             ((song?.id ?: 0L) * 37L).mod(98_000L) + if (state.isLiked) 1L else 0L,
                         ),
                         emphasized = state.isLiked,
+                        loading = findingDownloadSources,
                         onClick = onToggleLike,
                     )
                     YtmPill(
@@ -1078,6 +1106,7 @@ private fun YtmPill(
     label: String,
     emphasized: Boolean,
     iconModifier: Modifier = Modifier,
+    loading: Boolean = false,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -1087,13 +1116,21 @@ private fun YtmPill(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f)
         },
+        enabled = !loading,
         onClick = onClick,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = iconModifier.size(18.dp))
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = iconModifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(imageVector = icon, contentDescription = null, modifier = iconModifier.size(18.dp))
+            }
             Spacer(Modifier.width(6.dp))
             Text(
                 text = label,
@@ -1114,12 +1151,14 @@ fun SamsungPlayerSheet(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val song = state.currentSong
     val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
     val isLyricsAvailable = rememberLyricsAvailable()
 
     SamsungPlayerSheetContent(
         state = state,
+        findingDownloadSources = findingDownloadSources,
         tintColor = tint,
         isLyricsAvailable = isLyricsAvailable,
         onClose = onClose,
@@ -1139,6 +1178,7 @@ fun SamsungPlayerSheet(
 @Composable
 fun SamsungPlayerSheetContent(
     state: PlayerUiState,
+    findingDownloadSources: Boolean = false,
     tintColor: Color,
     isLyricsAvailable: Boolean,
     onClose: () -> Unit,
@@ -1155,6 +1195,13 @@ fun SamsungPlayerSheetContent(
 ) {
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    LaunchedEffect(findingDownloadSources) {
+        if (findingDownloadSources) {
+            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
 
@@ -1338,14 +1385,22 @@ fun SamsungPlayerSheetContent(
                     inactiveTint = Color.White,
                     onClick = { lyricsExpanded = !lyricsExpanded },
                 )
-                IconButton(onClick = onToggleLike) {
-                    Icon(
-                        imageVector = if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = "Favourite",
-                        tint = Color.White,
-                    )
+                IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                    if (findingDownloadSources) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = Color.White,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = "Favourite",
+                            tint = Color.White,
+                        )
+                    }
                 }
-                IconButton(onClick = onToggleLike, enabled = !state.isLiked) {
+                IconButton(onClick = onToggleLike, enabled = !state.isLiked && !findingDownloadSources) {
                     Icon(
                         imageVector = Icons.Filled.Add,
                         contentDescription = "Add to favourites",

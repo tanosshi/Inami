@@ -7,9 +7,11 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -49,7 +51,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
-    override suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean) = store.edit { it.setProgressiveLyricGlow(enabled) }
+    override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }
     override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = store.edit { it.setPlayerTopSleep(enabled) }
@@ -58,7 +60,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }
+    override suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
+        store.edit { it.setStreamLikeDownloadSource(source) }
     override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }
 
+    override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
+    override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
+    override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
+        store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
+    override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }
     override suspend fun setScrobblingEnabled(enabled: Boolean) = store.edit { it.setScrobblingEnabled(enabled) }
 }

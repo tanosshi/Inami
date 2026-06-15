@@ -6,12 +6,15 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -31,6 +34,7 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
+    private val soulseekRepository: SoulseekRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -52,6 +56,11 @@ class SettingsViewModel @Inject constructor(
 
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
+
+    private val _soulseekState = MutableStateFlow(
+        SoulseekSettingsUiState(connectedUsername = soulseekRepository.savedUsername()),
+    )
+    val soulseekState: StateFlow<SoulseekSettingsUiState> = _soulseekState.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
 
@@ -114,11 +123,42 @@ class SettingsViewModel @Inject constructor(
     fun setScrobblingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setScrobblingEnabled(enabled) }
 
+    fun setSoulseekSearchEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSoulseekSearchEnabled(enabled) }
+
+    fun setStreamingEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
+
+    fun loginSoulseek(username: String, password: String) {
+        if (username.isBlank() || password.isEmpty()) {
+            _soulseekState.value = _soulseekState.value.copy(status = "Enter a username and password.")
+            return
+        }
+        viewModelScope.launch {
+            _soulseekState.value = _soulseekState.value.copy(isLoggingIn = true, status = null)
+            runCatching { soulseekRepository.login(username, password) }
+                .onSuccess { result ->
+                    settingsRepository.setSoulseekUsername(result.username)
+                    _soulseekState.value = _soulseekState.value.copy(
+                        isLoggingIn = false,
+                        connectedUsername = result.username,
+                        status = "Login succeeded. Credentials are stored encrypted on this device.",
+                    )
+                }
+                .onFailure { error ->
+                    _soulseekState.value = _soulseekState.value.copy(
+                        isLoggingIn = false,
+                        status = "Login failed: ${error.readableMessage()}",
+                    )
+                }
+        }
+    }
+
     fun setFloatingLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
 
-    fun setProgressiveLyricGlowEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setProgressiveLyricGlowEnabled(enabled) }
+    fun setLyricsSource(source: LyricsSource) =
+        launchUpdate { settingsRepository.setLyricsSource(source) }
 
     fun setPlayerCommentButtonEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerCommentButtonEnabled(enabled) }
@@ -140,6 +180,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setDownloadTreeUri(uri: String?) =
         launchUpdate { settingsRepository.setDownloadTreeUri(uri) }
+
+    fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
+        launchUpdate { settingsRepository.setStreamLikeDownloadSource(source) }
 
     fun rescan() {
         viewModelScope.launch {
@@ -180,4 +223,13 @@ class SettingsViewModel @Inject constructor(
     private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }
+
+    private fun Throwable.readableMessage(): String =
+        message?.takeIf(String::isNotBlank) ?: javaClass.simpleName
 }
+
+data class SoulseekSettingsUiState(
+    val connectedUsername: String? = null,
+    val isLoggingIn: Boolean = false,
+    val status: String? = null,
+)

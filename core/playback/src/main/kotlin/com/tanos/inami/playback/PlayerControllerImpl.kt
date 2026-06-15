@@ -80,7 +80,12 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            _state.value = _state.value.copy(playbackError = error.userFacingMessage())
             if (isStreamAuthError(error)) reResolveCurrentStream()
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            _state.value = _state.value.copy(playbackError = null)
         }
     }
 
@@ -214,7 +219,15 @@ class PlayerControllerImpl @Inject constructor(
                                 if (wasPlaying) ctrl.play()
                             }
                         }
+                    } else if (resolved is InamiResult.Error) {
+                        _state.value = _state.value.copy(
+                            playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
+                        )
                     }
+                } catch (error: Exception) {
+                    _state.value = _state.value.copy(
+                        playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
+                    )
                 } finally {
                     reResolvingStream = false
                 }
@@ -267,6 +280,7 @@ class PlayerControllerImpl @Inject constructor(
             durationMs = player.duration.coerceAtLeast(0L),
             repeatMode = player.repeatMode.toDomainRepeat(),
             shuffleEnabled = player.shuffleModeEnabled,
+            playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
         )
     }
 
@@ -303,6 +317,9 @@ class PlayerControllerImpl @Inject constructor(
             artworkUri = md.artworkUri?.toString(),
             sourceUri = localConfiguration?.uri?.toString().orEmpty(),
             source = MediaItemMapper.sourceOf(this),
+            streamSourceUrl = MediaItemMapper.streamSourceUrlOf(this),
+            streamSourceBackend = MediaItemMapper.streamBackendOf(this)
+                ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() },
         )
     }
 
@@ -316,6 +333,21 @@ class PlayerControllerImpl @Inject constructor(
         RepeatMode.ONE -> Player.REPEAT_MODE_ONE
         RepeatMode.ALL -> Player.REPEAT_MODE_ALL
         RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+    }
+
+    private fun Throwable.userFacingMessage(): String {
+        val details = buildList {
+            if (this@userFacingMessage is PlaybackException) add(errorCodeName)
+            var current: Throwable? = this@userFacingMessage
+            while (current != null) {
+                if (current is HttpDataSource.InvalidResponseCodeException) {
+                    add("HTTP ${current.responseCode}")
+                }
+                current.message?.takeIf(String::isNotBlank)?.let(::add)
+                current = current.cause
+            }
+        }
+        return details.distinct().joinToString(": ").ifBlank { javaClass.simpleName }
     }
 
     private companion object {

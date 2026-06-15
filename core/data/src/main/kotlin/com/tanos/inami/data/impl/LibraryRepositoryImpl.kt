@@ -62,7 +62,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
         settingsStore.edit { it.setSafTrees(trees) }
         indexer.scanState.value = ScanState.Scanning(scanned = 0, total = 0)
-        indexer.index(safScanner.scan(listOf(treeUri)))
+        indexer.index(safScanner.scan(listOf(treeUri)), removeMissing = false)
         Unit
     }
 

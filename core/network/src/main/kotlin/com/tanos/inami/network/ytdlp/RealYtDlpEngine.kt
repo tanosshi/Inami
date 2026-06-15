@@ -1,6 +1,7 @@
 package com.tanos.inami.network.ytdlp
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -14,6 +15,7 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,32 +26,45 @@ class RealYtDlpEngine @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : YtDlpEngine {
 
-    private val initialized = AtomicBoolean(false)
+    private val youtubeDlInitialized = AtomicBoolean(false)
+    private val ffmpegInitialized = AtomicBoolean(false)
+    private val youtubeDlInitLock = Any()
+    private val ffmpegInitLock = Any()
 
-    override val isInitialized: Boolean get() = initialized.get()
+    override val isInitialized: Boolean
+        get() = youtubeDlInitialized.get() && ffmpegInitialized.get()
 
     override suspend fun init(): YtDlpResult<Unit> = withContext(ioDispatcher) {
-        if (initialized.get()) return@withContext YtDlpResult.Ok(Unit)
-        runCatchingEngine("init") {
-            YoutubeDL.getInstance().init(context)
-            FFmpeg.getInstance().init(context)
-            // TODO: Aria2c.getInstance().init(context) once the aria2c artifact ABIs are
-            initialized.set(true)
-        }
+        ensureYoutubeDl()?.let { return@withContext it }
+        ensureFfmpeg()?.let { return@withContext it }
+        YtDlpResult.Ok(Unit)
     }
 
     override suspend fun selfUpdate(): YtDlpResult<String> = withContext(ioDispatcher) {
-        ensureInit()?.let { return@withContext it }
-        runCatchingEngine("selfUpdate") {
+        ensureYoutubeDl()?.let { return@withContext it }
+        Log.i(TAG, "yt-dlp selfUpdate starting")
+        val result = runCatchingEngine("selfUpdate") {
             val status = YoutubeDL.getInstance().updateYoutubeDL(context)
+            Log.i(TAG, "yt-dlp updateYoutubeDL returned: $status")
             status?.toString() ?: "UP_TO_DATE"
         }
+        if (result is YtDlpResult.Err) {
+            Log.w(TAG, "yt-dlp selfUpdate error: ${result.message}", result.cause)
+        }
+        result
+    }
+
+    override suspend fun version(): String? = withContext(ioDispatcher) {
+        ensureYoutubeDl()?.let { return@withContext null }
+        runCatching { YoutubeDL.getInstance().version(context) }.getOrNull()
     }
 
     override suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo> =
         withContext(ioDispatcher) {
-            ensureInit()?.let { return@withContext it }
-            runCatchingEngine("getInfo") {
+            val startedAt = SystemClock.elapsedRealtime()
+            Log.i(TAG, "yt-dlp getInfo starting for $sourceUrl")
+            ensureYoutubeDl()?.let { return@withContext it }
+            val result = runCatchingEngine("getInfo") {
                 val request = YoutubeDLRequest(sourceUrl).apply {
                     addOption("-f", "bestaudio/best")
                     addOption("--no-playlist")
@@ -68,6 +83,12 @@ class RealYtDlpEngine @Inject constructor(
                     thumbnailUrl = info.thumbnail,
                 )
             }
+            val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+            when (result) {
+                is YtDlpResult.Ok -> Log.i(TAG, "yt-dlp getInfo completed in ${elapsedMs}ms for $sourceUrl")
+                is YtDlpResult.Err -> Log.w(TAG, "yt-dlp getInfo failed in ${elapsedMs}ms for $sourceUrl")
+            }
+            result
         }
 
     override suspend fun download(
@@ -80,6 +101,7 @@ class RealYtDlpEngine @Inject constructor(
     ): YtDlpResult<String> = withContext(ioDispatcher) {
         ensureInit()?.let { return@withContext it }
         try {
+            val processDir = File(outputDir, processId).apply { mkdirs() }
             val request = YoutubeDLRequest(sourceUrl).apply {
                 addOption("-x")
                 addOption("--audio-format", audioFormat) // mp3 | flac
@@ -87,12 +109,32 @@ class RealYtDlpEngine @Inject constructor(
                 if (embedThumbnail) addOption("--embed-thumbnail")
                 addOption("--continue")                   // resume support
                 addOption("--no-overwrites")
-                addOption("-o", "$outputDir/%(title)s.%(ext)s")
+                addOption("--no-playlist")
+                addOption("--print", "after_move:filepath")
+                addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
             }
             val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
-                onProgress(progress, etaSec, line)
+                val normalizedProgress = if (progress > 1f) progress / 100f else progress
+                onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
             }
-            YtDlpResult.Ok(response.out ?: outputDir)
+            val reportedFile = response.out
+                ?.lineSequence()
+                ?.map(String::trim)
+                ?.filter(String::isNotBlank)
+                ?.map(::File)
+                ?.lastOrNull { file ->
+                    file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
+                }
+            val outputFile = reportedFile
+                ?: processDir.walkTopDown()
+                    .filter { file ->
+                        file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
+                    }
+                    .maxByOrNull(File::lastModified)
+                ?: error(
+                    "yt-dlp completed but produced no .$audioFormat file in ${processDir.absolutePath}",
+                )
+            YtDlpResult.Ok(outputFile.absolutePath)
         } catch (cancel: YoutubeDL.CanceledException) {
             YtDlpResult.Err("Download cancelled", cancel)
         } catch (t: Throwable) {
@@ -107,10 +149,40 @@ class RealYtDlpEngine @Inject constructor(
     }
 
     private suspend fun ensureInit(): YtDlpResult.Err? {
-        if (initialized.get()) return null
+        if (isInitialized) return null
         return when (val r = init()) {
             is YtDlpResult.Ok -> null
             is YtDlpResult.Err -> r
+        }
+    }
+
+    private fun ensureYoutubeDl(): YtDlpResult.Err? {
+        if (youtubeDlInitialized.get()) return null
+        synchronized(youtubeDlInitLock) {
+            if (youtubeDlInitialized.get()) return null
+            Log.i(TAG, "Initializing yt-dlp runtime")
+            return when (val result = runCatchingEngine("yt-dlp init") {
+                YoutubeDL.getInstance().init(context)
+                youtubeDlInitialized.set(true)
+            }) {
+                is YtDlpResult.Ok -> null
+                is YtDlpResult.Err -> result
+            }
+        }
+    }
+
+    private fun ensureFfmpeg(): YtDlpResult.Err? {
+        if (ffmpegInitialized.get()) return null
+        synchronized(ffmpegInitLock) {
+            if (ffmpegInitialized.get()) return null
+            Log.i(TAG, "Initializing FFmpeg runtime")
+            return when (val result = runCatchingEngine("FFmpeg init") {
+                FFmpeg.getInstance().init(context)
+                ffmpegInitialized.set(true)
+            }) {
+                is YtDlpResult.Ok -> null
+                is YtDlpResult.Err -> result
+            }
         }
     }
 

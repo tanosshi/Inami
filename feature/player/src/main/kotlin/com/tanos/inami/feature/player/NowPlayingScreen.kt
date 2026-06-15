@@ -44,7 +44,9 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -81,10 +84,12 @@ fun NowPlayingRoute(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
 
     NowPlayingScreen(
         state = uiState,
+        findingDownloadSources = findingDownloadSources,
         onNavigateUp = onNavigateUp,
         onOpenQueue = onOpenQueue,
         onOpenLyrics = onOpenLyrics,
@@ -128,6 +133,7 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onOpenSleepTimer: () -> Unit,
+    findingDownloadSources: Boolean = false,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     fluidProgressEnabled: Boolean = true,
@@ -142,6 +148,12 @@ fun NowPlayingScreen(
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showLyrics) { showLyrics = false }
+    val context = LocalContext.current
+    LaunchedEffect(findingDownloadSources) {
+        if (findingDownloadSources) {
+            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
+        }
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         // player whenever AMOLED black wasn't flattening both colors.
@@ -319,20 +331,28 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                IconButton(onClick = onToggleLike) {
-                    Icon(
-                        imageVector = if (state.isLiked) {
-                            Icons.Filled.Favorite
-                        } else {
-                            Icons.Filled.FavoriteBorder
-                        },
-                        contentDescription = if (state.isLiked) "Unlike" else "Like",
-                        tint = if (state.isLiked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+                IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                    if (findingDownloadSources) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isLiked) {
+                                Icons.Filled.Favorite
+                            } else {
+                                Icons.Filled.FavoriteBorder
+                            },
+                            contentDescription = if (state.isLiked) "Unlike" else "Like",
+                            tint = if (state.isLiked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                 }
             }
 

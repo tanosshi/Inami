@@ -90,6 +90,46 @@ fun String?.decodeComments(): List<SongComment> {
     return result
 }
 
+fun MetadataResult.toJson(pretty: Boolean = true): String {
+    val root = JSONObject()
+    root.put("title", title ?: JSONObject.NULL)
+    root.put("artist", artist ?: JSONObject.NULL)
+    root.put("album", album ?: JSONObject.NULL)
+    root.put("artworkUrl", artworkUrl ?: JSONObject.NULL)
+    val lyricsObj = JSONObject()
+    lyricsObj.put("present", !lyrics.isNullOrBlank())
+    lyricsObj.put("length", lyrics?.length ?: 0)
+    root.put("lyrics", lyricsObj)
+    root.put("releaseDate", releaseDate ?: JSONObject.NULL)
+    root.put("genres", JSONArray(genres))
+    root.put("artistMbid", artistMbid ?: JSONObject.NULL)
+    root.put("artistCountry", artistCountry ?: JSONObject.NULL)
+    root.put("listeners", listeners ?: JSONObject.NULL)
+    root.put("popularity", popularity ?: JSONObject.NULL)
+    root.put("trackSmallInfo", trackSmallInfo ?: JSONObject.NULL)
+    root.put("trackBigInfo", trackBigInfo ?: JSONObject.NULL)
+    val artistImage = JSONObject()
+    artistImage.put("url", artistImageUrl ?: JSONObject.NULL)
+    artistImage.put("source", artistImageSource ?: JSONObject.NULL)
+    root.put("artistImage", artistImage)
+    root.put("wikidataId", wikidataId ?: JSONObject.NULL)
+    root.put("tumblrUrl", tumblrUrl ?: JSONObject.NULL)
+    root.put("bandcampUrl", bandcampUrl ?: JSONObject.NULL)
+    root.put("sources", JSONArray(sources))
+    root.put("notes", JSONArray(notes))
+    val commentsArray = JSONArray()
+    comments.forEach { comment ->
+        val obj = JSONObject()
+        obj.put("user", comment.user)
+        obj.put("text", comment.text)
+        obj.put("profile", comment.profile)
+        obj.put("date", comment.date)
+        commentsArray.put(obj)
+    }
+    root.put("comments", commentsArray)
+    return if (pretty) root.toString(2) else root.toString()
+}
+
 private const val SEPARATOR = ","
 private const val NOTE_SEPARATOR = "\n"
 
