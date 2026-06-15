@@ -5,9 +5,11 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -39,7 +41,7 @@ interface SettingsRepository {
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
-    suspend fun setProgressiveLyricGlowEnabled(enabled: Boolean)
+    suspend fun setLyricsSource(source: LyricsSource)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)
     suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)
@@ -48,7 +50,12 @@ interface SettingsRepository {
 
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)
+    suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource)
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
 
+    suspend fun setSoulseekSearchEnabled(enabled: Boolean)
+    suspend fun setStreamingEnabled(enabled: Boolean)
+    suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
+    suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)
 }

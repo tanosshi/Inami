@@ -13,9 +13,11 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -73,7 +75,7 @@ internal class SettingsDataStore(
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
-        fun setProgressiveLyricGlow(enabled: Boolean) { prefs[Keys.PROGRESSIVE_LYRIC_GLOW] = enabled }
+        fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
         fun setPlayerTopSleep(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SLEEP] = enabled }
@@ -84,8 +86,18 @@ internal class SettingsDataStore(
             if (uri == null) prefs.remove(Keys.DOWNLOAD_TREE) else prefs[Keys.DOWNLOAD_TREE] = uri
         }
         fun setDefaultDownloadFormat(format: DownloadFormat) { prefs[Keys.DOWNLOAD_FORMAT] = format.name }
+        fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
+            prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
+        }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
 
+        fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
+        fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
+        fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
+            if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
+            if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
+        }
+        fun setSoulseekUsername(username: String) { prefs[Keys.SOULSEEK_USERNAME] = username }
         fun setScrobblingEnabled(enabled: Boolean) { prefs[Keys.SCROBBLING] = enabled }
 
         fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
@@ -107,7 +119,7 @@ internal class SettingsDataStore(
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
-        val PROGRESSIVE_LYRIC_GLOW = booleanPreferencesKey("progressive_lyric_glow")
+        val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
         val PLAYER_TOP_SLEEP = booleanPreferencesKey("player_top_sleep")
@@ -115,7 +127,13 @@ internal class SettingsDataStore(
         val PLAYER_TOP_QUEUE = booleanPreferencesKey("player_top_queue")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
+        val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
+        val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
+        val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
+        val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
+        val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
+        val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
@@ -161,7 +179,7 @@ internal class SettingsDataStore(
             skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
-            progressiveLyricGlowEnabled = this[Keys.PROGRESSIVE_LYRIC_GLOW] ?: defaults.progressiveLyricGlowEnabled,
+            lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,
             playerTopShowSleepTimer = this[Keys.PLAYER_TOP_SLEEP] ?: defaults.playerTopShowSleepTimer,
@@ -169,7 +187,16 @@ internal class SettingsDataStore(
             playerTopShowQueue = this[Keys.PLAYER_TOP_QUEUE] ?: defaults.playerTopShowQueue,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
+            streamLikeDownloadSource = enumOrDefault(
+                this[Keys.STREAM_LIKE_DOWNLOAD_SOURCE],
+                defaults.streamLikeDownloadSource,
+            ),
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
+            soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
+            streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
+            ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
+            ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
+            soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,
             scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,
         )
     }

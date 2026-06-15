@@ -41,12 +41,6 @@ class LyricsViewModel @Inject constructor(
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
-    val progressiveLyricGlowEnabled: StateFlow<Boolean> =
-        settingsRepository.observeSettings()
-            .map { it.progressiveLyricGlowEnabled }
-            .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
     val uiState: StateFlow<LyricsUiState> =
         combine(
             playerController.state.distinctUntilChanged { a, b -> a.currentSong?.id == b.currentSong?.id },

@@ -70,7 +70,7 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = song.artist,
+                        text = state.miniPlayerSubtitle(song.artist),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -101,6 +101,12 @@ fun MiniPlayerBar(
             }
         }
     }
+}
+
+private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
+    playbackError != null -> "Playback failed: $playbackError"
+    isBuffering && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
+    else -> artist
 }
 
 @Preview

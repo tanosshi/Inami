@@ -32,7 +32,7 @@ data class AppSettings(
 
     val autoEnrichEnabled: Boolean = false,
     val floatingLyricsEnabled: Boolean = false,
-    val progressiveLyricGlowEnabled: Boolean = false,
+    val lyricsSource: LyricsSource = LyricsSource.PREFER_ONLINE,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
     val playerTopShowSleepTimer: Boolean = true,
@@ -41,9 +41,15 @@ data class AppSettings(
 
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
+    val streamLikeDownloadSource: StreamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC,
     val allowLossyToFlac: Boolean = false,
     val legalDisclaimerAccepted: Boolean = false,
 
+    val soulseekSearchEnabled: Boolean = false,
+    val streamingEnabled: Boolean = false,
+    val ytDlpVersion: String? = null,
+    val ytDlpUpdatedAtMs: Long? = null,
+    val soulseekUsername: String = "inami_f22bc566",
     val scrobblingEnabled: Boolean = false,
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
@@ -64,4 +70,15 @@ enum class ProgressBarStyle {
     SEGMENTED,
     DOTS,
     CAPSULE,
+}
+
+enum class StreamLikeDownloadSource {
+    SOULSEEK,
+    YOUTUBE_MUSIC,
+}
+
+enum class LyricsSource {
+    PREFER_ONLINE,
+    PREFER_LOCAL,
+    NONE,
 }

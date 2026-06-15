@@ -150,6 +150,7 @@ class LyricsViewModelTest {
         override suspend fun setSkipSilence(enabled: Boolean) = Unit
         override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
+        override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit
@@ -157,7 +158,14 @@ class LyricsViewModelTest {
         override suspend fun setPlayerTopShowQueue(enabled: Boolean) = Unit
         override suspend fun setDownloadTreeUri(uri: String?) = Unit
         override suspend fun setDefaultDownloadFormat(format: com.tanos.inami.model.DownloadFormat) = Unit
+        override suspend fun setStreamLikeDownloadSource(
+            source: com.tanos.inami.model.StreamLikeDownloadSource,
+        ) = Unit
         override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = Unit
+        override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = Unit
+        override suspend fun setStreamingEnabled(enabled: Boolean) = Unit
+        override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
+        override suspend fun setSoulseekUsername(username: String) = Unit
         override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit
     }
 }

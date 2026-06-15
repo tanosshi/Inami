@@ -5,7 +5,11 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
@@ -18,6 +22,11 @@ class InamiMediaSourceFactory(
 ) : MediaSource.Factory {
 
     private val localDataSourceFactory = DefaultDataSource.Factory(context)
+    private val streamCache = SimpleCache(
+        context.cacheDir.resolve("media_stream_cache"),
+        LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES),
+        StandaloneDatabaseProvider(context),
+    )
 
     override fun setDrmSessionManagerProvider(
         provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider,
@@ -46,10 +55,14 @@ class InamiMediaSourceFactory(
                 key.removePrefix(HEADER_PREFIX) to (mediaItem.requestMetadata.extras?.getString(key) ?: "")
             }
         if (!headers.isNullOrEmpty()) httpFactory.setDefaultRequestProperties(headers)
-        return httpFactory
+        return CacheDataSource.Factory()
+            .setCache(streamCache)
+            .setUpstreamDataSourceFactory(httpFactory)
+            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
     }
 
     companion object {
         const val HEADER_PREFIX = "http_header:"
+        const val STREAM_CACHE_BYTES = 512L * 1024L * 1024L
     }
 }

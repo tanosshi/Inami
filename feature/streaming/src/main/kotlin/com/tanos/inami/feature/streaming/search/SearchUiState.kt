@@ -10,6 +10,7 @@ data class SearchUiState(
     val resolvingIds: Set<String> = emptySet(),
     val disclaimerAccepted: Boolean = true,
     val message: String? = null,
+    val activityStatus: String? = null,
 )
 
 sealed interface SearchPhase {

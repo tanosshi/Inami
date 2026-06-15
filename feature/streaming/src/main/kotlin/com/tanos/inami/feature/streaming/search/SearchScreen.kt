@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -45,12 +46,20 @@ fun SearchScreen(
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
         state.message?.let {
             snackbarHostState.showSnackbar(it)
             searchViewModel.consumeMessage()
+        }
+    }
+
+    LaunchedEffect(downloadState.message) {
+        downloadState.message?.let {
+            snackbarHostState.showSnackbar(it)
+            downloadsViewModel.consumeMessage()
         }
     }
 
@@ -64,6 +73,7 @@ fun SearchScreen(
     ) { padding ->
         SearchScaffoldContent(
             state = state,
+            downloadActivityStatus = downloadState.activityStatus,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
             onOpenDownloads = onOpenDownloads,
@@ -81,6 +91,7 @@ fun SearchScreen(
 @Composable
 private fun SearchScaffoldContent(
     state: SearchUiState,
+    downloadActivityStatus: String?,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -118,6 +129,12 @@ private fun SearchScaffoldContent(
                 unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outline,
             ),
         )
+        state.activityStatus?.let { status ->
+            ActionStatusText(status)
+        }
+        downloadActivityStatus?.let { status ->
+            ActionStatusText(status)
+        }
         Box(Modifier.weight(1f)) {
             StreamResultsList(
                 phase = state.phase,
@@ -134,6 +151,16 @@ private fun SearchScaffoldContent(
     }
 }
 
+@Composable
+private fun ActionStatusText(status: String) {
+    Text(
+        text = status,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun SearchScaffoldContentPreview() {
@@ -143,6 +170,7 @@ private fun SearchScaffoldContentPreview() {
                 query = "TWICE",
                 phase = SearchPhase.Idle
             ),
+            downloadActivityStatus = null,
             onQueryChange = {},
             onClearQuery = {},
             onOpenDownloads = {},

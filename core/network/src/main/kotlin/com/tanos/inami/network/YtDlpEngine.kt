@@ -8,6 +8,8 @@ interface YtDlpEngine {
 
     suspend fun selfUpdate(): YtDlpResult<String>
 
+    suspend fun version(): String?
+
     suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo>
 
     suspend fun download(

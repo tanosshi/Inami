@@ -44,12 +44,6 @@ object PlaybackNetworkModule {
             if (original.header("User-Agent") == null) {
                 builder.header("User-Agent", InamiConstants.BROWSER_USER_AGENT)
             }
-            if (original.header("Referer") == null) {
-                builder.header("Referer", InamiConstants.YOUTUBE_ORIGIN)
-            }
-            if (original.header("Origin") == null) {
-                builder.header("Origin", InamiConstants.YOUTUBE_ORIGIN)
-            }
             chain.proceed(builder.build())
         }
         return OkHttpClient.Builder()

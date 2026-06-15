@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -24,14 +25,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.metadata.toJson
 
 @Composable
 fun MetadataInspectorScreen(
@@ -133,6 +143,10 @@ private fun MetadataRow(
     row: MetadataInspectorRow,
     onRefresh: () -> Unit,
 ) {
+    var showJson by remember { mutableStateOf(false) }
+    if (showJson) {
+        JsonDialog(result = row.result, onDismiss = { showJson = false })
+    }
     Surface(
         tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth(),
@@ -147,6 +161,7 @@ private fun MetadataRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                TextButton(onClick = { showJson = true }) { Text("View JSON") }
                 if (row.isRefreshing) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
@@ -210,4 +225,46 @@ private fun MetadataRow(
             }
         }
     }
+}
+
+@Composable
+private fun JsonDialog(
+    result: com.tanos.inami.data.metadata.MetadataResult?,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val json = remember(result) {
+        result?.toJson(pretty = true) ?: "No cached metadata — refresh first"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Metadata JSON") },
+        text = {
+            SelectionContainer {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = json,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        dismissButton = {
+            if (result != null) {
+                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }) {
+                    Text("Copy")
+                }
+            }
+        },
+    )
 }

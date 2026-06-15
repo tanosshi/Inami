@@ -13,6 +13,7 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SongRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SyncRepository
@@ -31,6 +32,7 @@ import com.tanos.inami.data.impl.PlaylistRepositoryImpl
 import com.tanos.inami.data.impl.RecommendationRepositoryImpl
 import com.tanos.inami.data.impl.SettingsRepositoryImpl
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
+import com.tanos.inami.data.impl.SoulseekRepositoryImpl
 import com.tanos.inami.data.impl.SongRepositoryImpl
 import com.tanos.inami.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.data.impl.SyncRepositoryImpl
@@ -104,4 +106,7 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+
+    @Binds @Singleton
+    fun bindSoulseekRepository(impl: SoulseekRepositoryImpl): SoulseekRepository
 }

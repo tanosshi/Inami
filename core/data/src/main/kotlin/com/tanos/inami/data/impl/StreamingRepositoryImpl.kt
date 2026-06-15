@@ -1,8 +1,10 @@
 package com.tanos.inami.data.impl
 
+import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.CircuitBreaker
 import com.tanos.inami.model.MediaItemSpec
@@ -12,21 +14,28 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamExtractor
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 internal class StreamingRepositoryImpl @Inject constructor(
     private val extractors: Set<@JvmSuppressWildcards StreamExtractor>,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
-    private val circuitBreaker = CircuitBreaker()
+    private val resolveCircuitBreaker = CircuitBreaker()
+    private val streamCache = ConcurrentHashMap<String, StreamResult>()
 
     private val resolveOrder: List<StreamExtractor>
         get() = extractors.sortedBy { ext ->
@@ -37,17 +46,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     private val searchOrder: List<StreamExtractor>
-        get() = extractors.sortedBy { ext ->
-            when (ext.backend) {
-                StreamSource.NEWPIPE -> 0
-                StreamSource.YT_DLP -> 1
-            }
-        }
+        get() = extractors.filter { it.backend == StreamSource.NEWPIPE }
 
     override fun search(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = flow {
         emit(InamiResult.Loading)
         if (query.isBlank()) {
             emit(InamiResult.Success(emptyList()))
+            return@flow
+        }
+        if (!settingsRepository.observeSettings().first().streamingEnabled) {
+            emit(InamiResult.Error(IllegalStateException("Enable the YouTube engine in Settings > Providers to search online.")))
             return@flow
         }
         if (searchOrder.isEmpty()) {
@@ -57,16 +65,15 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
         var lastError: Throwable? = null
         for (extractor in searchOrder) {
-            if (circuitBreaker.isOpen(extractor.backend)) continue
             val result = runCatching {
                 withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
             }
             result.onSuccess { hits ->
-                circuitBreaker.recordSuccess(extractor.backend)
+                Log.i(TAG, "${extractor.backend} search returned ${hits.size} results for \"$query\"")
                 emit(InamiResult.Success(hits))
                 return@flow
             }.onFailure {
-                circuitBreaker.recordFailure(extractor.backend)
+                Log.w(TAG, "${extractor.backend} search failed for \"$query\"", it)
                 lastError = it
             }
         }
@@ -75,24 +82,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
+            if (!settingsRepository.observeSettings().first().streamingEnabled) {
+                return@withContext InamiResult.Error(IllegalStateException("Enable the YouTube engine in Settings > Providers to stream."))
+            }
+            streamCache[track.sourceUrl]
+                ?.takeIf { stream ->
+                    val expiresAt = stream.expiresAtMillis
+                    expiresAt == null || expiresAt > System.currentTimeMillis() + CACHE_EXPIRY_MARGIN_MS
+                }
+                ?.let {
+                    Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
+                    return@withContext InamiResult.Success(it)
+                }
             if (resolveOrder.isEmpty()) {
                 return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
             }
-            var lastError: Throwable? = null
             val ordered = resolveOrder.sortedByDescending { it.backend == track.backend }
-            for (extractor in ordered) {
-                if (circuitBreaker.isOpen(extractor.backend)) continue
-                runCatching { extractor.resolve(track) }
-                    .onSuccess {
-                        circuitBreaker.recordSuccess(extractor.backend)
-                        return@withContext InamiResult.Success(it)
-                    }
-                    .onFailure {
-                        circuitBreaker.recordFailure(extractor.backend)
-                        lastError = it
-                    }
-            }
-            InamiResult.Error(lastError ?: IllegalStateException("All resolve backends exhausted"))
+            resolveFastest(track, ordered)
         }
 
     override suspend fun resolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
@@ -111,10 +117,77 @@ internal class StreamingRepositoryImpl @Inject constructor(
         source = SongSource.STREAM,
         httpHeaders = httpHeaders,
         sourceUrl = track.sourceUrl,
-        sourceBackend = track.backend.name,
+        sourceBackend = backend.name,
     )
 
+    private suspend fun resolveFastest(
+        track: RemoteTrack,
+        ordered: List<StreamExtractor>,
+    ): InamiResult<StreamResult> = coroutineScope {
+        val attempts = mutableListOf<String>()
+        var lastError: Throwable? = null
+        val available = ordered.filterNot { extractor ->
+            resolveCircuitBreaker.isOpen(extractor.backend).also { open ->
+                if (open) attempts += "${extractor.backend.name}: skipped because its circuit breaker is open"
+            }
+        }
+        if (available.isEmpty()) {
+            return@coroutineScope InamiResult.Error(
+                IllegalStateException("All stream resolvers are temporarily unavailable. ${attempts.joinToString(" | ")}"),
+            )
+        }
+
+        val results = Channel<Pair<StreamExtractor, Result<StreamResult>>>(available.size)
+        val jobs = available.map { extractor ->
+            async {
+                val result = runCatching {
+                    withTimeout(extractor.resolveTimeoutMs()) { extractor.resolve(track) }
+                }
+                results.send(extractor to result)
+            }
+        }
+
+        repeat(available.size) {
+            val (extractor, result) = results.receive()
+            result.onSuccess { stream ->
+                resolveCircuitBreaker.recordSuccess(extractor.backend)
+                streamCache[track.sourceUrl] = stream
+                Log.i(
+                    TAG,
+                    "Resolved ${track.sourceId} via ${extractor.backend}: " +
+                        "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
+                        "mime=${stream.mimeType} bitrate=${stream.bitrateKbps} " +
+                        "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
+                )
+                jobs.forEach { job -> job.cancel() }
+                results.close()
+                return@coroutineScope InamiResult.Success(stream)
+            }.onFailure { error ->
+                resolveCircuitBreaker.recordFailure(extractor.backend)
+                Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
+                lastError = error
+                attempts += "${extractor.backend.name}: ${error.message ?: error.javaClass.simpleName}"
+            }
+        }
+        results.close()
+        InamiResult.Error(
+            IllegalStateException(
+                "All stream resolvers failed. ${attempts.joinToString(" | ")}",
+                lastError,
+            ),
+        )
+    }
+
+    private fun StreamExtractor.resolveTimeoutMs(): Long = when (backend) {
+        StreamSource.NEWPIPE -> NEWPIPE_RESOLVE_TIMEOUT_MS
+        StreamSource.YT_DLP -> YT_DLP_RESOLVE_TIMEOUT_MS
+    }
+
     private companion object {
-        const val SEARCH_BACKEND_TIMEOUT_MS = 20_000L
+        const val TAG = "StreamingRepository"
+        const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
+        const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
+        const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
+        const val CACHE_EXPIRY_MARGIN_MS = 60_000L
     }
 }

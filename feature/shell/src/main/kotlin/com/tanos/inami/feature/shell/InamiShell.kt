@@ -60,6 +60,7 @@ import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
+import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
@@ -72,6 +73,7 @@ import com.tanos.inami.feature.shell.uipresets.YtmMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.YtmPlayerSheet
 import com.tanos.inami.feature.shell.uipresets.YtmShell
 import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.UiPreset
 
@@ -107,6 +109,7 @@ fun InamiShell(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
+    var showLogs by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
@@ -310,6 +313,7 @@ fun InamiShell(
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { showProgressStyles = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
+                onOpenLogs = { showLogs = true },
             )
         }
     }
@@ -330,6 +334,12 @@ fun InamiShell(
     if (showProgressStyles) {
         FullScreenOverlay(title = "Progress bar style", onBack = { showProgressStyles = false }) { padding ->
             ProgressBarStyleRoute(contentPadding = padding)
+        }
+    }
+
+    if (showLogs) {
+        FullScreenOverlay(title = "Logs", onBack = { showLogs = false }) { padding ->
+            LogViewerRoute(contentPadding = padding)
         }
     }
 
@@ -378,6 +388,8 @@ fun InamiShell(
             )
         }
     }
+
+    SoulseekPickerHost()
 }
 
 @Preview(showBackground = true)

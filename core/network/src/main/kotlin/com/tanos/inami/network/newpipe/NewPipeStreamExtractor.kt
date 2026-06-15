@@ -9,7 +9,7 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
@@ -29,7 +29,7 @@ class NewPipeStreamExtractor @Inject constructor(
     private val youtube: StreamingService get() = ServiceList.YouTube
 
     override suspend fun search(query: String, limit: Int): List<RemoteTrack> =
-        withContext(ioDispatcher) {
+        runInterruptible(ioDispatcher) {
             NewPipeInitializer.ensureInitialized(client)
             val extractor = youtube.getSearchExtractor(query)
             extractor.fetchPage()
@@ -42,7 +42,7 @@ class NewPipeStreamExtractor @Inject constructor(
                 .toList()
         }
 
-    override suspend fun resolve(track: RemoteTrack): StreamResult = withContext(ioDispatcher) {
+    override suspend fun resolve(track: RemoteTrack): StreamResult = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
         val info = StreamInfo.getInfo(youtube, track.sourceUrl)
         val best = info.audioStreams

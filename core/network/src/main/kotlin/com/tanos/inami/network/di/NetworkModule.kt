@@ -3,6 +3,7 @@ package com.tanos.inami.network.di
 import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.StreamResolver
+import com.tanos.inami.network.SoulseekClient
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.lastfm.LastFmApiFactory
@@ -11,6 +12,7 @@ import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
 import com.tanos.inami.network.resolver.CircuitBreaker
 import com.tanos.inami.network.resolver.FallbackStreamResolver
+import com.tanos.inami.network.soulseek.RealSoulseekClient
 import com.tanos.inami.network.ytdlp.RealYtDlpEngine
 import com.tanos.inami.network.ytdlp.YtDlpStreamExtractor
 import dagger.Binds
@@ -82,4 +84,8 @@ interface NetworkBindsModule {
     @Binds
     @Singleton
     fun bindStreamResolver(impl: FallbackStreamResolver): StreamResolver
+
+    @Binds
+    @Singleton
+    fun bindSoulseekClient(impl: RealSoulseekClient): SoulseekClient
 }

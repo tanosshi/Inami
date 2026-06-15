@@ -11,6 +11,7 @@ data class DownloadsUiState(
     val allowLossyToFlac: Boolean = false,
     val ytDlp: YtDlpStatus = YtDlpStatus.Unknown,
     val message: String? = null,
+    val activityStatus: String? = null,
 )
 
 data class DownloadItem(

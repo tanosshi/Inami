@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -69,11 +71,14 @@ import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -89,13 +94,16 @@ fun SettingsRoute(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
+    onOpenLogs: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
+    val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -138,6 +146,7 @@ fun SettingsRoute(
             settings = settings,
             profile = profileState,
             scanState = scanState,
+            soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 top = innerPadding.calculateTopPadding() +
@@ -158,13 +167,18 @@ fun SettingsRoute(
             onOpenSleepTimer = { showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
+            onOpenLogs = onOpenLogs,
             onOpenLibrarySources = onOpenLibrarySources,
             onRescan = viewModel::rescan,
             onScrobblingChange = viewModel::setScrobblingEnabled,
+            onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
+            onStreamingEnabledChange = viewModel::setStreamingEnabled,
+            onUpdateEngine = downloadsViewModel::updateYtDlp,
+            onSoulseekLogin = viewModel::loginSoulseek,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = profileViewModel::signOut,
             onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
-            onProgressiveLyricGlowChange = viewModel::setProgressiveLyricGlowEnabled,
+            onLyricsSourceChange = viewModel::setLyricsSource,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
             onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
@@ -172,6 +186,7 @@ fun SettingsRoute(
             onPlayerTopShowQueueChange = viewModel::setPlayerTopShowQueue,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onEnrichNow = onOpenMetadataInspector,
+            onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
             onExportBackup = { backupExporter.launch("inami-backup.json") },
             onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
@@ -196,6 +211,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     profile: ProfileUiState = ProfileUiState(),
     scanState: ScanState = ScanState.Idle,
+    soulseekState: SoulseekSettingsUiState = SoulseekSettingsUiState(),
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     contentPadding: PaddingValues = PaddingValues(),
     onThemeModeChange: (ThemeMode) -> Unit = {},
@@ -210,14 +226,19 @@ fun SettingsScreen(
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
+    onOpenLogs: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onRescan: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
+    onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
+    onStreamingEnabledChange: (Boolean) -> Unit = {},
+    onUpdateEngine: () -> Unit = {},
+    onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
     onConnectLastFm: () -> Unit = {},
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
-    onProgressiveLyricGlowChange: (Boolean) -> Unit = {},
+    onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
     onPlayerTopShowSleepTimerChange: (Boolean) -> Unit = {},
@@ -225,12 +246,21 @@ fun SettingsScreen(
     onPlayerTopShowQueueChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
     onEnrichNow: () -> Unit = {},
+    onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
 ) {
     var showAnimationMenu by remember { mutableStateOf(false) }
     var showLayoutMenu by remember { mutableStateOf(false) }
+    var showStreamingDialog by remember { mutableStateOf(false) }
+    var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
+        mutableStateOf(settings.soulseekUsername)
+    }
+    var soulseekPassword by remember { mutableStateOf("") }
+    LaunchedEffect(soulseekState.connectedUsername) {
+        if (soulseekState.connectedUsername != null) soulseekPassword = ""
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalSettingsSectionStyle provides settings.uiPreset,
     ) {
@@ -394,11 +424,10 @@ fun SettingsScreen(
                 checked = settings.floatingLyricsEnabled,
                 onCheckedChange = onFloatingLyricsChange,
             )
-            SwitchRow(
-                title = "Progressive lyric glow",
-                subtitle = "A lyric line glows across its words as the next line approaches.",
-                checked = settings.progressiveLyricGlowEnabled,
-                onCheckedChange = onProgressiveLyricGlowChange,
+            Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
+            LyricsSourceSelector(
+                selected = settings.lyricsSource,
+                onSelect = onLyricsSourceChange,
             )
         }
 
@@ -437,7 +466,79 @@ fun SettingsScreen(
             }
         }
 
+        SettingsSection("Providers") {
+            SwitchRow(
+                title = "Enable Soulseek downloads",
+                subtitle = "Always downloads the highest quality available (CD / lossless FLAC) directly from other users.",
+                checked = settings.soulseekSearchEnabled,
+                onCheckedChange = onSoulseekSearchEnabledChange,
+            )
+            if (settings.soulseekSearchEnabled) {
+                Text(
+                    text = soulseekState.connectedUsername?.let { "Signed in as $it" }
+                        ?: "Log in before Soulseek results can be included.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = soulseekUsername,
+                    onValueChange = { soulseekUsername = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Soulseek username") },
+                    singleLine = true,
+                    enabled = !soulseekState.isLoggingIn,
+                )
+                OutlinedTextField(
+                    value = soulseekPassword,
+                    onValueChange = { soulseekPassword = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Soulseek password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    enabled = !soulseekState.isLoggingIn,
+                )
+                Button(
+                    onClick = { onSoulseekLogin(soulseekUsername, soulseekPassword) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = soulseekUsername.isNotBlank() &&
+                        soulseekPassword.isNotEmpty() &&
+                        !soulseekState.isLoggingIn,
+                ) {
+                    Text(if (soulseekState.isLoggingIn) "Logging in..." else "Log in")
+                }
+                soulseekState.status?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            SwitchRow(
+                title = "Enable YouTube (NewPipe) engine",
+                subtitle = "Required for online search and streaming. You are responsible for complying with the laws in your region.",
+                checked = settings.streamingEnabled,
+                onCheckedChange = { wantOn ->
+                    if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
+                },
+            )
+            if (settings.streamingEnabled) {
+                StreamingEngineRow(
+                    version = settings.ytDlpVersion,
+                    updatedAtMs = settings.ytDlpUpdatedAtMs,
+                    onUpdate = onUpdateEngine,
+                )
+            }
+        }
+
         SettingsSection("Downloads") {
+            Text("Download source", style = MaterialTheme.typography.titleSmall)
+            StreamLikeDownloadSourceSelector(
+                selected = settings.streamLikeDownloadSource,
+                soulseekEnabled = settings.soulseekSearchEnabled,
+                streamingEnabled = settings.streamingEnabled,
+                onSelect = onStreamLikeDownloadSourceChange,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -465,6 +566,17 @@ fun SettingsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onExportBackup) { Text("Export backup") }
                 OutlinedButton(onClick = onImportBackup) { Text("Import backup") }
+            }
+        }
+
+        SettingsSection("Diagnostics") {
+            Text(
+                text = "View verbose app logs to diagnose playback, streaming, downloads and Soulseek.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenLogs, modifier = Modifier.fillMaxWidth()) {
+                Text("View logs")
             }
         }
     }
@@ -499,6 +611,30 @@ fun SettingsScreen(
                     }
                 },
                 confirmButton = { TextButton(onClick = { showLayoutMenu = false }) { Text("Done") } },
+            )
+        }
+        if (showStreamingDialog) {
+            AlertDialog(
+                onDismissRequest = { showStreamingDialog = false },
+                title = { Text("Enable streaming engine") },
+                text = {
+                    Text(
+                        "Inami does not host, bundle, or distribute any audio. The YouTube (NewPipe) " +
+                            "engine is a generic extractor front-end. You are responsible for ensuring " +
+                            "that what you search, stream, and download is legal in your jurisdiction.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onStreamingEnabledChange(true)
+                            showStreamingDialog = false
+                        },
+                    ) { Text("I understand") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showStreamingDialog = false }) { Text("Cancel") }
+                },
             )
         }
     }
@@ -728,6 +864,106 @@ private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
                 TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }
             },
         )
+    }
+}
+
+@Composable
+private fun StreamLikeDownloadSourceSelector(
+    selected: StreamLikeDownloadSource,
+    soulseekEnabled: Boolean,
+    streamingEnabled: Boolean,
+    onSelect: (StreamLikeDownloadSource) -> Unit,
+) {
+    val entries = buildList {
+        if (soulseekEnabled) add(StreamLikeDownloadSource.SOULSEEK to "Prefer Soulseek (lossless)")
+        if (streamingEnabled) add(StreamLikeDownloadSource.YOUTUBE_MUSIC to "YouTube Music (yt-dlp)")
+    }
+    if (entries.isEmpty()) {
+        Text(
+            text = "Enable a provider above",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val effectiveSelected = entries.firstOrNull { it.first == selected }?.first ?: entries.first().first
+    LaunchedEffect(effectiveSelected) {
+        if (effectiveSelected != selected) onSelect(effectiveSelected)
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        entries.forEachIndexed { index, (source, label) ->
+            SegmentRow(
+                shape = segmentShape(index, entries.lastIndex),
+                isSelected = effectiveSelected == source,
+                onClick = { onSelect(source) },
+                label = label,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricsSourceSelector(
+    selected: LyricsSource,
+    onSelect: (LyricsSource) -> Unit,
+) {
+    val entries = listOf(
+        LyricsSource.PREFER_ONLINE to "Prefer online",
+        LyricsSource.PREFER_LOCAL to "Prefer local",
+        LyricsSource.NONE to "None",
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        entries.forEachIndexed { index, (source, label) ->
+            SegmentRow(
+                shape = segmentShape(index, entries.lastIndex),
+                isSelected = selected == source,
+                onClick = { onSelect(source) },
+                label = label,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StreamingEngineRow(
+    version: String?,
+    updatedAtMs: Long?,
+    onUpdate: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Streaming engine", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = if (version != null && updatedAtMs != null) {
+                    "yt-dlp v$version • updated ${relativeTime(updatedAtMs)}"
+                } else {
+                    "Engine not updated yet"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        OutlinedButton(onClick = onUpdate) { Text("Update") }
+    }
+}
+
+private fun relativeTime(epochMs: Long): String {
+    val now = System.currentTimeMillis()
+    val diff = now - epochMs
+    if (diff < 0) return "just now"
+    val minutes = diff / 60_000L
+    val hours = minutes / 60L
+    val days = hours / 24L
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "${minutes}m ago"
+        hours < 24 -> "${hours}h ago"
+        days < 30 -> "${days}d ago"
+        else -> "${days / 30L}mo ago"
     }
 }
 

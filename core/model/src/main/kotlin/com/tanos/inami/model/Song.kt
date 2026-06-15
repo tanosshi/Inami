@@ -14,6 +14,8 @@ data class Song(
     val source: SongSource = SongSource.LOCAL,
     val trackGainDb: Double? = null,
     val albumGainDb: Double? = null,
+    val streamSourceUrl: String? = null,
+    val streamSourceBackend: StreamSource? = null,
 )
 
 enum class SongSource {

@@ -10,6 +10,7 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -43,6 +45,7 @@ class SearchViewModel @Inject constructor(
     private val query = MutableStateFlow("")
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
     private val message = MutableStateFlow<String?>(null)
+    private val activityStatus = MutableStateFlow<String?>(null)
 
     /** The debounced search phase, recomputed whenever the trimmed query changes. */
     private val phase: StateFlow<SearchPhase> = query
@@ -90,13 +93,32 @@ class SearchViewModel @Inject constructor(
         }
 
     val uiState: StateFlow<SearchUiState> =
-        combine(searchState, message) { state, msg ->
-            state.copy(message = msg)
+        combine(searchState, message, activityStatus) { state, msg, status ->
+            state.copy(message = msg, activityStatus = status)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = SearchUiState(),
         )
+
+    init {
+        viewModelScope.launch {
+            playerController.state.collect { playback ->
+                val song = playback.currentSong
+                if (song?.source != SongSource.STREAM) return@collect
+                activityStatus.value = when {
+                    playback.playbackError != null ->
+                        "Playback failed for \"${song.title}\": ${playback.playbackError}"
+                    playback.isPlaying ->
+                        "Playing \"${song.title}\""
+                    playback.isBuffering ->
+                        "Buffering \"${song.title}\" from ${song.streamSourceBackend ?: "stream source"}..."
+                    else ->
+                        "Player loaded \"${song.title}\" but audio is not playing."
+                }
+            }
+        }
+    }
 
     fun onQueryChange(value: String) {
         query.value = value
@@ -132,31 +154,48 @@ class SearchViewModel @Inject constructor(
     private fun resolveAndEnqueue(track: RemoteTrack, autoPlay: Boolean) {
         if (track.sourceId in resolvingIds.value) return
         resolvingIds.update { it + track.sourceId }
+        activityStatus.value = if (autoPlay) {
+            "Resolving \"${track.title}\" with ${track.backend.name}..."
+        } else {
+            "Resolving \"${track.title}\" before adding it to the queue..."
+        }
+        val startedAt = System.nanoTime()
         viewModelScope.launch {
             try {
                 when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }) {
                     is InamiResult.Success -> {
                         val spec = result.data
+                        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                         if (autoPlay) {
                             playerController.setQueue(listOf(spec), startIndex = 0)
                             playerController.play()
-                            message.value = "Streaming \"${track.title}\""
+                            activityStatus.value =
+                                "Resolved with ${spec.sourceBackend ?: track.backend.name} in ${elapsedMs} ms. " +
+                                    "Connecting the player..."
+                            message.value = "Resolved \"${track.title}\" in ${elapsedMs} ms"
                         } else {
                             playerController.enqueueResolved(spec)
+                            activityStatus.value = "Added \"${track.title}\" to the queue after ${elapsedMs} ms."
                             message.value = "Added \"${track.title}\" to queue"
                         }
                     }
 
-                    is InamiResult.Error ->
+                    is InamiResult.Error -> {
+                        activityStatus.value =
+                            "Resolution failed for \"${track.title}\": ${result.throwable.detailedReason()}"
                         message.value = "Couldn't resolve \"${track.title}\": ${result.throwable.shortReason()}"
+                    }
 
                     InamiResult.Loading -> Unit
                 }
             } catch (error: TimeoutCancellationException) {
+                activityStatus.value =
+                    "Resolution timed out after ${RESOLVE_TIMEOUT_MS / 1000}s for \"${track.title}\"."
                 message.value = "Couldn't stream \"${track.title}\": resolution timed out"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                activityStatus.value = "Streaming failed for \"${track.title}\": ${error.detailedReason()}"
                 message.value = "Couldn't stream \"${track.title}\": ${error.shortReason()}"
             } finally {
                 resolvingIds.update { it - track.sourceId }
@@ -171,6 +210,8 @@ class SearchViewModel @Inject constructor(
         artist = artist,
         artworkUri = artworkUri,
         source = source,
+        sourceUrl = streamSourceUrl,
+        sourceBackend = streamSourceBackend?.name,
     )
 
     private fun InamiResult<List<RemoteTrack>>.toPhase(): SearchPhase = when (this) {
@@ -180,6 +221,12 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun Throwable.shortReason(): String = message?.takeIf { it.isNotBlank() } ?: "unknown error"
+
+    private fun Throwable.detailedReason(): String =
+        generateSequence(this as Throwable?) { it.cause }
+            .map { it.message?.takeIf(String::isNotBlank) ?: it.javaClass.simpleName }
+            .distinct()
+            .joinToString(" -> ")
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 350L

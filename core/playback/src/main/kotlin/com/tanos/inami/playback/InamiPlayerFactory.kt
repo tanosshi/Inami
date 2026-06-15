@@ -1,7 +1,11 @@
 package com.tanos.inami.playback
 
 import android.content.Context
+import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -15,6 +19,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val PLAYBACK_TAG = "InamiPlayback"
 
 @UnstableApi
 class InamiPlayer(
@@ -50,9 +56,9 @@ class InamiPlayerFactory @Inject constructor(
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                60_000,
+                10_000,
                 180_000,
-                2_000,
+                500,
                 1_000,
             )
             .setBackBuffer(60_000, true)
@@ -67,6 +73,38 @@ class InamiPlayerFactory @Inject constructor(
             .setWakeMode(C.WAKE_MODE_NETWORK) // network keeps a wifi lock for streaming items too
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items
             .build()
+
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                val name = when (playbackState) {
+                    Player.STATE_IDLE -> "IDLE"
+                    Player.STATE_BUFFERING -> "BUFFERING"
+                    Player.STATE_READY -> "READY"
+                    Player.STATE_ENDED -> "ENDED"
+                    else -> playbackState.toString()
+                }
+                Log.i(PLAYBACK_TAG, "playbackState=$name")
+            }
+
+            override fun onIsLoadingChanged(isLoading: Boolean) {
+                Log.i(PLAYBACK_TAG, "isLoading=$isLoading")
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                Log.i(PLAYBACK_TAG, "isPlaying=$isPlaying")
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                Log.i(
+                    PLAYBACK_TAG,
+                    "mediaItem id=${mediaItem?.mediaId} uri=${mediaItem?.localConfiguration?.uri} reason=$reason",
+                )
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Log.w(PLAYBACK_TAG, "playerError ${error.errorCodeName}: ${error.message}", error)
+            }
+        })
 
         return InamiPlayer(exoPlayer, gainProcessor)
     }

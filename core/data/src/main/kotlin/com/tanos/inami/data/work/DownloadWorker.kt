@@ -8,12 +8,14 @@ import android.content.pm.ServiceInfo
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.network.YtDlpEngine
@@ -30,6 +32,7 @@ internal class DownloadWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val ytDlpEngine: YtDlpEngine,
     private val tagWriter: TagWriter,
+    private val libraryRepository: LibraryRepository,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -42,10 +45,12 @@ internal class DownloadWorker @AssistedInject constructor(
         val embedThumb = inputData.getBoolean(KEY_EMBED_THUMB, true)
         val processId = id.toString()
 
+        Log.i(TAG, "Starting $format download $processId for $sourceUrl")
         setForeground(foregroundInfo(0f))
 
         // Ensure the native runtime is up (idempotent). TODO: YoutubeDL.init(context) must
         if (!ytDlpEngine.isInitialized) {
+            setProgress(workDataOf(KEY_PROGRESS to 0f, KEY_ETA to 0L, KEY_LINE to "Initializing yt-dlp runtime"))
             when (val init = ytDlpEngine.init()) {
                 is YtDlpResult.Err -> return@withContext fail("yt-dlp init failed: ${init.message}")
                 is YtDlpResult.Ok -> Unit
@@ -53,6 +58,13 @@ internal class DownloadWorker @AssistedInject constructor(
         }
 
         val cacheDir = File(appContext.cacheDir, "downloads").apply { mkdirs() }
+        setProgress(
+            workDataOf(
+                KEY_PROGRESS to 0f,
+                KEY_ETA to 0L,
+                KEY_LINE to "Starting yt-dlp ${format.name} extraction and conversion",
+            ),
+        )
         val downloaded = ytDlpEngine.download(
             sourceUrl = sourceUrl,
             outputDir = cacheDir.absolutePath,
@@ -69,13 +81,18 @@ internal class DownloadWorker @AssistedInject constructor(
                 val cacheFile = File(downloaded.value)
                 if (!cacheFile.exists()) return@withContext fail("download produced no file")
 
+                setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Writing tags"))
                 runCatching { tagWriter.writeBasicTags(cacheFile, title, artist) }
 
+                setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Copying into the music library"))
                 val libraryUri = copyIntoTree(destTreeUri, cacheFile, format)
                     ?: return@withContext fail("could not copy into download tree")
 
                 runCatching { cacheFile.delete() }
+                runCatching { cacheFile.parentFile?.delete() }
                 mediaScan(libraryUri)
+                runCatching { libraryRepository.addSafTree(destTreeUri) }
+                Log.i(TAG, "Completed $format download $processId at $libraryUri")
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
         }
@@ -99,7 +116,10 @@ internal class DownloadWorker @AssistedInject constructor(
         }
     }
 
-    private fun fail(reason: String): Result = Result.failure(workDataOf(KEY_FAILURE to reason))
+    private fun fail(reason: String): Result {
+        Log.e(TAG, "Download $id failed: $reason")
+        return Result.failure(workDataOf(KEY_FAILURE to reason))
+    }
 
     private fun foregroundInfo(progress: Float): ForegroundInfo {
         val manager = appContext.getSystemService(NotificationManager::class.java)
@@ -122,6 +142,8 @@ internal class DownloadWorker @AssistedInject constructor(
     }
 
     companion object {
+        private const val TAG = "DownloadWorker"
+
         const val KEY_SOURCE_URL = "source_url"
         const val KEY_DEST_TREE = "dest_tree"
         const val KEY_FORMAT = "format"
