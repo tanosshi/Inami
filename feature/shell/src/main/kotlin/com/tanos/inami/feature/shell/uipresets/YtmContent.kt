@@ -108,11 +108,11 @@ fun YtmHomeContent(
             }
         }
 
-        if (tracks.isNotEmpty()) {
+        if (tracks.size >= 5) {
             item {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -206,7 +206,7 @@ fun YtmHomeContent(
             }
         }
 
-        if (tracks.isNotEmpty()) {
+        if (tracks.size >= 3) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 14.dp),
@@ -326,7 +326,7 @@ fun YtmHomeContent(
             }
         }
 
-        if (albums.isNotEmpty()) {
+        if (albums.size >= 2) {
             item { YtmSectionHeader("Albums for you") }
             item {
                 LazyRow(
@@ -365,7 +365,7 @@ fun YtmHomeContent(
             }
         }
 
-        if (artists.isNotEmpty()) {
+        if (artists.size >= 2) {
             item { YtmSectionHeader("Artists for you") }
             item {
                 LazyRow(
@@ -398,7 +398,7 @@ fun YtmHomeContent(
             }
         }
 
-        if (playlists.isNotEmpty()) {
+        if (playlists.size >= 3) {
             item { YtmSectionHeader("Your playlists") }
             item {
                 LazyRow(
