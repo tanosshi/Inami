@@ -15,6 +15,12 @@ interface LibraryRepository {
 
     fun observeSafTrees(): Flow<List<String>>
 
+    suspend fun addIgnoredSafTree(treeUri: String)
+
+    suspend fun removeIgnoredSafTree(treeUri: String)
+
+    fun observeIgnoredSafTrees(): Flow<List<String>>
+
     suspend fun rescan(source: ScanSource? = null): InamiResult<Unit>
 
     fun schedulePeriodicScan()

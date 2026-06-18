@@ -62,7 +62,11 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
         settingsStore.edit { it.setSafTrees(trees) }
         indexer.scanState.value = ScanState.Scanning(scanned = 0, total = 0)
-        indexer.index(safScanner.scan(listOf(treeUri)), removeMissing = false)
+        val ignoredTrees = settingsStore.ignoredSafTrees.first()
+        indexer.index(
+            safScanner.scan(listOf(treeUri), ignoredTrees),
+            removeMissing = false,
+        )
         Unit
     }
 
@@ -79,6 +83,19 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     override fun observeSafTrees(): Flow<List<String>> =
         settingsStore.safTrees.map { it.toList().sorted() }
+
+    override suspend fun addIgnoredSafTree(treeUri: String) = withContext(ioDispatcher) {
+        val trees = settingsStore.ignoredSafTrees.first().toMutableSet().apply { add(treeUri) }
+        settingsStore.edit { it.setIgnoredSafTrees(trees) }
+    }
+
+    override suspend fun removeIgnoredSafTree(treeUri: String) = withContext(ioDispatcher) {
+        val trees = settingsStore.ignoredSafTrees.first().toMutableSet().apply { remove(treeUri) }
+        settingsStore.edit { it.setIgnoredSafTrees(trees) }
+    }
+
+    override fun observeIgnoredSafTrees(): Flow<List<String>> =
+        settingsStore.ignoredSafTrees.map { it.toList().sorted() }
 
     override suspend fun rescan(source: ScanSource?): InamiResult<Unit> = withContext(ioDispatcher) {
         runCatching {

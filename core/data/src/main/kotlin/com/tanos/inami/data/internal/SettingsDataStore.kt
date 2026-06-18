@@ -32,6 +32,10 @@ internal class SettingsDataStore(
     /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
     val safTrees: Flow<Set<String>> = dataStore.data.map { it[Keys.SAF_TREES] ?: emptySet() }
 
+    /** SAF trees whose songs should be excluded from library scans. */
+    val ignoredSafTrees: Flow<Set<String>> =
+        dataStore.data.map { it[Keys.IGNORED_SAF_TREES] ?: emptySet() }
+
     val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
     }
@@ -102,6 +106,7 @@ internal class SettingsDataStore(
 
         fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
         fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
+        fun setIgnoredSafTrees(trees: Set<String>) { prefs[Keys.IGNORED_SAF_TREES] = trees }
     }
 
     private object Keys {
@@ -137,6 +142,7 @@ internal class SettingsDataStore(
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
+        val IGNORED_SAF_TREES = stringSetPreferencesKey("ignored_saf_trees")
         val UI_PRESET = stringPreferencesKey("ui_preset")
         val APP_FONT = stringPreferencesKey("app_font")
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")

@@ -31,13 +31,14 @@ internal class LibraryScanWorker @AssistedInject constructor(
         // Surface the discovery phase immediately — walking a big SAF tree can take a while before
         indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
 
+        val ignoredTrees = settingsStore.ignoredSafTrees.first()
         val items = buildList {
             if (source == null || source == ScanSource.MEDIA_STORE) {
-                addAll(mediaStoreScanner.scan())
+                addAll(mediaStoreScanner.scan(ignoredTrees))
             }
             if (source == null || source == ScanSource.SAF_TREE) {
                 val trees = settingsStore.safTrees.first()
-                if (trees.isNotEmpty()) addAll(safScanner.scan(trees))
+                if (trees.isNotEmpty()) addAll(safScanner.scan(trees, ignoredTrees))
             }
         }
         indexer.index(items)

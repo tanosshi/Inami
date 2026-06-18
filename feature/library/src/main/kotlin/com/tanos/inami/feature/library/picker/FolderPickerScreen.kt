@@ -7,17 +7,21 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -69,13 +73,20 @@ fun FolderPickerScreen(
             viewModel.addSafTree(uri.toString())
         }
     }
+    val ignoredTreePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        uri?.let { viewModel.addIgnoredSafTree(it.toString()) }
+    }
 
     FolderPickerScreen(
         scanState = scanState,
         userMessage = userMessage,
         onNavigateUp = onNavigateUp,
         onPickFolder = { treePicker.launch(null) },
+        onIgnoreFolder = { ignoredTreePicker.launch(null) },
         onRemoveTree = viewModel::removeSafTree,
+        onRestoreTree = viewModel::removeIgnoredSafTree,
         onRescan = { viewModel.rescan(null) },
         onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
         onSchedulePeriodic = viewModel::schedulePeriodicScan,
@@ -91,7 +102,9 @@ private fun FolderPickerScreen(
     userMessage: String?,
     onNavigateUp: () -> Unit,
     onPickFolder: () -> Unit,
+    onIgnoreFolder: () -> Unit,
     onRemoveTree: (String) -> Unit,
+    onRestoreTree: (String) -> Unit,
     onRescan: () -> Unit,
     onRescanMediaStore: () -> Unit,
     onSchedulePeriodic: () -> Unit,
@@ -116,7 +129,9 @@ private fun FolderPickerScreen(
             state = scanState,
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
             onPickFolder = onPickFolder,
+            onIgnoreFolder = onIgnoreFolder,
             onRemoveTree = onRemoveTree,
+            onRestoreTree = onRestoreTree,
             onRescan = onRescan,
             onRescanMediaStore = onRescanMediaStore,
             onSchedulePeriodic = onSchedulePeriodic,
@@ -128,68 +143,136 @@ private fun FolderPickerScreen(
 private fun FolderPickerContent(
     state: ScanUiState,
     onPickFolder: () -> Unit,
+    onIgnoreFolder: () -> Unit,
     onRemoveTree: (String) -> Unit,
+    onRestoreTree: (String) -> Unit,
     onRescan: () -> Unit,
     onRescanMediaStore: () -> Unit,
     onSchedulePeriodic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ScanStatusRow(state.scan)
+    LazyColumn(
+        modifier = modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            ScanStatusRow(state.scan)
+        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning) {
-                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Rescan all")
-            }
-            OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning) {
-                Text("MediaStore only")
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Rescan all")
+                }
+                OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning) {
+                    Text("MediaStore only")
+                }
             }
         }
 
-        OutlinedButton(onClick = onSchedulePeriodic) {
-            Text("Schedule periodic background scan (12h)")
+        item {
+            OutlinedButton(onClick = onSchedulePeriodic) {
+                Text("Schedule periodic background scan (12h)")
+            }
         }
 
-        HorizontalDivider()
+        item {
+            HorizontalDivider()
+        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        item {
             Text("Folders (SAF)", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = onPickFolder) {
-                Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("  Add folder")
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onPickFolder,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add folder")
+                }
+                OutlinedButton(
+                    onClick = onIgnoreFolder,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Filled.FolderOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Ignore folder")
+                }
             }
         }
 
         if (state.safTrees.isEmpty()) {
-            Text(
-                "No folders added. MediaStore is scanned by default; add a folder for write access " +
-                    "(needed by the tag editor) or to index music MediaStore misses.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            item {
+                Text(
+                    "No folders added. MediaStore is scanned by default; add a folder for write access " +
+                        "(needed by the tag editor) or to index music MediaStore misses.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
-            LazyColumn {
-                items(state.safTrees, key = { it }) { treeUri ->
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = prettyTreeUri(treeUri),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                        trailingContent = {
-                            IconButton(onClick = { onRemoveTree(treeUri) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Remove folder")
-                            }
-                        },
-                    )
-                }
+            items(state.safTrees, key = { "source:$it" }) { treeUri ->
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = prettyTreeUri(treeUri),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
+                    trailingContent = {
+                        IconButton(onClick = { onRemoveTree(treeUri) }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Remove folder")
+                        }
+                    },
+                )
+            }
+        }
+
+        item {
+            HorizontalDivider()
+        }
+
+        item {
+            Text("Ignored folders", style = MaterialTheme.typography.titleMedium)
+        }
+
+        if (state.ignoredSafTrees.isEmpty()) {
+            item {
+                Text(
+                    "Songs in ignored folders and their subfolders are left out of library scans.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            items(state.ignoredSafTrees, key = { "ignored:$it" }) { treeUri ->
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            text = prettyTreeUri(treeUri),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    supportingContent = { Text("Songs excluded from scans") },
+                    leadingContent = { Icon(Icons.Filled.FolderOff, contentDescription = null) },
+                    trailingContent = {
+                        IconButton(onClick = { onRestoreTree(treeUri) }) {
+                            Icon(Icons.Filled.Restore, contentDescription = "Include folder again")
+                        }
+                    },
+                )
             }
         }
     }
@@ -251,11 +334,16 @@ private fun FolderPickerScreenPreview() {
             scanState = ScanUiState(
                 scan = ScanState.Scanning(scanned = 42, total = 100),
                 safTrees = listOf("content://com.android.externalstorage.documents/tree/primary%3AMusic"),
+                ignoredSafTrees = listOf(
+                    "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FPodcasts",
+                ),
             ),
             userMessage = null,
             onNavigateUp = {},
             onPickFolder = {},
+            onIgnoreFolder = {},
             onRemoveTree = {},
+            onRestoreTree = {},
             onRescan = {},
             onRescanMediaStore = {},
             onSchedulePeriodic = {},
