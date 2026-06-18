@@ -12,6 +12,7 @@ import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +72,7 @@ class DownloadsViewModel @Inject constructor(
         message.value = "Preparing $formatName download..."
         viewModelScope.launch {
             val settings = currentSettings()
-            if (settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK) {
+            if (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK) {
                 soulseekController.startDownload(track, format, embedThumbnail)
                 return@launch
             }

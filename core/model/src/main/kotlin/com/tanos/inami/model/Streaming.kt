@@ -3,6 +3,7 @@ package com.tanos.inami.model
 enum class StreamSource {
     YT_DLP,
     NEWPIPE,
+    SOULSEEK,
 }
 
 data class RemoteTrack(
@@ -13,6 +14,7 @@ data class RemoteTrack(
     val durationMs: Long = 0L,
     val thumbnailUrl: String? = null,
     val backend: StreamSource,
+    val soulseekItem: SoulseekSearchItem? = null,
 )
 
 data class StreamResult(

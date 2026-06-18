@@ -9,6 +9,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,15 @@ class SoulseekDownloadController @Inject constructor(
 
     suspend fun startDownload(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
         val current = settings.observeSettings().first()
+        if (track.backend == StreamSource.SOULSEEK) {
+            val item = track.soulseekItem
+            if (item == null) {
+                _status.value = "Soulseek download failed: missing search result details"
+                return
+            }
+            downloadSoulseekItem(track.title, item, current.downloadTreeUri)
+            return
+        }
         if (current.streamLikeDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
             enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
             return
@@ -69,13 +79,7 @@ class SoulseekDownloadController @Inject constructor(
         }.getOrElse { SoulseekRanked("", emptyList(), null) }
         val best = ranked.best
         if (best != null) {
-            _status.value = "Downloading \"${track.title}\" from Soulseek..."
-            val result = runCatching { soulseek.download(best, current.downloadTreeUri) }.getOrNull()
-            _status.value = if (result?.ok == true) {
-                "Saved \"${track.title}\" from Soulseek"
-            } else {
-                "Soulseek download failed: ${result?.message ?: "error"}"
-            }
+            downloadSoulseekItem(track.title, best, current.downloadTreeUri)
             return
         }
         _picker.value = SoulseekPickerState(
@@ -99,11 +103,15 @@ class SoulseekDownloadController @Inject constructor(
     suspend fun pick(item: SoulseekSearchItem) {
         val current = _picker.value ?: return
         _picker.value = null
-        _status.value = "Downloading \"${current.track.title}\" from Soulseek..."
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
+        downloadSoulseekItem(current.track.title, item, destTreeUri)
+    }
+
+    private suspend fun downloadSoulseekItem(title: String, item: SoulseekSearchItem, destTreeUri: String?) {
+        _status.value = "Downloading \"$title\" from Soulseek..."
         val result = runCatching { soulseek.download(item, destTreeUri) }.getOrNull()
         _status.value = if (result?.ok == true) {
-            "Saved \"${current.track.title}\" from Soulseek"
+            "Saved \"$title\" from Soulseek"
         } else {
             "Soulseek download failed: ${result?.message ?: "error"}"
         }
