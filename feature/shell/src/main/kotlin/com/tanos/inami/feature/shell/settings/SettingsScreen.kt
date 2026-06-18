@@ -66,7 +66,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.ScanState
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
@@ -96,6 +95,7 @@ fun SettingsRoute(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
+    onOpenEnrichmentProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
@@ -103,9 +103,9 @@ fun SettingsRoute(
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val scanState by viewModel.scanState.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
+    val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -148,7 +148,6 @@ fun SettingsRoute(
         SettingsScreen(
             settings = settings,
             profile = profileState,
-            scanState = scanState,
             soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
@@ -173,7 +172,6 @@ fun SettingsRoute(
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenLogs = onOpenLogs,
             onOpenLibrarySources = onOpenLibrarySources,
-            onRescan = viewModel::rescan,
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
@@ -207,6 +205,13 @@ fun SettingsRoute(
             onDismiss = { showSleepSheet = false },
         )
     }
+
+    if (showEnrichModal) {
+        BatchEnrichmentSheet(
+            onConfirm = viewModel::confirmEnrichment,
+            onDismiss = viewModel::dismissEnrichModal,
+        )
+    }
 }
 
 @Composable
@@ -214,7 +219,6 @@ fun SettingsScreen(
     settings: AppSettings,
     modifier: Modifier = Modifier,
     profile: ProfileUiState = ProfileUiState(),
-    scanState: ScanState = ScanState.Idle,
     soulseekState: SoulseekSettingsUiState = SoulseekSettingsUiState(),
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     isStreamingEngineUpdating: Boolean = false,
@@ -234,7 +238,6 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
-    onRescan: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
@@ -401,7 +404,6 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = onOpenLibrarySources) { Text("Manage") }
             }
-            ScanStatusLine(scanState = scanState, onRescan = onRescan)
             SwitchRow(
                 title = "Auto-enrich metadata",
                 subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
@@ -744,41 +746,6 @@ private fun SwitchRow(
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
-    }
-}
-
-@Composable
-private fun ScanStatusLine(scanState: ScanState, onRescan: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = when (scanState) {
-                ScanState.Idle -> "Scanner idle."
-                is ScanState.Scanning ->
-                    if (scanState.total > 0) {
-                        "Scanning ${scanState.scanned} of ${scanState.total} files…"
-                    } else {
-                        "Discovering files…"
-                    }
-                is ScanState.Done ->
-                    "Last scan: ${scanState.added} added, ${scanState.updated} updated, " +
-                        "${scanState.removed} removed."
-                is ScanState.Error -> "Scan failed: ${scanState.message}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (scanState is ScanState.Error) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedButton(onClick = onRescan, enabled = scanState !is ScanState.Scanning) {
-            Text("Scan now")
-        }
     }
 }
 
@@ -1229,7 +1196,6 @@ private fun SettingsScreenPreview() {
         SettingsScreen(
             settings = AppSettings(),
             profile = ProfileUiState(username = "tanos", isLoggedIn = true),
-            scanState = ScanState.Idle,
             sleepTimerState = SleepTimerState.Inactive
         )
     }

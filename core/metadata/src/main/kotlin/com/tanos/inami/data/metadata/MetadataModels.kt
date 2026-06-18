@@ -3,7 +3,8 @@ package com.tanos.inami.data.metadata
 data class MetadataInput(
     val title: String,
     val artist: String,
-    val album: String
+    val album: String,
+    val durationMs: Long? = null,
 )
 
 data class SongComment(
@@ -35,6 +36,7 @@ data class MetadataResult(
     val tumblrUrl: String? = null,
     val bandcampUrl: String? = null,
     val comments: List<SongComment> = emptyList(),
+    val normalTrackDurationMs: Long? = null,
 )
 
 data class MetadataDiff(
@@ -62,6 +64,12 @@ fun MetadataResult.diffFrom(input: MetadataInput): List<MetadataDiff> {
         MetadataDiff("Tumblr URL", "", tumblrUrl.orEmpty(), !tumblrUrl.isNullOrBlank()),
         MetadataDiff("Bandcamp URL", "", bandcampUrl.orEmpty(), !bandcampUrl.isNullOrBlank()),
         MetadataDiff("Comments", "", comments.size.toString(), comments.isNotEmpty()),
+        MetadataDiff(
+            "Normal track duration",
+            "",
+            normalTrackDurationMs?.toString().orEmpty(),
+            normalTrackDurationMs != null,
+        ),
     )
 }
 

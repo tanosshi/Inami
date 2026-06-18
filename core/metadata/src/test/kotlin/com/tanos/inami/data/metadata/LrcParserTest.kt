@@ -60,4 +60,20 @@ class LrcParserTest {
         assertEquals(1, lines.size)
         assertEquals("real line", lines.single().text)
     }
+
+    @Test
+    fun `duplicate timestamps keep the original lyric instead of the translation`() {
+        val raw = """
+            [00:01.00]Original first line
+            [00:02.00]Original second line
+            [00:01.00]Translated first line
+            [00:02.00]Translated second line
+        """.trimIndent()
+
+        val lines = (LrcParser.parse(raw) as Lyrics.Synced).lines
+
+        assertEquals(2, lines.size)
+        assertEquals("Original first line", lines[0].text)
+        assertEquals("Original second line", lines[1].text)
+    }
 }

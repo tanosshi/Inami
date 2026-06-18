@@ -13,6 +13,7 @@ object LrcParser {
         val lines = raw.lineSequence()
             .mapNotNull { line -> parseLine(line) }
             .filter { it.text.isNotBlank() }
+            .distinctBy { it.startMs }
             .sortedBy { it.startMs }
             .toList()
 

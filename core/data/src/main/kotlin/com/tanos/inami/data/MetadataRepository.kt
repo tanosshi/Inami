@@ -4,7 +4,16 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.Flow
+
+sealed interface EnrichmentStatus {
+    data object Idle : EnrichmentStatus
+    data class Processing(
+        val song: Song,
+        val step: String,
+    ) : EnrichmentStatus
+}
 
 interface MetadataRepository {
     suspend fun enrich(songId: Long, input: MetadataInput): Pair<MetadataResult, List<MetadataDiff>>
@@ -18,4 +27,18 @@ interface MetadataRepository {
     suspend fun fetchComments(artist: String, title: String): List<SongComment>
 
     suspend fun fetchArtistComments(name: String): List<SongComment>
+
+    fun triggerEnrichment()
+
+    fun observeCountNeedingEnrichment(): Flow<Int>
+
+    fun observeSongsNeedingEnrichment(): Flow<List<Song>>
+
+    fun observeEnrichedSongs(): Flow<List<Song>>
+
+    fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
+
+    fun skipCurrent()
+
+    fun restartEnrichment()
 }

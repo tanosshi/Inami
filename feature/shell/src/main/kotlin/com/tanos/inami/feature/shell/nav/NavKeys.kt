@@ -76,6 +76,9 @@ data object ProfileFull : NavKey
 @Serializable
 data class Comments(val trackId: Long? = null) : NavKey
 
+@Serializable
+data object EnrichmentProgress : NavKey
+
 fun LibraryTab.toNavKey(): NavKey = when (this) {
     LibraryTab.HOME -> Home
     LibraryTab.TRACKS -> Tracks

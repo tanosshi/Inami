@@ -40,6 +40,7 @@ import com.tanos.inami.feature.shell.screens.PlaylistsScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
+import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 
@@ -148,10 +149,14 @@ fun InamiNavDisplay(
                 SettingsRoute(
                     contentPadding = contentPadding,
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
+                    onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                 )
             }
             entry<MetadataInspector> {
                 MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })
+            }
+            entry<EnrichmentProgress> {
+                EnrichmentProgressScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<Search> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
             entry<Help> { HelpScreen(contentPadding = contentPadding) }

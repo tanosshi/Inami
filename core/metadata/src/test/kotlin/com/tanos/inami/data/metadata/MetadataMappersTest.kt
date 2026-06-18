@@ -33,7 +33,7 @@ class MetadataMappersTest {
     }
 
     @Test
-    fun `entity round-trips back to a result (notes are transient)`() {
+    fun `entity round-trips back to a result`() {
         val roundTripped = result.toEntity(songId = 7L).toResult()
 
         assertEquals(result.title, roundTripped.title)
@@ -41,7 +41,7 @@ class MetadataMappersTest {
         assertEquals(result.genres, roundTripped.genres)
         assertEquals(result.sources, roundTripped.sources)
         assertEquals(result.artistMbid, roundTripped.artistMbid)
-        assertTrue(roundTripped.notes.isEmpty())
+        assertEquals(result.notes, roundTripped.notes)
     }
 
     @Test

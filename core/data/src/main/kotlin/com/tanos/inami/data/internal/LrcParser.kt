@@ -21,7 +21,7 @@ internal object LrcParser {
             }
         }
         return if (lines.isNotEmpty()) {
-            Lyrics.Synced(lines.sortedBy { it.startMs })
+            Lyrics.Synced(lines.distinctBy { it.startMs }.sortedBy { it.startMs })
         } else {
             Lyrics.Plain(raw.trim())
         }

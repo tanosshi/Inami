@@ -9,6 +9,7 @@ import com.tanos.inami.data.metadata.fetchers.ArtworkResult
 import com.tanos.inami.data.metadata.fetchers.GenresFetcher
 import com.tanos.inami.data.metadata.fetchers.ListenersFetcher
 import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
+import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 import com.tanos.inami.data.metadata.fetchers.ShoutboxCommentsFetcher
 import com.tanos.inami.data.metadata.fetchers.optStr
@@ -48,13 +49,42 @@ class MetadataFetcher(
             commentsFetcher.fetchArtistComments(name)
         }
 
-    suspend fun fetch(input: MetadataInput): MetadataResult = withContext(Dispatchers.IO) {
+    suspend fun fetchLyrics(
+        artist: String,
+        title: String,
+        playbackDurationMs: Long? = null,
+        knownNormalDurationMs: Long? = null,
+        allowItunesDurationLookup: Boolean = false,
+        onFirstResult: suspend (String) -> Unit = {},
+    ): OnlineLyricsResult? =
+        withContext(Dispatchers.IO) {
+            val cleanTitle = title.cleanTitle()
+            val normalDuration = knownNormalDurationMs ?: if (allowItunesDurationLookup && isSpeedVariant(cleanTitle)) {
+                fetchNormalTrackDuration(artist.trim(), cleanTitle)
+            } else {
+                null
+            }
+            lyricsFetcher.fetch(
+                artist = artist.trim(),
+                track = cleanTitle,
+                playbackDurationMs = playbackDurationMs,
+                normalTrackDurationMs = normalDuration,
+                onFirstResult = onFirstResult,
+            )?.let { OnlineLyricsResult(it, normalDuration) }
+        }
+
+    suspend fun fetch(
+        input: MetadataInput,
+        onProgress: (String) -> Unit = {},
+    ): MetadataResult = withContext(Dispatchers.IO) {
         val notes = mutableListOf<String>()
         val sources = mutableListOf<String>()
         var title = input.title.cleanTitle()
+        val requestedTitle = title
         var artist = input.artist.trim()
         var album = input.album.trim()
 
+        onProgress("Identifying track...")
         if (artist.isMetaUnknownArtist()) {
             val split = splitTitle(title)
             if (split != null) {
@@ -129,7 +159,13 @@ class MetadataFetcher(
         val resolvedArtist = artist
         val resolvedTitle = title
         val resolvedAlbum = album
+        val normalTrackDurationMs = if (isSpeedVariant(requestedTitle)) {
+            fetchNormalTrackDuration(resolvedArtist, requestedTitle)
+        } else {
+            null
+        }
 
+        onProgress("Fetching metadata and lyrics...")
         val parallel = coroutineScope {
             val genresDeferred = async { genresFetcher.fetch(resolvedArtist, resolvedTitle, itunesGenre) }
             val artworkDeferred = async {
@@ -140,7 +176,14 @@ class MetadataFetcher(
                     else -> ArtworkResult(null, null, null)
                 }
             }
-            val lyricsDeferred = async { lyricsFetcher.fetch(resolvedArtist, resolvedTitle) }
+            val lyricsDeferred = async {
+                lyricsFetcher.fetch(
+                    artist = resolvedArtist,
+                    track = resolvedTitle,
+                    playbackDurationMs = input.durationMs,
+                    normalTrackDurationMs = normalTrackDurationMs,
+                )
+            }
             val listenersDeferred = async { listenersFetcher.fetchListeners(resolvedArtist) }
             val trackInfoDeferred = async { listenersFetcher.fetchTrackInfo(resolvedArtist, resolvedTitle) }
             val relationsDeferred = async { relationsFetcher.fetch(resolvedArtist) }
@@ -156,6 +199,8 @@ class MetadataFetcher(
             )
         }
 
+        onProgress("Finalizing metadata...")
+
         notes += parallel.genres.notes
         if (parallel.genres.genres.isNotEmpty()) sources += "Genres (Last.fm/iTunes)"
 
@@ -163,7 +208,7 @@ class MetadataFetcher(
         parallel.artwork.source?.let { if (it !in sources) sources += it }
         if (releaseDate == null) releaseDate = parallel.artwork.releaseDate
 
-        val lyrics = parallel.lyrics?.also { sources += "Lyrics (LRCLIB/NetEase/QQ)" }
+        val lyrics = parallel.lyrics?.also { sources += "Lyrics (LRCLIB/Musixmatch/VocaDB/NetEase/QQ)" }
 
         var listeners = parallel.listeners
         var trackSmallInfo: String? = null
@@ -221,7 +266,17 @@ class MetadataFetcher(
             tumblrUrl = relations.tumblrUrl,
             bandcampUrl = relations.bandcampUrl,
             comments = comments,
+            normalTrackDurationMs = normalTrackDurationMs,
         )
+    }
+
+    private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {
+        val normalTitle = normalVersionTitle(versionTitle)
+        if (normalTitle.isBlank()) return null
+        return albumFromTrack.fetch(artist.ifBlank { " " }, normalTitle)
+            ?.songResult
+            ?.optLong("trackTimeMillis", 0L)
+            ?.takeIf { it > 0L }
     }
 
     private suspend fun fetchArtistCountry(artist: String): String? {

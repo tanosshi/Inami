@@ -9,6 +9,7 @@ fun MetadataResult.toEntity(
     songId: Long,
     fetchedAtEpochMs: Long = System.currentTimeMillis(),
     enriched: Boolean = true,
+    lyricsOrigin: String? = lyrics?.let { "ONLINE" },
 ): MetadataCacheEntity = MetadataCacheEntity(
     songId = songId,
     title = title,
@@ -34,6 +35,8 @@ fun MetadataResult.toEntity(
     bandcampUrl = bandcampUrl,
     notes = notes.joinToString(NOTE_SEPARATOR),
     commentsJson = comments.encodeComments(),
+    normalTrackDurationMs = normalTrackDurationMs,
+    lyricsOrigin = lyricsOrigin,
 )
 
 fun MetadataCacheEntity.toResult(): MetadataResult = MetadataResult(
@@ -58,6 +61,7 @@ fun MetadataCacheEntity.toResult(): MetadataResult = MetadataResult(
     tumblrUrl = tumblrUrl,
     bandcampUrl = bandcampUrl,
     comments = commentsJson.decodeComments(),
+    normalTrackDurationMs = normalTrackDurationMs,
 )
 
 fun List<SongComment>.encodeComments(): String? {
@@ -127,6 +131,7 @@ fun MetadataResult.toJson(pretty: Boolean = true): String {
         commentsArray.put(obj)
     }
     root.put("comments", commentsArray)
+    root.put("normalTrackDurationMs", normalTrackDurationMs ?: JSONObject.NULL)
     return if (pretty) root.toString(2) else root.toString()
 }
 

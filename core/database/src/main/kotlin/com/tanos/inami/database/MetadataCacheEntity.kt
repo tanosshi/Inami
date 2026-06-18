@@ -29,4 +29,6 @@ data class MetadataCacheEntity(
     val bandcampUrl: String? = null,
     val notes: String = "",
     val commentsJson: String? = null,
+    val normalTrackDurationMs: Long? = null,
+    val lyricsOrigin: String? = null,
 )

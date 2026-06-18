@@ -62,6 +62,8 @@ import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
+import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
+import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
@@ -118,80 +120,86 @@ fun InamiShell(
     val showProfileAction = settings.scrobblingEnabled && profileState.isLoggedIn
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
 
-    when (settings.uiPreset) {
-        UiPreset.DEFAULT -> TopNavShell(
-            backStack = backStack,
-            avatarUrl = profileState.avatarUrl,
-            onOpenProfile = { showProfileSheet = true },
-            modifier = modifier.fillMaxSize(),
-            tabs = tabs,
-            showProfileAction = showProfileAction,
-            animationSpeed = settings.animationSpeed,
-            onOpenSettings = { showSettings = true },
-            onOpenSearch = { showSearch = true },
-            miniPlayerActive = playbackState.currentSong != null,
-            miniPlayer = {
-                MiniPlayerBar(
-                    state = playbackState,
-                    onPlayPause = playerBarViewModel::playPause,
-                    onSkipNext = playerBarViewModel::skipNext,
-                    onClick = { showFullPlayer = true },
-                )
-            },
-        )
+    val shellContent: @Composable () -> Unit = {
+        when (settings.uiPreset) {
+            UiPreset.DEFAULT -> TopNavShell(
+                backStack = backStack,
+                avatarUrl = profileState.avatarUrl,
+                onOpenProfile = { showProfileSheet = true },
+                modifier = modifier.fillMaxSize(),
+                tabs = tabs,
+                showProfileAction = showProfileAction,
+                animationSpeed = settings.animationSpeed,
+                onOpenSettings = { showSettings = true },
+                onOpenSearch = { showSearch = true },
+                miniPlayerActive = playbackState.currentSong != null,
+                miniPlayer = {
+                    MiniPlayerBar(
+                        state = playbackState,
+                        onPlayPause = playerBarViewModel::playPause,
+                        onSkipNext = playerBarViewModel::skipNext,
+                        onClick = { showFullPlayer = true },
+                    )
+                },
+            )
 
-        UiPreset.SPOTIFY -> SpotifyShell(
-            backStack = backStack,
-            profileLetter = profileLetter,
-            onOpenProfile = { showProfileSheet = true },
-            modifier = modifier.fillMaxSize(),
-            animationSpeed = settings.vendorAnimationSpeed,
-            onOpenSettings = { showSettings = true },
-            onOpenSearch = { showSearch = true },
-            miniPlayer = {
-                SpotifyMiniPlayer(
-                    state = playbackState,
-                    onPlayPause = playerBarViewModel::playPause,
-                    onClick = { showFullPlayer = true },
-                )
-            },
-        )
+            UiPreset.SPOTIFY -> SpotifyShell(
+                backStack = backStack,
+                profileLetter = profileLetter,
+                onOpenProfile = { showProfileSheet = true },
+                modifier = modifier.fillMaxSize(),
+                animationSpeed = settings.vendorAnimationSpeed,
+                onOpenSettings = { showSettings = true },
+                onOpenSearch = { showSearch = true },
+                miniPlayer = {
+                    SpotifyMiniPlayer(
+                        state = playbackState,
+                        onPlayPause = playerBarViewModel::playPause,
+                        onClick = { showFullPlayer = true },
+                    )
+                },
+            )
 
-        UiPreset.YOUTUBE_MUSIC -> YtmShell(
-            backStack = backStack,
-            avatarUrl = profileState.avatarUrl,
-            profileLetter = profileLetter,
-            onOpenProfile = { showProfileSheet = true },
-            modifier = modifier.fillMaxSize(),
-            showProfileAction = showProfileAction,
-            animationSpeed = settings.vendorAnimationSpeed,
-            onOpenSettings = { showSettings = true },
-            onOpenSearch = { showSearch = true },
-            miniPlayer = {
-                YtmMiniPlayer(
-                    state = playbackState,
-                    onPlayPause = playerBarViewModel::playPause,
-                    onClick = { showFullPlayer = true },
-                )
-            },
-        )
+            UiPreset.YOUTUBE_MUSIC -> YtmShell(
+                backStack = backStack,
+                avatarUrl = profileState.avatarUrl,
+                profileLetter = profileLetter,
+                onOpenProfile = { showProfileSheet = true },
+                modifier = modifier.fillMaxSize(),
+                showProfileAction = showProfileAction,
+                animationSpeed = settings.vendorAnimationSpeed,
+                onOpenSettings = { showSettings = true },
+                onOpenSearch = { showSearch = true },
+                miniPlayer = {
+                    YtmMiniPlayer(
+                        state = playbackState,
+                        onPlayPause = playerBarViewModel::playPause,
+                        onClick = { showFullPlayer = true },
+                    )
+                },
+            )
 
-        UiPreset.SAMSUNG_MUSIC -> SamsungShell(
-            backStack = backStack,
-            modifier = modifier.fillMaxSize(),
-            animationSpeed = settings.animationSpeed,
-            onOpenSettings = { showSettings = true },
-            onOpenSearch = { showSearch = true },
-            miniPlayer = {
-                SamsungMiniPlayer(
-                    state = playbackState,
-                    onPlayPause = playerBarViewModel::playPause,
-                    onSkipNext = playerBarViewModel::skipNext,
-                    onSkipPrevious = playerBarViewModel::skipPrevious,
-                    onClick = { showFullPlayer = true },
-                )
-            },
-        )
+            UiPreset.SAMSUNG_MUSIC -> SamsungShell(
+                backStack = backStack,
+                modifier = modifier.fillMaxSize(),
+                animationSpeed = settings.animationSpeed,
+                onOpenSettings = { showSettings = true },
+                onOpenSearch = { showSearch = true },
+                miniPlayer = {
+                    SamsungMiniPlayer(
+                        state = playbackState,
+                        onPlayPause = playerBarViewModel::playPause,
+                        onSkipNext = playerBarViewModel::skipNext,
+                        onSkipPrevious = playerBarViewModel::skipPrevious,
+                        onClick = { showFullPlayer = true },
+                    )
+                },
+            )
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        shellContent()
     }
 
     if (showProfileSheet) {
@@ -390,6 +398,25 @@ fun InamiShell(
     }
 
     SoulseekPickerHost()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        EnrichmentIndicator(
+            onClick = {
+                showSettings = false
+                showLibrarySources = false
+                showSearch = false
+                showUiPresets = false
+                showProgressStyles = false
+                showLogs = false
+                showLastFmConnect = false
+                showMetadataInspector = false
+                backStack.add(EnrichmentProgress)
+            },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(bottom = if (playbackState.currentSong != null) 80.dp else 0.dp)
+        )
+    }
 }
 
 @Preview(showBackground = true)

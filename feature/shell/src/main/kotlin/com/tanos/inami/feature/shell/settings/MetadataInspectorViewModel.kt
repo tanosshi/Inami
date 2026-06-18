@@ -117,7 +117,12 @@ class MetadataInspectorViewModel @Inject constructor(
         refreshing.update { it + song.id }
         processing.value = "${song.title} - ${song.artist}"
         appendLog("Fetching: ${song.title} - ${song.artist}")
-        val input = MetadataInput(title = song.title, artist = song.artist, album = song.album)
+        val input = MetadataInput(
+            title = song.title,
+            artist = song.artist,
+            album = song.album,
+            durationMs = song.durationMs,
+        )
         runCatching { metadataRepository.enrich(song.id, input) }
             .onSuccess { (result, _) ->
                 results.update { it + (song.id to result) }
@@ -162,5 +167,10 @@ fun MetadataResult?.fieldStatuses(): List<MetadataFieldStatus> {
         MetadataFieldStatus("Tumblr", !tumblrUrl.isNullOrBlank(), tumblrUrl.orEmpty()),
         MetadataFieldStatus("Bandcamp", !bandcampUrl.isNullOrBlank(), bandcampUrl.orEmpty()),
         MetadataFieldStatus("Comments", comments.isNotEmpty(), comments.size.toString()),
+        MetadataFieldStatus(
+            "Normal track duration",
+            normalTrackDurationMs != null,
+            normalTrackDurationMs?.let { "${it / 1_000}s" }.orEmpty(),
+        ),
     )
 }

@@ -27,4 +27,11 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN normalTrackDurationMs INTEGER")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN lyricsOrigin TEXT")
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)

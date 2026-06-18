@@ -3,6 +3,7 @@ package com.tanos.inami.data.metadata
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.model.Lyrics
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -23,8 +24,20 @@ class MetadataRepositoryImpl @Inject constructor(
         input: MetadataInput,
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
         rateLimiter.awaitSlot()
-        val result = fetcher.fetch(input)
-        dao.upsert(result.toEntity(songId))
+        val existing = dao.get(songId)
+        val fetched = fetcher.fetch(input)
+        val existingLocalLyrics = existing?.lyrics
+            ?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
+        val existingLocalIsSynced = LrcParser.parse(existingLocalLyrics) is Lyrics.Synced
+        val fetchedIsSynced = LrcParser.parse(fetched.lyrics) is Lyrics.Synced
+        val keepLocalLyrics = existingLocalLyrics != null && (existingLocalIsSynced || !fetchedIsSynced)
+        val result = if (keepLocalLyrics) fetched.copy(lyrics = existing.lyrics) else fetched
+        dao.upsert(
+            result.toEntity(
+                songId = songId,
+                lyricsOrigin = if (keepLocalLyrics) "LOCAL" else result.lyrics?.let { "ONLINE" },
+            ),
+        )
         result.artworkUrl?.let { url -> runCatching { artwork.cachedArtworkUri(url) } }
         result to result.diffFrom(input)
     }
