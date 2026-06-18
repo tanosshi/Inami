@@ -372,8 +372,10 @@ fun SamsungAlbumDetailContent(
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
-    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
-        .filter { album != null && it.album == album.name }
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val songs = remember(tracks, album?.name) {
+        tracks.filter { album != null && it.album == album.name }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -630,10 +632,14 @@ fun SamsungArtistDetailContent(
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
-    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
-        .filter { artist != null && it.artist == artist.name }
-    val albums = (albumsState as? UiState.Content)?.data.orEmpty()
-        .filter { artist != null && (it.artistId == artistId || it.artistName == artist.name) }
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val songs = remember(tracks, artist?.name) {
+        tracks.filter { artist != null && it.artist == artist.name }
+    }
+    val allAlbums = (albumsState as? UiState.Content)?.data.orEmpty()
+    val albums = remember(allAlbums, artistId, artist?.name) {
+        allAlbums.filter { artist != null && (it.artistId == artistId || it.artistName == artist.name) }
+    }
 
     var selectedTab by remember { mutableStateOf(0) }
 

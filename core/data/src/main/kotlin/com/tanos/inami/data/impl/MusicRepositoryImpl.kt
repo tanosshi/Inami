@@ -57,6 +57,7 @@ internal class MusicRepositoryImpl @Inject constructor(
                         name = name,
                         albumCount = tracks.map { it.album }.distinct().size,
                         trackCount = tracks.size,
+                        imageUri = tracks.firstNotNullOfOrNull { it.artworkUri },
                     )
                 }
                 .sortedBy { it.name.lowercase() }

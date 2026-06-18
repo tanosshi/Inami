@@ -40,5 +40,16 @@ interface MetadataRepository {
 
     fun skipCurrent()
 
+    fun stopEnrichment()
+
     fun restartEnrichment()
+
+    suspend fun exportCachedSyncedLyrics(): LyricsExportSummary
 }
+
+data class LyricsExportSummary(
+    val syncedFound: Int,
+    val exported: Int,
+    val skipped: Int,
+    val failed: Int,
+)

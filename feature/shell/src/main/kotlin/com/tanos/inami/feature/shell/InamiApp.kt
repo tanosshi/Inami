@@ -12,7 +12,7 @@ import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 
 @Composable
-fun InamiApp(
+fun InamiAppContent(
     modifier: Modifier = Modifier,
     appViewModel: AppViewModel = hiltViewModel(),
 ) {

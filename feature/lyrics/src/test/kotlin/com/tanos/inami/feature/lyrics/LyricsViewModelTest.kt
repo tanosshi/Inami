@@ -165,6 +165,9 @@ class LyricsViewModelTest {
         override suspend fun setAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
         override suspend fun setVendorAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
         override suspend fun setCornerRadiusDp(dp: Int?) = Unit
+        override suspend fun setTabIndicatorStyle(
+            style: com.tanos.inami.model.TabIndicatorStyle,
+        ) = Unit
         override suspend fun setEnabledTabs(tabs: List<com.tanos.inami.model.LibraryTab>) = Unit
         override suspend fun setNormalizationMode(mode: com.tanos.inami.model.NormalizationMode) = Unit
         override suspend fun setPreAmpDb(db: Float) = Unit
@@ -185,6 +188,7 @@ class LyricsViewModelTest {
         override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = Unit
         override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setStreamingEnabled(enabled: Boolean) = Unit
+        override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
         override suspend fun setSoulseekUsername(username: String) = Unit
         override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit

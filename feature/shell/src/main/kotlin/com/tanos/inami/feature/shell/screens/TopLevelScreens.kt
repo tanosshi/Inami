@@ -314,8 +314,10 @@ fun AlbumDetailScreen(
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
-    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
-        .filter { album != null && it.album == album.name }
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val songs = remember(tracks, album?.name) {
+        tracks.filter { album != null && it.album == album.name }
+    }
 
     DetailHero(
         modifier = modifier,
@@ -349,8 +351,10 @@ fun ArtistDetailScreen(
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
-    val songs = (tracksState as? UiState.Content)?.data.orEmpty()
-        .filter { artist != null && it.artist == artist.name }
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val songs = remember(tracks, artist?.name) {
+        tracks.filter { artist != null && it.artist == artist.name }
+    }
 
     val backdropUri = remember(artist?.imageUri, songs, artistId) {
         artist?.imageUri?.takeIf { it.isNotBlank() }

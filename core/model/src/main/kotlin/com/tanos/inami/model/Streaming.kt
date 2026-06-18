@@ -17,6 +17,12 @@ data class RemoteTrack(
     val soulseekItem: SoulseekSearchItem? = null,
 )
 
+data class RemoteArtist(
+    val sourceId: String,
+    val name: String,
+    val imageUrl: String? = null,
+)
+
 data class StreamResult(
     val url: String,
     val mimeType: String? = null,

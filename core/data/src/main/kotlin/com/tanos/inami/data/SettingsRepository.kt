@@ -10,6 +10,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -33,6 +34,7 @@ interface SettingsRepository {
     suspend fun setAnimationSpeed(speed: AnimationSpeed)
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)
     suspend fun setCornerRadiusDp(dp: Int?)
+    suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
     suspend fun setEnabledTabs(tabs: List<LibraryTab>)
 
     suspend fun setNormalizationMode(mode: NormalizationMode)
@@ -55,6 +57,7 @@ interface SettingsRepository {
 
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
+    suspend fun setDeezerArtistSearchEnabled(enabled: Boolean)
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)

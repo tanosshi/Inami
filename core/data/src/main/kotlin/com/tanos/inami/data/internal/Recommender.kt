@@ -44,6 +44,7 @@ internal object GenreRecommender {
     ): List<RecCandidate> {
         if (candidates.isEmpty() || topGenres.isEmpty()) return emptyList()
         val topGenreSet = topGenres.map { it.lowercase() }.toSet()
+        val coPlayedArtistSet = coPlayedArtists.mapTo(hashSetOf()) { it.lowercase() }
         val maxPlayCount = (playCountByTrack.values.maxOrNull() ?: 0).coerceAtLeast(1)
 
         return candidates
@@ -51,11 +52,12 @@ internal object GenreRecommender {
             .map { song ->
                 val songGenres = song.genres.map { it.lowercase() }.toSet()
                 val overlap = songGenres.intersect(topGenreSet).size
-                if (overlap == 0 && song.artist.lowercase() !in coPlayedArtists.map { it.lowercase() }) {
+                val isCoPlayedArtist = song.artist.lowercase() in coPlayedArtistSet
+                if (overlap == 0 && !isCoPlayedArtist) {
                     return@map null
                 }
                 val genreScore = if (topGenreSet.isEmpty()) 0f else overlap.toFloat() / topGenreSet.size
-                val coPlayScore = if (song.artist.lowercase() in coPlayedArtists.map { it.lowercase() }) 0.3f else 0f
+                val coPlayScore = if (isCoPlayedArtist) 0.3f else 0f
                 val recencyScore = (playCountByTrack[song.id] ?: 0).toFloat() / maxPlayCount * 0.2f
                 val score = (genreScore * 0.5f + coPlayScore + recencyScore).coerceIn(0f, 1f)
                 RecCandidate(

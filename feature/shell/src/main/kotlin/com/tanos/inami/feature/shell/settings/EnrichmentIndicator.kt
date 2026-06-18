@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.EnrichmentStatus
 
 @Composable
 fun EnrichmentIndicator(
@@ -36,7 +37,7 @@ fun EnrichmentIndicator(
     val pendingCount = state.totalCount - state.done.size
 
     AnimatedVisibility(
-        visible = pendingCount > 0,
+        visible = state.status is EnrichmentStatus.Processing,
         enter = fadeIn() + scaleIn(),
         exit = fadeOut() + scaleOut(),
         modifier = modifier,

@@ -1,6 +1,13 @@
 package com.tanos.inami.feature.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -103,7 +111,7 @@ fun InamiShell(
     }
 
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
-    val playbackState by playerBarViewModel.state.collectAsStateWithLifecycle()
+    val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
@@ -130,16 +138,12 @@ fun InamiShell(
                 tabs = tabs,
                 showProfileAction = showProfileAction,
                 animationSpeed = settings.animationSpeed,
+                tabIndicatorStyle = settings.tabIndicatorStyle,
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
-                miniPlayerActive = playbackState.currentSong != null,
+                miniPlayerActive = miniPlayerActive,
                 miniPlayer = {
-                    MiniPlayerBar(
-                        state = playbackState,
-                        onPlayPause = playerBarViewModel::playPause,
-                        onSkipNext = playerBarViewModel::skipNext,
-                        onClick = { showFullPlayer = true },
-                    )
+                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) { showFullPlayer = true }
                 },
             )
 
@@ -152,11 +156,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    SpotifyMiniPlayer(
-                        state = playbackState,
-                        onPlayPause = playerBarViewModel::playPause,
-                        onClick = { showFullPlayer = true },
-                    )
+                    ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel) { showFullPlayer = true }
                 },
             )
 
@@ -171,11 +171,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    YtmMiniPlayer(
-                        state = playbackState,
-                        onPlayPause = playerBarViewModel::playPause,
-                        onClick = { showFullPlayer = true },
-                    )
+                    ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel) { showFullPlayer = true }
                 },
             )
 
@@ -186,13 +182,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    SamsungMiniPlayer(
-                        state = playbackState,
-                        onPlayPause = playerBarViewModel::playPause,
-                        onSkipNext = playerBarViewModel::skipNext,
-                        onSkipPrevious = playerBarViewModel::skipPrevious,
-                        onClick = { showFullPlayer = true },
-                    )
+                    ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel) { showFullPlayer = true }
                 },
             )
         }
@@ -277,9 +267,6 @@ fun InamiShell(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
-                    if (showDefaultComments) {
-                        DefaultCommentsOverlay(onBack = { showDefaultComments = false })
-                    }
                 }
                 UiPreset.SPOTIFY -> SpotifyPlayerSheet(
                     onClose = closePlayer,
@@ -305,12 +292,33 @@ fun InamiShell(
                 )
             }
         }
+
+        if (showDefaultComments && settings.uiPreset == UiPreset.DEFAULT) {
+            val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val commentsScope = rememberCoroutineScope()
+            val closeComments: () -> Unit = {
+                commentsScope.launch { commentsSheetState.hide() }.invokeOnCompletion {
+                    showDefaultComments = false
+                }
+            }
+            ModalBottomSheet(
+                onDismissRequest = { showDefaultComments = false },
+                sheetState = commentsSheetState,
+                contentWindowInsets = { WindowInsets(0) },
+                dragHandle = null,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                DefaultCommentsOverlay(onBack = closeComments)
+            }
+        }
     }
 
-    if (showSettings) {
+    AnimatedScreen(visible = showSettings) {
         FullScreenOverlay(
             title = "Settings",
             onBack = { showSettings = false },
+            largeTitle = true,
             centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
                 settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
         ) { padding ->
@@ -321,37 +329,41 @@ fun InamiShell(
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { showProgressStyles = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
+                onOpenEnrichmentProgress = {
+                    showSettings = false
+                    backStack.add(EnrichmentProgress)
+                },
                 onOpenLogs = { showLogs = true },
             )
         }
     }
 
-    if (showMetadataInspector) {
+    AnimatedScreen(visible = showMetadataInspector) {
         BackHandler { showMetadataInspector = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
         }
     }
 
-    if (showUiPresets) {
+    AnimatedScreen(visible = showUiPresets) {
         FullScreenOverlay(title = "UI preset", onBack = { showUiPresets = false }) { padding ->
             UiPresetRoute(contentPadding = padding)
         }
     }
 
-    if (showProgressStyles) {
+    AnimatedScreen(visible = showProgressStyles) {
         FullScreenOverlay(title = "Progress bar style", onBack = { showProgressStyles = false }) { padding ->
             ProgressBarStyleRoute(contentPadding = padding)
         }
     }
 
-    if (showLogs) {
+    AnimatedScreen(visible = showLogs) {
         FullScreenOverlay(title = "Logs", onBack = { showLogs = false }) { padding ->
             LogViewerRoute(contentPadding = padding)
         }
     }
 
-    if (showSearch) {
+    AnimatedScreen(visible = showSearch) {
         BackHandler { showSearch = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Scaffold(
@@ -367,12 +379,7 @@ fun InamiShell(
                 },
                 bottomBar = {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        MiniPlayerBar(
-                            state = playbackState,
-                            onPlayPause = playerBarViewModel::playPause,
-                            onSkipNext = playerBarViewModel::skipNext,
-                            onClick = { showFullPlayer = true },
-                        )
+                        ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) { showFullPlayer = true }
                     }
                 },
             ) { padding ->
@@ -381,14 +388,14 @@ fun InamiShell(
         }
     }
 
-    if (showLibrarySources) {
+    AnimatedScreen(visible = showLibrarySources) {
         BackHandler { showLibrarySources = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             FolderPickerScreen(onNavigateUp = { showLibrarySources = false })
         }
     }
 
-    if (showLastFmConnect) {
+    AnimatedScreen(visible = showLastFmConnect) {
         FullScreenOverlay(title = "Last.fm", onBack = { showLastFmConnect = false }) { padding ->
             LastFmConnectScreen(
                 modifier = Modifier.fillMaxSize().padding(padding),
@@ -414,7 +421,7 @@ fun InamiShell(
             },
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(bottom = if (playbackState.currentSong != null) 80.dp else 0.dp)
+                .padding(bottom = if (miniPlayerActive) 80.dp else 0.dp)
         )
     }
 }
@@ -442,12 +449,74 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
+@Composable
+private fun ShellMiniPlayer(
+    preset: UiPreset,
+    viewModel: PlayerBarViewModel,
+    onClick: () -> Unit,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    when (preset) {
+        UiPreset.DEFAULT -> MiniPlayerBar(
+            state = state,
+            onPlayPause = viewModel::playPause,
+            onSkipNext = viewModel::skipNext,
+            onClick = onClick,
+        )
+        UiPreset.SPOTIFY -> SpotifyMiniPlayer(
+            state = state,
+            onPlayPause = viewModel::playPause,
+            onClick = onClick,
+        )
+        UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
+            state = state,
+            onPlayPause = viewModel::playPause,
+            onClick = onClick,
+        )
+        UiPreset.SAMSUNG_MUSIC -> SamsungMiniPlayer(
+            state = state,
+            onPlayPause = viewModel::playPause,
+            onSkipNext = viewModel::skipNext,
+            onSkipPrevious = viewModel::skipPrevious,
+            onClick = onClick,
+        )
+    }
+}
+
+@Composable
+private fun AnimatedScreen(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(
+            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            initialAlpha = 0.6f,
+        ) + scaleIn(
+            initialScale = 0.992f,
+            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+        ),
+        exit = fadeOut(
+            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            targetAlpha = 0.6f,
+        ) + scaleOut(
+            targetScale = 0.992f,
+            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+        ),
+    ) {
+        content()
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FullScreenOverlay(
     title: String,
     onBack: () -> Unit,
     centeredTitle: Boolean = false,
+    largeTitle: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -459,7 +528,12 @@ private fun FullScreenOverlay(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
-                if (centeredTitle) {
+                if (largeTitle) {
+                    LargeTopAppBar(
+                        title = { Text(title, style = MaterialTheme.typography.headlineLarge) },
+                        navigationIcon = navIcon,
+                    )
+                } else if (centeredTitle) {
                     androidx.compose.material3.CenterAlignedTopAppBar(
                         title = { Text(title) },
                         navigationIcon = navIcon,

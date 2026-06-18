@@ -407,8 +407,21 @@ fun SyncedLyricsView(
     }
 }
 
-internal fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int =
-    lines.indexOfLast { it.startMs <= positionMs }.coerceAtLeast(0)
+internal fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
+    var low = 0
+    var high = lines.lastIndex
+    var result = 0
+    while (low <= high) {
+        val middle = (low + high).ushr(1)
+        if (lines[middle].startMs <= positionMs) {
+            result = middle
+            low = middle + 1
+        } else {
+            high = middle - 1
+        }
+    }
+    return result
+}
 
 @Composable
 fun PlainLyricsView(

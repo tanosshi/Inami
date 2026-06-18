@@ -16,10 +16,13 @@ import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.Lazy
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +38,7 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
-    private val soulseekRepository: SoulseekRepository,
+    private val soulseekRepository: Lazy<SoulseekRepository>,
     private val metadataRepository: MetadataRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
@@ -59,13 +62,19 @@ class SettingsViewModel @Inject constructor(
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
 
-    private val _soulseekState = MutableStateFlow(
-        SoulseekSettingsUiState(connectedUsername = soulseekRepository.savedUsername()),
-    )
+    private val _soulseekState = MutableStateFlow(SoulseekSettingsUiState())
     val soulseekState: StateFlow<SoulseekSettingsUiState> = _soulseekState.asStateFlow()
 
     private val _showEnrichModal = MutableStateFlow(false)
     val showEnrichModal: StateFlow<Boolean> = _showEnrichModal.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _soulseekState.value = _soulseekState.value.copy(
+                connectedUsername = soulseekRepository.get().savedUsername(),
+            )
+        }
+    }
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
 
@@ -118,6 +127,9 @@ class SettingsViewModel @Inject constructor(
     fun setCornerRadiusDp(dp: Int?) =
         launchUpdate { settingsRepository.setCornerRadiusDp(dp) }
 
+    fun setTabIndicatorStyle(style: TabIndicatorStyle) =
+        launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
+
     /** Persist the enabled tab set in canonical [LibraryTab] order; never lets it go empty. */
     fun setEnabledTabs(tabs: List<LibraryTab>) {
         val ordered = LibraryTab.entries.filter { it in tabs }
@@ -134,6 +146,9 @@ class SettingsViewModel @Inject constructor(
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
 
+    fun setDeezerArtistSearchEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setDeezerArtistSearchEnabled(enabled) }
+
     fun loginSoulseek(username: String, password: String) {
         if (username.isBlank() || password.isEmpty()) {
             _soulseekState.value = _soulseekState.value.copy(status = "Enter a username and password.")
@@ -141,7 +156,7 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _soulseekState.value = _soulseekState.value.copy(isLoggingIn = true, status = null)
-            runCatching { soulseekRepository.login(username, password) }
+            runCatching { soulseekRepository.get().login(username, password) }
                 .onSuccess { result ->
                     settingsRepository.setSoulseekUsername(result.username)
                     _soulseekState.value = _soulseekState.value.copy(

@@ -18,6 +18,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -69,6 +70,9 @@ internal class SettingsDataStore(
         fun setCornerRadiusDp(dp: Int?) {
             if (dp == null) prefs.remove(Keys.CORNER_RADIUS) else prefs[Keys.CORNER_RADIUS] = dp
         }
+        fun setTabIndicatorStyle(style: TabIndicatorStyle) {
+            prefs[Keys.TAB_INDICATOR_STYLE] = style.name
+        }
         fun setEnabledTabs(tabs: List<LibraryTab>) {
             prefs[Keys.ENABLED_TABS] = tabs.joinToString(",") { it.name }
         }
@@ -97,6 +101,9 @@ internal class SettingsDataStore(
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
+        fun setDeezerArtistSearchEnabled(enabled: Boolean) {
+            prefs[Keys.DEEZER_ARTIST_SEARCH_ENABLED] = enabled
+        }
         fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
             if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
             if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
@@ -136,6 +143,7 @@ internal class SettingsDataStore(
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
+        val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
@@ -150,6 +158,7 @@ internal class SettingsDataStore(
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
+        val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
     }
 
@@ -166,7 +175,11 @@ internal class SettingsDataStore(
             launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
             appDisplayNameOverride = this[Keys.APP_NAME],
             uiPreset = enumOrDefault(this[Keys.UI_PRESET], defaults.uiPreset),
-            appFont = enumOrDefault(this[Keys.APP_FONT], defaults.appFont),
+            appFont = when (val savedFont = this[Keys.APP_FONT]) {
+                "SPOTIFY_CIRCULAR" -> AppFont.SPOTIFY_AVENIR_NEXT
+                "SAMSUNG_ONE" -> AppFont.SAMSUNG_SANS
+                else -> enumOrDefault(savedFont, defaults.appFont)
+            },
             progressBarStyle = enumOrDefault(this[Keys.PROGRESS_BAR_STYLE], defaults.progressBarStyle),
             fluidProgressEnabled = this[Keys.FLUID_PROGRESS] ?: defaults.fluidProgressEnabled,
             animationSpeed = enumOrDefault(this[Keys.ANIMATION_SPEED], defaults.animationSpeed),
@@ -175,6 +188,10 @@ internal class SettingsDataStore(
                 defaults.vendorAnimationSpeed,
             ),
             cornerRadiusDp = this[Keys.CORNER_RADIUS],
+            tabIndicatorStyle = enumOrDefault(
+                this[Keys.TAB_INDICATOR_STYLE],
+                defaults.tabIndicatorStyle,
+            ),
             enabledTabs = this[Keys.ENABLED_TABS]
                 ?.split(",")
                 ?.mapNotNull { name -> runCatching { LibraryTab.valueOf(name) }.getOrNull() }
@@ -200,6 +217,8 @@ internal class SettingsDataStore(
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
+            deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]
+                ?: defaults.deezerArtistSearchEnabled,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,

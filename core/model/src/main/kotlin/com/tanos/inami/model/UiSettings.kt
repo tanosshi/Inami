@@ -6,6 +6,11 @@ enum class AnimationSpeed {
     SLOW,
 }
 
+enum class TabIndicatorStyle {
+    UNDERLINE,
+    PILL,
+}
+
 enum class LibraryTab {
     HOME,
     TRACKS,

@@ -7,9 +7,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,16 +60,25 @@ fun InamiNavDisplay(
         onBack = { backStack.removeLast() },
         modifier = modifier,
         transitionSpec = {
-            (slideInHorizontally(tween(280)) { it / 3 } + fadeIn(tween(200))) togetherWith
-                fadeOut(tween(180))
+            (fadeIn(tween(90)) + scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+            )) togetherWith
+                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
         },
         popTransitionSpec = {
-            fadeIn(tween(180)) togetherWith
-                (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(200)))
+            (fadeIn(tween(90)) + scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+            )) togetherWith
+                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
         },
         predictivePopTransitionSpec = {
-            fadeIn(tween(180)) togetherWith
-                (slideOutHorizontally(tween(280)) { it / 3 } + fadeOut(tween(200)))
+            (fadeIn(tween(90)) + scaleIn(
+                initialScale = 0.985f,
+                animationSpec = tween(140, easing = FastOutSlowInEasing),
+            )) togetherWith
+                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
         },
         entryProvider = entryProvider {
             entry<Home> {

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 
@@ -20,7 +21,10 @@ sealed interface SearchPhase {
 
     data object Empty : SearchPhase
 
-    data class Results(val results: List<RemoteTrack>) : SearchPhase
+    data class Results(
+        val tracks: List<RemoteTrack>,
+        val artists: List<RemoteArtist> = emptyList(),
+    ) : SearchPhase
 
     data class Error(val reason: String) : SearchPhase
 }

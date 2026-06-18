@@ -8,6 +8,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,8 +50,13 @@ class SearchViewModel @Inject constructor(
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
 
-    private val onlineSearchEnabled = settingsRepository.observeSettings()
-        .map { settings -> settings.streamingEnabled || settings.soulseekSearchEnabled }
+    private val searchProviders = settingsRepository.observeSettings()
+        .map { settings ->
+            SearchProviders(
+                tracksEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled,
+                deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
+            )
+        }
         .distinctUntilChanged()
 
     /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
@@ -57,12 +64,38 @@ class SearchViewModel @Inject constructor(
         .map { it.trim() }
         .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
         .distinctUntilChanged()
-        .combine(onlineSearchEnabled) { q, onlineEnabled -> q to onlineEnabled }
-        .flatMapLatest { (q, onlineEnabled) ->
-            when {
-                q.length < MIN_QUERY_LENGTH -> flowOf(SearchPhase.Idle)
-                !onlineEnabled -> flowOf(SearchPhase.Empty)
-                else -> streamingRepository.search(q).map { it.toPhase() }
+        .combine(searchProviders) { q, providers -> q to providers }
+        .flatMapLatest { (q, providers) ->
+            if (q.length < MIN_QUERY_LENGTH) {
+                flowOf(SearchPhase.Idle)
+            } else {
+                val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
+                    if (providers.tracksEnabled) {
+                        streamingRepository.search(q)
+                    } else {
+                        flowOf(InamiResult.Success(emptyList()))
+                    }
+                val artistResults: Flow<InamiResult<List<RemoteArtist>>> =
+                    if (providers.deezerArtistsEnabled) {
+                        streamingRepository.searchArtists(q, ARTIST_RESULT_LIMIT)
+                    } else {
+                        musicRepository.observeArtists(SortOrder.TITLE_ASC).map { artists ->
+                            InamiResult.Success(
+                                artists.asSequence()
+                                    .filter { it.name.contains(q, ignoreCase = true) }
+                                    .filter { !it.imageUri.isNullOrBlank() }
+                                    .map { artist ->
+                                        RemoteArtist(
+                                            sourceId = "local:${artist.id}",
+                                            name = artist.name,
+                                            imageUrl = artist.imageUri,
+                                        )
+                                    }
+                                    .toList()
+                            )
+                        }
+                    }
+                combine(trackResults, artistResults, ::toPhase)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
@@ -232,10 +265,23 @@ class SearchViewModel @Inject constructor(
         sourceBackend = streamSourceBackend?.name,
     )
 
-    private fun InamiResult<List<RemoteTrack>>.toPhase(): SearchPhase = when (this) {
-        InamiResult.Loading -> SearchPhase.Loading
-        is InamiResult.Success -> if (data.isEmpty()) SearchPhase.Empty else SearchPhase.Results(data)
-        is InamiResult.Error -> SearchPhase.Error(throwable.shortReason())
+    private fun toPhase(
+        trackResult: InamiResult<List<RemoteTrack>>,
+        artistResult: InamiResult<List<RemoteArtist>>,
+    ): SearchPhase {
+        if (trackResult is InamiResult.Loading || artistResult is InamiResult.Loading) {
+            return SearchPhase.Loading
+        }
+
+        val tracks = (trackResult as? InamiResult.Success<List<RemoteTrack>>)?.data.orEmpty()
+        val artists = (artistResult as? InamiResult.Success<List<RemoteArtist>>)?.data.orEmpty()
+        if (tracks.isNotEmpty() || artists.isNotEmpty()) {
+            return SearchPhase.Results(tracks = tracks, artists = artists)
+        }
+
+        val error = (trackResult as? InamiResult.Error)?.throwable
+            ?: (artistResult as? InamiResult.Error)?.throwable
+        return error?.let { SearchPhase.Error(it.shortReason()) } ?: SearchPhase.Empty
     }
 
     private fun Throwable.shortReason(): String = message?.takeIf { it.isNotBlank() } ?: "unknown error"
@@ -250,7 +296,13 @@ class SearchViewModel @Inject constructor(
         const val SEARCH_DEBOUNCE_MS = 350L
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
+        const val ARTIST_RESULT_LIMIT = 3
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 45_000L
     }
+
+    private data class SearchProviders(
+        val tracksEnabled: Boolean,
+        val deezerArtistsEnabled: Boolean,
+    )
 }

@@ -118,9 +118,11 @@ fun InamiTheme(
 )
 
 private val SpotifyFamily = FontFamily(
-    Font(R.font.spotify_circular_regular, FontWeight.Normal),
-    Font(R.font.spotify_circular_medium, FontWeight.Medium),
-    Font(R.font.spotify_circular_bold, FontWeight.Bold),
+    // Spotify's extracted UI uses Demi Bold as its primary face.
+    Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Normal),
+    Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Medium),
+    Font(R.font.spotify_avenir_next_demi_bold, FontWeight.SemiBold),
+    Font(R.font.spotify_avenir_next_bold, FontWeight.Bold),
 )
 private val YouTubeFamily = FontFamily(
     Font(R.font.ytm_roboto_regular, FontWeight.Normal),
@@ -128,18 +130,21 @@ private val YouTubeFamily = FontFamily(
     Font(R.font.ytm_roboto_bold, FontWeight.Bold),
 )
 private val SamsungFamily = FontFamily(
-    Font(R.font.spotify_circular_regular, FontWeight.Normal),
-    Font(R.font.spotify_circular_medium, FontWeight.Medium),
-    Font(R.font.spotify_circular_medium, FontWeight.SemiBold),
-    Font(R.font.spotify_circular_bold, FontWeight.Bold),
+    Font(R.font.samsung_sans_thin, FontWeight.Thin),
+    Font(R.font.samsung_sans_thin, FontWeight.Light),
+    Font(R.font.samsung_sans_thin, FontWeight.Normal),
+    Font(R.font.samsung_sans_thin, FontWeight.Medium),
+    Font(R.font.samsung_sans_thin, FontWeight.SemiBold),
+    Font(R.font.samsung_sans_thin, FontWeight.Bold),
 )
 
 private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): Typography {
     val family = when (font) {
         AppFont.SYSTEM -> FontFamily.Default
-        AppFont.SPOTIFY_CIRCULAR -> SpotifyFamily
+        AppFont.DEFAULT_SANS -> FontFamily.SansSerif
+        AppFont.SPOTIFY_AVENIR_NEXT -> SpotifyFamily
         AppFont.YOUTUBE_ROBOTO -> YouTubeFamily
-        AppFont.SAMSUNG_ONE -> SamsungFamily
+        AppFont.SAMSUNG_SANS -> SamsungFamily
         AppFont.AUTO -> when (uiPreset) {
             UiPreset.SPOTIFY -> SpotifyFamily
             UiPreset.YOUTUBE_MUSIC -> YouTubeFamily

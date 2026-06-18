@@ -2,23 +2,31 @@ package com.tanos.inami.feature.shell.shells
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -27,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +47,7 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,6 +60,7 @@ fun TopNavShell(
     tabs: List<NavKey> = TOP_NAV_ROUTES,
     showProfileAction: Boolean = true,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     onOpenSettings: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
@@ -113,16 +124,13 @@ fun TopNavShell(
                         }
                     },
                 )
-                PrimaryTabRow(selectedTabIndex = selectedIndex, divider = {}) {
-                    tabs.forEachIndexed { index, route ->
-                        val meta = routeMeta(route)
-                        Tab(
-                            selected = index == selectedIndex,
-                            onClick = { goToPage(index) },
-                            text = { Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
-                    }
-                }
+                SwipeLinkedTabRow(
+                    tabs = tabs,
+                    pagerState = pagerState,
+                    selectedIndex = selectedIndex,
+                    indicatorStyle = tabIndicatorStyle,
+                    onTabClick = ::goToPage,
+                )
             }
         },
         bottomBar = {
@@ -152,6 +160,82 @@ fun TopNavShell(
                 contentPadding = innerPadding,
                 onOpenSettings = onOpenSettings,
             )
+        }
+    }
+}
+
+/**
+ * A customizable tab row whose indicator is driven by the pager's exact scroll position.
+ *
+ * Keeping the indicator on the same position signal as the pages makes it follow a drag instead
+ * of waiting for the destination page to become selected.
+ */
+@Composable
+private fun SwipeLinkedTabRow(
+    tabs: List<NavKey>,
+    pagerState: PagerState,
+    selectedIndex: Int,
+    indicatorStyle: TabIndicatorStyle,
+    onTabClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (tabs.isEmpty()) return
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (indicatorStyle == TabIndicatorStyle.PILL) 52.dp else 48.dp)
+            .background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val tabWidth = maxWidth / tabs.size
+        val indicatorInset = 6.dp
+        val pagerPosition =
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, tabs.lastIndex.toFloat())
+
+        when (indicatorStyle) {
+            TabIndicatorStyle.UNDERLINE -> Box(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = tabWidth * (pagerPosition + 0.5f) - 12.dp)
+                    .width(24.dp)
+                    .height(3.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(50),
+                    )
+            )
+
+            TabIndicatorStyle.PILL -> Box(
+                Modifier
+                    .offset(x = tabWidth * pagerPosition + indicatorInset)
+                    .width(tabWidth - indicatorInset * 2)
+                    .height(36.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50),
+                    )
+            )
+        }
+
+        Row(Modifier.fillMaxSize()) {
+            tabs.forEachIndexed { index, route ->
+                val meta = routeMeta(route)
+                Tab(
+                    selected = index == selectedIndex,
+                    onClick = { onTabClick(index) },
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    selectedContentColor = when (indicatorStyle) {
+                        TabIndicatorStyle.UNDERLINE -> MaterialTheme.colorScheme.primary
+                        TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = {
+                        Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                )
+            }
         }
     }
 }

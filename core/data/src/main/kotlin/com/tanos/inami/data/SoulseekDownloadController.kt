@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+import dagger.Lazy
 
 data class SoulseekPickerState(
     val track: RemoteTrack,
@@ -28,7 +29,7 @@ data class SoulseekPickerState(
 
 @Singleton
 class SoulseekDownloadController @Inject constructor(
-    private val soulseek: SoulseekRepository,
+    private val soulseek: Lazy<SoulseekRepository>,
     private val downloads: DownloadRepository,
     private val settings: SettingsRepository,
     private val itunesLookup: ItunesLookup,
@@ -75,7 +76,7 @@ class SoulseekDownloadController @Inject constructor(
             Log.i(TAG, "iTunes verified -> \"$searchArtist\" / \"$searchTitle\"")
         }
         val ranked = runCatching {
-            soulseek.rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)
+            soulseek.get().rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)
         }.getOrElse { SoulseekRanked("", emptyList(), null) }
         val best = ranked.best
         if (best != null) {
@@ -95,7 +96,7 @@ class SoulseekDownloadController @Inject constructor(
     suspend fun research(query: String) {
         val current = _picker.value ?: return
         _picker.value = current.copy(query = query, isSearching = true)
-        val items = runCatching { soulseek.demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
+        val items = runCatching { soulseek.get().demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
             .getOrNull()?.items ?: emptyList()
         _picker.value = _picker.value?.copy(items = items, isSearching = false)
     }
@@ -109,7 +110,7 @@ class SoulseekDownloadController @Inject constructor(
 
     private suspend fun downloadSoulseekItem(title: String, item: SoulseekSearchItem, destTreeUri: String?) {
         _status.value = "Downloading \"$title\" from Soulseek..."
-        val result = runCatching { soulseek.download(item, destTreeUri) }.getOrNull()
+        val result = runCatching { soulseek.get().download(item, destTreeUri) }.getOrNull()
         _status.value = if (result?.ok == true) {
             "Saved \"$title\" from Soulseek"
         } else {
