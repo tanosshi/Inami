@@ -343,7 +343,7 @@ fun SpotifyPlayerSheetContent(
                                             color = Color.White,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(bottom = 16.dp),
+                                                .padding(bottom = 12.dp),
                                         )
                                     }
                                 }
@@ -364,6 +364,7 @@ fun SpotifyPlayerSheetContent(
                     Text(
                         text = song?.title ?: "Nothing is playing",
                         style = MaterialTheme.typography.titleLarge,
+                        fontSize = 20.sp,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -386,9 +387,10 @@ fun SpotifyPlayerSheetContent(
                         )
                     } else {
                         Icon(
-                            imageVector = if (state.isLiked) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
+                            painter = painterResource(R.drawable.spotify_like),
                             contentDescription = if (state.isLiked) "In your library" else "Add to library",
                             tint = if (state.isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
@@ -402,6 +404,9 @@ fun SpotifyPlayerSheetContent(
                 labelColor = Color.White.copy(alpha = 0.7f),
                 style = progressBarStyle,
                 fluid = fluidProgressEnabled,
+                canvasHeight = 28.dp,
+                roundedTrackWidth = 4.dp,
+                roundedThumbRadius = 4.dp,
             )
 
             Row(
@@ -409,8 +414,8 @@ fun SpotifyPlayerSheetContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                PresetToggleIcon(
-                    icon = Icons.Filled.Shuffle,
+                SpotifyToggleIcon(
+                    iconRes = R.drawable.spotify_shuffle,
                     contentDescription = "Shuffle",
                     active = state.shuffleEnabled,
                     activeTint = MaterialTheme.colorScheme.primary,
@@ -419,10 +424,10 @@ fun SpotifyPlayerSheetContent(
                 )
                 IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
                     Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
+                        painter = painterResource(R.drawable.spotify_previous),
                         contentDescription = "Previous",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
                 FilledIconButton(
@@ -437,14 +442,14 @@ fun SpotifyPlayerSheetContent(
                 }
                 IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                     Icon(
-                        imageVector = Icons.Filled.SkipNext,
+                        painter = painterResource(R.drawable.spotify_next),
                         contentDescription = "Next",
                         tint = Color.White,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(24.dp),
                     )
                 }
-                PresetToggleIcon(
-                    icon = Icons.Filled.Bedtime,
+                SpotifyToggleIcon(
+                    iconRes = R.drawable.spotify_sleep_timer,
                     contentDescription = "Sleep timer",
                     active = state.sleepTimerActive,
                     activeTint = MaterialTheme.colorScheme.primary,
@@ -464,17 +469,22 @@ fun SpotifyPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Devices,
+                    painter = painterResource(R.drawable.spotify_connect_to_a_device),
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 14.dp).size(20.dp),
+                    modifier = Modifier.padding(start = 14.dp).size(14.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { context.shareSong(song) }) {
-                    Icon(Icons.Filled.Share, contentDescription = "Share", tint = Color.White.copy(alpha = 0.8f))
+                    Icon(
+                        painter = painterResource(R.drawable.spotify_share),
+                        contentDescription = "Share",
+                        tint = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
-                PresetToggleIcon(
-                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                SpotifyToggleIcon(
+                    iconRes = R.drawable.spotify_lyrics,
                     contentDescription = "Lyrics",
                     active = isLyricsAvailable,
                     activeTint = MaterialTheme.colorScheme.primary,
@@ -1565,6 +1575,25 @@ private fun PresetToggleIcon(
     }
 }
 
+@Composable
+private fun SpotifyToggleIcon(
+    iconRes: Int,
+    contentDescription: String,
+    active: Boolean,
+    activeTint: Color,
+    inactiveTint: Color,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription,
+            tint = if (active) activeTint else inactiveTint,
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
 private fun formatMs(ms: Long): String {
     if (ms <= 0L) return "0:00"
     val totalSeconds = ms / 1000L
@@ -1649,6 +1678,7 @@ private fun PresetPlayIcon(
         )
     }
 }
+
 
 @Preview(widthDp = 393, heightDp = 852)
 @Composable

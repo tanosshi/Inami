@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,7 +29,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -57,6 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +88,7 @@ import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LibraryTab
@@ -166,15 +181,18 @@ fun SettingsRoute(
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
+            onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
             onEnabledTabsChange = viewModel::setEnabledTabs,
             onOpenSleepTimer = { showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenLogs = onOpenLogs,
             onOpenLibrarySources = onOpenLibrarySources,
+            onOpenEnrichmentProgress = onOpenEnrichmentProgress,
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
+            onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onUpdateEngine = downloadsViewModel::updateYtDlp,
             onSoulseekLogin = viewModel::loginSoulseek,
             onConnectLastFm = onConnectLastFm,
@@ -232,15 +250,18 @@ fun SettingsScreen(
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
+    onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
+    onOpenEnrichmentProgress: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
+    onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
     onConnectLastFm: () -> Unit = {},
@@ -272,15 +293,18 @@ fun SettingsScreen(
     androidx.compose.runtime.CompositionLocalProvider(
         LocalSettingsSectionStyle provides settings.uiPreset,
     ) {
-    Column(
+    LazyColumn(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .padding(contentPadding)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SettingsSection("UI preset") {
+        item(key = "settings-intro") {
+            SettingsIntroCard()
+        }
+        settingsSection("UI preset") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -290,7 +314,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onOpenUiPresets) { Text("Choose") }
             }
         }
-        SettingsSection("Theme") {
+        settingsSection("Theme") {
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
             SwitchRow(
                 title = "Material You dynamic color",
@@ -318,7 +342,7 @@ fun SettingsScreen(
             AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
         }
 
-        SettingsSection("Appearance") {
+        settingsSection("Appearance") {
             Text("Font", style = MaterialTheme.typography.titleSmall)
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
             OutlinedButton(onClick = { showAnimationMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -332,7 +356,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Playback") {
+        settingsSection("Playback") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -355,7 +379,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Player") {
+        settingsSection("Player") {
             SwitchRow(
                 title = "Comment button on player",
                 subtitle = "Show a comment button next to the favorite icon.",
@@ -388,7 +412,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Library") {
+        settingsSection("Library") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -410,6 +434,12 @@ fun SettingsScreen(
                 checked = settings.autoEnrichEnabled,
                 onCheckedChange = onAutoEnrichChange,
             )
+            OutlinedButton(
+                onClick = onOpenEnrichmentProgress,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("View enrichment progress")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -438,7 +468,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Last.fm") {
+        settingsSection("Last.fm") {
             SwitchRow(
                 title = "Last.fm scrobbling",
                 subtitle = "Submit plays to your Last.fm profile.",
@@ -473,7 +503,13 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Providers") {
+        settingsSection("Providers") {
+            SwitchRow(
+                title = "Deezer Artist Searching",
+                subtitle = "Find up to three online artist matches with artist artwork.",
+                checked = settings.deezerArtistSearchEnabled,
+                onCheckedChange = onDeezerArtistSearchEnabledChange,
+            )
             SwitchRow(
                 title = "Enable Soulseek Engine",
                 subtitle = "Shows Soulseek results in search and uses Soulseek for direct downloads from other users.",
@@ -539,7 +575,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Downloads") {
+        settingsSection("Downloads") {
             Text("Download source", style = MaterialTheme.typography.titleSmall)
             StreamLikeDownloadSourceSelector(
                 selected = settings.streamLikeDownloadSource,
@@ -564,7 +600,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Backup & sync") {
+        settingsSection("Backup & sync") {
             Text(
                 text = "Export or restore your playlists, smart playlists and play stats as a " +
                     "local JSON backup. Local-first — no cloud account required.",
@@ -577,7 +613,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Diagnostics") {
+        settingsSection("Diagnostics") {
             Text(
                 text = "View verbose app logs to diagnose playback, streaming, downloads and Soulseek.",
                 style = MaterialTheme.typography.bodySmall,
@@ -614,6 +650,11 @@ fun SettingsScreen(
                     ) {
                         Text("Corner radius", style = MaterialTheme.typography.titleSmall)
                         CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
+                        Text("Tab indicator", style = MaterialTheme.typography.titleSmall)
+                        TabIndicatorStyleSelector(
+                            selected = settings.tabIndicatorStyle,
+                            onSelect = onTabIndicatorStyleChange,
+                        )
                         Text("Manage tabs", style = MaterialTheme.typography.titleSmall)
                         ManageTabs(settings.enabledTabs, onEnabledTabsChange)
                     }
@@ -662,9 +703,10 @@ private fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
                     text = when (font) {
                         AppFont.AUTO -> "Automatic"
                         AppFont.SYSTEM -> "System"
-                        AppFont.SPOTIFY_CIRCULAR -> "Circular"
+                        AppFont.DEFAULT_SANS -> "Default Sans"
+                        AppFont.SPOTIFY_AVENIR_NEXT -> "Avenir Next"
                         AppFont.YOUTUBE_ROBOTO -> "Roboto"
-                        AppFont.SAMSUNG_ONE -> "Samsung One"
+                        AppFont.SAMSUNG_SANS -> "Samsung Sans"
                     },
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
@@ -675,6 +717,15 @@ private fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
 
 internal val LocalSettingsSectionStyle =
     androidx.compose.runtime.compositionLocalOf { UiPreset.DEFAULT }
+
+private fun LazyListScope.settingsSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    item(key = title) {
+        SettingsSection(title = title, content = content)
+    }
+}
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
@@ -701,21 +752,41 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
             }
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(start = 4.dp),
-            )
+            ) {
+                Surface(
+                    modifier = Modifier.size(32.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = settingsSectionIcon(title),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 1.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     content()
                 }
@@ -780,6 +851,81 @@ private fun AnimationSpeedSelector(
 }
 
 private val RadiusPresets: List<Int> = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
+
+@Composable
+private fun TabIndicatorStyleSelector(
+    selected: TabIndicatorStyle,
+    onSelect: (TabIndicatorStyle) -> Unit,
+) {
+    val entries = listOf(TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL)
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        entries.forEachIndexed { index, style ->
+            SegmentRow(
+                shape = segmentShape(index, entries.lastIndex),
+                isSelected = style == selected,
+                onClick = { onSelect(style) },
+                label = when (style) {
+                    TabIndicatorStyle.UNDERLINE -> "Compact pill — under text (default)"
+                    TabIndicatorStyle.PILL -> "Wide pill — fills the tab"
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsIntroCard() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Make Inami yours", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Shape the look, playback, library and online services in one place.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                )
+            }
+        }
+    }
+}
+
+private fun settingsSectionIcon(title: String): ImageVector = when (title) {
+    "UI preset", "Appearance" -> Icons.Filled.Palette
+    "Theme" -> Icons.Filled.Tune
+    "Playback" -> Icons.Filled.Bedtime
+    "Player" -> Icons.Filled.PlayArrow
+    "Library" -> Icons.Filled.LibraryMusic
+    "Last.fm" -> Icons.Filled.Person
+    "Providers" -> Icons.Filled.Cloud
+    "Downloads" -> Icons.Filled.Download
+    "Backup & sync" -> Icons.Filled.Backup
+    "Diagnostics" -> Icons.Filled.BugReport
+    else -> Icons.Filled.Settings
+}
 
 @Composable
 private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {

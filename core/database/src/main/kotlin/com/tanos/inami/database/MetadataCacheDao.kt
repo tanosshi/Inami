@@ -55,4 +55,23 @@ interface MetadataCacheDao {
         """,
     )
     fun observeEnrichedSongs(): Flow<List<SongEntity>>
+
+    @Query(
+        """
+        SELECT s.id AS songId, s.mediaUri AS mediaUri, s.displayName AS displayName,
+               s.isSafSourced AS isSafSourced, m.lyrics AS lyrics
+        FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
+        """,
+    )
+    suspend fun cachedLyricsForExport(): List<CachedLyricsExportRow>
 }
+
+data class CachedLyricsExportRow(
+    val songId: Long,
+    val mediaUri: String,
+    val displayName: String,
+    val isSafSourced: Boolean,
+    val lyrics: String,
+)

@@ -1,10 +1,12 @@
 package com.tanos.inami.network.di
 
+import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.StreamResolver
 import com.tanos.inami.network.SoulseekClient
 import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.lastfm.LastFmApiFactory
 import com.tanos.inami.network.lastfm.LastFmConfig
@@ -56,6 +58,10 @@ object NetworkModule {
 @Module
 @InstallIn(SingletonComponent::class)
 interface NetworkBindsModule {
+
+    @Binds
+    @Singleton
+    fun bindArtistSearchService(impl: DeezerArtistSearchService): ArtistSearchService
 
     @Binds
     @Singleton

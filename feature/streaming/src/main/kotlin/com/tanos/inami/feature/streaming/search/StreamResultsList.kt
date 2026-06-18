@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SearchOff
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -56,8 +58,8 @@ fun StreamResultsList(
                 EmptyState(
                     modifier = modifier,
                     icon = Icons.Filled.Stream,
-                    title = "Search to stream",
-                    body = "Find music that isn't on this device and stream it through the same player.",
+                    title = "Search",
+                    body = "Find artists or music that isn't on this device.",
                 )
             } else {
                 LazyColumn(
@@ -76,7 +78,7 @@ fun StreamResultsList(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
-                if (localResults.isNotEmpty()) {
+                if (phase !is SearchPhase.Results && localResults.isNotEmpty()) {
                     item { SectionLabel("On this device") }
                     items(items = localResults, key = { "local:${it.id}" }) { song ->
                         LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
@@ -97,17 +99,40 @@ fun StreamResultsList(
                         InlineMessage(if (localResults.isEmpty()) "No results found" else "No online results")
                     }
                     is SearchPhase.Error -> item { InlineMessage("Online search failed: ${phase.reason}") }
-                    is SearchPhase.Results ->
-                        items(items = phase.results, key = { it.backend.name + ":" + it.sourceId }) { track ->
-                            RemoteTrackRow(
-                                track = track,
-                                isResolving = track.sourceId in resolvingIds,
-                                onPlay = { onPlay(track) },
-                                onEnqueue = { onEnqueue(track) },
-                                onDownload = { format -> onDownload(track, format) },
-                                showBackendBadge = showBackendBadge,
-                            )
+                    is SearchPhase.Results -> {
+                        if (phase.artists.isNotEmpty()) {
+                            item { SectionLabel("Artists") }
+                            items(items = phase.artists, key = { it.sourceId }) { artist ->
+                                RemoteArtistRow(artist)
+                            }
                         }
+                        if (localResults.isNotEmpty()) {
+                            if (phase.artists.isNotEmpty()) item { OnlineSectionDivider() }
+                            item { SectionLabel("Tracks on this device") }
+                            items(items = localResults, key = { "local:${it.id}" }) { song ->
+                                LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
+                            }
+                        }
+                        if (phase.tracks.isNotEmpty()) {
+                            if (phase.artists.isNotEmpty() || localResults.isNotEmpty()) {
+                                item { OnlineSectionDivider() }
+                            }
+                            item { SectionLabel("Tracks") }
+                            items(
+                                items = phase.tracks,
+                                key = { it.backend.name + ":" + it.sourceId },
+                            ) { track ->
+                                RemoteTrackRow(
+                                    track = track,
+                                    isResolving = track.sourceId in resolvingIds,
+                                    onPlay = { onPlay(track) },
+                                    onEnqueue = { onEnqueue(track) },
+                                    onDownload = { format -> onDownload(track, format) },
+                                    showBackendBadge = showBackendBadge,
+                                )
+                            }
+                        }
+                    }
                     SearchPhase.Idle -> Unit
                 }
             }
@@ -137,6 +162,35 @@ private fun InlineMessage(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     )
+}
+
+@Composable
+private fun RemoteArtistRow(artist: RemoteArtist) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ArtworkImage(
+            model = artist.imageUrl,
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+            shape = CircleShape,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = artist.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Artist",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -217,7 +271,16 @@ private fun StreamResultsListPreview() {
     )
     InamiTheme {
         StreamResultsList(
-            phase = SearchPhase.Results(remoteTracks),
+            phase = SearchPhase.Results(
+                tracks = remoteTracks,
+                artists = listOf(
+                    RemoteArtist(
+                        sourceId = "deezer:161553",
+                        name = "TWICE",
+                        imageUrl = "https://cdn-images.dzcdn.net/images/artist/example/250x250.jpg",
+                    )
+                ),
+            ),
             localResults = localSongs,
             resolvingIds = emptySet(),
             onPlay = {},

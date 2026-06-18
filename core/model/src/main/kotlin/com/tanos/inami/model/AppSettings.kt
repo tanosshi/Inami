@@ -23,6 +23,7 @@ data class AppSettings(
     val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val cornerRadiusDp: Int? = null,
+    val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
 
     val normalizationMode: NormalizationMode = NormalizationMode.OFF,
@@ -47,6 +48,7 @@ data class AppSettings(
 
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
+    val deezerArtistSearchEnabled: Boolean = false,
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "inami_f22bc566",
@@ -58,9 +60,10 @@ data class AppSettings(
 enum class AppFont {
     AUTO,
     SYSTEM,
-    SPOTIFY_CIRCULAR,
+    DEFAULT_SANS,
+    SPOTIFY_AVENIR_NEXT,
     YOUTUBE_ROBOTO,
-    SAMSUNG_ONE,
+    SAMSUNG_SANS,
 }
 
 enum class ProgressBarStyle {

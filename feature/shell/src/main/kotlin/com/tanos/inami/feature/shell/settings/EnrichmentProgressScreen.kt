@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.Cached
 import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -80,6 +82,14 @@ fun EnrichmentProgressScreen(
                 ProgressSummary(state.done.size, state.totalCount)
             }
 
+            item {
+                LyricsExportCard(
+                    isExporting = state.isExportingLyrics,
+                    message = state.lyricsExportMessage,
+                    onExport = viewModel::exportSyncedLyrics,
+                )
+            }
+
             val current = state.status
             if (current is EnrichmentStatus.Processing) {
                 item {
@@ -88,6 +98,7 @@ fun EnrichmentProgressScreen(
                         song = current.song,
                         step = current.step,
                         onSkip = viewModel::skipCurrent,
+                        onStop = viewModel::stopEnrichment,
                     )
                 }
             }
@@ -114,10 +125,58 @@ fun EnrichmentProgressScreen(
 }
 
 @Composable
+private fun LyricsExportCard(
+    isExporting: Boolean,
+    message: String?,
+    onExport: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Local lyrics files", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Create sibling .lrc files for every cached synchronized lyric. Existing files are updated.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onExport,
+                enabled = !isExporting,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (isExporting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(if (isExporting) "Exporting…" else "Export synced lyrics to .lrc")
+            }
+            message?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CurrentProcessingItem(
     song: Song,
     step: String,
     onSkip: () -> Unit,
+    onStop: () -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -181,8 +240,13 @@ private fun CurrentProcessingItem(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
+                OutlinedButton(onClick = onStop) {
+                    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Stop")
+                }
                 TextButton(
                     onClick = onSkip,
                     colors = ButtonDefaults.textButtonColors(

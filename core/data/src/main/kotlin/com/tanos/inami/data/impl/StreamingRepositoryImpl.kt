@@ -9,12 +9,15 @@ import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.CircuitBreaker
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
+import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
@@ -32,25 +35,28 @@ import javax.inject.Singleton
 @Singleton
 internal class StreamingRepositoryImpl @Inject constructor(
     private val extractors: Set<@JvmSuppressWildcards StreamExtractor>,
+    private val artistSearchService: ArtistSearchService,
     private val settingsRepository: SettingsRepository,
-    private val soulseekRepository: SoulseekRepository,
+    private val soulseekRepository: Lazy<SoulseekRepository>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
     private val resolveCircuitBreaker = CircuitBreaker()
     private val streamCache = ConcurrentHashMap<String, StreamResult>()
 
-    private val resolveOrder: List<StreamExtractor>
-        get() = extractors.sortedBy { ext ->
+    private val resolveOrder: List<StreamExtractor> by lazy {
+        extractors.sortedBy { ext ->
             when (ext.backend) {
                 StreamSource.NEWPIPE -> 0
                 StreamSource.YT_DLP -> 1
                 StreamSource.SOULSEEK -> 2
             }
         }
+    }
 
-    private val searchOrder: List<StreamExtractor>
-        get() = extractors.filter { it.backend == StreamSource.NEWPIPE }
+    private val searchOrder: List<StreamExtractor> by lazy {
+        extractors.filter { it.backend == StreamSource.NEWPIPE }
+    }
 
     override fun search(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = flow {
         emit(InamiResult.Loading)
@@ -87,6 +93,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }.flowOn(ioDispatcher)
 
+    override fun searchArtists(query: String, limit: Int): Flow<InamiResult<List<RemoteArtist>>> = flow {
+        emit(InamiResult.Loading)
+        if (query.isBlank()) {
+            emit(InamiResult.Success(emptyList()))
+            return@flow
+        }
+        val result = runCatching {
+            withTimeout(ARTIST_SEARCH_TIMEOUT_MS) { artistSearchService.search(query, limit) }
+        }
+        result.onSuccess { artists ->
+            Log.i(TAG, "Artist search returned ${artists.size} results for \"$query\"")
+            emit(InamiResult.Success(artists))
+        }.onFailure { error ->
+            Log.w(TAG, "Artist search failed for \"$query\"", error)
+            emit(InamiResult.Error(error))
+        }
+    }.flowOn(ioDispatcher)
+
     private suspend fun searchStreamingBackends(query: String, limit: Int): Result<List<RemoteTrack>> {
         if (searchOrder.isEmpty()) {
             return Result.failure(IllegalStateException("No streaming backend configured"))
@@ -110,7 +134,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private suspend fun searchSoulseek(query: String, limit: Int): Result<List<RemoteTrack>> =
         runCatching {
             withTimeout(SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS) {
-                soulseekRepository.demoSearch(query, limit).items.map { it.toRemoteTrack() }
+                soulseekRepository.get().demoSearch(query, limit).items.map { it.toRemoteTrack() }
             }
         }.onSuccess { hits ->
             Log.i(TAG, "SOULSEEK search returned ${hits.size} results for \"$query\"")
@@ -275,6 +299,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "StreamingRepository"
         const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
+        const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
         const val SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS = 12_000L
         const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L

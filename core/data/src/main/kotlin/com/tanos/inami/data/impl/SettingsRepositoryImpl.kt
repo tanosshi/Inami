@@ -12,6 +12,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -43,6 +44,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setAnimationSpeed(speed) }
     override suspend fun setVendorAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setVendorAnimationSpeed(speed) }
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
+    override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
+        store.edit { it.setTabIndicatorStyle(style) }
     override suspend fun setEnabledTabs(tabs: List<LibraryTab>) = store.edit { it.setEnabledTabs(tabs) }
 
     override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }
@@ -66,6 +69,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
+    override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) =
+        store.edit { it.setDeezerArtistSearchEnabled(enabled) }
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
         store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }

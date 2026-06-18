@@ -6,10 +6,13 @@ import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.MusicBrainzRateLimiter
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.scan.LocalLyricsWriter
+import com.tanos.inami.data.scan.LyricsWriteOutcome
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataFetcher
@@ -41,6 +44,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val dao: MetadataCacheDao,
     private val songDao: com.tanos.inami.database.SongDao,
     private val imageLoader: ImageLoader,
+    private val localLyricsWriter: LocalLyricsWriter,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {
 
@@ -120,9 +124,45 @@ internal class MetadataRepositoryImpl @Inject constructor(
         currentEnrichJob?.cancel()
     }
 
+    override fun stopEnrichment() {
+        androidx.work.WorkManager.getInstance(context)
+            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
+        currentEnrichJob?.cancel()
+        _enrichmentStatus.value = EnrichmentStatus.Idle
+    }
+
     override fun restartEnrichment() {
         androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
         BatchMetadataWorker.enqueue(context)
+    }
+
+    override suspend fun exportCachedSyncedLyrics(): LyricsExportSummary = withContext(ioDispatcher) {
+        val synced = dao.cachedLyricsForExport().filter { row ->
+            LrcParser.parse(row.lyrics) is Lyrics.Synced
+        }
+        var exported = 0
+        var skipped = 0
+        var failed = 0
+        synced.forEach { row ->
+            when (
+                localLyricsWriter.write(
+                    sourceUri = row.mediaUri,
+                    displayName = row.displayName,
+                    isSafSourced = row.isSafSourced,
+                    lyrics = row.lyrics,
+                )
+            ) {
+                LyricsWriteOutcome.Success -> exported++
+                is LyricsWriteOutcome.Skipped -> skipped++
+                is LyricsWriteOutcome.Failed -> failed++
+            }
+        }
+        LyricsExportSummary(
+            syncedFound = synced.size,
+            exported = exported,
+            skipped = skipped,
+            failed = failed,
+        )
     }
 
     override suspend fun cachedArtworkUri(artworkUrl: String): String? = withContext(ioDispatcher) {
