@@ -12,11 +12,13 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -28,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LyricsViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
@@ -61,7 +64,7 @@ class LyricsViewModelTest {
     }
 
     @Test
-    fun `onLoad surfaces error from repository`() = runTest(dispatcher) {
+    fun `automatic load surfaces error from repository`() = runTest(dispatcher) {
         val repo = FakeLyricsRepository(
             MutableStateFlow(Lyrics.None),
             loadResult = InamiResult.Error(IllegalStateException("offline")),
@@ -72,7 +75,8 @@ class LyricsViewModelTest {
         vm.uiState.test {
             assertEquals(Lyrics.None, awaitItem().lyrics)
             vm.onLoad()
-            val errored = awaitItem()
+            var errored = awaitItem()
+            while (errored.errorMessage == null) errored = awaitItem()
             assertFalse(errored.isLoading)
             assertEquals("offline", errored.errorMessage)
             cancelAndIgnoreRemainingEvents()
@@ -85,6 +89,20 @@ class LyricsViewModelTest {
         val vm = LyricsViewModel(FakeLyricsRepository(MutableStateFlow(Lyrics.None)), controller, FakeSettingsRepository())
         vm.onSeek(12_345L)
         assertEquals(12_345L, controller.lastSeekMs)
+    }
+
+    @Test
+    fun `plain lyrics trigger one background synced upgrade attempt`() = runTest(dispatcher) {
+        val repo = FakeLyricsRepository(MutableStateFlow(Lyrics.Plain("Static lyrics")))
+        val controller = FakePlayerController(PlaybackState(currentSong = song))
+        val vm = LyricsViewModel(repo, controller, FakeSettingsRepository())
+
+        vm.uiState.test {
+            assertTrue(awaitItem().lyrics is Lyrics.Plain)
+            advanceUntilIdle()
+            assertEquals(1, repo.loadCount)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test
@@ -103,9 +121,12 @@ class LyricsViewModelTest {
         private val flow: Flow<Lyrics>,
         private val loadResult: InamiResult<Lyrics> = InamiResult.Success(Lyrics.None),
     ) : LyricsRepository {
+        var loadCount: Int = 0
         override fun observeLyrics(songId: Long): Flow<Lyrics> = flow
-        override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> =
-            loadResult
+        override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> {
+            loadCount++
+            return loadResult
+        }
     }
 
     private class FakePlayerController(initial: PlaybackState) : PlayerController {

@@ -34,6 +34,7 @@ class LyricsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(TransientState())
+    private val syncUpgradeAttempts = mutableSetOf<Long>()
 
     val positionMs: StateFlow<Long> =
         playerController.state
@@ -71,7 +72,14 @@ class LyricsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             uiState.collectLatest { state ->
-                if (state.songId != null && state.lyrics is Lyrics.None && !state.isLoading) {
+                val songId = state.songId
+                val needsSyncedUpgrade = state.lyrics is Lyrics.None || state.lyrics is Lyrics.Plain
+                if (
+                    songId != null &&
+                    needsSyncedUpgrade &&
+                    !state.isLoading &&
+                    syncUpgradeAttempts.add(songId)
+                ) {
                     onLoad()
                 }
             }
@@ -83,6 +91,7 @@ class LyricsViewModel @Inject constructor(
                 .distinctUntilChanged()
                 .drop(1)
                 .collectLatest {
+                    playerController.state.value.currentSong?.id?.let(syncUpgradeAttempts::remove)
                     onLoad()
                 }
         }

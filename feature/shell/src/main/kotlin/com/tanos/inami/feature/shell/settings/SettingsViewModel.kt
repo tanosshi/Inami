@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SyncRepository
@@ -35,6 +36,7 @@ class SettingsViewModel @Inject constructor(
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
     private val soulseekRepository: SoulseekRepository,
+    private val metadataRepository: MetadataRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -61,6 +63,9 @@ class SettingsViewModel @Inject constructor(
         SoulseekSettingsUiState(connectedUsername = soulseekRepository.savedUsername()),
     )
     val soulseekState: StateFlow<SoulseekSettingsUiState> = _soulseekState.asStateFlow()
+
+    private val _showEnrichModal = MutableStateFlow(false)
+    val showEnrichModal: StateFlow<Boolean> = _showEnrichModal.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
 
@@ -176,7 +181,19 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerTopShowQueue(enabled) }
 
     fun setAutoEnrichEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setAutoEnrichEnabled(enabled) }
+        launchUpdate {
+            settingsRepository.setAutoEnrichEnabled(enabled)
+            if (enabled) _showEnrichModal.value = true
+        }
+
+    fun confirmEnrichment() {
+        _showEnrichModal.value = false
+        metadataRepository.triggerEnrichment()
+    }
+
+    fun dismissEnrichModal() {
+        _showEnrichModal.value = false
+    }
 
     fun setDownloadTreeUri(uri: String?) =
         launchUpdate { settingsRepository.setDownloadTreeUri(uri) }

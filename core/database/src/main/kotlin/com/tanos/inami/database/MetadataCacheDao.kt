@@ -28,4 +28,31 @@ interface MetadataCacheDao {
         """,
     )
     suspend fun songIdsNeedingEnrichment(limit: Int): List<Long>
+
+    @Query(
+        """
+        SELECT COUNT(s.id) FROM songs s
+        LEFT JOIN metadata_cache m ON m.songId = s.id
+        WHERE m.songId IS NULL OR m.enriched = 0
+        """,
+    )
+    fun observeCountNeedingEnrichment(): Flow<Int>
+
+    @Query(
+        """
+        SELECT s.* FROM songs s
+        LEFT JOIN metadata_cache m ON m.songId = s.id
+        WHERE m.songId IS NULL OR m.enriched = 0
+        """,
+    )
+    fun observeSongsNeedingEnrichment(): Flow<List<SongEntity>>
+
+    @Query(
+        """
+        SELECT s.* FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE m.enriched = 1
+        """,
+    )
+    fun observeEnrichedSongs(): Flow<List<SongEntity>>
 }

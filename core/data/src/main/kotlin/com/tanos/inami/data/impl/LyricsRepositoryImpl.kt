@@ -7,9 +7,7 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
-import com.tanos.inami.data.internal.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.MetadataFetcher
-import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
@@ -27,7 +25,6 @@ import javax.inject.Singleton
 internal class LyricsRepositoryImpl @Inject constructor(
     private val dao: MetadataCacheDao,
     private val fetcher: MetadataFetcher,
-    private val rateLimiter: MusicBrainzRateLimiter,
     private val settingsRepository: SettingsRepository,
     private val musicRepository: MusicRepository,
     private val localLyricsReader: LocalLyricsReader,
@@ -46,33 +43,77 @@ internal class LyricsRepositoryImpl @Inject constructor(
         runCatching {
             val source = settingsRepository.observeSettings().first().lyricsSource
             val existing = dao.get(songId)
+            val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
+            val local = localLyricsReader.read(song?.sourceUri)?.takeIf { it.isNotBlank() }
+            if (local != null) {
+                persist(songId, existing, title, artist, album, local, LyricsOrigin.LOCAL, null)
+                val parsedLocal = LrcParser.parse(local)
+                if (parsedLocal is Lyrics.Synced || parsedLocal is Lyrics.Instrumental) {
+                    return@runCatching parsedLocal
+                }
+            }
             val cached = existing?.lyrics?.takeIf { it.isNotBlank() }
-            if (cached != null) return@runCatching LrcParser.parse(cached)
+            val parsedCached = LrcParser.parse(cached)
+            if (local == null && (parsedCached is Lyrics.Synced || parsedCached is Lyrics.Instrumental)) {
+                return@runCatching parsedCached
+            }
+            val unsyncedFallback = local ?: cached
 
-            val raw = when (source) {
-                LyricsSource.PREFER_ONLINE -> fetchOnline(title, artist, album) ?: readLocal(songId)
-                LyricsSource.PREFER_LOCAL -> readLocal(songId) ?: fetchOnline(title, artist, album)
-                LyricsSource.NONE -> readLocal(songId)
+            val online = when (source) {
+                LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> fetchOnline(
+                    songId = songId,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    playbackDurationMs = song?.durationMs,
+                    existing = existing,
+                )
+                LyricsSource.NONE -> null
             }
 
-            if (!raw.isNullOrBlank()) persist(songId, existing, title, artist, album, raw)
-            LrcParser.parse(raw)
+            val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
+            val selectedRaw = when {
+                onlineIsSynced -> online?.lyrics
+                !unsyncedFallback.isNullOrBlank() -> unsyncedFallback
+                else -> online?.lyrics
+            }
+            if (!selectedRaw.isNullOrBlank()) {
+                val selectedOrigin = if (selectedRaw == local) LyricsOrigin.LOCAL else LyricsOrigin.ONLINE
+                persist(
+                    songId, existing, title, artist, album, selectedRaw,
+                    selectedOrigin, online?.normalTrackDurationMs,
+                )
+            }
+            LrcParser.parse(selectedRaw)
         }.fold(
             onSuccess = { InamiResult.Success(it) },
             onFailure = { InamiResult.Error(it) },
         )
     }
 
-    private suspend fun fetchOnline(title: String, artist: String, album: String): String? =
+    private suspend fun fetchOnline(
+        songId: Long,
+        title: String,
+        artist: String,
+        album: String,
+        playbackDurationMs: Long?,
+        existing: MetadataCacheEntity?,
+    ) =
         runCatching {
-            rateLimiter.awaitSlot()
-            fetcher.fetch(MetadataInput(title = title, artist = artist, album = album)).lyrics
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-
-    private suspend fun readLocal(songId: Long): String? {
-        val sourceUri = runCatching { musicRepository.getSong(songId)?.sourceUri }.getOrNull()
-        return localLyricsReader.read(sourceUri)?.takeIf { it.isNotBlank() }
-    }
+            fetcher.fetchLyrics(
+                artist = artist,
+                title = title,
+                playbackDurationMs = playbackDurationMs,
+                knownNormalDurationMs = existing?.normalTrackDurationMs,
+                allowItunesDurationLookup = existing?.enriched != true,
+                onFirstResult = { first ->
+                    persist(
+                        songId, existing, title, artist, album, first,
+                        LyricsOrigin.ONLINE, existing?.normalTrackDurationMs,
+                    )
+                },
+            )
+        }.getOrNull()
 
     private suspend fun persist(
         songId: Long,
@@ -81,15 +122,27 @@ internal class LyricsRepositoryImpl @Inject constructor(
         artist: String,
         album: String,
         raw: String,
+        origin: LyricsOrigin,
+        normalTrackDurationMs: Long?,
     ) {
-        val merged = (existing ?: MetadataCacheEntity(songId = songId)).copy(
+        val current = dao.get(songId)
+        if (origin == LyricsOrigin.ONLINE && current?.lyricsOrigin == LyricsOrigin.LOCAL.name) {
+            val currentLyrics = LrcParser.parse(current.lyrics)
+            val replacement = LrcParser.parse(raw)
+            if (currentLyrics !is Lyrics.Plain || replacement !is Lyrics.Synced) return
+        }
+        val merged = (current ?: existing ?: MetadataCacheEntity(songId = songId)).copy(
             title = existing?.title ?: title,
             artist = existing?.artist ?: artist,
             album = existing?.album ?: album,
             lyrics = raw,
             fetchedAtEpochMs = System.currentTimeMillis(),
-            enriched = existing?.enriched ?: false,
+            enriched = current?.enriched ?: existing?.enriched ?: false,
+            normalTrackDurationMs = normalTrackDurationMs ?: current?.normalTrackDurationMs,
+            lyricsOrigin = origin.name,
         )
         dao.upsert(merged)
     }
+
+    private enum class LyricsOrigin { LOCAL, ONLINE }
 }
