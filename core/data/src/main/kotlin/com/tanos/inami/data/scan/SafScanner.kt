@@ -16,29 +16,33 @@ internal class SafScanner @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
-    suspend fun scan(treeUris: Collection<String>): List<RawScanItem> = withContext(ioDispatcher) {
+    suspend fun scan(
+        treeUris: Collection<String>,
+        ignoredTreeUris: Collection<String> = emptyList(),
+    ): List<RawScanItem> = withContext(ioDispatcher) {
+        val ignoredFolders = IgnoredFolderMatcher.fromTreeUris(ignoredTreeUris)
         treeUris.flatMap { treeUri ->
             val root = runCatching {
                 DocumentFile.fromTreeUri(context, Uri.parse(treeUri))
             }.getOrNull() ?: return@flatMap emptyList()
-            buildList { walk(root, this) }
+            if (ignoredFolders.containsDocument(root.uri)) return@flatMap emptyList()
+            buildList { walk(root, ignoredFolders, this) }
         }
     }
 
-    private fun walk(dir: DocumentFile, out: MutableList<RawScanItem>) {
+    private fun walk(
+        dir: DocumentFile,
+        ignoredFolders: IgnoredFolderMatcher,
+        out: MutableList<RawScanItem>,
+    ) {
         for (child in dir.listFiles()) {
             when {
-                child.isDirectory -> walk(child, out)
-                child.isFile && child.isAudio() -> out += child.toRawItem()
+                ignoredFolders.containsDocument(child.uri) -> Unit
+                child.isDirectory -> walk(child, ignoredFolders, out)
+                child.isFile && isScannableAudioFile(child.name, child.type, child.length()) ->
+                    out += child.toRawItem()
             }
         }
-    }
-
-    private fun DocumentFile.isAudio(): Boolean {
-        val type = type
-        if (type != null && type.startsWith("audio/")) return true
-        val name = name?.lowercase() ?: return false
-        return AUDIO_EXTENSIONS.any { name.endsWith(it) }
     }
 
     private fun DocumentFile.toRawItem(): RawScanItem {
@@ -60,9 +64,5 @@ internal class SafScanner @Inject constructor(
             dateModifiedSec = lastModified() / 1000L,
             sizeBytes = length(),
         )
-    }
-
-    private companion object {
-        val AUDIO_EXTENSIONS = listOf(".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".wma")
     }
 }

@@ -1,0 +1,31 @@
+package com.tanos.inami.data.scan
+
+internal const val MIN_AUDIO_FILE_SIZE_BYTES = 1_024L
+
+internal fun isScannableAudioFile(
+    name: String?,
+    mimeType: String?,
+    sizeBytes: Long,
+): Boolean {
+    if (sizeBytes < MIN_AUDIO_FILE_SIZE_BYTES) return false
+
+    val extension = name
+        ?.substringAfterLast('.', missingDelimiterValue = "")
+        ?.lowercase()
+        .orEmpty()
+    if (extension in PLAYLIST_EXTENSIONS || mimeType?.lowercase() in PLAYLIST_MIME_TYPES) {
+        return false
+    }
+
+    return mimeType?.startsWith("audio/", ignoreCase = true) == true ||
+        extension in AUDIO_EXTENSIONS
+}
+
+private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma")
+private val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
+private val PLAYLIST_MIME_TYPES = setOf(
+    "audio/mpegurl",
+    "audio/x-mpegurl",
+    "application/mpegurl",
+    "application/vnd.apple.mpegurl",
+)

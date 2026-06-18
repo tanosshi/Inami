@@ -94,7 +94,14 @@ class LibraryViewModel @Inject constructor(
         combine(
             libraryRepository.observeScanState(),
             libraryRepository.observeSafTrees(),
-        ) { scan, trees -> ScanUiState(scan = scan, safTrees = trees) }
+            libraryRepository.observeIgnoredSafTrees(),
+        ) { scan, trees, ignoredTrees ->
+            ScanUiState(
+                scan = scan,
+                safTrees = trees,
+                ignoredSafTrees = ignoredTrees,
+            )
+        }
             .catch { emit(ScanUiState(scan = ScanState.Error(it.message ?: "Scan state unavailable"))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
 
@@ -134,6 +141,32 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { runCatching { libraryRepository.removeSafTree(treeUri) } }
     }
 
+    fun addIgnoredSafTree(treeUri: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.addIgnoredSafTree(treeUri) }
+                .onSuccess {
+                    _userMessage.update { "Folder ignored. Rescanning library." }
+                    rescan()
+                }
+                .onFailure { error ->
+                    _userMessage.update { error.message ?: "Could not ignore folder" }
+                }
+        }
+    }
+
+    fun removeIgnoredSafTree(treeUri: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.removeIgnoredSafTree(treeUri) }
+                .onSuccess {
+                    _userMessage.update { "Folder restored. Rescanning library." }
+                    rescan()
+                }
+                .onFailure { error ->
+                    _userMessage.update { error.message ?: "Could not restore folder" }
+                }
+        }
+    }
+
     fun consumeUserMessage() = _userMessage.update { null }
 
     fun songsInFolder(songs: List<Song>, path: String): List<Song> = songs.songsInFolder(path)
@@ -147,4 +180,5 @@ class LibraryViewModel @Inject constructor(
 data class ScanUiState(
     val scan: ScanState = ScanState.Idle,
     val safTrees: List<String> = emptyList(),
+    val ignoredSafTrees: List<String> = emptyList(),
 )
