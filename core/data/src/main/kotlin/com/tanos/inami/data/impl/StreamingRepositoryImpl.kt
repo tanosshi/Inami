@@ -5,11 +5,13 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.CircuitBreaker
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamExtractor
@@ -31,6 +33,7 @@ import javax.inject.Singleton
 internal class StreamingRepositoryImpl @Inject constructor(
     private val extractors: Set<@JvmSuppressWildcards StreamExtractor>,
     private val settingsRepository: SettingsRepository,
+    private val soulseekRepository: SoulseekRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
@@ -42,6 +45,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             when (ext.backend) {
                 StreamSource.NEWPIPE -> 0
                 StreamSource.YT_DLP -> 1
+                StreamSource.SOULSEEK -> 2
             }
         }
 
@@ -54,14 +58,38 @@ internal class StreamingRepositoryImpl @Inject constructor(
             emit(InamiResult.Success(emptyList()))
             return@flow
         }
-        if (!settingsRepository.observeSettings().first().streamingEnabled) {
-            emit(InamiResult.Error(IllegalStateException("Enable the YouTube engine in Settings > Providers to search online.")))
+        val settings = settingsRepository.observeSettings().first()
+        val includeStreaming = settings.streamingEnabled
+        val includeSoulseek = settings.soulseekSearchEnabled
+        if (!includeStreaming && !includeSoulseek) {
+            emit(InamiResult.Success(emptyList()))
             return@flow
         }
+
+        val hits = mutableListOf<RemoteTrack>()
+        var lastError: Throwable? = null
+
+        if (includeStreaming) {
+            searchStreamingBackends(query, limit)
+                .onSuccess { hits += it }
+                .onFailure { lastError = it }
+        }
+        if (includeSoulseek) {
+            searchSoulseek(query, limit)
+                .onSuccess { hits += it }
+                .onFailure { lastError = it }
+        }
+
+        if (hits.isNotEmpty()) {
+            emit(InamiResult.Success(hits.distinctBy { it.backend.name + ":" + it.sourceId }))
+        } else {
+            emit(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
+        }
+    }.flowOn(ioDispatcher)
+
+    private suspend fun searchStreamingBackends(query: String, limit: Int): Result<List<RemoteTrack>> {
         if (searchOrder.isEmpty()) {
-            // TODO: no extractor wired (needs youtubedl-android init / NewPipe Downloader).
-            emit(InamiResult.Error(IllegalStateException("No streaming backend configured")))
-            return@flow
+            return Result.failure(IllegalStateException("No streaming backend configured"))
         }
         var lastError: Throwable? = null
         for (extractor in searchOrder) {
@@ -70,18 +98,33 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
             result.onSuccess { hits ->
                 Log.i(TAG, "${extractor.backend} search returned ${hits.size} results for \"$query\"")
-                emit(InamiResult.Success(hits))
-                return@flow
+                return Result.success(hits)
             }.onFailure {
                 Log.w(TAG, "${extractor.backend} search failed for \"$query\"", it)
                 lastError = it
             }
         }
-        emit(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
-    }.flowOn(ioDispatcher)
+        return Result.failure(lastError ?: IllegalStateException("All streaming search backends exhausted"))
+    }
+
+    private suspend fun searchSoulseek(query: String, limit: Int): Result<List<RemoteTrack>> =
+        runCatching {
+            withTimeout(SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS) {
+                soulseekRepository.demoSearch(query, limit).items.map { it.toRemoteTrack() }
+            }
+        }.onSuccess { hits ->
+            Log.i(TAG, "SOULSEEK search returned ${hits.size} results for \"$query\"")
+        }.onFailure {
+            Log.w(TAG, "SOULSEEK search failed for \"$query\"", it)
+        }
 
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
+            if (track.backend == StreamSource.SOULSEEK) {
+                return@withContext InamiResult.Error(
+                    IllegalStateException("Soulseek results are download-only. Use the download action instead."),
+                )
+            }
             if (!settingsRepository.observeSettings().first().streamingEnabled) {
                 return@withContext InamiResult.Error(IllegalStateException("Enable the YouTube engine in Settings > Providers to stream."))
             }
@@ -181,13 +224,64 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private fun StreamExtractor.resolveTimeoutMs(): Long = when (backend) {
         StreamSource.NEWPIPE -> NEWPIPE_RESOLVE_TIMEOUT_MS
         StreamSource.YT_DLP -> YT_DLP_RESOLVE_TIMEOUT_MS
+        StreamSource.SOULSEEK -> SOULSEEK_RESOLVE_TIMEOUT_MS
+    }
+
+    private fun SoulseekSearchItem.toRemoteTrack(): RemoteTrack {
+        val displayName = fileName
+            .substringAfterLast('\\')
+            .substringAfterLast('/')
+            .cleanSoulseekDisplayName()
+            .ifBlank { fileName }
+        val details = buildList {
+            add(username)
+            bitrateKbps?.let { add("$it kbps") }
+            if (sizeBytes > 0) add(sizeBytes.formatBytes())
+            if (freeUploadSlot) add("free slot")
+        }.joinToString(" · ")
+        val stableId = "soulseek:$username:$fileName:$sizeBytes"
+        return RemoteTrack(
+            sourceId = stableId,
+            sourceUrl = stableId,
+            title = displayName,
+            artist = details.ifBlank { username },
+            durationMs = durationSeconds?.toLong()?.times(1000) ?: 0L,
+            backend = StreamSource.SOULSEEK,
+            soulseekItem = this,
+        )
+    }
+
+    private fun Long.formatBytes(): String {
+        val kb = this / 1024
+        if (kb < 1024) return "$kb KB"
+        val mb = kb / 1024
+        if (mb < 1024) return "$mb MB"
+        return "${mb / 1024} GB"
+    }
+
+    private fun String.cleanSoulseekDisplayName(): String {
+        val normalizedUnderscores = if (' ' !in this && count { it == '_' } > 2) {
+            replace('_', ' ')
+        } else {
+            this
+        }
+        return normalizedUnderscores
+            .replaceFirst(SOULSEEK_DISC_TRACK_PREFIX_REGEX, "")
+            .replaceFirst(SOULSEEK_TRACK_PREFIX_REGEX, "")
+            .replace(WHITESPACE_REGEX, " ")
+            .trim()
     }
 
     private companion object {
         const val TAG = "StreamingRepository"
         const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
+        const val SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS = 12_000L
         const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
+        const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
+        val SOULSEEK_DISC_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
+        val SOULSEEK_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
+        val WHITESPACE_REGEX = Regex("""\s+""")
     }
 }

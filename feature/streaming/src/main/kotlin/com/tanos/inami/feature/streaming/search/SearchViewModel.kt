@@ -12,6 +12,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -47,16 +48,21 @@ class SearchViewModel @Inject constructor(
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
 
-    /** The debounced search phase, recomputed whenever the trimmed query changes. */
+    private val onlineSearchEnabled = settingsRepository.observeSettings()
+        .map { settings -> settings.streamingEnabled || settings.soulseekSearchEnabled }
+        .distinctUntilChanged()
+
+    /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
     private val phase: StateFlow<SearchPhase> = query
         .map { it.trim() }
         .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
         .distinctUntilChanged()
-        .flatMapLatest { q ->
-            if (q.length < MIN_QUERY_LENGTH) {
-                flowOf(SearchPhase.Idle)
-            } else {
-                streamingRepository.search(q).map { it.toPhase() }
+        .combine(onlineSearchEnabled) { q, onlineEnabled -> q to onlineEnabled }
+        .flatMapLatest { (q, onlineEnabled) ->
+            when {
+                q.length < MIN_QUERY_LENGTH -> flowOf(SearchPhase.Idle)
+                !onlineEnabled -> flowOf(SearchPhase.Empty)
+                else -> streamingRepository.search(q).map { it.toPhase() }
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
@@ -136,9 +142,21 @@ class SearchViewModel @Inject constructor(
         message.value = null
     }
 
-    fun play(track: RemoteTrack) = resolveAndEnqueue(track, autoPlay = true)
+    fun play(track: RemoteTrack) {
+        if (track.backend == StreamSource.SOULSEEK) {
+            message.value = "Soulseek results are download-only."
+            return
+        }
+        resolveAndEnqueue(track, autoPlay = true)
+    }
 
-    fun enqueue(track: RemoteTrack) = resolveAndEnqueue(track, autoPlay = false)
+    fun enqueue(track: RemoteTrack) {
+        if (track.backend == StreamSource.SOULSEEK) {
+            message.value = "Soulseek results are download-only."
+            return
+        }
+        resolveAndEnqueue(track, autoPlay = false)
+    }
 
     fun playLocal(song: Song) {
         viewModelScope.launch {

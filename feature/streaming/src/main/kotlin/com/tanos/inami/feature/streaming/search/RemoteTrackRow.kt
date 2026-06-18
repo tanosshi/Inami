@@ -48,11 +48,12 @@ fun RemoteTrackRow(
     showBackendBadge: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val streamable = track.backend != StreamSource.SOULSEEK
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = !isResolving, onClick = onPlay)
+            .clickable(enabled = !isResolving && streamable, onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { contentDescription = "${track.title} by ${track.artist ?: "Unknown artist"}" },
         verticalAlignment = Alignment.CenterVertically,
@@ -88,6 +89,7 @@ fun RemoteTrackRow(
                     text = listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.formatDuration())
                         .joinToString(" · ")
                         .ifBlank { "Unknown artist" },
+                    modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -107,21 +109,29 @@ fun RemoteTrackRow(
                 )
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                DropdownMenuItem(
-                    text = { Text("Add to queue") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
-                    onClick = { menuExpanded = false; onEnqueue() },
-                )
-                DropdownMenuItem(
-                    text = { Text("Download MP3") },
-                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                    onClick = { menuExpanded = false; onDownload(DownloadFormat.MP3) },
-                )
-                DropdownMenuItem(
-                    text = { Text("Download FLAC") },
-                    leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                    onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
-                )
+                if (streamable) {
+                    DropdownMenuItem(
+                        text = { Text("Add to queue") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
+                        onClick = { menuExpanded = false; onEnqueue() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Download MP3") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = { menuExpanded = false; onDownload(DownloadFormat.MP3) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Download FLAC") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text("Download from Soulseek") },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                        onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
+                    )
+                }
             }
         }
     }
@@ -132,6 +142,7 @@ private fun BackendBadge(backend: StreamSource) {
     val label = when (backend) {
         StreamSource.YT_DLP -> "yt-dlp"
         StreamSource.NEWPIPE -> "NewPipe"
+        StreamSource.SOULSEEK -> "Soulseek"
     }
     Surface(
         shape = RoundedCornerShape(4.dp),

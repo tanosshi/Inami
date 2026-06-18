@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +73,7 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
@@ -106,6 +108,7 @@ fun SettingsRoute(
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
@@ -148,6 +151,7 @@ fun SettingsRoute(
             scanState = scanState,
             soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
+            isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 top = innerPadding.calculateTopPadding() +
                     contentPadding.calculateTopPadding(),
@@ -213,6 +217,7 @@ fun SettingsScreen(
     scanState: ScanState = ScanState.Idle,
     soulseekState: SoulseekSettingsUiState = SoulseekSettingsUiState(),
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
+    isStreamingEngineUpdating: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
@@ -468,8 +473,8 @@ fun SettingsScreen(
 
         SettingsSection("Providers") {
             SwitchRow(
-                title = "Enable Soulseek downloads",
-                subtitle = "Always downloads the highest quality available (CD / lossless FLAC) directly from other users.",
+                title = "Enable Soulseek Engine",
+                subtitle = "Shows Soulseek results in search and uses Soulseek for direct downloads from other users.",
                 checked = settings.soulseekSearchEnabled,
                 onCheckedChange = onSoulseekSearchEnabledChange,
             )
@@ -526,6 +531,7 @@ fun SettingsScreen(
                 StreamingEngineRow(
                     version = settings.ytDlpVersion,
                     updatedAtMs = settings.ytDlpUpdatedAtMs,
+                    isUpdating = isStreamingEngineUpdating,
                     onUpdate = onUpdateEngine,
                 )
             }
@@ -928,6 +934,7 @@ private fun LyricsSourceSelector(
 private fun StreamingEngineRow(
     version: String?,
     updatedAtMs: Long?,
+    isUpdating: Boolean,
     onUpdate: () -> Unit,
 ) {
     Row(
@@ -947,7 +954,16 @@ private fun StreamingEngineRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        OutlinedButton(onClick = onUpdate) { Text("Update") }
+        OutlinedButton(
+            onClick = onUpdate,
+            enabled = !isUpdating,
+        ) {
+            if (isUpdating) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Text("Update")
+            }
+        }
     }
 }
 

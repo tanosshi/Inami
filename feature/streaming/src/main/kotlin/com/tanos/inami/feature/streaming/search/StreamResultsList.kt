@@ -93,7 +93,9 @@ fun StreamResultsList(
                             CircularProgressIndicator()
                         }
                     }
-                    SearchPhase.Empty -> item { InlineMessage("No online results") }
+                    SearchPhase.Empty -> item {
+                        InlineMessage(if (localResults.isEmpty()) "No results found" else "No online results")
+                    }
                     is SearchPhase.Error -> item { InlineMessage("Online search failed: ${phase.reason}") }
                     is SearchPhase.Results ->
                         items(items = phase.results, key = { it.backend.name + ":" + it.sourceId }) { track ->
