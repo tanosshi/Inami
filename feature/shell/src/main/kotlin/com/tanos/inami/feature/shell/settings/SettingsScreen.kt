@@ -951,7 +951,7 @@ private fun appFontLabel(font: AppFont): String = when (font) {
     AppFont.SPOTIFY_AVENIR_NEXT -> "Avenir Next"
     AppFont.SPOTIFY_CIRCULAR -> "Circular"
     AppFont.YOUTUBE_ROBOTO -> "Roboto"
-    AppFont.SAMSUNG_SANS -> "Samsung Sans"
+    AppFont.SAMSUNG_SANS -> "One UI Sans"
 }
 
 internal val LocalSettingsSectionStyle =

@@ -1,9 +1,11 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
 import com.tanos.inami.model.Album
@@ -12,10 +14,15 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,13 +30,20 @@ import javax.inject.Singleton
 @Singleton
 internal class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
+    private val metadataCacheDao: MetadataCacheDao,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
+    @ApplicationScope applicationScope: CoroutineScope,
 ) : MusicRepository {
-
-    private val allSongs: Flow<List<SongEntity>> = songDao.observeAll()
+    private val allSongs: Flow<List<SongEntity>> = songDao.observeAll().shareIn(
+        scope = applicationScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+        replay = 1,
+    )
 
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
-        allSongs.map { rows -> rows.map { it.toSong() }.sortedWith(comparator(sortOrder)) }
+        allSongs
+            .map { rows -> rows.map { it.toSong() }.sortedWith(comparator(sortOrder)) }
+            .flowOn(defaultDispatcher)
 
     override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
         allSongs.map { rows ->
@@ -46,10 +60,12 @@ internal class MusicRepositoryImpl @Inject constructor(
                     )
                 }
                 .sortedBy { it.name.lowercase() }
-        }
+        }.flowOn(defaultDispatcher)
 
     override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
-        allSongs.map { rows ->
+        combine(allSongs, metadataCacheDao.observeArtistImages()) { rows, enrichedImages ->
+            val enrichedImageByArtist = enrichedImages
+                .associate { it.artist.trim().lowercase() to it.imageUrl }
             rows.groupBy { it.artist.ifBlank { "Unknown Artist" } }
                 .map { (name, tracks) ->
                     Artist(
@@ -57,29 +73,32 @@ internal class MusicRepositoryImpl @Inject constructor(
                         name = name,
                         albumCount = tracks.map { it.album }.distinct().size,
                         trackCount = tracks.size,
-                        imageUri = tracks.firstNotNullOfOrNull { it.artworkUri },
+                        imageUri = enrichedImageByArtist[name.trim().lowercase()]
+                            ?: tracks.firstNotNullOfOrNull { it.artworkUri },
                     )
                 }
                 .sortedBy { it.name.lowercase() }
-        }
+        }.flowOn(defaultDispatcher)
 
     override fun observeGenres(): Flow<List<Genre>> =
         flowOf(emptyList())
 
     override fun observeSong(songId: Long): Flow<Song?> =
-        allSongs.map { rows -> rows.firstOrNull { it.id == songId }?.toSong() }
+        allSongs
+            .map { rows -> rows.firstOrNull { it.id == songId }?.toSong() }
+            .flowOn(defaultDispatcher)
 
     override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
         allSongs.map { rows ->
             rows.filter { it.album.ifBlank { "Unknown Album" }.hashCode().toLong() == albumId }
                 .map { it.toSong() }
-        }
+        }.flowOn(defaultDispatcher)
 
     override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
         allSongs.map { rows ->
             rows.filter { it.artist.ifBlank { "Unknown Artist" }.hashCode().toLong() == artistId }
                 .map { it.toSong() }
-        }
+        }.flowOn(defaultDispatcher)
 
     override fun observeGenreTracks(genreId: Long): Flow<List<Song>> =
         flowOf(emptyList())
@@ -93,7 +112,7 @@ internal class MusicRepositoryImpl @Inject constructor(
                     it.artist.lowercase().contains(q) ||
                     it.album.lowercase().contains(q)
             }.map { it.toSong() }
-        }
+        }.flowOn(defaultDispatcher)
     }
 
     override suspend fun getSong(songId: Long): Song? = withContext(defaultDispatcher) {

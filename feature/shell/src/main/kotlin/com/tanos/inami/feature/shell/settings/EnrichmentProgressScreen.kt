@@ -1,14 +1,18 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -59,8 +63,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -92,6 +98,22 @@ fun EnrichmentProgressScreen(
         songsById[songId]?.let { it to fields }
     }
     var serviceActivityExpanded by rememberSaveable { mutableStateOf(false) }
+    val currentStatus = state.status
+    var lastProcessingStatus by remember { mutableStateOf<EnrichmentStatus.Processing?>(null) }
+    LaunchedEffect(currentStatus) {
+        if (currentStatus is EnrichmentStatus.Processing) {
+            lastProcessingStatus = currentStatus
+        }
+    }
+    val displayedProcessing = when (currentStatus) {
+        is EnrichmentStatus.Processing -> currentStatus
+        EnrichmentStatus.Idle, is EnrichmentStatus.Waiting -> lastProcessingStatus
+        is EnrichmentStatus.Completed,
+        is EnrichmentStatus.Failed,
+        is EnrichmentStatus.Paused,
+        -> null
+    }
+    val retainedProcessing = displayedProcessing ?: lastProcessingStatus
 
     Scaffold(
         topBar = {
@@ -119,11 +141,27 @@ fun EnrichmentProgressScreen(
                 )
             }
 
-            val current = state.status
-            if (current is EnrichmentStatus.Processing) {
+            if (retainedProcessing != null) {
                 item {
-                    SectionHeader("Now enriching")
-                    CurrentSongCard(current.song, current.step, viewModel::skipCurrent)
+                    AnimatedVisibility(
+                        visible = displayedProcessing != null,
+                        enter = fadeIn(tween(320)) +
+                            expandVertically(tween(380), expandFrom = Alignment.Top) +
+                            scaleIn(tween(380), initialScale = 0.97f),
+                        exit = fadeOut(tween(220)) +
+                            shrinkVertically(tween(340), shrinkTowards = Alignment.Top) +
+                            scaleOut(tween(280), targetScale = 0.98f),
+                        label = "now enriching visibility",
+                    ) {
+                        Column {
+                            SectionHeader("Now enriching")
+                            CurrentSongCard(
+                                retainedProcessing.song,
+                                retainedProcessing.step,
+                                viewModel::skipCurrent,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -152,7 +190,12 @@ fun EnrichmentProgressScreen(
                     )
                 }
                 items(state.pending.take(12), key = { "pending:${it.id}" }) { song ->
-                    SongRow(song, Icons.Default.Pending, MaterialTheme.colorScheme.outline)
+                    SongRow(
+                        song,
+                        Icons.Default.Pending,
+                        MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.animateItem(),
+                    )
                 }
                 items(retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
                     SongRow(
@@ -160,6 +203,7 @@ fun EnrichmentProgressScreen(
                         icon = Icons.Default.Refresh,
                         tint = MaterialTheme.colorScheme.error,
                         suffix = "[REDO: ${fields.joinToString(", ")}]",
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -167,7 +211,12 @@ fun EnrichmentProgressScreen(
             if (state.done.isNotEmpty()) {
                 item { SectionHeader("Enriched · ${state.done.size}") }
                 items(state.done.takeLast(12).reversed(), key = { "done:${it.id}" }) { song ->
-                    SongRow(song, Icons.Default.CheckCircle, MaterialTheme.colorScheme.primary)
+                    SongRow(
+                        song,
+                        Icons.Default.CheckCircle,
+                        MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.animateItem(),
+                    )
                 }
             }
         }
@@ -379,50 +428,67 @@ private fun ProgressHero(
 @Composable
 private fun CurrentSongCard(song: Song, step: String, onSkip: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (song.artworkUri != null) {
-                        AsyncImage(
-                            model = song.artworkUri,
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
+            AnimatedContent(
+                targetState = song,
+                contentKey = { it.id },
+                transitionSpec = {
+                    (fadeIn(tween(420)) +
+                        scaleIn(tween(420), initialScale = 0.99f) +
+                        slideInVertically(tween(420)) { it / 10 }) togetherWith
+                        (fadeOut(tween(260)) +
+                            slideOutVertically(tween(260)) { -it / 14 }) using
+                        SizeTransform(clip = false)
+                },
+                label = "current song fade through",
+            ) { animatedSong ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (animatedSong.artworkUri != null) {
+                            AsyncImage(
+                                model = animatedSong.artworkUri,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Default.MusicNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(30.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            animatedSong.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    } else {
-                        Icon(
-                            Icons.Default.MusicNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(30.dp),
-                            tint = MaterialTheme.colorScheme.primary,
+                        Text(
+                            animatedSong.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        song.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        song.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
             Surface(
@@ -484,9 +550,10 @@ private fun SongRow(
     icon: ImageVector,
     tint: androidx.compose.ui.graphics.Color,
     suffix: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

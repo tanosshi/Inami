@@ -49,6 +49,7 @@ import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +73,7 @@ fun TopNavShell(
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
 
     LaunchedEffect(pagerState, tabs) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
+        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { page ->
             val route = tabs.getOrNull(page) ?: return@collect
             if (backStack.topLevelRoute != route) backStack.switchTo(route)
         }

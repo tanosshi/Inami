@@ -56,7 +56,7 @@ internal fun DefaultCommentsOverlay(
     val song = playbackState.currentSong
 
     LaunchedEffect(song?.id) {
-        commentsViewModel.load(song?.artist, song?.title)
+        commentsViewModel.load(song?.id, song?.artist, song?.title)
     }
 
     Surface(

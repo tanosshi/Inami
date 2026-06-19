@@ -26,7 +26,7 @@ interface MetadataCacheDao {
         """
         SELECT s.id FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
+        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
         LIMIT :limit
         """,
     )
@@ -36,7 +36,7 @@ interface MetadataCacheDao {
         """
         SELECT COUNT(s.id) FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
+        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
         """,
     )
     fun observeCountNeedingEnrichment(): Flow<Int>
@@ -45,7 +45,7 @@ interface MetadataCacheDao {
         """
         SELECT s.* FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0
+        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
         """,
     )
     fun observeSongsNeedingEnrichment(): Flow<List<SongEntity>>
@@ -58,6 +58,23 @@ interface MetadataCacheDao {
         """,
     )
     fun observeEnrichedSongs(): Flow<List<SongEntity>>
+
+    @Query(
+        """
+        SELECT artist, imageUrl
+        FROM (
+            SELECT s.artist AS artist, m.artistImageUrl AS imageUrl, MAX(m.fetchedAtEpochMs) AS newest
+            FROM songs s
+            INNER JOIN metadata_cache m ON m.songId = s.id
+            WHERE s.isDeleted = 0
+              AND m.artistImageUrl IS NOT NULL
+              AND trim(m.artistImageUrl) != ''
+            GROUP BY lower(trim(s.artist))
+        )
+        ORDER BY artist COLLATE NOCASE ASC
+        """,
+    )
+    fun observeArtistImages(): Flow<List<ArtistImageRow>>
 
     @Query(
         """
@@ -77,4 +94,9 @@ data class CachedLyricsExportRow(
     val displayName: String,
     val isSafSourced: Boolean,
     val lyrics: String,
+)
+
+data class ArtistImageRow(
+    val artist: String,
+    val imageUrl: String,
 )

@@ -25,7 +25,7 @@ class MetadataRepositoryImpl @Inject constructor(
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
         rateLimiter.awaitSlot()
         val existing = dao.get(songId)
-        val fetched = fetcher.fetch(input)
+        val fetched = fetcher.fetch(input, existing?.toResult())
         val existingLocalLyrics = existing?.lyrics
             ?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
         val existingLocalIsSynced = LrcParser.parse(existingLocalLyrics) is Lyrics.Synced

@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -45,10 +46,12 @@ object MetadataModule {
             }
             chain.proceed(request)
         }
+        val lastFmHtmlPacingInterceptor = LastFmHtmlPacingInterceptor()
         return OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(18, TimeUnit.SECONDS)
             .addInterceptor(userAgentInterceptor)
+            .addInterceptor(lastFmHtmlPacingInterceptor)
             .build()
     }
 
@@ -88,4 +91,50 @@ object MetadataModule {
     fun provideWordTimingProvider(): WordTimingProvider = NoOpWordTimingProvider()
 
     private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
+}
+
+private class LastFmHtmlPacingInterceptor(
+    private val minimumIntervalMs: Long = 5_000L,
+    private val rejectionCooldownMs: Long = 60_000L,
+) : Interceptor {
+    private val lock = Any()
+    private var lastRequestStartedAtMs = 0L
+    private var blockedUntilMs = 0L
+
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+        if (chain.request().url.host.equals("www.last.fm", ignoreCase = true)) {
+            synchronized(lock) {
+                val now = System.nanoTime() / 1_000_000L
+                val nextIntervalStart = lastRequestStartedAtMs + minimumIntervalMs
+                val waitUntilMs = maxOf(nextIntervalStart, blockedUntilMs)
+                while (true) {
+                    if (chain.call().isCanceled()) throw IOException("Last.fm request cancelled")
+                    val remainingMs = waitUntilMs - (System.nanoTime() / 1_000_000L)
+                    if (remainingMs <= 0L) break
+                    try {
+                        Thread.sleep(minOf(remainingMs, CANCELLATION_POLL_MS))
+                    } catch (error: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw IOException("Interrupted while pacing Last.fm requests", error)
+                    }
+                }
+                lastRequestStartedAtMs = System.nanoTime() / 1_000_000L
+            }
+        }
+        val response = chain.proceed(chain.request())
+        if (
+            chain.request().url.host.equals("www.last.fm", ignoreCase = true) &&
+            (response.code == 406 || response.code == 429 || response.code >= 500)
+        ) {
+            synchronized(lock) {
+                val now = System.nanoTime() / 1_000_000L
+                blockedUntilMs = maxOf(blockedUntilMs, now + rejectionCooldownMs)
+            }
+        }
+        return response
+    }
+
+    private companion object {
+        const val CANCELLATION_POLL_MS = 100L
+    }
 }

@@ -28,6 +28,10 @@ class MetadataHttp(private val client: OkHttpClient) {
     fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> =
         failures.filter { it.sequence > checkpoint }
 
+    fun cancelActiveRequests() {
+        client.dispatcher.cancelAll()
+    }
+
     fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject? {
         val body = getText(url, headers) ?: return null
         return runCatching { JSONObject(body) }.getOrNull()
@@ -44,9 +48,12 @@ class MetadataHttp(private val client: OkHttpClient) {
         return try {
             client.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
-                    if (response.code == 429 || response.code in 500..599) {
-                        recordFailure(url, MetadataHttpFailureKind.OVERLOADED, "HTTP ${response.code}")
+                    val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
+                        MetadataHttpFailureKind.OVERLOADED
+                    } else {
+                        MetadataHttpFailureKind.HTTP
                     }
+                    recordFailure(url, kind, "HTTP ${response.code}")
                     return null
                 }
                 response.body?.string()

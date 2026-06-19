@@ -53,15 +53,14 @@ class BatchMetadataWorker @AssistedInject constructor(
         var consecutiveFailures = 0
         val deferredSourceRetries = linkedMapOf<Long, PendingEnrichment>()
 
-        while (true) {
-            val pending = runCatching { songSource.songsNeedingEnrichment(PAGE_SIZE) }
-                .getOrElse { error ->
-                    if (error is CancellationException) throw error
-                    return handleQueueFailure(error)
-                }
-            if (pending.isEmpty()) break
+        val pending = runCatching {
+            songSource.songsNeedingEnrichment(total.coerceAtLeast(PAGE_SIZE))
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            return handleQueueFailure(error)
+        }
 
-            for (item in pending) {
+        for (item in pending) {
                 var processed = false
                 while (!processed) {
                     try {
@@ -111,12 +110,12 @@ class BatchMetadataWorker @AssistedInject constructor(
                             FailureKind.OVERLOADED -> {
                                 val resumesAt = System.currentTimeMillis() + OVERLOAD_COOLDOWN_MS
                                 repository.updateEnrichmentStatus(
-                                    EnrichmentStatus.Waiting("Overloaded, waiting for a bite", resumesAt),
+                                    EnrichmentStatus.Waiting("Overloaded, waiting for a little bit", resumesAt),
                                 )
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
                                     statusNotification(
-                                        "Overloaded, waiting for a bite",
+                                        "Overloaded, waiting for a little bit",
                                         "Trying again in one minute",
                                     ),
                                 )
@@ -141,9 +140,6 @@ class BatchMetadataWorker @AssistedInject constructor(
                         }
                     }
                 }
-            }
-
-            if (pending.size < PAGE_SIZE) break
         }
 
         retryDeferredSources(deferredSourceRetries.values.toList(), completed, total)

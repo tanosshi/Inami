@@ -568,7 +568,7 @@ fun YtmPlayerSheet(
         onPlayPause = viewModel::playPause,
         onSkipToNext = viewModel::skipToNext,
         onCycleRepeatMode = viewModel::cycleRepeatMode,
-        onLoadComments = { artist, title -> commentsViewModel.load(artist, title) },
+        onLoadComments = { songId, artist, title -> commentsViewModel.load(songId, artist, title) },
         onLyricsTogglePlayPause = lyricsViewModel::onTogglePlayPause,
         onLyricsSeek = lyricsViewModel::onSeek,
         onLyricsLoad = lyricsViewModel::onLoad,
@@ -597,7 +597,7 @@ fun YtmPlayerSheetContent(
     onPlayPause: () -> Unit,
     onSkipToNext: () -> Unit,
     onCycleRepeatMode: () -> Unit,
-    onLoadComments: (String?, String?) -> Unit,
+    onLoadComments: (Long?, String?, String?) -> Unit,
     onLyricsTogglePlayPause: () -> Unit,
     onLyricsSeek: (Long) -> Unit,
     onLyricsLoad: () -> Unit,
@@ -616,7 +616,7 @@ fun YtmPlayerSheetContent(
     BackHandler(enabled = lyricsExpanded && !commentsExpanded) { lyricsExpanded = false }
 
     LaunchedEffect(song?.id) {
-        onLoadComments(song?.artist, song?.title)
+        onLoadComments(song?.id, song?.artist, song?.title)
     }
 
     LaunchedEffect(findingDownloadSources) {
@@ -1626,7 +1626,7 @@ private fun YtmPlayerSheetPreview() {
             onPlayPause = {},
             onSkipToNext = {},
             onCycleRepeatMode = {},
-            onLoadComments = { _, _ -> },
+            onLoadComments = { _, _, _ -> },
             onLyricsTogglePlayPause = {},
             onLyricsSeek = {},
             onLyricsLoad = {}
@@ -1724,7 +1724,7 @@ private fun YtmCommentsSheetPreview() {
             onPlayPause = {},
             onSkipToNext = {},
             onCycleRepeatMode = {},
-            onLoadComments = { _, _ -> },
+            onLoadComments = { _, _, _ -> },
             onLyricsTogglePlayPause = {},
             onLyricsSeek = {},
             onLyricsLoad = {},
