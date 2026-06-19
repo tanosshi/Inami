@@ -1,5 +1,8 @@
 package com.tanos.inami.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class ThemePresetId {
     DYNAMIC,
     YOUTUBE_MUSIC,
@@ -18,12 +21,14 @@ data class ThemePreset(
     val iconPackId: String? = null,
 )
 
+@Serializable
 enum class ThemeMode {
     SYSTEM,
     LIGHT,
     DARK,
 }
 
+@Serializable
 enum class ColorSource {
     WALLPAPER,
     ALBUM_COVER,

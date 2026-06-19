@@ -24,6 +24,9 @@ import com.tanos.inami.data.scan.MediaStoreScanner
 import com.tanos.inami.data.scan.SafScanner
 import com.tanos.inami.data.work.LibraryScanWorker
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.ArtistDao
+import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +49,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val mediaStoreScanner: MediaStoreScanner,
     private val safScanner: SafScanner,
     private val songDao: SongDao,
+    private val albumDao: AlbumDao,
+    private val artistDao: ArtistDao,
+    private val genreDao: GenreDao,
     private val metadataCacheDao: MetadataCacheDao,
     private val workManager: WorkManager,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -98,11 +105,68 @@ internal class LibraryRepositoryImpl @Inject constructor(
         settingsStore.ignoredSafTrees.map { it.toList().sorted() }
 
     override suspend fun rescan(source: ScanSource?): InamiResult<Unit> = withContext(ioDispatcher) {
-        runCatching {
+        enqueueScan(source = source, removeMissing = true)
+    }
+
+    override suspend fun refreshOnLaunch(): InamiResult<Unit> = withContext(ioDispatcher) {
+        enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = false, quickLaunch = true)
+    }
+
+    override suspend fun debugCorruptHalfLibrary(): Int = withContext(ioDispatcher) {
+        val songs = songDao.getAllActive()
+        val selected = songs.shuffled().take((songs.size + 1) / 2)
+        selected.forEach { song ->
+            val artworkFile = song.artworkUri
+                ?.let(Uri::parse)
+                ?.takeIf { it.scheme == "file" }
+                ?.path
+                ?.let(::File)
+                ?.takeIf { it.isFile }
+            val actions = buildList<suspend () -> Unit> {
+                add { songDao.update(song.copy(artworkUri = null)) }
+                add {
+                    songDao.update(
+                        song.copy(mediaUri = "debug-missing://song/${song.id}/${System.nanoTime()}"),
+                    )
+                }
+                if (artworkFile != null) add { artworkFile.delete() }
+            }
+            actions.random().invoke()
+        }
+        val previouslyCorrupted = settingsStore.debugCorruptedSongIds.first()
+        settingsStore.edit {
+            it.setDebugCorruptedSongIds(
+                previouslyCorrupted + selected.map { song -> song.id.toString() },
+            )
+        }
+        selected.size
+    }
+
+    override suspend fun debugClearLibrary() = withContext(ioDispatcher) {
+        songDao.clear()
+        albumDao.clear()
+        artistDao.clear()
+        genreDao.clear()
+        File(context.filesDir, "embedded_artwork").deleteRecursively()
+        Unit
+    }
+
+    private fun enqueueScan(
+        source: ScanSource?,
+        removeMissing: Boolean,
+        quickLaunch: Boolean = false,
+    ): InamiResult<Unit> {
+        return runCatching {
             val request = OneTimeWorkRequestBuilder<LibraryScanWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .setInputData(workDataOf(LibraryScanWorker.KEY_SOURCE to source?.name))
+                .setInputData(
+                    workDataOf(
+                        LibraryScanWorker.KEY_SOURCE to source?.name,
+                        LibraryScanWorker.KEY_REMOVE_MISSING to removeMissing,
+                        LibraryScanWorker.KEY_QUICK_LAUNCH to quickLaunch,
+                    ),
+                )
                 .build()
             workManager.enqueueUniqueWork(
                 LibraryScanWorker.UNIQUE_ONE_SHOT,

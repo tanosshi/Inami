@@ -76,6 +76,9 @@ interface AlbumDao {
     @Update
     suspend fun update(album: AlbumEntity)
 
+    @Query("UPDATE albums SET artworkUri = :artworkUri WHERE id = :albumId")
+    suspend fun updateArtwork(albumId: Long, artworkUri: String)
+
     @Upsert
     suspend fun upsertAlbums(albums: List<AlbumEntity>)
 

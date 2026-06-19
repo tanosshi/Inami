@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,14 +31,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -52,17 +54,22 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +79,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -93,13 +100,13 @@ import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -117,6 +124,7 @@ fun SettingsRoute(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
+    onOpenDebug: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -126,6 +134,7 @@ fun SettingsRoute(
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
+    val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -147,9 +156,30 @@ fun SettingsRoute(
         }
     }
 
+    var backupOptions by remember {
+        mutableStateOf(
+            BackupOptions(
+                settings = true,
+                playlists = true,
+                stats = true,
+                metadata = false,
+            ),
+        )
+    }
+
     val backupExporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? -> if (uri != null) viewModel.exportBackup(uri.toString()) }
+    ) { uri: Uri? ->
+        if (uri != null) {
+            viewModel.exportBackup(
+                destDocumentUri = uri.toString(),
+                includeSettings = backupOptions.settings,
+                includePlaylists = backupOptions.playlists,
+                includeStats = backupOptions.stats,
+                includeMetadata = backupOptions.metadata,
+            )
+        }
+    }
     val backupImporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) viewModel.importBackup(uri.toString()) }
@@ -161,7 +191,7 @@ fun SettingsRoute(
         }
     }
 
-    androidx.compose.material3.Scaffold(
+    Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
@@ -171,7 +201,7 @@ fun SettingsRoute(
             soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() +
                     contentPadding.calculateTopPadding(),
                 bottom = innerPadding.calculateBottomPadding() +
@@ -192,11 +222,13 @@ fun SettingsRoute(
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenLogs = onOpenLogs,
+            onOpenDebug = onOpenDebug,
             onOpenLibrarySources = onOpenLibrarySources,
             onOpenEnrichmentProgress = onOpenEnrichmentProgress,
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
+            onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onUpdateEngine = downloadsViewModel::updateYtDlp,
             onSoulseekLogin = viewModel::loginSoulseek,
@@ -211,9 +243,10 @@ fun SettingsRoute(
             onPlayerTopShowQueueChange = viewModel::setPlayerTopShowQueue,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onEnrichNow = onOpenMetadataInspector,
+            onExportSyncedLyrics = viewModel::exportSyncedLyrics,
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
-            onExportBackup = { backupExporter.launch("inami-backup.json") },
+            onExportBackup = viewModel::openBackupSheet,
             onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
         )
     }
@@ -234,6 +267,154 @@ fun SettingsRoute(
             onConfirm = viewModel::confirmEnrichment,
             onDismiss = viewModel::dismissEnrichModal,
         )
+    }
+
+    if (showBackupSheet) {
+        BackupSelectionSheet(
+            onDismiss = viewModel::dismissBackupSheet,
+            onExport = { options ->
+                backupOptions = options
+                backupExporter.launch("inami-backup.json")
+            },
+        )
+    }
+}
+
+data class BackupOptions(
+    val settings: Boolean,
+    val playlists: Boolean,
+    val stats: Boolean,
+    val metadata: Boolean,
+)
+
+@Composable
+fun BackupSelectionSheet(
+    onDismiss: () -> Unit,
+    onExport: (BackupOptions) -> Unit,
+) {
+    var settings by remember { mutableStateOf(true) }
+    var playlists by remember { mutableStateOf(true) }
+    var stats by remember { mutableStateOf(true) }
+    var metadata by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                "Export Backup",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                "Choose what you want to include in your local backup file.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackupOptionRow(
+                    title = "Settings",
+                    subtitle = "App theme, personalization, and preferences.",
+                    checked = settings,
+                    onCheckedChange = { settings = it },
+                )
+                BackupOptionRow(
+                    title = "Playlists",
+                    subtitle = "All your manual and smart playlists.",
+                    checked = playlists,
+                    onCheckedChange = { playlists = it },
+                )
+                BackupOptionRow(
+                    title = "Play Statistics",
+                    subtitle = "Play counts and last played dates for all songs.",
+                    checked = stats,
+                    onCheckedChange = { stats = it },
+                )
+                BackupOptionRow(
+                    title = "Metadata Cache",
+                    subtitle = "Downloaded lyrics, artwork URLs, and enriched tags.",
+                    checked = metadata,
+                    onCheckedChange = { metadata = it },
+                )
+            }
+
+            Button(
+                onClick = {
+                    onExport(
+                        BackupOptions(
+                            settings = settings,
+                            playlists = playlists,
+                            stats = stats,
+                            metadata = metadata,
+                        ),
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = settings || playlists || stats || metadata,
+            ) {
+                Text("Export JSON")
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupOptionRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(16.dp),
+        color = if (checked) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (checked) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (checked) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            Checkbox(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+            )
+        }
     }
 }
 
@@ -260,12 +441,14 @@ fun SettingsScreen(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
+    onOpenDebug: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
+    onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
@@ -280,6 +463,7 @@ fun SettingsScreen(
     onPlayerTopShowQueueChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
     onEnrichNow: () -> Unit = {},
+    onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
@@ -295,7 +479,7 @@ fun SettingsScreen(
     LaunchedEffect(soulseekState.connectedUsername) {
         if (soulseekState.connectedUsername != null) soulseekPassword = ""
     }
-    androidx.compose.runtime.CompositionLocalProvider(
+    CompositionLocalProvider(
         LocalSettingsSectionStyle provides settings.uiPreset,
     ) {
     LazyColumn(
@@ -471,6 +655,14 @@ fun SettingsScreen(
                 selected = settings.lyricsSource,
                 onSelect = onLyricsSourceChange,
             )
+            OutlinedButton(
+                onClick = onExportSyncedLyrics,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Default.Download, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Export synced lyrics to .lrc")
+            }
         }
 
         settingsSection("Last.fm") {
@@ -577,6 +769,12 @@ fun SettingsScreen(
                     isUpdating = isStreamingEngineUpdating,
                     onUpdate = onUpdateEngine,
                 )
+                SwitchRow(
+                    title = "Strict search",
+                    subtitle = "After the first 3 results, searching becomes stricter.",
+                    checked = settings.strictYouTubeSearchEnabled,
+                    onCheckedChange = onStrictYouTubeSearchChange,
+                )
             }
         }
 
@@ -626,6 +824,9 @@ fun SettingsScreen(
             )
             OutlinedButton(onClick = onOpenLogs, modifier = Modifier.fillMaxWidth()) {
                 Text("View logs")
+            }
+            OutlinedButton(onClick = onOpenDebug, modifier = Modifier.fillMaxWidth()) {
+                Text("Debug")
             }
         }
     }
@@ -748,12 +949,13 @@ private fun appFontLabel(font: AppFont): String = when (font) {
     AppFont.SYSTEM, AppFont.DEFAULT_SANS -> "System"
     AppFont.GOOGLE_SANS -> "Google Sans"
     AppFont.SPOTIFY_AVENIR_NEXT -> "Avenir Next"
+    AppFont.SPOTIFY_CIRCULAR -> "Circular"
     AppFont.YOUTUBE_ROBOTO -> "Roboto"
     AppFont.SAMSUNG_SANS -> "Samsung Sans"
 }
 
 internal val LocalSettingsSectionStyle =
-    androidx.compose.runtime.compositionLocalOf { UiPreset.DEFAULT }
+    compositionLocalOf { UiPreset.DEFAULT }
 
 private fun LazyListScope.settingsSection(
     title: String,
@@ -809,7 +1011,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(visible = expanded) {
             Row(
                 modifier = Modifier.padding(start = 52.dp),
             ) {

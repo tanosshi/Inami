@@ -23,6 +23,12 @@ interface LibraryRepository {
 
     suspend fun rescan(source: ScanSource? = null): InamiResult<Unit>
 
+    suspend fun refreshOnLaunch(): InamiResult<Unit>
+
+    suspend fun debugCorruptHalfLibrary(): Int
+
+    suspend fun debugClearLibrary()
+
     fun schedulePeriodicScan()
 
     suspend fun songsNeedingEnrichment(limit: Int = 200): List<Song>

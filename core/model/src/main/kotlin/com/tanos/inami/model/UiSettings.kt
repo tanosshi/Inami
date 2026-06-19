@@ -1,16 +1,21 @@
 package com.tanos.inami.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class AnimationSpeed {
     NONE,
     FAST,
     SLOW,
 }
 
+@Serializable
 enum class TabIndicatorStyle {
     UNDERLINE,
     PILL,
 }
 
+@Serializable
 enum class LibraryTab {
     HOME,
     TRACKS,
@@ -27,6 +32,7 @@ enum class LibraryTab {
     }
 }
 
+@Serializable
 enum class UiPreset {
     DEFAULT,
     SPOTIFY,

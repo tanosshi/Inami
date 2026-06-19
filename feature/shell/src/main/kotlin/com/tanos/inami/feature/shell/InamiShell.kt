@@ -71,6 +71,7 @@ import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
+import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
@@ -86,12 +87,15 @@ import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.data.metadata.BatchMetadataWorker
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InamiShell(
     settings: AppSettings,
     modifier: Modifier = Modifier,
+    notificationAction: String? = null,
+    onNotificationActionConsumed: () -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
 ) {
@@ -120,10 +124,26 @@ fun InamiShell(
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
+    var showDebug by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(notificationAction) {
+        when (notificationAction) {
+            BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> {
+                showSettings = false
+                backStack.add(EnrichmentProgress)
+            }
+            BatchMetadataWorker.ACTION_OPEN_LOGS -> {
+                showSettings = false
+                showLogs = true
+            }
+            null -> return@LaunchedEffect
+        }
+        onNotificationActionConsumed()
+    }
 
     val showProfileAction = settings.scrobblingEnabled && profileState.isLoggedIn
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
@@ -334,6 +354,7 @@ fun InamiShell(
                     backStack.add(EnrichmentProgress)
                 },
                 onOpenLogs = { showLogs = true },
+                onOpenDebug = { showDebug = true },
             )
         }
     }
@@ -360,6 +381,12 @@ fun InamiShell(
     AnimatedScreen(visible = showLogs) {
         FullScreenOverlay(title = "Logs", onBack = { showLogs = false }) { padding ->
             LogViewerRoute(contentPadding = padding)
+        }
+    }
+
+    AnimatedScreen(visible = showDebug) {
+        FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
+            DebugRoute(contentPadding = padding)
         }
     }
 
@@ -415,9 +442,15 @@ fun InamiShell(
                 showUiPresets = false
                 showProgressStyles = false
                 showLogs = false
+                showDebug = false
                 showLastFmConnect = false
                 showMetadataInspector = false
                 backStack.add(EnrichmentProgress)
+            },
+            onScanClick = {
+                showSettings = false
+                showSearch = false
+                showLibrarySources = true
             },
             modifier = Modifier
                 .align(Alignment.BottomStart)

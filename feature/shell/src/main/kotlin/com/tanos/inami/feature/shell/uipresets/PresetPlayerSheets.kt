@@ -75,9 +75,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -617,8 +615,8 @@ fun YtmPlayerSheetContent(
     BackHandler(enabled = commentsExpanded) { commentsExpanded = false }
     BackHandler(enabled = lyricsExpanded && !commentsExpanded) { lyricsExpanded = false }
 
-    LaunchedEffect(commentsExpanded, song?.id) {
-        if (commentsExpanded) onLoadComments(song?.artist, song?.title)
+    LaunchedEffect(song?.id) {
+        onLoadComments(song?.artist, song?.title)
     }
 
     LaunchedEffect(findingDownloadSources) {
@@ -1035,27 +1033,27 @@ fun YtmPlayerSheetContent(
 @Composable
 private fun YtmCommentRow(comment: SongComment) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (comment.profile.isNotBlank()) {
             ArtworkImage(
                 model = comment.profile,
                 contentDescription = null,
-                modifier = Modifier.size(42.dp).clip(CircleShape),
+                modifier = Modifier.size(32.dp).clip(CircleShape),
                 shape = CircleShape,
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = comment.user.take(1).uppercase(),
-                    fontSize = 17.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -1067,8 +1065,8 @@ private fun YtmCommentRow(comment: SongComment) {
                         append(comment.user)
                         if (comment.date.isNotBlank()) append(" · ${comment.date.take(10)}")
                     },
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
                     color = Color.White.copy(alpha = 0.62f),
                     modifier = Modifier.weight(1f),
                 )
@@ -1076,36 +1074,15 @@ private fun YtmCommentRow(comment: SongComment) {
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = "More comment options",
                     tint = Color.White.copy(alpha = 0.62f),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
             Text(
                 text = comment.text,
-                fontSize = 17.sp,
-                lineHeight = 24.sp,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            Row(
-                modifier = Modifier.padding(top = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.ThumbUp,
-                    contentDescription = "Like",
-                    modifier = Modifier.size(21.dp),
-                )
-                Icon(
-                    imageVector = Icons.Outlined.ThumbDown,
-                    contentDescription = "Dislike",
-                    modifier = Modifier.size(21.dp),
-                )
-                Icon(
-                    imageVector = Icons.Filled.ChatBubbleOutline,
-                    contentDescription = "Reply",
-                    modifier = Modifier.size(20.dp),
-                )
-            }
         }
     }
 }

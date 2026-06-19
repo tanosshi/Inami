@@ -14,30 +14,31 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.ScanState
 
 @Composable
 fun EnrichmentIndicator(
     onClick: () -> Unit,
+    onScanClick: () -> Unit = onClick,
     modifier: Modifier = Modifier,
     viewModel: EnrichmentProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val pendingCount = state.totalCount - state.done.size
+    val scanState by viewModel.scanState.collectAsStateWithLifecycle()
+    val isScanning = scanState is ScanState.Scanning
+    val isEnriching = state.status is EnrichmentStatus.Processing
 
     AnimatedVisibility(
-        visible = state.status is EnrichmentStatus.Processing,
+        visible = isScanning || isEnriching,
         enter = fadeIn() + scaleIn(),
         exit = fadeOut() + scaleOut(),
         modifier = modifier,
@@ -47,28 +48,32 @@ fun EnrichmentIndicator(
                 .padding(16.dp)
                 .size(56.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick),
+                .clickable(onClick = if (isScanning) onScanClick else onClick),
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(16.dp),
             tonalElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    progress = {
-                        if (state.totalCount > 0) {
-                            state.done.size.toFloat() / state.totalCount.toFloat()
-                        } else 0f
-                    },
-                    modifier = Modifier.size(40.dp),
-                    strokeWidth = 3.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                )
-                Text(
-                    text = pendingCount.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                if (isScanning) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(40.dp),
+                        strokeWidth = 3.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        progress = {
+                            if (state.totalCount > 0) {
+                                state.done.size.toFloat() / state.totalCount.toFloat()
+                            } else 0f
+                        },
+                        modifier = Modifier.size(40.dp),
+                        strokeWidth = 3.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                    )
+                }
             }
         }
     }

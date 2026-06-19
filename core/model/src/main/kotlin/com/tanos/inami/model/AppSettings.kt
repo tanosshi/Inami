@@ -1,11 +1,15 @@
 package com.tanos.inami.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class NormalizationMode {
     OFF,
     TRACK,
     ALBUM,
 }
 
+@Serializable
 data class AppSettings(
     val navMode: NavMode = NavMode.TOP_AUXIO,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -48,6 +52,7 @@ data class AppSettings(
 
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
+    val strictYouTubeSearchEnabled: Boolean = true,
     val deezerArtistSearchEnabled: Boolean = false,
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
@@ -57,16 +62,19 @@ data class AppSettings(
     val appFunctionsEnabled: Boolean = false,
 )
 
+@Serializable
 enum class AppFont {
     AUTO,
     SYSTEM,
     DEFAULT_SANS,
     GOOGLE_SANS,
     SPOTIFY_AVENIR_NEXT,
+    SPOTIFY_CIRCULAR,
     YOUTUBE_ROBOTO,
     SAMSUNG_SANS,
 }
 
+@Serializable
 enum class ProgressBarStyle {
     ROUNDED,
     WAVY,
@@ -76,11 +84,13 @@ enum class ProgressBarStyle {
     CAPSULE,
 }
 
+@Serializable
 enum class StreamLikeDownloadSource {
     SOULSEEK,
     YOUTUBE_MUSIC,
 }
 
+@Serializable
 enum class LyricsSource {
     PREFER_ONLINE,
     PREFER_LOCAL,

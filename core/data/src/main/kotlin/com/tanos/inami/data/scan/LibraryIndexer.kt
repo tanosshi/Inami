@@ -1,5 +1,6 @@
 package com.tanos.inami.data.scan
 
+import android.net.Uri
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.ScanState
@@ -12,9 +13,16 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +38,77 @@ internal class LibraryIndexer @Inject constructor(
 ) {
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
 
+    suspend fun findLegacyDebugCorruption(): Set<Long> = withContext(ioDispatcher) {
+        val songs = songDao.getAllActive()
+        val hasLegacyDamage = songs.any {
+            it.mediaUri.startsWith("debug-missing://") || it.needsArtworkRepair()
+        }
+        if (!hasLegacyDamage) emptySet() else {
+            songs.filterTo(mutableSetOf()) {
+                it.mediaUri.startsWith("debug-missing://") ||
+                    it.artworkUri == null ||
+                    it.needsArtworkRepair()
+            }.mapTo(mutableSetOf()) { it.id }
+        }
+    }
+
+    suspend fun requiresSafRecovery(repairIds: Set<Long>): Boolean = withContext(ioDispatcher) {
+        songDao.getAllActive().any {
+            it.id in repairIds && it.id < 0 && it.mediaUri.startsWith("debug-missing://")
+        }
+    }
+
+    suspend fun refreshOnLaunch(
+        mediaStoreItems: List<RawScanItem>,
+        forcedRepairIds: Set<Long> = emptySet(),
+    ): ScanState.Done =
+        withContext(ioDispatcher) {
+            val existing = songDao.getAllActive()
+            val existingUris = existing.mapTo(HashSet(existing.size)) { it.mediaUri }
+            val newItems = mediaStoreItems.filter { it.sourceUri !in existingUris }
+            val artworkRepairs = existing.filter {
+                it.needsArtworkRepair() || (it.id in forcedRepairIds && it.artworkUri == null)
+            }
+            val totalWork = newItems.size + artworkRepairs.size
+
+            if (totalWork == 0) {
+                val done = ScanState.Done(added = 0, updated = 0, removed = 0)
+                scanState.value = done
+                return@withContext done
+            }
+
+            val completed = AtomicInteger(0)
+            val repaired = coroutineScope {
+                val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+                artworkRepairs.map { prior ->
+                    async {
+                        limiter.withPermit {
+                            val raw = prior.toRawScanItem(artworkUri = null)
+                            val repairedArtwork = embeddedTagReader.enrich(raw).artworkUri
+                            val didRepair = repairedArtwork != null
+                            if (didRepair) {
+                                songDao.update(prior.copy(artworkUri = repairedArtwork))
+                                prior.albumId?.let { albumDao.updateArtwork(it, repairedArtwork) }
+                            }
+                            scanState.value = ScanState.Scanning(
+                                scanned = completed.incrementAndGet(),
+                                total = totalWork,
+                            )
+                            didRepair
+                        }
+                    }
+                }.awaitAll().count { it }
+            }
+
+            if (newItems.isNotEmpty()) {
+                val indexed = index(newItems, removeMissing = false)
+                indexed.copy(updated = indexed.updated + repaired).also { scanState.value = it }
+            } else {
+                ScanState.Done(added = 0, updated = repaired, removed = 0)
+                    .also { scanState.value = it }
+            }
+        }
+
     suspend fun index(
         items: List<RawScanItem>,
         removeMissing: Boolean = true,
@@ -37,20 +116,30 @@ internal class LibraryIndexer @Inject constructor(
         val existing = songDao.observeAll().first()
         val existingById = existing.associateBy { it.id }
 
-        var added = 0
-        var updated = 0
-        val toUpsert = ArrayList<RawScanItem>(items.size)
-
-        items.forEachIndexed { index, raw ->
-            scanState.value = ScanState.Scanning(scanned = index + 1, total = items.size)
+        val candidates = items.mapNotNull { raw ->
             val prior = existingById[raw.id]
             val isNew = prior == null
-            val isChanged = prior != null && prior.changedBy(raw)
-            if (isNew || isChanged) {
-                val item = withGains(embeddedTagReader.enrich(raw))
-                if (isNew) added++ else updated++
-                toUpsert += item
-            }
+            val isChanged = prior != null &&
+                (prior.changedBy(raw) || prior.needsArtworkRepair())
+            if (isNew || isChanged) raw to isNew else null
+        }
+        val added = candidates.count { it.second }
+        val updated = candidates.size - added
+        val completed = AtomicInteger(0)
+        val toUpsert = coroutineScope {
+            val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+            candidates.map { (raw, _) ->
+                async {
+                    limiter.withPermit {
+                        val item = withGains(embeddedTagReader.enrich(raw))
+                        scanState.value = ScanState.Scanning(
+                            scanned = completed.incrementAndGet(),
+                            total = candidates.size,
+                        )
+                        item
+                    }
+                }
+            }.awaitAll()
         }
 
         if (toUpsert.isNotEmpty()) {
@@ -138,10 +227,36 @@ internal class LibraryIndexer @Inject constructor(
             sizeBytes != item.sizeBytes ||
             (artist == UNKNOWN_ARTIST && durationMs <= 0L)
 
+    private fun SongEntity.needsArtworkRepair(): Boolean {
+        val uri = artworkUri?.let(Uri::parse) ?: return false
+        if (uri.scheme != "file") return false
+        val path = uri.path ?: return true
+        val file = File(path)
+        val isLegacyCachePath = path.replace('\\', '/').contains("/cache/embedded_artwork/")
+        return isLegacyCachePath || !file.isFile || file.length() == 0L
+    }
+
+    private fun SongEntity.toRawScanItem(artworkUri: String?): RawScanItem = RawScanItem(
+        id = id,
+        title = title,
+        artist = artist,
+        album = album,
+        durationMs = durationMs,
+        trackNumber = trackNumber ?: 0,
+        year = year ?: 0,
+        sourceUri = mediaUri,
+        artworkUri = artworkUri,
+        dateModifiedSec = dateModifiedSec,
+        sizeBytes = sizeBytes,
+        trackGainDb = trackGainDb,
+        albumGainDb = albumGainDb,
+    )
+
     private fun String?.normalizedOrUnknown(fallback: String): String =
         this?.trim()?.takeIf { it.isNotEmpty() } ?: fallback
 
     private companion object {
+        const val MAX_PARALLEL_TAG_READS = 5
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
     }

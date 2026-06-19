@@ -44,6 +44,26 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val resolveCircuitBreaker = CircuitBreaker()
     private val streamCache = ConcurrentHashMap<String, StreamResult>()
 
+    private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
+        SEARCH_CACHE_CAP,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, List<RemoteTrack>>): Boolean =
+            size > SEARCH_CACHE_CAP
+    }
+
+    private fun searchCacheKey(query: String, limit: Int, strict: Boolean): String =
+        "${query.trim().lowercase()}#$limit#strict=$strict"
+
+    private fun cachedSearch(key: String): List<RemoteTrack>? = synchronized(searchCache) {
+        searchCache[key]
+    }
+
+    private fun putSearch(key: String, hits: List<RemoteTrack>) = synchronized(searchCache) {
+        searchCache[key] = hits
+    }
+
     private val resolveOrder: List<StreamExtractor> by lazy {
         extractors.sortedBy { ext ->
             when (ext.backend) {
@@ -72,12 +92,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return@flow
         }
 
+        val cacheKey = searchCacheKey(query, limit, settings.strictYouTubeSearchEnabled)
+        cachedSearch(cacheKey)?.let { cached ->
+            emit(InamiResult.Success(cached))
+            return@flow
+        }
+
         val hits = mutableListOf<RemoteTrack>()
         var lastError: Throwable? = null
 
         if (includeStreaming) {
             searchStreamingBackends(query, limit)
-                .onSuccess { hits += it }
+                .onSuccess {
+                    hits += applyStrictYouTubeSearch(
+                        query = query,
+                        tracks = it,
+                        enabled = settings.strictYouTubeSearchEnabled,
+                    )
+                }
                 .onFailure { lastError = it }
         }
         if (includeSoulseek) {
@@ -87,7 +119,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
         if (hits.isNotEmpty()) {
-            emit(InamiResult.Success(hits.distinctBy { it.backend.name + ":" + it.sourceId }))
+            val deduped = hits.distinctBy { it.backend.name + ":" + it.sourceId }
+            putSearch(cacheKey, deduped)
+            emit(InamiResult.Success(deduped))
         } else {
             emit(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
         }
@@ -305,8 +339,35 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
+        const val SEARCH_CACHE_CAP = 20
         val SOULSEEK_DISC_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
         val SOULSEEK_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
         val WHITESPACE_REGEX = Regex("""\s+""")
     }
 }
+
+internal fun applyStrictYouTubeSearch(
+    query: String,
+    tracks: List<RemoteTrack>,
+    enabled: Boolean,
+): List<RemoteTrack> {
+    if (!enabled) return tracks
+    val requiredTokens = SEARCH_TOKEN_REGEX.findAll(query.lowercase())
+        .map { it.value }
+        .toSet()
+    if (requiredTokens.isEmpty()) return tracks
+
+    var youtubeIndex = 0
+    return tracks.filter { track ->
+        if (track.backend == StreamSource.SOULSEEK) return@filter true
+        youtubeIndex++
+        if (youtubeIndex <= STRICT_SEARCH_FREE_RESULTS) return@filter true
+        val resultTokens = SEARCH_TOKEN_REGEX.findAll(
+            "${track.title} ${track.artist.orEmpty()}".lowercase(),
+        ).map { it.value }.toSet()
+        requiredTokens.all(resultTokens::contains)
+    }
+}
+
+private const val STRICT_SEARCH_FREE_RESULTS = 3
+private val SEARCH_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")

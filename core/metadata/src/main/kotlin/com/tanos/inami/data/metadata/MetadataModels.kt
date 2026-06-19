@@ -37,6 +37,14 @@ data class MetadataResult(
     val bandcampUrl: String? = null,
     val comments: List<SongComment> = emptyList(),
     val normalTrackDurationMs: Long? = null,
+    val missingFields: List<String> = emptyList(),
+    val sourceAttempts: List<MetadataSourceAttempt> = emptyList(),
+)
+
+data class MetadataSourceAttempt(
+    val service: String,
+    val worked: Boolean,
+    val detail: String,
 )
 
 data class MetadataDiff(

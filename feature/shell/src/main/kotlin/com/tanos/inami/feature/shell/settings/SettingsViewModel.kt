@@ -68,6 +68,9 @@ class SettingsViewModel @Inject constructor(
     private val _showEnrichModal = MutableStateFlow(false)
     val showEnrichModal: StateFlow<Boolean> = _showEnrichModal.asStateFlow()
 
+    private val _showBackupSheet = MutableStateFlow(false)
+    val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             _soulseekState.value = _soulseekState.value.copy(
@@ -146,6 +149,9 @@ class SettingsViewModel @Inject constructor(
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
 
+    fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }
+
     fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setDeezerArtistSearchEnabled(enabled) }
 
@@ -210,6 +216,26 @@ class SettingsViewModel @Inject constructor(
         _showEnrichModal.value = false
     }
 
+    fun exportSyncedLyrics() {
+        viewModelScope.launch {
+            _userMessage.value = runCatching { metadataRepository.exportCachedSyncedLyrics() }
+                .fold(
+                    onSuccess = { result ->
+                        if (result.syncedFound == 0) {
+                            "No cached synchronized lyrics were found."
+                        } else {
+                            buildString {
+                                append("Exported ${result.exported} of ${result.syncedFound} synchronized lyrics.")
+                                if (result.skipped > 0) append(" ${result.skipped} skipped by storage access.")
+                                if (result.failed > 0) append(" ${result.failed} failed.")
+                            }
+                        }
+                    },
+                    onFailure = { "Lyrics export failed: ${it.readableMessage()}" },
+                )
+        }
+    }
+
     fun setDownloadTreeUri(uri: String?) =
         launchUpdate { settingsRepository.setDownloadTreeUri(uri) }
 
@@ -226,10 +252,37 @@ class SettingsViewModel @Inject constructor(
         _userMessage.value = message
     }
 
-    /** Export the full local-first JSON backup to the SAF document the user just created. */
-    fun exportBackup(destDocumentUri: String) {
+    fun consumeUserMessage() {
+        _userMessage.value = null
+    }
+
+
+    fun openBackupSheet() {
+        _showBackupSheet.value = true
+    }
+
+    fun dismissBackupSheet() {
+        _showBackupSheet.value = false
+    }
+
+    fun exportBackup(
+        destDocumentUri: String,
+        includeSettings: Boolean,
+        includePlaylists: Boolean,
+        includeStats: Boolean,
+        includeMetadata: Boolean,
+    ) {
         viewModelScope.launch {
-            _userMessage.value = when (val result = syncRepository.exportBackup(destDocumentUri)) {
+            _showBackupSheet.value = false
+            _userMessage.value = when (
+                val result = syncRepository.exportBackup(
+                    destDocumentUri = destDocumentUri,
+                    includeSettings = includeSettings,
+                    includePlaylists = includePlaylists,
+                    includeStats = includeStats,
+                    includeMetadata = includeMetadata,
+                )
+            ) {
                 is InamiResult.Success -> "Library backup exported"
                 is InamiResult.Error -> "Export failed: ${result.throwable.message ?: "unknown error"}"
                 InamiResult.Loading -> null
@@ -241,16 +294,22 @@ class SettingsViewModel @Inject constructor(
     fun importBackup(srcDocumentUri: String) {
         viewModelScope.launch {
             _userMessage.value = when (val result = syncRepository.importBackup(srcDocumentUri)) {
-                is InamiResult.Success -> "Restored ${result.data} playlist(s)"
+                is InamiResult.Success -> {
+                    val r = result.data
+                    buildString {
+                        append("Import successful. ")
+                        if (r.settingsRestored) append("Settings restored. ")
+                        if (r.playlistsRestored > 0) append("${r.playlistsRestored} playlist(s) restored. ")
+                        if (r.statsRestored > 0) append("${r.statsRestored} stats restored. ")
+                        if (r.metadataRestored > 0) append("${r.metadataRestored} metadata items restored. ")
+                    }.trim()
+                }
                 is InamiResult.Error -> "Import failed: ${result.throwable.message ?: "unknown error"}"
                 InamiResult.Loading -> null
             }
         }
     }
 
-    fun consumeUserMessage() {
-        _userMessage.value = null
-    }
 
     private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }

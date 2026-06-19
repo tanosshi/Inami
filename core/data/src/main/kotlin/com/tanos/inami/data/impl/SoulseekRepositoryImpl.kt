@@ -5,8 +5,14 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekStreamCompletion
+import com.tanos.inami.data.SoulseekStreamHandle
+import com.tanos.inami.data.SoulseekStreamStatus
 import com.tanos.inami.data.internal.SoulseekCredentialStore
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.SoulseekDownloadResult
@@ -16,6 +22,13 @@ import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import com.tanos.inami.network.SoulseekClient
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +39,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val client: SoulseekClient,
     private val credentialStore: SoulseekCredentialStore,
     private val libraryRepository: LibraryRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
+    @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SoulseekRepository {
     override fun savedUsername(): String? = credentialStore.get()?.username
 
@@ -77,6 +92,109 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         runCatching { libraryRepository.addSafTree(tree) }
         Log.i(TAG, "Soulseek saved $sanitized to $libraryUri")
         return result.copy(filePath = libraryUri)
+    }
+
+    override fun streamDownload(
+        id: String,
+        item: SoulseekSearchItem,
+        destTreeUri: String?,
+    ): SoulseekStreamHandle {
+        val credentials = credentialStore.get()
+            ?: error("Log in to Soulseek before streaming")
+        val baseName = item.fileName.substringAfterLast('\\').substringAfterLast('/')
+        val sanitized = baseName.replace(ILLEGAL_NAME_CHARS, "_").ifBlank { "soulseek_stream" }
+        val cacheDir = File(context.cacheDir, "soulseek_stream").apply { mkdirs() }
+        val cacheFile = File(cacheDir, "$id-$sanitized")
+        runCatching { if (cacheFile.exists()) cacheFile.delete() }
+        val total = item.sizeBytes
+        val tree = destTreeUri?.takeIf { it.isNotBlank() }
+
+        val watermark = MutableStateFlow(0L)
+        val completion = MutableStateFlow<SoulseekStreamCompletion?>(null)
+        val handle = StreamHandle(id, cacheFile, total, watermark, completion)
+
+        val job = appScope.launch(ioDispatcher) {
+            val result = runCatching {
+                client.download(
+                    credentials.username,
+                    credentials.password,
+                    item,
+                    cacheFile,
+                ) { received, _ -> watermark.value = received }
+            }.getOrElse { error ->
+                completion.value = SoulseekStreamCompletion(
+                    status = SoulseekStreamStatus.FAILED,
+                    libraryUri = null,
+                    message = error.message ?: "Soulseek stream failed",
+                )
+                return@launch
+            }
+            if (!result.ok || !cacheFile.exists()) {
+                completion.value = SoulseekStreamCompletion(
+                    status = SoulseekStreamStatus.FAILED,
+                    libraryUri = null,
+                    message = result.message ?: "Soulseek stream failed",
+                )
+                return@launch
+            }
+            watermark.value = cacheFile.length()
+            val libraryUri = if (tree != null) {
+                runCatching { copyIntoTree(tree, cacheFile, sanitized) }.getOrNull()
+            } else {
+                val directory = context.getExternalFilesDir("SoulseekDownloads")
+                if (directory != null) {
+                    val finalFile = File(directory, sanitized)
+                    runCatching {
+                        finalFile.parentFile?.mkdirs()
+                        cacheFile.copyTo(finalFile, overwrite = true)
+                        finalFile.absolutePath
+                    }.getOrNull()
+                } else {
+                    null
+                }
+            }
+            if (libraryUri != null) {
+                MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
+                if (tree != null) runCatching { libraryRepository.addSafTree(tree) }
+                Log.i(TAG, "Soulseek stream saved $sanitized to $libraryUri")
+            }
+            completion.value = SoulseekStreamCompletion(
+                status = SoulseekStreamStatus.COMPLETED,
+                libraryUri = libraryUri,
+                message = null,
+            )
+        }
+        handle.attachJob(job)
+        return handle
+    }
+
+    private class StreamHandle(
+        override val id: String,
+        override val cacheFile: File,
+        override val total: Long,
+        private val watermarkFlow: MutableStateFlow<Long>,
+        private val completionFlow: MutableStateFlow<SoulseekStreamCompletion?>,
+    ) : SoulseekStreamHandle {
+        private var job: Job? = null
+
+        override val watermark: StateFlow<Long> = watermarkFlow.asStateFlow()
+
+        override val completion: StateFlow<SoulseekStreamCompletion?> = completionFlow.asStateFlow()
+
+        fun attachJob(value: Job) {
+            job = value
+        }
+
+        override fun cancel() {
+            job?.cancel()
+            if (completionFlow.value == null) {
+                completionFlow.value = SoulseekStreamCompletion(
+                    status = SoulseekStreamStatus.FAILED,
+                    libraryUri = null,
+                    message = "Cancelled",
+                )
+            }
+        }
     }
 
     private fun copyIntoTree(treeUri: String, cacheFile: File, name: String): String? {

@@ -19,6 +19,9 @@ interface MetadataCacheDao {
     @Query("SELECT EXISTS(SELECT 1 FROM metadata_cache WHERE songId = :songId AND enriched = 1)")
     suspend fun isEnriched(songId: Long): Boolean
 
+    @Query("UPDATE metadata_cache SET enriched = 0 WHERE songId IN (:songIds)")
+    suspend fun markNeedsEnrichment(songIds: List<Long>)
+
     @Query(
         """
         SELECT s.id FROM songs s

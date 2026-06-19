@@ -1,6 +1,5 @@
 package com.tanos.inami.data.metadata.fetchers
 
-import android.util.Base64
 import com.tanos.inami.data.metadata.DURATION_TOLERANCE_MS
 import com.tanos.inami.data.metadata.adjustOnlineLyrics
 import com.tanos.inami.data.metadata.cleanLyricsText
@@ -30,8 +29,22 @@ class LyricsFetcher(private val http: MetadataHttp) {
         playbackDurationMs: Long? = null,
         normalTrackDurationMs: Long? = null,
         onFirstResult: suspend (String) -> Unit = {},
-    ): String? = coroutineScope {
-        if (artist.isBlank() && track.isBlank()) return@coroutineScope null
+    ): String? = fetchDetailed(
+        artist = artist,
+        track = track,
+        playbackDurationMs = playbackDurationMs,
+        normalTrackDurationMs = normalTrackDurationMs,
+        onFirstResult = onFirstResult,
+    ).lyrics
+
+    suspend fun fetchDetailed(
+        artist: String,
+        track: String,
+        playbackDurationMs: Long? = null,
+        normalTrackDurationMs: Long? = null,
+        onFirstResult: suspend (String) -> Unit = {},
+    ): FetchedLyrics = coroutineScope {
+        if (artist.isBlank() && track.isBlank()) return@coroutineScope FetchedLyrics(null, emptyList())
         val ua = randomBrowserUserAgent()
         val shortenedArtist = artist.substringBefore(',').trim()
             .takeIf { it.isNotBlank() && it != artist.trim() }
@@ -89,7 +102,7 @@ class LyricsFetcher(private val http: MetadataHttp) {
             val selectableCandidates = completedCandidates
                 .filter { lastLyricsTimestampMs(it.lyrics) != null }
                 .ifEmpty { completedCandidates }
-            selectableCandidates.maxByOrNull { candidate ->
+            val best = selectableCandidates.maxByOrNull { candidate ->
                 candidate.score(
                     requestedTitle = track,
                     playbackDurationMs = playbackDurationMs,
@@ -97,14 +110,18 @@ class LyricsFetcher(private val http: MetadataHttp) {
                     consensusDurationMs = consensusDuration,
                     consensusLyricEndMs = consensusLyricEnd,
                 )
-            }?.let { best ->
+            }
+            best?.let {
                 val reference = best.durationMs
                     ?: playbackDurationMs?.takeIf { isSpeedVariant(best.title.orEmpty()) }
                     ?: normalTrackDurationMs
                     ?: consensusDuration
                 val uncertain = playbackDurationMs != null && reference == null && isSpeedVariant(track)
-                best.adjusted(playbackDurationMs, reference, track, uncertain)
-            }
+                FetchedLyrics(
+                    lyrics = best.adjusted(playbackDurationMs, reference, track, uncertain),
+                    providers = listOf(best.provider.label),
+                )
+            } ?: FetchedLyrics(null, emptyList())
         } finally {
             searches.forEach { it.result.cancel() }
         }
@@ -113,10 +130,8 @@ class LyricsFetcher(private val http: MetadataHttp) {
     private fun search(provider: Provider, artist: String, track: String, ua: String): LyricsCandidate? =
         when (provider) {
             Provider.LRCLIB -> getLrcLib(artist, track, ua)
-            Provider.MUSIXMATCH -> getMusixmatch(artist, track, ua)
             Provider.VOCADB -> getVocaDb(artist, track, ua)
             Provider.NETEASE -> getNetease(artist, track, ua)
-            Provider.QQ -> getQq(artist, track, ua)
         }
 
     private fun getLrcLib(artist: String, track: String, ua: String): LyricsCandidate? {
@@ -170,41 +185,6 @@ class LyricsFetcher(private val http: MetadataHttp) {
             durationMs = song.optLong("duration", 0L).takeIf { it > 0L },
             provider = Provider.NETEASE,
         )
-    }
-
-    private fun getQq(artist: String, track: String, ua: String): LyricsCandidate? {
-        val keyword = "$artist $track".trim()
-        if (keyword.isBlank()) return null
-        val referer = "https://y.qq.com/portal/player.html"
-        val searchUrl = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?format=json&p=1&n=1&w=${keyword.metaEncoded()}"
-        val searchData = http.getJson(searchUrl, mapOf("Referer" to referer, "User-Agent" to ua)) ?: return null
-        val song = searchData.optJSONObject("data")
-            ?.optJSONObject("song")
-            ?.optJSONArray("list")
-            ?.optJSONObject(0) ?: return null
-        val songMid = song.optStr("songmid") ?: return null
-        val now = System.currentTimeMillis()
-        val lyricUrl = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid=$songMid" +
-            "&pcachetime=$now&platform=yqq&hostUin=0&needNewCode=0&ct=20&cv=1878"
-        val text = http.getText(lyricUrl, mapOf("Referer" to referer, "User-Agent" to ua)) ?: return null
-        val jsonText = unwrapCallback(text)
-        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        val encoded = json.optStr("lyric") ?: return null
-        val decoded = runCatching {
-            String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
-        }.getOrNull() ?: return null
-        if (decoded.isBlank()) return null
-        return LyricsCandidate(
-            lyrics = decoded.cleanLyricsText(),
-            title = song.optStr("songname") ?: track,
-            durationMs = song.optLong("interval", 0L).takeIf { it > 0L }?.times(1_000L),
-            provider = Provider.QQ,
-        )
-    }
-
-    private fun unwrapCallback(text: String): String {
-        val match = Regex("callback\\((.*)\\)", RegexOption.DOT_MATCHES_ALL).find(text)
-        return match?.groupValues?.getOrNull(1) ?: text
     }
 
     private fun getVocaDb(artist: String, track: String, ua: String): LyricsCandidate? {
@@ -292,22 +272,10 @@ class LyricsFetcher(private val http: MetadataHttp) {
         )
     }
 
-    private fun getMusixmatch(artist: String, track: String, ua: String): LyricsCandidate? {
-        if (artist.isBlank() || track.isBlank()) return null
-        val url = "http://158.180.60.95/v2/full?artist=${artist.metaEncoded()}&track=${track.metaEncoded()}"
-        val json = http.getJson(url, mapOf("User-Agent" to ua)) ?: return null
-        val synced = json.optJSONObject("syncedLyrics")?.optStr("lyrics")
-        val unsynced = json.optJSONObject("unsyncedLyrics")?.optStr("lyrics")
-        val raw = synced ?: unsynced ?: return null
-        return LyricsCandidate(raw.cleanLyricsText(), track, null, Provider.MUSIXMATCH)
-    }
-
-    private enum class Provider {
-        LRCLIB,
-        MUSIXMATCH,
-        VOCADB,
-        NETEASE,
-        QQ,
+    private enum class Provider(val label: String) {
+        LRCLIB("LRCLIB"),
+        VOCADB("VocaDB"),
+        NETEASE("NetEase"),
     }
 
     private data class ProviderSearch(
@@ -351,9 +319,7 @@ class LyricsFetcher(private val http: MetadataHttp) {
             if (lastLyricsTimestampMs(lyrics) != null) score += 25.0
             score += when (provider) {
                 Provider.LRCLIB -> 5.0
-                Provider.MUSIXMATCH -> 4.0
                 Provider.NETEASE -> 3.0
-                Provider.QQ -> 2.0
                 Provider.VOCADB -> 1.0
             }
             durationMs?.let { duration ->
@@ -374,3 +340,8 @@ class LyricsFetcher(private val http: MetadataHttp) {
         }
     }
 }
+
+data class FetchedLyrics(
+    val lyrics: String?,
+    val providers: List<String>,
+)

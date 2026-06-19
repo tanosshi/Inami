@@ -15,5 +15,11 @@ interface SoulseekRepository {
 
     suspend fun download(item: SoulseekSearchItem, destTreeUri: String? = null): SoulseekDownloadResult
 
+    fun streamDownload(
+        id: String,
+        item: SoulseekSearchItem,
+        destTreeUri: String? = null,
+    ): SoulseekStreamHandle
+
     suspend fun rankMatches(artist: String, title: String, preferLossless: Boolean): SoulseekRanked
 }

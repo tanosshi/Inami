@@ -60,7 +60,8 @@ fun BatchEnrichmentSheet(
             Text(
                 text = "Auto-enrichment is now enabled. Would you like to scan and " +
                     "enrich your entire local library right now? This will use " +
-                    "network data to fetch high-quality tags and artwork.",
+                    "network data to fetch high-quality tags and artwork. You can minimize " +
+                    "Inami while it runs, progress will stay visible in a notification.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

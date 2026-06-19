@@ -28,5 +28,7 @@ interface PlayerController {
     /** Re-resolves the currently playing stream item (used to recover from an expired/403 CDN URL). */
     fun reResolveCurrentStream()
 
+    fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec)
+
     fun release()
 }

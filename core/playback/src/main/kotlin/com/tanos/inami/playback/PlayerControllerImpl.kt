@@ -2,6 +2,7 @@ package com.tanos.inami.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -104,7 +105,10 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun ensureConnected(onReady: (MediaController) -> Unit = {}) {
-        controller?.let { onReady(it); return }
+        controller?.let { c ->
+            if (Looper.myLooper() == Looper.getMainLooper()) onReady(c) else scope.launch { onReady(c) }
+            return
+        }
         pendingControllerActions += onReady
         if (connectJob?.isActive == true) return
         connectJob = scope.launch {
@@ -231,6 +235,23 @@ class PlayerControllerImpl @Inject constructor(
                 } finally {
                     reResolvingStream = false
                 }
+            }
+        }
+    }
+
+    override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec) {
+        ensureConnected { c ->
+            val index = c.currentMediaItemIndex
+            val current = c.currentMediaItem ?: return@ensureConnected
+            if (current.mediaId != mediaId) return@ensureConnected
+            val positionMs = c.currentPosition.coerceAtLeast(0L)
+            val wasPlaying = c.playWhenReady
+            val newItem = MediaItemMapper.fromSpec(spec)
+            if (index in 0 until c.mediaItemCount) {
+                c.replaceMediaItem(index, newItem)
+                c.seekTo(index, positionMs)
+                c.prepare()
+                if (wasPlaying) c.play()
             }
         }
     }
