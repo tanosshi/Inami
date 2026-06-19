@@ -61,6 +61,7 @@ enum class AppFont {
     AUTO,
     SYSTEM,
     DEFAULT_SANS,
+    GOOGLE_SANS,
     SPOTIFY_AVENIR_NEXT,
     YOUTUBE_ROBOTO,
     SAMSUNG_SANS,

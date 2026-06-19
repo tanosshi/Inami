@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BugReport
@@ -45,6 +47,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -304,7 +309,7 @@ fun SettingsScreen(
         item(key = "settings-intro") {
             SettingsIntroCard()
         }
-        settingsSection("UI preset") {
+        settingsSection("Personalisation") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -315,6 +320,7 @@ fun SettingsScreen(
             }
         }
         settingsSection("Theme") {
+            Text("App theme", style = MaterialTheme.typography.titleMedium)
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
             SwitchRow(
                 title = "Material You dynamic color",
@@ -343,7 +349,6 @@ fun SettingsScreen(
         }
 
         settingsSection("Appearance") {
-            Text("Font", style = MaterialTheme.typography.titleSmall)
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
             OutlinedButton(onClick = { showAnimationMenu = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Animation speeds")
@@ -691,28 +696,60 @@ fun SettingsScreen(
 
 @Composable
 private fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(AppFont.entries, key = { it.name }) { font ->
+    var expanded by remember { mutableStateOf(false) }
+    val options = AppFont.entries.filterNot { it == AppFont.DEFAULT_SANS }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            text = "Font Style",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.weight(1f),
+        )
+        Box {
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (font == selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = { onSelect(font) },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                onClick = { expanded = true },
             ) {
                 Text(
-                    text = when (font) {
-                        AppFont.AUTO -> "Automatic"
-                        AppFont.SYSTEM -> "System"
-                        AppFont.DEFAULT_SANS -> "Default Sans"
-                        AppFont.SPOTIFY_AVENIR_NEXT -> "Avenir Next"
-                        AppFont.YOUTUBE_ROBOTO -> "Roboto"
-                        AppFont.SAMSUNG_SANS -> "Samsung Sans"
-                    },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    text = appFontLabel(selected),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                options.forEach { font ->
+                    DropdownMenuItem(
+                        text = { Text(appFontLabel(font)) },
+                        leadingIcon = if (font == selected) {
+                            { Icon(Icons.Filled.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            onSelect(font)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+private fun appFontLabel(font: AppFont): String = when (font) {
+    AppFont.AUTO -> "Automatic"
+    AppFont.SYSTEM, AppFont.DEFAULT_SANS -> "System"
+    AppFont.GOOGLE_SANS -> "Google Sans"
+    AppFont.SPOTIFY_AVENIR_NEXT -> "Avenir Next"
+    AppFont.YOUTUBE_ROBOTO -> "Roboto"
+    AppFont.SAMSUNG_SANS -> "Samsung Sans"
 }
 
 internal val LocalSettingsSectionStyle =
@@ -729,63 +766,57 @@ private fun LazyListScope.settingsSection(
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    val style = LocalSettingsSectionStyle.current
-    if (style == UiPreset.SAMSUNG_MUSIC) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    content()
-                }
-            }
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(start = 4.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.size(32.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = settingsSectionIcon(title),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                Icon(
+                    imageVector = settingsSectionIcon(title),
+                    contentDescription = null,
+                    modifier = Modifier.size(26.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp,
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = settingsSectionDescription(title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            Row(
+                modifier = Modifier.padding(start = 52.dp),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 4.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     content()
@@ -880,7 +911,7 @@ private fun TabIndicatorStyleSelector(
 private fun SettingsIntroCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(
@@ -902,9 +933,9 @@ private fun SettingsIntroCard() {
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text("Make Inami yours", style = MaterialTheme.typography.titleMedium)
+                Text("Things have changed here", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Shape the look, playback, library and online services in one place.",
+                    "Getting cleaner and cleaner, Inami is entirely yours.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
@@ -914,7 +945,7 @@ private fun SettingsIntroCard() {
 }
 
 private fun settingsSectionIcon(title: String): ImageVector = when (title) {
-    "UI preset", "Appearance" -> Icons.Filled.Palette
+    "Personalisation", "Appearance" -> Icons.Filled.Palette
     "Theme" -> Icons.Filled.Tune
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
@@ -925,6 +956,21 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Backup & sync" -> Icons.Filled.Backup
     "Diagnostics" -> Icons.Filled.BugReport
     else -> Icons.Filled.Settings
+}
+
+private fun settingsSectionDescription(title: String): String = when (title) {
+    "Personalisation" -> "Choose the app layout and visual style"
+    "Theme" -> "Colours, light and dark mode, and accents"
+    "Appearance" -> "Fonts, motion, progress bars and layout"
+    "Playback" -> "Sleep timer and listening behaviour"
+    "Player" -> "Customise the now-playing controls"
+    "Library" -> "Music folders, metadata and lyrics"
+    "Last.fm" -> "Account and scrobbling preferences"
+    "Providers" -> "Online search and streaming services"
+    "Downloads" -> "Download source and storage location"
+    "Backup & sync" -> "Export or restore your local library data"
+    "Diagnostics" -> "Logs and troubleshooting information"
+    else -> "Manage $title settings"
 }
 
 @Composable
@@ -1183,30 +1229,112 @@ private fun SegmentRow(
 
 @Composable
 private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val entries = ThemeMode.entries
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemeModeCard(
+                mode = ThemeMode.LIGHT,
+                label = "Light mode",
+                selected = selected == ThemeMode.LIGHT,
+                modifier = Modifier.weight(1f),
+                onSelect = onSelect,
+            )
+            ThemeModeCard(
+                mode = ThemeMode.DARK,
+                label = "Dark mode",
+                selected = selected == ThemeMode.DARK,
+                modifier = Modifier.weight(1f),
+                onSelect = onSelect,
+            )
+        }
+        SwitchRow(
+            title = "Follow system theme",
+            subtitle = "Match your device's light or dark appearance.",
+            checked = selected == ThemeMode.SYSTEM,
+            onCheckedChange = { followSystem ->
+                onSelect(if (followSystem) ThemeMode.SYSTEM else ThemeMode.LIGHT)
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThemeModeCard(
+    mode: ThemeMode,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: (ThemeMode) -> Unit,
+) {
+    val isDark = mode == ThemeMode.DARK
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(entries, key = { it.name }) { mode ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (mode == selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = { onSelect(mode) },
-            ) {
-                Text(
-                    text = when (mode) {
-                        ThemeMode.SYSTEM -> "Follow system"
-                        ThemeMode.LIGHT -> "Light"
-                        ThemeMode.DARK -> "Dark"
-                    },
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .border(
+                    width = if (selected) 3.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(24.dp),
+                ),
+            shape = RoundedCornerShape(24.dp),
+            color = if (isDark) Color.Black else Color(0xFFFFF8F7),
+            onClick = { onSelect(mode) },
+        ) {
+            Box(modifier = Modifier.padding(18.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (isDark) Color(0xFFE3E3E7) else Color(0xFFDADDE0)),
+                        )
+                        Box(
+                            Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
+                                .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                                .background(if (isDark) Color(0xFFE3E3E7) else Color(0xFFDADDE0)),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(
+                                Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
+                                    .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
+                            )
+                            Box(
+                                Modifier.fillMaxWidth(0.55f).height(7.dp).clip(CircleShape)
+                                    .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
+                            )
+                        }
+                    }
+                }
+                if (selected) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.Center).size(44.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
             }
         }
+        Text(label, style = MaterialTheme.typography.titleMedium)
     }
 }
 

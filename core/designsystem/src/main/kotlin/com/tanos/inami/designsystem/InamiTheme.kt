@@ -129,6 +129,12 @@ private val YouTubeFamily = FontFamily(
     Font(R.font.ytm_roboto_medium, FontWeight.Medium),
     Font(R.font.ytm_roboto_bold, FontWeight.Bold),
 )
+private val GoogleSansFamily = FontFamily(
+    Font(R.font.google_sans_regular, FontWeight.Normal),
+    Font(R.font.google_sans_medium, FontWeight.Medium),
+    Font(R.font.google_sans_bold, FontWeight.SemiBold),
+    Font(R.font.google_sans_bold, FontWeight.Bold),
+)
 private val SamsungFamily = FontFamily(
     Font(R.font.samsung_sans_thin, FontWeight.Thin),
     Font(R.font.samsung_sans_thin, FontWeight.Light),
@@ -142,6 +148,7 @@ private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): 
     val family = when (font) {
         AppFont.SYSTEM -> FontFamily.Default
         AppFont.DEFAULT_SANS -> FontFamily.SansSerif
+        AppFont.GOOGLE_SANS -> GoogleSansFamily
         AppFont.SPOTIFY_AVENIR_NEXT -> SpotifyFamily
         AppFont.YOUTUBE_ROBOTO -> YouTubeFamily
         AppFont.SAMSUNG_SANS -> SamsungFamily
