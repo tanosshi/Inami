@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 java {
@@ -14,6 +15,7 @@ kotlin {
 dependencies {
     // Pure-JVM coroutines-core (the -android artifact is an AAR and cannot be consumed by a
     implementation(libs.coroutines.core)
+    implementation(libs.serialization.json)
 
     testImplementation(libs.junit4)
 }

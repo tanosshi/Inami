@@ -6,6 +6,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
@@ -18,6 +19,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,18 +45,21 @@ class SearchViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
+    private val soulseekController: SoulseekDownloadController,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
+    private var prefetchJob: Job? = null
 
     private val searchProviders = settingsRepository.observeSettings()
         .map { settings ->
             SearchProviders(
                 tracksEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
+                strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
             )
         }
         .distinctUntilChanged()
@@ -71,7 +76,7 @@ class SearchViewModel @Inject constructor(
             } else {
                 val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
                     if (providers.tracksEnabled) {
-                        streamingRepository.search(q)
+                        streamingRepository.search(q, TRACK_RESULT_LIMIT)
                     } else {
                         flowOf(InamiResult.Success(emptyList()))
                     }
@@ -157,6 +162,36 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            soulseekController.status.collect { status ->
+                if (status != null) {
+                    activityStatus.value = status
+                    soulseekController.consumeStatus()
+                }
+            }
+        }
+        viewModelScope.launch {
+            phase.collect { ph ->
+                prefetchJob?.cancel()
+                if (ph is SearchPhase.Results) {
+                    prefetchTopResults(ph.tracks)
+                }
+            }
+        }
+    }
+
+    private fun prefetchTopResults(tracks: List<RemoteTrack>) {
+        val targets = tracks
+            .asSequence()
+            .filter { it.backend != StreamSource.SOULSEEK }
+            .take(PRERESOLVE_COUNT)
+            .toList()
+        if (targets.isEmpty()) return
+        prefetchJob = viewModelScope.launch {
+            targets.forEach { track ->
+                launch { runCatching { streamingRepository.resolveToSpec(track) } }
+            }
+        }
     }
 
     fun onQueryChange(value: String) {
@@ -177,10 +212,32 @@ class SearchViewModel @Inject constructor(
 
     fun play(track: RemoteTrack) {
         if (track.backend == StreamSource.SOULSEEK) {
-            message.value = "Soulseek results are download-only."
+            streamSoulseek(track)
             return
         }
         resolveAndEnqueue(track, autoPlay = true)
+    }
+
+    private fun streamSoulseek(track: RemoteTrack) {
+        val item = track.soulseekItem
+        if (item == null) {
+            message.value = "Cannot stream \"${track.title}\": missing Soulseek result details"
+            return
+        }
+        if (track.sourceId in resolvingIds.value) return
+        resolvingIds.update { it + track.sourceId }
+        activityStatus.value = "Streaming \"${track.title}\" from Soulseek..."
+        viewModelScope.launch {
+            try {
+                soulseekController.streamItem(item, track.title, track.artist)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                message.value = "Couldn't stream \"${track.title}\": ${error.shortReason()}"
+            } finally {
+                resolvingIds.update { it - track.sourceId }
+            }
+        }
     }
 
     fun enqueue(track: RemoteTrack) {
@@ -297,6 +354,8 @@ class SearchViewModel @Inject constructor(
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
         const val ARTIST_RESULT_LIMIT = 3
+        const val TRACK_RESULT_LIMIT = 12
+        const val PRERESOLVE_COUNT = 5
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 45_000L
     }
@@ -304,5 +363,6 @@ class SearchViewModel @Inject constructor(
     private data class SearchProviders(
         val tracksEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
+        val strictYouTubeSearchEnabled: Boolean,
     )
 }

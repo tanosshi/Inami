@@ -198,7 +198,10 @@ private fun SwipeLinkedTabRow(
             TabIndicatorStyle.UNDERLINE -> Box(
                 Modifier
                     .align(Alignment.BottomStart)
-                    .offset(x = tabWidth * (pagerPosition + 0.5f) - 12.dp)
+                    .offset(
+                        x = tabWidth * (pagerPosition + 0.5f) - 12.dp,
+                        y = (-4).dp,
+                    )
                     .width(24.dp)
                     .height(3.dp)
                     .background(

@@ -3,8 +3,11 @@ package com.tanos.inami.feature.shell.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.EnrichmentLogEntry
+import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.ScanState
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,17 +23,19 @@ data class EnrichmentProgressUiState(
     val pending: List<Song> = emptyList(),
     val totalCount: Int = 0,
     val status: EnrichmentStatus = EnrichmentStatus.Idle,
-    val isExportingLyrics: Boolean = false,
-    val lyricsExportMessage: String? = null,
+    val logs: List<EnrichmentLogEntry> = emptyList(),
+    val retries: Map<Long, List<String>> = emptyMap(),
 )
 
 @HiltViewModel
 class EnrichmentProgressViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val metadataRepository: MetadataRepository,
+    libraryRepository: LibraryRepository,
 ) : ViewModel() {
 
-    private val lyricsExportState = MutableStateFlow(LyricsExportState())
+    val scanState: StateFlow<ScanState> = libraryRepository.observeScanState()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState.Idle)
 
     private val enrichmentState = combine(
         metadataRepository.observeSongsNeedingEnrichment(),
@@ -46,15 +51,18 @@ class EnrichmentProgressViewModel @Inject constructor(
         )
     }
 
+    private val diagnostics = combine(
+        metadataRepository.observeEnrichmentLogs(),
+        metadataRepository.observeEnrichmentRetries(),
+    ) { logs, retries -> logs to retries }
+
     val uiState: StateFlow<EnrichmentProgressUiState> = combine(
         enrichmentState,
-        lyricsExportState,
-    ) { enrichment, export ->
-        enrichment.copy(
-            isExportingLyrics = export.isExporting,
-            lyricsExportMessage = export.message,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
+        diagnostics,
+    ) { enrichment, diagnostics ->
+        enrichment.copy(logs = diagnostics.first, retries = diagnostics.second)
+    }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
 
     fun skipCurrent() {
         metadataRepository.skipCurrent()
@@ -68,34 +76,8 @@ class EnrichmentProgressViewModel @Inject constructor(
         metadataRepository.restartEnrichment()
     }
 
-    fun exportSyncedLyrics() {
-        if (lyricsExportState.value.isExporting) return
-        viewModelScope.launch {
-            lyricsExportState.value = LyricsExportState(isExporting = true)
-            lyricsExportState.value = runCatching {
-                metadataRepository.exportCachedSyncedLyrics()
-            }.fold(
-                onSuccess = { result ->
-                    val message = if (result.syncedFound == 0) {
-                        "No cached synchronized lyrics were found."
-                    } else {
-                        buildString {
-                            append("Exported ${result.exported} of ${result.syncedFound} synchronized lyrics.")
-                            if (result.skipped > 0) append(" ${result.skipped} skipped by storage access.")
-                            if (result.failed > 0) append(" ${result.failed} failed.")
-                        }
-                    }
-                    LyricsExportState(message = message)
-                },
-                onFailure = { error ->
-                    LyricsExportState(message = "Lyrics export failed: ${error.message ?: "unknown error"}")
-                },
-            )
-        }
+    fun retryAllFailed() {
+        viewModelScope.launch { metadataRepository.retryFailedEnrichment() }
     }
 
-    private data class LyricsExportState(
-        val isExporting: Boolean = false,
-        val message: String? = null,
-    )
 }

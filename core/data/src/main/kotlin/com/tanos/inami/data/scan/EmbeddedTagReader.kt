@@ -64,7 +64,7 @@ internal class EmbeddedTagReader @Inject constructor(
     private fun extractEmbeddedArt(retriever: MediaMetadataRetriever, sourceUri: String): String? {
         val bytes = retriever.embeddedPicture ?: return null
         return runCatching {
-            val dir = File(context.cacheDir, "embedded_artwork").apply { mkdirs() }
+            val dir = File(context.filesDir, "embedded_artwork").apply { mkdirs() }
             val file = File(dir, "art_${sourceUri.hashCode().toLong().absoluteValue}.jpg")
             if (!file.exists() || file.length() == 0L) file.writeBytes(bytes)
             Uri.fromFile(file).toString()

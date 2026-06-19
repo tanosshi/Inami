@@ -37,6 +37,9 @@ internal class SettingsDataStore(
     val ignoredSafTrees: Flow<Set<String>> =
         dataStore.data.map { it[Keys.IGNORED_SAF_TREES] ?: emptySet() }
 
+    val debugCorruptedSongIds: Flow<Set<String>> =
+        dataStore.data.map { it[Keys.DEBUG_CORRUPTED_SONG_IDS] ?: emptySet() }
+
     val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
     }
@@ -101,6 +104,7 @@ internal class SettingsDataStore(
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
+        fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
         fun setDeezerArtistSearchEnabled(enabled: Boolean) {
             prefs[Keys.DEEZER_ARTIST_SEARCH_ENABLED] = enabled
         }
@@ -114,6 +118,7 @@ internal class SettingsDataStore(
         fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
         fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
         fun setIgnoredSafTrees(trees: Set<String>) { prefs[Keys.IGNORED_SAF_TREES] = trees }
+        fun setDebugCorruptedSongIds(ids: Set<String>) { prefs[Keys.DEBUG_CORRUPTED_SONG_IDS] = ids }
     }
 
     private object Keys {
@@ -143,6 +148,7 @@ internal class SettingsDataStore(
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
+        val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
@@ -151,6 +157,7 @@ internal class SettingsDataStore(
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
         val IGNORED_SAF_TREES = stringSetPreferencesKey("ignored_saf_trees")
+        val DEBUG_CORRUPTED_SONG_IDS = stringSetPreferencesKey("debug_corrupted_song_ids")
         val UI_PRESET = stringPreferencesKey("ui_preset")
         val APP_FONT = stringPreferencesKey("app_font")
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
@@ -176,7 +183,7 @@ internal class SettingsDataStore(
             appDisplayNameOverride = this[Keys.APP_NAME],
             uiPreset = enumOrDefault(this[Keys.UI_PRESET], defaults.uiPreset),
             appFont = when (val savedFont = this[Keys.APP_FONT]) {
-                "SPOTIFY_CIRCULAR" -> AppFont.SPOTIFY_AVENIR_NEXT
+                "SPOTIFY_CIRCULAR" -> AppFont.SPOTIFY_CIRCULAR
                 "SAMSUNG_ONE" -> AppFont.SAMSUNG_SANS
                 else -> enumOrDefault(savedFont, defaults.appFont)
             },
@@ -217,6 +224,8 @@ internal class SettingsDataStore(
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
+            strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
+                ?: defaults.strictYouTubeSearchEnabled,
             deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]
                 ?: defaults.deezerArtistSearchEnabled,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,

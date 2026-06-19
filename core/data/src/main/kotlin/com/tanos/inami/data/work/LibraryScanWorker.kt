@@ -28,10 +28,24 @@ internal class LibraryScanWorker @AssistedInject constructor(
             runCatching { ScanSource.valueOf(it) }.getOrNull()
         }
 
-        // Surface the discovery phase immediately — walking a big SAF tree can take a while before
-        indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
-
         val ignoredTrees = settingsStore.ignoredSafTrees.first()
+        val quickLaunch = inputData.getBoolean(KEY_QUICK_LAUNCH, false)
+        if (quickLaunch) {
+            val journaledIds = settingsStore.debugCorruptedSongIds.first()
+                .mapNotNullTo(mutableSetOf()) { it.toLongOrNull() }
+            val repairIds = journaledIds + indexer.findLegacyDebugCorruption()
+            val safItems = if (indexer.requiresSafRecovery(repairIds)) {
+                indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(0, repairIds.size)
+                safScanner.scan(settingsStore.safTrees.first(), ignoredTrees)
+            } else {
+                emptyList()
+            }
+            indexer.refreshOnLaunch(mediaStoreScanner.scan(ignoredTrees) + safItems, repairIds)
+            settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
+            return@runCatching Result.success()
+        }
+
+        indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
         val items = buildList {
             if (source == null || source == ScanSource.MEDIA_STORE) {
                 addAll(mediaStoreScanner.scan(ignoredTrees))
@@ -41,7 +55,8 @@ internal class LibraryScanWorker @AssistedInject constructor(
                 if (trees.isNotEmpty()) addAll(safScanner.scan(trees, ignoredTrees))
             }
         }
-        indexer.index(items)
+        val removeMissing = inputData.getBoolean(KEY_REMOVE_MISSING, true)
+        indexer.index(items, removeMissing = removeMissing)
         Result.success()
     }.getOrElse {
         indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.message ?: "Scan failed")
@@ -51,6 +66,8 @@ internal class LibraryScanWorker @AssistedInject constructor(
 
     companion object {
         const val KEY_SOURCE = "scan_source"
+        const val KEY_REMOVE_MISSING = "remove_missing"
+        const val KEY_QUICK_LAUNCH = "quick_launch"
         const val UNIQUE_PERIODIC = "inami_library_periodic_scan"
         const val UNIQUE_ONE_SHOT = "inami_library_oneshot_scan"
     }

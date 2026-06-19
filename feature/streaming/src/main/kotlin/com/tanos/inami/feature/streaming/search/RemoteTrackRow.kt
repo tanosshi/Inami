@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,12 +49,13 @@ fun RemoteTrackRow(
     showBackendBadge: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val streamable = track.backend != StreamSource.SOULSEEK
+    val isSoulseek = track.backend == StreamSource.SOULSEEK
+    val streamable = !isSoulseek
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = !isResolving && streamable, onClick = onPlay)
+            .clickable(enabled = !isResolving, onClick = onPlay)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { contentDescription = "${track.title} by ${track.artist ?: "Unknown artist"}" },
         verticalAlignment = Alignment.CenterVertically,
@@ -126,6 +128,11 @@ fun RemoteTrackRow(
                         onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
                     )
                 } else {
+                    DropdownMenuItem(
+                        text = { Text("Stream now") },
+                        leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                        onClick = { menuExpanded = false; onPlay() },
+                    )
                     DropdownMenuItem(
                         text = { Text("Download from Soulseek") },
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },

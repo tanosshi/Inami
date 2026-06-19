@@ -14,6 +14,8 @@ import com.tanos.inami.model.UiPreset
 @Composable
 fun InamiAppContent(
     modifier: Modifier = Modifier,
+    notificationAction: String? = null,
+    onNotificationActionConsumed: () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
 ) {
     val settings by appViewModel.settings.collectAsStateWithLifecycle()
@@ -43,6 +45,8 @@ fun InamiAppContent(
     InamiTheme(settings = themedSettings) {
         InamiShell(
             settings = settings,
+            notificationAction = notificationAction,
+            onNotificationActionConsumed = onNotificationActionConsumed,
             modifier = modifier.fillMaxSize(),
         )
     }

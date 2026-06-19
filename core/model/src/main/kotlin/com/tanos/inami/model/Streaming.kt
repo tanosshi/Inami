@@ -1,5 +1,8 @@
 package com.tanos.inami.model
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 enum class StreamSource {
     YT_DLP,
     NEWPIPE,
@@ -40,6 +43,7 @@ sealed interface ResolveError {
     data object AllBackendsExhausted : ResolveError
 }
 
+@Serializable
 enum class DownloadFormat(val ytArg: String) {
     MP3("mp3"),
     FLAC("flac"),

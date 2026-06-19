@@ -55,10 +55,16 @@ class InamiMediaSourceFactory(
                 key.removePrefix(HEADER_PREFIX) to (mediaItem.requestMetadata.extras?.getString(key) ?: "")
             }
         if (!headers.isNullOrEmpty()) httpFactory.setDefaultRequestProperties(headers)
+        if (isLoopback(mediaItem)) return httpFactory
         return CacheDataSource.Factory()
             .setCache(streamCache)
             .setUpstreamDataSourceFactory(httpFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    }
+
+    private fun isLoopback(mediaItem: MediaItem): Boolean {
+        val host = mediaItem.localConfiguration?.uri?.host ?: return false
+        return host == "127.0.0.1" || host == "localhost"
     }
 
     companion object {

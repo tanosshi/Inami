@@ -7,6 +7,7 @@ import com.tanos.inami.data.metadata.fetchers.ArtistRelationsFetcher
 import com.tanos.inami.data.metadata.fetchers.ArtworkFetcher
 import com.tanos.inami.data.metadata.fetchers.ArtworkResult
 import com.tanos.inami.data.metadata.fetchers.GenresFetcher
+import com.tanos.inami.data.metadata.fetchers.FetchedLyrics
 import com.tanos.inami.data.metadata.fetchers.ListenersFetcher
 import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
@@ -77,6 +78,7 @@ class MetadataFetcher(
         input: MetadataInput,
         onProgress: (String) -> Unit = {},
     ): MetadataResult = withContext(Dispatchers.IO) {
+        val httpCheckpoint = http.checkpoint()
         val notes = mutableListOf<String>()
         val sources = mutableListOf<String>()
         var title = input.title.cleanTitle()
@@ -177,7 +179,7 @@ class MetadataFetcher(
                 }
             }
             val lyricsDeferred = async {
-                lyricsFetcher.fetch(
+                lyricsFetcher.fetchDetailed(
                     artist = resolvedArtist,
                     track = resolvedTitle,
                     playbackDurationMs = input.durationMs,
@@ -208,7 +210,9 @@ class MetadataFetcher(
         parallel.artwork.source?.let { if (it !in sources) sources += it }
         if (releaseDate == null) releaseDate = parallel.artwork.releaseDate
 
-        val lyrics = parallel.lyrics?.also { sources += "Lyrics (LRCLIB/Musixmatch/VocaDB/NetEase/QQ)" }
+        val lyrics = parallel.lyrics.lyrics?.also {
+            sources += "Lyrics (${parallel.lyrics.providers.joinToString()})"
+        }
 
         var listeners = parallel.listeners
         var trackSmallInfo: String? = null
@@ -242,6 +246,33 @@ class MetadataFetcher(
         val artistCountry = fetchArtistCountry(artist)
         if (artistCountry != null) sources += "MusicBrainz artist country"
 
+        val requestFailures = http.failuresSince(httpCheckpoint)
+        val lastFmFailures = requestFailures.filter { it.isLastFm }
+        if (lastFmFailures.isNotEmpty()) {
+            notes += LAST_FM_RETRY_NOTE
+        }
+        val failedServices = requestFailures.map { failure ->
+            val (service, field) = failure.url.serviceAndField()
+            SourceFailure(service, field, failure.message ?: failure.kind.name.lowercase())
+        }.distinctBy { Triple(it.service, it.field, it.detail) }
+
+        val missingFields = buildList {
+            if (lyrics == null && failedServices.any { it.field == "lyrics" }) add("lyrics")
+            if (artworkUrl == null && failedServices.any { it.field == "artwork" }) add("artwork")
+            if (parallel.genres.genres.isEmpty() && failedServices.any { it.field == "genres" }) add("genres")
+            if (artistImage.imageUrl == null && failedServices.any { it.field == "artist image" }) add("artist image")
+            if (listeners == null && failedServices.any { it.field == "listeners" }) add("listeners")
+        }
+        if (missingFields.isNotEmpty()) notes += DEFERRED_SOURCE_RETRY_NOTE
+        val sourceAttempts = buildList {
+            sources.distinct().forEach { source ->
+                add(MetadataSourceAttempt(source, true, "worked"))
+            }
+            failedServices.forEach { failure ->
+                add(MetadataSourceAttempt(failure.service, false, "${failure.field}: ${failure.detail}"))
+            }
+        }
+
         val popularity: Double? = listeners?.takeIf { it > 1 }?.let { it.toDouble() / 1000.0 }
 
         MetadataResult(
@@ -267,7 +298,14 @@ class MetadataFetcher(
             bandcampUrl = relations.bandcampUrl,
             comments = comments,
             normalTrackDurationMs = normalTrackDurationMs,
+            missingFields = missingFields,
+            sourceAttempts = sourceAttempts,
         )
+    }
+
+    companion object {
+        const val LAST_FM_RETRY_NOTE = "Last.fm source unavailable; retry after batch cooldown."
+        const val DEFERRED_SOURCE_RETRY_NOTE = "Some metadata sources were unavailable; retry after batch cooldown."
     }
 
     private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {
@@ -290,10 +328,36 @@ class MetadataFetcher(
     }
 }
 
+private data class SourceFailure(val service: String, val field: String, val detail: String)
+
+private fun String.serviceAndField(): Pair<String, String> {
+    val value = lowercase()
+    return when {
+        "lrclib" in value -> "LRCLIB" to "lyrics"
+        "music.163.com" in value -> "NetEase" to "lyrics"
+        "vocadb" in value -> "VocaDB" to "lyrics"
+        "itunes.apple.com" in value && "entity=album" in value -> "iTunes" to "artwork"
+        "itunes.apple.com" in value -> "iTunes" to "track metadata"
+        "bandcamp.com/album" in value -> "Bandcamp" to "artwork"
+        "artist.gettoptags" in value -> "Last.fm" to "genres"
+        "track.getinfo" in value -> "Last.fm" to "track details"
+        "last.fm" in value && "shoutbox" in value -> "Last.fm" to "comments"
+        "last.fm" in value || "audioscrobbler" in value -> "Last.fm" to "listeners"
+        "musicbrainz.org" in value -> "MusicBrainz" to "artist metadata"
+        "wikidata.org" in value || "wikimedia.org" in value -> "Wikimedia" to "artist image"
+        "tumblr.com" in value -> "Tumblr" to "artist image"
+        else -> substringAfter("://").substringBefore('/').ifBlank { "Metadata provider" } to "metadata"
+    }
+}
+
+open class MetadataEnrichmentException(message: String) : Exception(message)
+class MetadataNetworkException : MetadataEnrichmentException("No internet connection")
+class MetadataOverloadedException : MetadataEnrichmentException("Metadata provider overloaded")
+
 private data class ParallelResults(
     val genres: com.tanos.inami.data.metadata.fetchers.GenresOutcome,
     val artwork: ArtworkResult,
-    val lyrics: String?,
+    val lyrics: FetchedLyrics,
     val listeners: Long?,
     val trackInfo: com.tanos.inami.data.metadata.fetchers.TrackInfo?,
     val relations: com.tanos.inami.data.metadata.fetchers.ArtistRelations,

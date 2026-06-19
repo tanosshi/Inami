@@ -69,6 +69,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
+    override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
+        store.edit { it.setStrictYouTubeSearchEnabled(enabled) }
     override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         store.edit { it.setDeezerArtistSearchEnabled(enabled) }
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =

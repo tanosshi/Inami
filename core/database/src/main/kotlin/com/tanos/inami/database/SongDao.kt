@@ -16,6 +16,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE isDeleted = 0 ORDER BY title COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM songs WHERE isDeleted = 0")
+    suspend fun getAllActive(): List<SongEntity>
+
     @Query("SELECT * FROM songs WHERE id = :songId")
     fun observeById(songId: Long): Flow<SongEntity?>
 

@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.MetadataSourceAttempt
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.Flow
@@ -12,11 +13,23 @@ sealed interface EnrichmentStatus {
     data class Processing(
         val song: Song,
         val step: String,
+        val completed: Int = 0,
+        val total: Int = 0,
     ) : EnrichmentStatus
+    data class Paused(val reason: String = "Paused by you") : EnrichmentStatus
+    data class Waiting(val reason: String, val resumesAtMillis: Long) : EnrichmentStatus
+    data class Failed(val message: String) : EnrichmentStatus
+    data class Completed(val enriched: Int, val failed: Int) : EnrichmentStatus
 }
 
 interface MetadataRepository {
-    suspend fun enrich(songId: Long, input: MetadataInput): Pair<MetadataResult, List<MetadataDiff>>
+    suspend fun enrich(
+        songId: Long,
+        input: MetadataInput,
+        batchCompleted: Int = 0,
+        batchTotal: Int = 0,
+        onProgress: (Song, String) -> Unit = { _, _ -> },
+    ): Pair<MetadataResult, List<MetadataDiff>>
 
     fun observe(songId: Long): Flow<MetadataResult?>
 
@@ -44,6 +57,23 @@ interface MetadataRepository {
 
     fun restartEnrichment()
 
+    fun updateEnrichmentStatus(status: EnrichmentStatus)
+
+    fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>>
+
+    fun observeEnrichmentRetries(): Flow<Map<Long, List<String>>>
+
+    fun recordEnrichmentDiagnostics(
+        songId: Long,
+        title: String,
+        attempts: List<MetadataSourceAttempt>,
+        missingFields: List<String>,
+    )
+
+    fun clearEnrichmentDiagnostics()
+
+    suspend fun retryFailedEnrichment()
+
     suspend fun exportCachedSyncedLyrics(): LyricsExportSummary
 }
 
@@ -52,4 +82,12 @@ data class LyricsExportSummary(
     val exported: Int,
     val skipped: Int,
     val failed: Int,
+)
+
+class SkipEnrichmentException : Exception("Song skipped")
+
+data class EnrichmentLogEntry(
+    val timestampMillis: Long,
+    val message: String,
+    val isError: Boolean,
 )

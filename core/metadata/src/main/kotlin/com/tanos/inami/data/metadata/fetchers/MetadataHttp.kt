@@ -4,6 +4,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicLong
 
 private val RANDOM_USER_AGENTS = listOf(
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -16,6 +19,14 @@ private val RANDOM_USER_AGENTS = listOf(
 fun randomBrowserUserAgent(): String = RANDOM_USER_AGENTS.random()
 
 class MetadataHttp(private val client: OkHttpClient) {
+
+    private val failureSequence = AtomicLong(0)
+    private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
+
+    fun checkpoint(): Long = failureSequence.get()
+
+    fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> =
+        failures.filter { it.sequence > checkpoint }
 
     fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject? {
         val body = getText(url, headers) ?: return null
@@ -30,24 +41,73 @@ class MetadataHttp(private val client: OkHttpClient) {
     fun getText(url: String, headers: Map<String, String> = emptyMap()): String? {
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
-        return runCatching {
+        return try {
             client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
+                if (!response.isSuccessful) {
+                    if (response.code == 429 || response.code in 500..599) {
+                        recordFailure(url, MetadataHttpFailureKind.OVERLOADED, "HTTP ${response.code}")
+                    }
+                    return null
+                }
                 response.body?.string()
             }
-        }.getOrNull()
+        } catch (error: IOException) {
+            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
+            null
+        } catch (error: RuntimeException) {
+            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
+            null
+        }
     }
 
     fun finalUrl(url: String, headers: Map<String, String> = emptyMap()): String? {
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
-        return runCatching {
+        return try {
             client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
+                if (!response.isSuccessful) {
+                    if (response.code == 429 || response.code in 500..599) {
+                        recordFailure(url, MetadataHttpFailureKind.OVERLOADED, "HTTP ${response.code}")
+                    }
+                    return null
+                }
                 response.request.url.toString()
             }
-        }.getOrNull()
+        } catch (error: IOException) {
+            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
+            null
+        } catch (error: RuntimeException) {
+            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
+            null
+        }
     }
+
+    private fun recordFailure(url: String, kind: MetadataHttpFailureKind, message: String?) {
+        failures += MetadataHttpFailure(
+            sequence = failureSequence.incrementAndGet(),
+            url = url,
+            kind = kind,
+            message = message,
+        )
+        while (failures.size > MAX_RECORDED_FAILURES) failures.poll()
+    }
+
+    private companion object {
+        const val MAX_RECORDED_FAILURES = 200
+    }
+}
+
+enum class MetadataHttpFailureKind { NETWORK, OVERLOADED, HTTP, OTHER }
+
+data class MetadataHttpFailure(
+    val sequence: Long,
+    val url: String,
+    val kind: MetadataHttpFailureKind,
+    val message: String?,
+) {
+    val isLastFm: Boolean
+        get() = url.contains("last.fm", ignoreCase = true) ||
+            url.contains("audioscrobbler.com", ignoreCase = true)
 }
 
 fun JSONObject.optStr(name: String): String? =

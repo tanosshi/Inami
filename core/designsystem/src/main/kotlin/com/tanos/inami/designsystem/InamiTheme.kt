@@ -117,12 +117,18 @@ fun InamiTheme(
     content = content,
 )
 
-private val SpotifyFamily = FontFamily(
+private val AvenirNextFamily = FontFamily(
     // Spotify's extracted UI uses Demi Bold as its primary face.
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Normal),
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Medium),
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.SemiBold),
     Font(R.font.spotify_avenir_next_bold, FontWeight.Bold),
+)
+private val CircularFamily = FontFamily(
+    Font(R.font.circular_std_book, FontWeight.Normal),
+    Font(R.font.circular_std_book, FontWeight.Medium),
+    Font(R.font.circular_std_bold, FontWeight.SemiBold),
+    Font(R.font.circular_std_bold, FontWeight.Bold),
 )
 private val YouTubeFamily = FontFamily(
     Font(R.font.ytm_roboto_regular, FontWeight.Normal),
@@ -149,11 +155,12 @@ private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): 
         AppFont.SYSTEM -> FontFamily.Default
         AppFont.DEFAULT_SANS -> FontFamily.SansSerif
         AppFont.GOOGLE_SANS -> GoogleSansFamily
-        AppFont.SPOTIFY_AVENIR_NEXT -> SpotifyFamily
+        AppFont.SPOTIFY_AVENIR_NEXT -> AvenirNextFamily
+        AppFont.SPOTIFY_CIRCULAR -> CircularFamily
         AppFont.YOUTUBE_ROBOTO -> YouTubeFamily
         AppFont.SAMSUNG_SANS -> SamsungFamily
         AppFont.AUTO -> when (uiPreset) {
-            UiPreset.SPOTIFY -> SpotifyFamily
+            UiPreset.SPOTIFY -> CircularFamily
             UiPreset.YOUTUBE_MUSIC -> YouTubeFamily
             UiPreset.SAMSUNG_MUSIC -> SamsungFamily
             UiPreset.DEFAULT -> FontFamily.Default

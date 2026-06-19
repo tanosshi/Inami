@@ -145,6 +145,7 @@ class LyricsViewModelTest {
         override fun setFavorite(mediaId: Long, favorite: Boolean) = Unit
         override fun enqueueResolved(spec: MediaItemSpec) = Unit
         override fun reResolveCurrentStream() = Unit
+        override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec) = Unit
         override fun release() = Unit
     }
 
@@ -188,6 +189,7 @@ class LyricsViewModelTest {
         override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = Unit
         override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setStreamingEnabled(enabled: Boolean) = Unit
+        override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
         override suspend fun setSoulseekUsername(username: String) = Unit

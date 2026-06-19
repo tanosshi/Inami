@@ -1,19 +1,26 @@
 package com.tanos.inami.data
 
 import android.util.Log
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import dagger.Lazy
@@ -33,7 +40,14 @@ class SoulseekDownloadController @Inject constructor(
     private val downloads: DownloadRepository,
     private val settings: SettingsRepository,
     private val itunesLookup: ItunesLookup,
+    private val streamServer: SoulseekStreamServer,
+    private val player: Lazy<PlayerController>,
+    @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
+    private val streamCounter = AtomicLong(0L)
+    private var activeStreamId: String? = null
+    private var activeHandle: SoulseekStreamHandle? = null
+    private var completionJob: Job? = null
     private val _picker = MutableStateFlow<SoulseekPickerState?>(null)
     val picker: StateFlow<SoulseekPickerState?> = _picker.asStateFlow()
 
@@ -47,6 +61,72 @@ class SoulseekDownloadController @Inject constructor(
     fun dismiss() {
         _picker.value = null
     }
+    suspend fun streamItem(item: SoulseekSearchItem, title: String, artist: String?) {
+        if (item.username.isBlank() || item.fileName.isBlank()) {
+            _status.value = "Cannot stream: missing Soulseek result details"
+            return
+        }
+        stopStream()
+        val destTreeUri = settings.observeSettings().first().downloadTreeUri
+        val id = "slstream-${streamCounter.incrementAndGet()}"
+        val handle = runCatching { soulseek.get().streamDownload(id, item, destTreeUri) }
+            .getOrElse { error ->
+                _status.value = "Soulseek stream failed: ${error.message ?: "error"}"
+                return
+            }
+        val url = streamServer.register(handle)
+        activeStreamId = id
+        activeHandle = handle
+        val spec = MediaItemSpec(
+            id = id,
+            uri = url,
+            title = title,
+            artist = artist.orEmpty(),
+            artworkUri = null,
+            source = SongSource.STREAM,
+            sourceBackend = StreamSource.SOULSEEK.name,
+        )
+        _status.value = "Streaming \"$title\" from Soulseek..."
+        player.get().setQueue(listOf(spec), startIndex = 0)
+        player.get().play()
+        completionJob = appScope.launch {
+            val result = handle.completion
+                .first { it != null }!!
+            when (result.status) {
+                SoulseekStreamStatus.COMPLETED -> {
+                    if (activeStreamId == id) {
+                        val finalUri = result.libraryUri ?: handle.cacheFile.toUri()
+                        val finalSpec = spec.copy(
+                            uri = finalUri,
+                            source = SongSource.LOCAL,
+                            sourceBackend = null,
+                        )
+                        player.get().replaceCurrentIfStream(id, finalSpec)
+                        _status.value = "Saved \"$title\" from Soulseek"
+                    }
+                }
+                SoulseekStreamStatus.FAILED -> {
+                    if (activeStreamId == id) {
+                        _status.value = "Soulseek stream failed: ${result.message ?: "error"}"
+                    }
+                }
+                SoulseekStreamStatus.DOWNLOADING -> Unit
+            }
+            streamServer.unregister(id)
+        }
+    }
+
+    fun stopStream() {
+        completionJob?.cancel()
+        completionJob = null
+        activeHandle?.cancel()
+        activeStreamId?.let { streamServer.unregister(it) }
+        activeHandle = null
+        activeStreamId = null
+    }
+
+    private fun java.io.File.toUri(): String = android.net.Uri.fromFile(this).toString()
+
 
     suspend fun startDownload(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
         val current = settings.observeSettings().first()

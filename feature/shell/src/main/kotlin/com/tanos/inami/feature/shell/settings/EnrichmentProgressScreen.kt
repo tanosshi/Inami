@@ -1,27 +1,48 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Pending
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.filled.Cached
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Pending
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -38,15 +60,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.model.Song
+import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,69 +86,88 @@ fun EnrichmentProgressScreen(
     viewModel: EnrichmentProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isRunning = state.status is EnrichmentStatus.Processing || state.status is EnrichmentStatus.Waiting
+    val songsById = (state.pending + state.done).associateBy { it.id }
+    val retrySongs = state.retries.mapNotNull { (songId, fields) ->
+        songsById[songId]?.let { it to fields }
+    }
+    var serviceActivityExpanded by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Enrichment Progress") },
+                title = { Text("Metadata enrichment") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
-                actions = {
-                    IconButton(onClick = viewModel::forceRestart) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Restart enrichment")
-                    }
-                }
             )
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             item {
-                ProgressSummary(state.done.size, state.totalCount)
-            }
-
-            item {
-                LyricsExportCard(
-                    isExporting = state.isExportingLyrics,
-                    message = state.lyricsExportMessage,
-                    onExport = viewModel::exportSyncedLyrics,
+                ProgressHero(
+                    state = state,
+                    isRunning = isRunning,
+                    onPause = viewModel::stopEnrichment,
+                    onResume = viewModel::forceRestart,
                 )
             }
 
             val current = state.status
             if (current is EnrichmentStatus.Processing) {
                 item {
-                    SectionHeader("Currently processing")
-                    CurrentProcessingItem(
-                        song = current.song,
-                        step = current.step,
-                        onSkip = viewModel::skipCurrent,
-                        onStop = viewModel::stopEnrichment,
+                    SectionHeader("Now enriching")
+                    CurrentSongCard(current.song, current.step, viewModel::skipCurrent)
+                }
+            }
+
+            if (state.logs.isNotEmpty()) {
+                item {
+                    SectionHeader("Service activity")
+                    ServiceLogCard(
+                        logs = state.logs,
+                        expanded = serviceActivityExpanded,
+                        onExpandedChange = { serviceActivityExpanded = it },
                     )
                 }
             }
 
-            if (state.pending.isNotEmpty()) {
+            if (state.pending.isNotEmpty() || retrySongs.isNotEmpty()) {
                 item {
-                    SectionHeader("Pending (${state.pending.size})")
+                    SectionHeader(
+                        title = "Up next · ${state.pending.size + retrySongs.size}",
+                        action = {
+                            if (state.retries.isNotEmpty()) {
+                                TextButton(onClick = viewModel::retryAllFailed) {
+                                    Text("Retry all failed")
+                                }
+                            }
+                        },
+                    )
                 }
-                items(state.pending, key = { "pending:${it.id}" }) { song ->
-                    EnrichmentSongItem(song, Icons.Default.Pending, MaterialTheme.colorScheme.outline)
+                items(state.pending.take(12), key = { "pending:${it.id}" }) { song ->
+                    SongRow(song, Icons.Default.Pending, MaterialTheme.colorScheme.outline)
+                }
+                items(retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
+                    SongRow(
+                        song = song,
+                        icon = Icons.Default.Refresh,
+                        tint = MaterialTheme.colorScheme.error,
+                        suffix = "[REDO: ${fields.joinToString(", ")}]",
+                    )
                 }
             }
 
             if (state.done.isNotEmpty()) {
-                item {
-                    SectionHeader("Enriched (${state.done.size})")
-                }
-                items(state.done, key = { "done:${it.id}" }) { song ->
-                    EnrichmentSongItem(song, Icons.Default.CheckCircle, MaterialTheme.colorScheme.primary)
+                item { SectionHeader("Enriched · ${state.done.size}") }
+                items(state.done.takeLast(12).reversed(), key = { "done:${it.id}" }) { song ->
+                    SongRow(song, Icons.Default.CheckCircle, MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -125,137 +175,201 @@ fun EnrichmentProgressScreen(
 }
 
 @Composable
-private fun LyricsExportCard(
-    isExporting: Boolean,
-    message: String?,
-    onExport: () -> Unit,
+private fun ServiceLogCard(
+    logs: List<EnrichmentLogEntry>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
 ) {
+    val arrowRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(220),
+        label = "service activity arrow",
+    )
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .animateContentSize(
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+            ),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text("Local lyrics files", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Create sibling .lrc files for every cached synchronized lyric. Existing files are updated.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(
-                onClick = onExport,
-                enabled = !isExporting,
-                modifier = Modifier.fillMaxWidth(),
+        Column(Modifier.padding(vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isExporting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.size(8.dp))
-                Text(if (isExporting) "Exporting…" else "Export synced lyrics to .lrc")
-            }
-            message?.let {
                 Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodySmall,
+                    if (expanded) "All recent activity" else "Latest 2 activities",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = { onExpandedChange(!expanded) }) {
+                    Text(if (expanded) "Collapse" else "Show all")
+                    Icon(
+                        Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.graphicsLayer { rotationZ = arrowRotation },
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 10 }) togetherWith
+                        (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 12 })
+                },
+                label = "service activity expansion",
+            ) { showAll ->
+                Column {
+                    val visibleLogs = if (showAll) logs.reversed() else logs.takeLast(2).reversed()
+                    visibleLogs.forEach { entry ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                if (entry.isError) Icons.Default.ErrorOutline else Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = if (entry.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                entry.message,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CurrentProcessingItem(
-    song: Song,
-    step: String,
-    onSkip: () -> Unit,
-    onStop: () -> Unit,
+private fun ProgressHero(
+    state: EnrichmentProgressUiState,
+    isRunning: Boolean,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
 ) {
+    val status = state.status
+    val completed = (status as? EnrichmentStatus.Processing)?.completed ?: state.done.size
+    val total = (status as? EnrichmentStatus.Processing)?.total?.takeIf { it > 0 } ?: state.totalCount
+    val progress = if (total > 0) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(500),
+        label = "enrichment progress",
+    )
+    val (label, detail) = when (status) {
+        is EnrichmentStatus.Processing -> "Running" to "You can leave Inami, we'll keep working in the background."
+        is EnrichmentStatus.Waiting -> status.reason to "The queue will resume automatically."
+        is EnrichmentStatus.Paused -> "Paused" to "Your place is safe. Resume whenever you're ready."
+        is EnrichmentStatus.Failed -> "Needs attention" to status.message
+        is EnrichmentStatus.Completed -> "All done" to "${status.enriched} songs enriched"
+        EnrichmentStatus.Idle -> "Ready" to "Start enrichment to fill in artwork, lyrics, tags and more."
+    }
+
+    val heroColor by animateColorAsState(
+        targetValue = when (status) {
+            is EnrichmentStatus.Paused, is EnrichmentStatus.Failed -> MaterialTheme.colorScheme.errorContainer
+            is EnrichmentStatus.Completed -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.primaryContainer
+        },
+        animationSpec = tween(350),
+        label = "enrichment panel color",
+    )
+    val heroPadding by animateDpAsState(
+        targetValue = if (isRunning) 22.dp else 20.dp,
+        animationSpec = tween(260),
+        label = "enrichment panel padding",
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-        )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = heroColor),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(heroPadding),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    strokeWidth = 3.dp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = song.artist,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(
+                    modifier = Modifier.size(48.dp).background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        CircleShape,
+                    ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Default.Cached,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = step,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+                AnimatedContent(
+                    targetState = label to detail,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutVertically(tween(180)) { -it / 5 })
+                    },
+                    label = "enrichment status text",
+                ) { (animatedLabel, animatedDetail) ->
+                    Column {
+                        Text(animatedLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            animatedDetail,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                        )
+                    }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                OutlinedButton(onClick = onStop) {
-                    Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text("Stop")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${(animatedProgress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                    Text("$completed of $total songs", style = MaterialTheme.typography.labelLarge)
                 }
-                TextButton(
-                    onClick = onSkip,
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text("Skip")
+            }
+
+            AnimatedContent(
+                targetState = isRunning,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.96f)) togetherWith
+                        (fadeOut(tween(130)) + scaleOut(tween(170), targetScale = 0.98f))
+                },
+                label = "pause resume control",
+            ) { running ->
+                if (running) {
+                    OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Pause, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Pause enrichment")
+                    }
+                } else {
+                    Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                        Icon(
+                            if (status is EnrichmentStatus.Paused) Icons.Default.PlayArrow else Icons.Default.Refresh,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(if (status is EnrichmentStatus.Paused) "Resume enrichment" else "Run enrichment")
+                    }
                 }
             }
         }
@@ -263,71 +377,133 @@ private fun CurrentProcessingItem(
 }
 
 @Composable
-private fun ProgressSummary(done: Int, total: Int) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun CurrentSongCard(song: Song, step: String, onSkip: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
-        val percent = if (total > 0) ((done.toFloat() / total) * 100).toInt() else 0
-        Text(
-            text = "$percent%",
-            style = MaterialTheme.typography.displayMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = "$done of $total songs enriched",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (song.artworkUri != null) {
+                        AsyncImage(
+                            model = song.artworkUri,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.MusicNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        song.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.25.dp)
+                    Column {
+                        Text("Current step", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        AnimatedContent(
+                            targetState = step,
+                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) },
+                            label = "current enrichment step",
+                        ) { animatedStep ->
+                            Text(animatedStep, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+            TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp)) {
+                Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Skip this song")
+            }
+        }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+private fun SectionHeader(
+    title: String,
+    action: @Composable () -> Unit = {},
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title,
+                modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            action()
+        }
     }
 }
 
 @Composable
-private fun EnrichmentSongItem(
+private fun SongRow(
     song: Song,
     icon: ImageVector,
-    iconTint: androidx.compose.ui.graphics.Color,
+    tint: androidx.compose.ui.graphics.Color,
+    suffix: String? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(24.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                text = song.title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
+                text = if (suffix == null) song.title else "${song.title} $suffix",
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (suffix == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
             )
             Text(
-                text = song.artist,
+                song.artist,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
