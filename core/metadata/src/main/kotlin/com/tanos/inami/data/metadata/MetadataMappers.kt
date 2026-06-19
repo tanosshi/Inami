@@ -34,7 +34,7 @@ fun MetadataResult.toEntity(
     tumblrUrl = tumblrUrl,
     bandcampUrl = bandcampUrl,
     notes = notes.joinToString(NOTE_SEPARATOR),
-    commentsJson = comments.encodeComments(),
+    commentsJson = if (commentsFetchCompleted) comments.encodeComments() else null,
     normalTrackDurationMs = normalTrackDurationMs,
     lyricsOrigin = lyricsOrigin,
 )
@@ -61,11 +61,11 @@ fun MetadataCacheEntity.toResult(): MetadataResult = MetadataResult(
     tumblrUrl = tumblrUrl,
     bandcampUrl = bandcampUrl,
     comments = commentsJson.decodeComments(),
+    commentsFetchCompleted = commentsJson != null,
     normalTrackDurationMs = normalTrackDurationMs,
 )
 
 fun List<SongComment>.encodeComments(): String? {
-    if (isEmpty()) return null
     val array = JSONArray()
     forEach { comment ->
         val obj = JSONObject()
@@ -131,6 +131,7 @@ fun MetadataResult.toJson(pretty: Boolean = true): String {
         commentsArray.put(obj)
     }
     root.put("comments", commentsArray)
+    root.put("commentsFetchCompleted", commentsFetchCompleted)
     root.put("normalTrackDurationMs", normalTrackDurationMs ?: JSONObject.NULL)
     return if (pretty) root.toString(2) else root.toString()
 }

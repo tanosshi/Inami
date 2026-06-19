@@ -13,7 +13,12 @@ import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 import com.tanos.inami.data.metadata.fetchers.ShoutboxCommentsFetcher
+import com.tanos.inami.data.metadata.fetchers.ShoutboxFetchResult
 import com.tanos.inami.data.metadata.fetchers.optStr
+import com.tanos.inami.data.metadata.fetchers.ArtistImage
+import com.tanos.inami.data.metadata.fetchers.ArtistRelations
+import com.tanos.inami.data.metadata.fetchers.GenresOutcome
+import com.tanos.inami.data.metadata.fetchers.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -39,6 +44,10 @@ class MetadataFetcher(
     private val relationsFetcher = ArtistRelationsFetcher(http, musicBrainzRateLimit)
     private val artistImageFetcher = ArtistImageFetcher(http)
     private val commentsFetcher = ShoutboxCommentsFetcher(http)
+
+    fun cancelActiveRequests() {
+        http.cancelActiveRequests()
+    }
 
     suspend fun fetchSongComments(artist: String, title: String): List<SongComment> =
         withContext(Dispatchers.IO) {
@@ -76,6 +85,7 @@ class MetadataFetcher(
 
     suspend fun fetch(
         input: MetadataInput,
+        existing: MetadataResult? = null,
         onProgress: (String) -> Unit = {},
     ): MetadataResult = withContext(Dispatchers.IO) {
         val httpCheckpoint = http.checkpoint()
@@ -169,27 +179,72 @@ class MetadataFetcher(
 
         onProgress("Fetching metadata and lyrics...")
         val parallel = coroutineScope {
-            val genresDeferred = async { genresFetcher.fetch(resolvedArtist, resolvedTitle, itunesGenre) }
+            val genresDeferred = async {
+                if (existing?.genres?.isNotEmpty() == true) {
+                    GenresOutcome(existing.genres, listOf("Existing cache"))
+                } else {
+                    genresFetcher.fetch(resolvedArtist, resolvedTitle, itunesGenre)
+                }
+            }
             val artworkDeferred = async {
-                val songArt = songResult?.optStr("artworkUrl100")?.replace("100x100", "1000x1000")
-                when {
-                    songArt != null -> ArtworkResult(songArt, "iTunes song artwork", null)
-                    resolvedAlbum.isNotBlank() -> artworkFetcher.fetch(resolvedArtist, resolvedAlbum)
-                    else -> ArtworkResult(null, null, null)
+                if (!existing?.artworkUrl.isNullOrBlank()) {
+                    ArtworkResult(existing.artworkUrl, "Existing cache", existing.releaseDate)
+                } else {
+                    val songArt = songResult?.optStr("artworkUrl100")?.replace("100x100", "1000x1000")
+                    when {
+                        songArt != null -> ArtworkResult(songArt, "iTunes song artwork", null)
+                        resolvedAlbum.isNotBlank() -> artworkFetcher.fetch(resolvedArtist, resolvedAlbum)
+                        else -> ArtworkResult(null, null, null)
+                    }
                 }
             }
             val lyricsDeferred = async {
-                lyricsFetcher.fetchDetailed(
-                    artist = resolvedArtist,
-                    track = resolvedTitle,
-                    playbackDurationMs = input.durationMs,
-                    normalTrackDurationMs = normalTrackDurationMs,
-                )
+                if (!existing?.lyrics.isNullOrBlank()) {
+                    FetchedLyrics(existing.lyrics, listOf("Existing cache"))
+                } else {
+                    lyricsFetcher.fetchDetailed(
+                        artist = resolvedArtist,
+                        track = resolvedTitle,
+                        playbackDurationMs = input.durationMs,
+                        normalTrackDurationMs = normalTrackDurationMs,
+                    )
+                }
             }
-            val listenersDeferred = async { listenersFetcher.fetchListeners(resolvedArtist) }
-            val trackInfoDeferred = async { listenersFetcher.fetchTrackInfo(resolvedArtist, resolvedTitle) }
-            val relationsDeferred = async { relationsFetcher.fetch(resolvedArtist) }
-            val commentsDeferred = async { commentsFetcher.fetchSongComments(resolvedArtist, resolvedTitle) }
+            val listenersDeferred = async {
+                existing?.listeners ?: listenersFetcher.fetchListeners(resolvedArtist)
+            }
+            val trackInfoDeferred = async {
+                if (existing?.trackSmallInfo != null || existing?.trackBigInfo != null) {
+                    TrackInfo(
+                        listeners = existing.listeners,
+                        mbid = existing.artistMbid,
+                        album = existing.album,
+                        trackSmallInfo = existing.trackSmallInfo,
+                        trackBigInfo = existing.trackBigInfo,
+                    )
+                } else {
+                    listenersFetcher.fetchTrackInfo(resolvedArtist, resolvedTitle)
+                }
+            }
+            val relationsDeferred = async {
+                if (existing?.artistMbid != null || existing?.wikidataId != null) {
+                    ArtistRelations(
+                        mbid = existing.artistMbid,
+                        wikidataId = existing.wikidataId,
+                        tumblrUrl = existing.tumblrUrl,
+                        bandcampUrl = existing.bandcampUrl,
+                    )
+                } else {
+                    relationsFetcher.fetch(resolvedArtist)
+                }
+            }
+            val commentsDeferred = async {
+                if (existing?.commentsFetchCompleted == true) {
+                    ShoutboxFetchResult(existing.comments, completed = true)
+                } else {
+                    commentsFetcher.fetchSongCommentsResult(resolvedArtist, resolvedTitle)
+                }
+            }
             ParallelResults(
                 genres = genresDeferred.await(),
                 artwork = artworkDeferred.await(),
@@ -231,20 +286,39 @@ class MetadataFetcher(
         val relations = parallel.relations
         if (relations.mbid != null) sources += "MusicBrainz artist relations"
 
-        val artistImage = artistImageFetcher.fetch(
-            name = artist,
-            wikidataId = relations.wikidataId,
-            tumblrUrl = relations.tumblrUrl,
-            bandcampUrl = relations.bandcampUrl,
-        )
+        val artistImage = if (!existing?.artistImageUrl.isNullOrBlank()) {
+            ArtistImage(existing.artistImageUrl, "Existing cache", null)
+        } else {
+            artistImageFetcher.fetch(
+                name = artist,
+                wikidataId = relations.wikidataId,
+                tumblrUrl = relations.tumblrUrl,
+                bandcampUrl = relations.bandcampUrl,
+            )
+        }
         artistImage.imageUrl?.let { sources += "Artist image (${artistImage.source})" }
         artistImage.error?.let { notes += "Artist image: $it" }
 
-        val comments = parallel.comments
-        if (comments.isNotEmpty()) sources += "Last.fm shoutbox"
+        val commentsOutcome = parallel.comments
+        val comments = commentsOutcome.comments
+        if (commentsOutcome.completed) {
+            if (existing?.commentsFetchCompleted == true) {
+                sources += "Comments (Existing cache)"
+            } else if (comments.isEmpty()) {
+                sources += "Last.fm shoutbox (no comments)"
+            } else {
+                sources += "Last.fm shoutbox"
+            }
+        }
 
-        val artistCountry = fetchArtistCountry(artist)
-        if (artistCountry != null) sources += "MusicBrainz artist country"
+        val artistCountry = existing?.artistCountry ?: fetchArtistCountry(artist)
+        if (artistCountry != null) {
+            if (existing?.artistCountry != null) {
+                sources += "Artist country (Existing cache)"
+            } else {
+                sources += "MusicBrainz artist country"
+            }
+        }
 
         val requestFailures = http.failuresSince(httpCheckpoint)
         val lastFmFailures = requestFailures.filter { it.isLastFm }
@@ -262,6 +336,7 @@ class MetadataFetcher(
             if (parallel.genres.genres.isEmpty() && failedServices.any { it.field == "genres" }) add("genres")
             if (artistImage.imageUrl == null && failedServices.any { it.field == "artist image" }) add("artist image")
             if (listeners == null && failedServices.any { it.field == "listeners" }) add("listeners")
+            if (!commentsOutcome.completed) add("comments")
         }
         if (missingFields.isNotEmpty()) notes += DEFERRED_SOURCE_RETRY_NOTE
         val sourceAttempts = buildList {
@@ -270,6 +345,9 @@ class MetadataFetcher(
             }
             failedServices.forEach { failure ->
                 add(MetadataSourceAttempt(failure.service, false, "${failure.field}: ${failure.detail}"))
+            }
+            commentsOutcome.diagnostic?.let { diagnostic ->
+                add(MetadataSourceAttempt("Last.fm shoutbox", false, "comments: $diagnostic"))
             }
         }
 
@@ -297,6 +375,7 @@ class MetadataFetcher(
             tumblrUrl = relations.tumblrUrl,
             bandcampUrl = relations.bandcampUrl,
             comments = comments,
+            commentsFetchCompleted = commentsOutcome.completed,
             normalTrackDurationMs = normalTrackDurationMs,
             missingFields = missingFields,
             sourceAttempts = sourceAttempts,
@@ -355,13 +434,13 @@ class MetadataNetworkException : MetadataEnrichmentException("No internet connec
 class MetadataOverloadedException : MetadataEnrichmentException("Metadata provider overloaded")
 
 private data class ParallelResults(
-    val genres: com.tanos.inami.data.metadata.fetchers.GenresOutcome,
+    val genres: GenresOutcome,
     val artwork: ArtworkResult,
     val lyrics: FetchedLyrics,
     val listeners: Long?,
     val trackInfo: com.tanos.inami.data.metadata.fetchers.TrackInfo?,
     val relations: com.tanos.inami.data.metadata.fetchers.ArtistRelations,
-    val comments: List<SongComment>,
+    val comments: ShoutboxFetchResult,
 )
 
 private fun String.cleanTitle(): String {

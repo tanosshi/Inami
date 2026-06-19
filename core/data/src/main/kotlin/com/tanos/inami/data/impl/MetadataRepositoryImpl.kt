@@ -79,7 +79,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         try {
             rateLimiter.awaitSlot()
             val existing = dao.get(songId)
-            val result = fetcher.fetch(input) { step ->
+            val result = fetcher.fetch(input, existing?.toResult()) { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
                 if (song != null) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
@@ -124,12 +124,12 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override suspend fun fetchComments(artist: String, title: String): List<SongComment> =
         withContext(ioDispatcher) {
-            runCatching { fetcher.fetchSongComments(artist, title) }.getOrDefault(emptyList())
+            fetcher.fetchSongComments(artist, title)
         }
 
     override suspend fun fetchArtistComments(name: String): List<SongComment> =
         withContext(ioDispatcher) {
-            runCatching { fetcher.fetchArtistComments(name) }.getOrDefault(emptyList())
+            fetcher.fetchArtistComments(name)
         }
 
     override fun triggerEnrichment() {
@@ -150,6 +150,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override fun skipCurrent() {
         skipRequested.set(true)
+        fetcher.cancelActiveRequests()
     }
 
     override fun stopEnrichment() {

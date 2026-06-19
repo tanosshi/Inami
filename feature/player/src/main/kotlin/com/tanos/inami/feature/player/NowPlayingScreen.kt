@@ -2,8 +2,12 @@ package com.tanos.inami.feature.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -29,8 +33,6 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -57,6 +59,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -66,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
@@ -338,18 +343,9 @@ fun NowPlayingScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     } else {
-                        Icon(
-                            imageVector = if (state.isLiked) {
-                                Icons.Filled.Favorite
-                            } else {
-                                Icons.Filled.FavoriteBorder
-                            },
-                            contentDescription = if (state.isLiked) "Unlike" else "Like",
-                            tint = if (state.isLiked) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        MorphingLikeIcon(
+                            isLiked = state.isLiked,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -485,9 +481,8 @@ private fun TransportControls(
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
             } else {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
+                MorphingPlayPauseIcon(
+                    isPlaying = isPlaying,
                     modifier = Modifier.size(40.dp),
                 )
             }
@@ -511,6 +506,39 @@ private fun TransportControls(
             contentDescription = "Repeat mode: ${repeatMode.name.lowercase()}",
             active = repeatActive,
             onClick = onCycleRepeat,
+        )
+    }
+}
+
+@Composable
+private fun MorphingLikeIcon(
+    isLiked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedContent(
+        targetState = isLiked,
+        modifier = modifier.semantics {
+            contentDescription = if (isLiked) "Unlike" else "Like"
+        },
+        transitionSpec = {
+            (fadeIn(tween(45)) + scaleIn(
+                initialScale = 0.6f,
+                animationSpec = tween(120, easing = FastOutSlowInEasing),
+            )) togetherWith (fadeOut(tween(45)) + scaleOut(
+                targetScale = 0.85f,
+                animationSpec = tween(70),
+            ))
+        },
+        label = "likePop",
+    ) { liked ->
+        Icon(
+            imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = null,
+            tint = if (liked) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
     }
 }

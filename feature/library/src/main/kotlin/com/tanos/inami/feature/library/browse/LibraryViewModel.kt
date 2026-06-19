@@ -2,6 +2,8 @@ package com.tanos.inami.feature.library.browse
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MusicRepository
@@ -19,6 +21,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +33,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -40,6 +44,7 @@ import kotlinx.coroutines.launch
 class LibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val libraryRepository: LibraryRepository,
+    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
@@ -77,6 +82,7 @@ class LibraryViewModel @Inject constructor(
     val folders: StateFlow<UiState<List<FolderNode>>> =
         musicRepository.observeSongs(SortOrder.TITLE_ASC)
             .map { it.toFolderNodes().toUiState() }
+            .flowOn(defaultDispatcher)
             .asUiStateFlow()
 
     val searchResults: StateFlow<UiState<List<Song>>> =

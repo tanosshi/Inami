@@ -63,6 +63,7 @@ espresso = "3.6.1"
 robolectric = "4.14"
 mockk = "1.13.13"
 turbine = "1.2.0"
+junit = "4.12"
 
 [libraries]
 # Compose (BOM-managed; no versions on BOM members)
@@ -195,6 +196,7 @@ kotlin-gradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", ve
 ksp-gradlePlugin = { module = "com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin", version.ref = "ksp" }
 compose-gradlePlugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 room-gradlePlugin = { module = "androidx.room:room-gradle-plugin", version.ref = "room" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

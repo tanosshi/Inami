@@ -1,27 +1,46 @@
 package com.tanos.inami.data.metadata.fetchers
 
 import com.tanos.inami.data.metadata.SongComment
+import okhttp3.HttpUrl.Companion.toHttpUrl
+
+data class ShoutboxFetchResult(
+    val comments: List<SongComment>,
+    val completed: Boolean,
+    val diagnostic: String? = null,
+)
+
+class ShoutboxFetchException(message: String) : Exception(message)
 
 class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
 
     fun fetchSongComments(artist: String, song: String): List<SongComment> {
-        if (artist.isBlank() || song.isBlank()) return emptyList()
-        val a = artist.replace(Regex("\\s+"), "+")
-        val s = song.replace(Regex("\\s+"), "+")
-        val url = "https://www.last.fm/music/$a/_/$s/+shoutbox?sort=popular"
-        val html = http.getText(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return emptyList()
-        return extract(html, normalizeAvatar = false)
+        val result = fetchSongCommentsResult(artist, song)
+        if (!result.completed) throw ShoutboxFetchException(result.diagnostic ?: "Last.fm shoutbox fetch failed")
+        return result.comments
+    }
+
+    fun fetchSongCommentsResult(artist: String, song: String): ShoutboxFetchResult {
+        if (artist.isBlank() || song.isBlank()) {
+            return ShoutboxFetchResult(emptyList(), false, "artist or title was blank")
+        }
+        val url = shoutboxUrl(artist, song)
+        val html = http.getText(url, LAST_FM_HTML_HEADERS)
+            ?: return ShoutboxFetchResult(emptyList(), false, "Last.fm request failed")
+        return extractResult(html, normalizeAvatar = false)
     }
 
     fun fetchArtistComments(name: String): List<SongComment> {
         if (name.isBlank()) return emptyList()
         val n = name.replace(Regex("\\s+"), "+")
         val url = "https://www.last.fm/music/$n/+shoutbox?sort=popular"
-        val html = http.getText(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return emptyList()
-        return extract(html, normalizeAvatar = true)
+        val html = http.getText(url, LAST_FM_HTML_HEADERS)
+            ?: throw ShoutboxFetchException("Last.fm artist shoutbox request failed")
+        val result = extractResult(html, normalizeAvatar = true)
+        if (!result.completed) throw ShoutboxFetchException(result.diagnostic ?: "Last.fm artist shoutbox fetch failed")
+        return result.comments
     }
 
-    private fun extract(html: String, normalizeAvatar: Boolean): List<SongComment> {
+    internal fun extract(html: String, normalizeAvatar: Boolean): List<SongComment> {
         val shoutRegex = Regex(
             "<li[^>]*class=\"[^\"]*shout-list-item[^\"]*\"[^>]*>([\\s\\S]*?)</li>",
         )
@@ -52,5 +71,55 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
             results += SongComment(user = user, text = text, profile = icon, date = date)
         }
         return results
+    }
+
+    internal fun extractResult(html: String, normalizeAvatar: Boolean): ShoutboxFetchResult {
+        val comments = extract(html, normalizeAvatar)
+        val itemCount = Regex("shout-list-item", RegexOption.IGNORE_CASE).findAll(html).count()
+        return when {
+            comments.isNotEmpty() -> ShoutboxFetchResult(comments, true)
+            itemCount > 0 -> ShoutboxFetchResult(
+                emptyList(),
+                false,
+                "Last.fm returned $itemCount shout item(s), but none could be parsed",
+            )
+            EMPTY_SHOUTBOX_MARKERS.any { html.contains(it, ignoreCase = true) } ->
+                ShoutboxFetchResult(emptyList(), true)
+            else -> ShoutboxFetchResult(
+                emptyList(),
+                false,
+                "Last.fm response did not contain recognizable shoutbox markup",
+            )
+        }
+    }
+
+    private fun shoutboxUrl(artist: String, song: String): String =
+        "https://www.last.fm".toHttpUrl().newBuilder()
+            .addPathSegment("music")
+            .addPathSegment(artist.trim())
+            .addPathSegment("_")
+            .addPathSegment(song.trim())
+            .addPathSegment("+shoutbox")
+            .addQueryParameter("sort", "popular")
+            .build()
+            .toString()
+
+    private companion object {
+        val LAST_FM_HTML_HEADERS = mapOf(
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language" to "en-US,en;q=0.9",
+            "Referer" to "https://www.last.fm/",
+            "Upgrade-Insecure-Requests" to "1",
+        )
+
+        val EMPTY_SHOUTBOX_MARKERS = listOf(
+            "class=\"shout-list\"",
+            "class='shout-list'",
+            "shoutbox-empty",
+            "no shouts yet",
+            "aren't any shouts",
+        )
     }
 }

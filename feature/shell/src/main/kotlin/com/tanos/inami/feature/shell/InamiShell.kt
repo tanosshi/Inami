@@ -565,7 +565,7 @@ private fun FullScreenOverlay(
                     LargeTopAppBar(
                         title = { Text(title, style = MaterialTheme.typography.headlineLarge) },
                         navigationIcon = navIcon,
-                        expandedHeight = 112.dp,
+                        expandedHeight = 96.dp,
                     )
                 } else if (centeredTitle) {
                     androidx.compose.material3.CenterAlignedTopAppBar(

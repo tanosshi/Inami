@@ -5,6 +5,15 @@ plugins {
 
 android {
     namespace = "com.tanos.inami.metadata"
+
+    testOptions {
+        unitTests.all {
+            it.testLogging {
+                events("passed", "skipped", "failed")
+                showStandardStreams = true
+            }
+        }
+    }
 }
 
 dependencies {
@@ -24,6 +33,8 @@ dependencies {
 
     implementation(libs.work.runtime)
     implementation(libs.hilt.work)
+    testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.hilt.compiler)
 

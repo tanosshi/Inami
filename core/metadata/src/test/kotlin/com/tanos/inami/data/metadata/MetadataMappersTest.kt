@@ -51,4 +51,20 @@ class MetadataMappersTest {
         assertTrue(back.genres.isEmpty())
         assertTrue(back.sources.isEmpty())
     }
+
+    @Test
+    fun `empty comments serialize as an attempted empty list`() {
+        val entity = result.copy(comments = emptyList(), commentsFetchCompleted = true).toEntity(1L)
+
+        assertEquals("[]", entity.commentsJson)
+        assertTrue(entity.toResult().comments.isEmpty())
+    }
+
+    @Test
+    fun `failed comments fetch remains null so enrichment retries it`() {
+        val entity = result.copy(comments = emptyList(), commentsFetchCompleted = false).toEntity(1L)
+
+        assertEquals(null, entity.commentsJson)
+        assertTrue(!entity.toResult().commentsFetchCompleted)
+    }
 }

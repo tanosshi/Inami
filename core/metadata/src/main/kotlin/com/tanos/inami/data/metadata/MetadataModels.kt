@@ -36,6 +36,7 @@ data class MetadataResult(
     val tumblrUrl: String? = null,
     val bandcampUrl: String? = null,
     val comments: List<SongComment> = emptyList(),
+    val commentsFetchCompleted: Boolean = comments.isNotEmpty(),
     val normalTrackDurationMs: Long? = null,
     val missingFields: List<String> = emptyList(),
     val sourceAttempts: List<MetadataSourceAttempt> = emptyList(),

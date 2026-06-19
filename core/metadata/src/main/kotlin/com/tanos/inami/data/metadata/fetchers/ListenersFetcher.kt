@@ -16,7 +16,7 @@ class ListenersFetcher(
 ) {
     fun fetchListeners(name: String): Long? {
         if (name.isBlank()) return null
-        return fromLastFm(name) ?: fromSoundCloud(name)
+        return fromSoundCloud(name)
     }
 
     fun fetchTrackInfo(artist: String, track: String): TrackInfo? {
@@ -37,23 +37,6 @@ class ListenersFetcher(
             trackSmallInfo = wiki?.optStr("summary"),
             trackBigInfo = wiki?.optStr("content"),
         )
-    }
-
-    private fun fromLastFm(name: String): Long? {
-        val urlName = name.replace(Regex("\\s+"), "+")
-        val url = "https://www.last.fm/music/$urlName"
-        val html = http.getText(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return null
-        val liRegex = Regex(
-            "<li[^>]*class=\"[^\"]*header-metadata-tnew-item[^\"]*\"[^>]*>([\\s\\S]*?)</li>",
-        )
-        for (match in liRegex.findAll(html)) {
-            val block = match.groupValues[1]
-            if (Regex("Listeners", RegexOption.IGNORE_CASE).containsMatchIn(block)) {
-                val abbr = Regex("<abbr[^>]*title=\"([\\d,]+)\"").find(block)?.groupValues?.getOrNull(1)
-                if (abbr != null) return abbr.replace(",", "").toLongOrNull()
-            }
-        }
-        return null
     }
 
     private fun fromSoundCloud(name: String): Long? {

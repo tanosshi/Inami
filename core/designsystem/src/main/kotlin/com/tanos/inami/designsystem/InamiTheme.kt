@@ -118,7 +118,6 @@ fun InamiTheme(
 )
 
 private val AvenirNextFamily = FontFamily(
-    // Spotify's extracted UI uses Demi Bold as its primary face.
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Normal),
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.Medium),
     Font(R.font.spotify_avenir_next_demi_bold, FontWeight.SemiBold),
@@ -142,12 +141,7 @@ private val GoogleSansFamily = FontFamily(
     Font(R.font.google_sans_bold, FontWeight.Bold),
 )
 private val SamsungFamily = FontFamily(
-    Font(R.font.samsung_sans_thin, FontWeight.Thin),
-    Font(R.font.samsung_sans_thin, FontWeight.Light),
-    Font(R.font.samsung_sans_thin, FontWeight.Normal),
-    Font(R.font.samsung_sans_thin, FontWeight.Medium),
-    Font(R.font.samsung_sans_thin, FontWeight.SemiBold),
-    Font(R.font.samsung_sans_thin, FontWeight.Bold),
+    Font(R.font.variable_one_ui_sans, FontWeight.Normal),
 )
 
 private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): Typography {
