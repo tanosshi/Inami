@@ -4,6 +4,7 @@ import com.tanos.inami.database.SongEntity
 
 internal data class RawScanItem(
     val id: Long,
+    val displayName: String,
     val title: String,
     val artist: String,
     val album: String,
@@ -23,7 +24,7 @@ internal data class RawScanItem(
     fun toEntity(): SongEntity = SongEntity(
         id = id,
         mediaUri = sourceUri,
-        displayName = title,
+        displayName = displayName,
         title = title,
         artist = artist,
         album = album,

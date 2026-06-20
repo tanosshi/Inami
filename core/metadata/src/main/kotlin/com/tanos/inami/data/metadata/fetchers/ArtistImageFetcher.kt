@@ -1,6 +1,8 @@
 package com.tanos.inami.data.metadata.fetchers
 
 import com.tanos.inami.data.metadata.metaEncoded
+import com.tanos.inami.network.ArtistSearchService
+import kotlinx.coroutines.CancellationException
 
 data class ArtistImage(
     val imageUrl: String?,
@@ -8,9 +10,18 @@ data class ArtistImage(
     val error: String?,
 )
 
-class ArtistImageFetcher(private val http: MetadataHttp) {
+class ArtistImageFetcher(
+    private val http: MetadataHttp,
+    private val deezerArtistSearch: ArtistSearchService? = null,
+) {
 
-    fun fetch(name: String, wikidataId: String?, tumblrUrl: String?, bandcampUrl: String?): ArtistImage {
+    suspend fun fetch(
+        name: String,
+        wikidataId: String?,
+        tumblrUrl: String?,
+        bandcampUrl: String?,
+        useDeezer: Boolean = false,
+    ): ArtistImage {
         val errors = mutableListOf<String>()
 
         if (!wikidataId.isNullOrBlank()) {
@@ -31,7 +42,28 @@ class ArtistImageFetcher(private val http: MetadataHttp) {
             bandcamp.error?.let { errors += it }
         }
 
+        if (useDeezer) {
+            val deezer = fromDeezer(name)
+            if (deezer.imageUrl != null) return deezer
+            deezer.error?.let { errors += it }
+        }
+
         return ArtistImage(null, null, errors.joinToString("; ").ifBlank { "No artist image source resolved." })
+    }
+
+    private suspend fun fromDeezer(name: String): ArtistImage {
+        val service = deezerArtistSearch
+            ?: return ArtistImage(null, "deezer", "Deezer artist search is unavailable.")
+        return try {
+            val artist = service.search(name, limit = 5)
+                .firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+                ?: return ArtistImage(null, "deezer", "No exact Deezer artist match found for $name")
+            ArtistImage(artist.imageUrl, "deezer", null)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            ArtistImage(null, "deezer", error.message ?: "Deezer artist search failed.")
+        }
     }
 
     private fun fromWikidata(name: String, wikidataId: String): ArtistImage {

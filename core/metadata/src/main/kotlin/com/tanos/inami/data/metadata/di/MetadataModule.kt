@@ -13,12 +13,16 @@ import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.NoOpWordTimingProvider
 import com.tanos.inami.data.metadata.WordTimingProvider
+import com.tanos.inami.network.ArtistSearchService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Interceptor
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -50,6 +54,7 @@ object MetadataModule {
         return OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(18, TimeUnit.SECONDS)
+            .cookieJar(LastFmCookieJar())
             .addInterceptor(userAgentInterceptor)
             .addInterceptor(lastFmHtmlPacingInterceptor)
             .build()
@@ -60,10 +65,12 @@ object MetadataModule {
     fun provideMetadataFetcher(
         @MetadataHttpClient client: OkHttpClient,
         rateLimiter: MusicBrainzRateLimiter,
+        artistSearchService: ArtistSearchService,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
         lastFmApiKey = { "" },
+        artistSearchService = artistSearchService,
     )
 
     @Provides
@@ -93,20 +100,49 @@ object MetadataModule {
     private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
 }
 
+internal class LastFmCookieJar : CookieJar {
+    private val lock = Any()
+    private val cookies = mutableListOf<Cookie>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (!url.isLastFmHost()) return
+        val now = System.currentTimeMillis()
+        synchronized(lock) {
+            this.cookies.removeAll { saved ->
+                saved.expiresAt <= now || cookies.any { incoming -> incoming.sameIdentityAs(saved) }
+            }
+            this.cookies += cookies.filter { it.expiresAt > now }
+        }
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        if (!url.isLastFmHost()) return emptyList()
+        val now = System.currentTimeMillis()
+        return synchronized(lock) {
+            cookies.removeAll { it.expiresAt <= now }
+            cookies.filter { it.matches(url) }
+        }
+    }
+}
+
+private fun HttpUrl.isLastFmHost(): Boolean =
+    host.equals("last.fm", ignoreCase = true) || host.endsWith(".last.fm", ignoreCase = true)
+
+private fun Cookie.sameIdentityAs(other: Cookie): Boolean =
+    name == other.name && domain == other.domain && path == other.path
+
 private class LastFmHtmlPacingInterceptor(
     private val minimumIntervalMs: Long = 5_000L,
-    private val rejectionCooldownMs: Long = 60_000L,
 ) : Interceptor {
     private val lock = Any()
     private var lastRequestStartedAtMs = 0L
-    private var blockedUntilMs = 0L
 
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         if (chain.request().url.host.equals("www.last.fm", ignoreCase = true)) {
             synchronized(lock) {
                 val now = System.nanoTime() / 1_000_000L
                 val nextIntervalStart = lastRequestStartedAtMs + minimumIntervalMs
-                val waitUntilMs = maxOf(nextIntervalStart, blockedUntilMs)
+                val waitUntilMs = nextIntervalStart
                 while (true) {
                     if (chain.call().isCanceled()) throw IOException("Last.fm request cancelled")
                     val remainingMs = waitUntilMs - (System.nanoTime() / 1_000_000L)
@@ -121,17 +157,7 @@ private class LastFmHtmlPacingInterceptor(
                 lastRequestStartedAtMs = System.nanoTime() / 1_000_000L
             }
         }
-        val response = chain.proceed(chain.request())
-        if (
-            chain.request().url.host.equals("www.last.fm", ignoreCase = true) &&
-            (response.code == 406 || response.code == 429 || response.code >= 500)
-        ) {
-            synchronized(lock) {
-                val now = System.nanoTime() / 1_000_000L
-                blockedUntilMs = maxOf(blockedUntilMs, now + rejectionCooldownMs)
-            }
-        }
-        return response
+        return chain.proceed(chain.request())
     }
 
     private companion object {

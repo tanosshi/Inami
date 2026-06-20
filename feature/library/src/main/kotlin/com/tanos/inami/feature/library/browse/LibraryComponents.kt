@@ -122,11 +122,11 @@ fun SongRow(
     ListItem(
         modifier = modifier.clickable(onClick = onClick),
         headlineContent = {
-            Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
             val subtitle = listOf(artist, album).filter { it.isNotBlank() }.joinToString(" • ")
-            Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         leadingContent = {
             ArtworkImage(

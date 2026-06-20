@@ -1,13 +1,16 @@
 package com.tanos.inami.data.scan
 
-import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
-import android.provider.DocumentsContract
-import android.provider.MediaStore
+import androidx.documentfile.provider.DocumentFile
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,116 +20,80 @@ internal sealed interface LyricsWriteOutcome {
     data class Failed(val reason: String) : LyricsWriteOutcome
 }
 
+internal data class LyricsExportFile(
+    val fileName: String,
+    val lyrics: String,
+)
+
 @Singleton
 internal class LocalLyricsWriter @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    fun write(
-        sourceUri: String,
-        displayName: String,
-        isSafSourced: Boolean,
-        lyrics: String,
-    ): LyricsWriteOutcome {
-        val uri = runCatching { Uri.parse(sourceUri) }.getOrNull()
-            ?: return LyricsWriteOutcome.Skipped("Invalid song URI")
-        val lrcName = "${File(displayName).nameWithoutExtension}.lrc"
-        return try {
-            when (uri.scheme) {
-                "file" -> writeFile(File(uri.path.orEmpty()), lrcName, lyrics)
-                "content" -> if (isSafSourced) {
-                    writeDocumentSibling(uri, lrcName, lyrics)
-                } else {
-                    writeMediaStoreSibling(uri, lrcName, lyrics)
+    suspend fun writeAll(
+        destinationTreeUri: String,
+        files: List<LyricsExportFile>,
+    ): List<LyricsWriteOutcome> = coroutineScope {
+        if (files.isEmpty()) return@coroutineScope emptyList()
+        val uri = runCatching { Uri.parse(destinationTreeUri) }.getOrNull()
+            ?: return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Invalid export folder") }
+        try {
+            val folder = DocumentFile.fromTreeUri(context, uri)
+                ?: return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Export folder is unavailable") }
+            if (!folder.isDirectory || !folder.canWrite()) {
+                return@coroutineScope files.map { LyricsWriteOutcome.Skipped("Export folder is read-only") }
+            }
+            val existingFiles = folder.listFiles().associateByTo(ConcurrentHashMap()) {
+                it.name.orEmpty().lowercase()
+            }
+            val permits = Semaphore(MAX_PARALLEL_WRITES)
+            val claimedNames = ConcurrentHashMap.newKeySet<String>()
+            files.map { file ->
+                async(Dispatchers.IO) {
+                    val outputName = file.fileName.safeFileName().lowercase()
+                    if (!claimedNames.add(outputName)) {
+                        LyricsWriteOutcome.Skipped("Duplicate source filename: ${file.fileName}")
+                    } else {
+                        permits.withPermit { writeFile(folder, existingFiles, file) }
+                    }
                 }
-                null -> writeFile(File(sourceUri), lrcName, lyrics)
-                else -> LyricsWriteOutcome.Skipped("Unsupported URI scheme")
-            }
+            }.awaitAll()
         } catch (error: SecurityException) {
-            LyricsWriteOutcome.Skipped("Storage permission is required")
-        } catch (error: Throwable) {
-            LyricsWriteOutcome.Failed(error.message ?: "Could not write LRC file")
+            files.map { LyricsWriteOutcome.Skipped("Access to the export folder was denied") }
+        } catch (error: Exception) {
+            files.map { LyricsWriteOutcome.Failed(error.message ?: "Could not write LRC files") }
         }
     }
 
-    private fun writeFile(audioFile: File, lrcName: String, lyrics: String): LyricsWriteOutcome {
-        val parent = audioFile.parentFile ?: return LyricsWriteOutcome.Skipped("Song folder unavailable")
-        if (!parent.canWrite()) return LyricsWriteOutcome.Skipped("Song folder is read-only")
-        File(parent, lrcName).writeText(lyrics)
-        return LyricsWriteOutcome.Success
-    }
-
-    private fun writeDocumentSibling(uri: Uri, lrcName: String, lyrics: String): LyricsWriteOutcome {
-        if (!DocumentsContract.isDocumentUri(context, uri)) {
-            return LyricsWriteOutcome.Skipped("Song is not a writable document")
-        }
-        val documentId = DocumentsContract.getDocumentId(uri)
-        val separator = documentId.lastIndexOf('/')
-        if (separator < 0) return LyricsWriteOutcome.Skipped("Song folder unavailable")
-        val parentId = documentId.substring(0, separator)
-        val siblingId = "$parentId/$lrcName"
-        val sibling = DocumentsContract.buildDocumentUriUsingTree(uri, siblingId)
-        if (writeUri(sibling, lyrics)) return LyricsWriteOutcome.Success
-
-        val parent = DocumentsContract.buildDocumentUriUsingTree(uri, parentId)
-        val created = DocumentsContract.createDocument(
-            context.contentResolver,
-            parent,
-            LRC_MIME_TYPE,
-            lrcName,
-        ) ?: return LyricsWriteOutcome.Skipped("Could not create a file in the song folder")
-        return if (writeUri(created, lyrics)) LyricsWriteOutcome.Success
-        else LyricsWriteOutcome.Failed("Could not write the created LRC file")
-    }
-
-    private fun writeMediaStoreSibling(uri: Uri, lrcName: String, lyrics: String): LyricsWriteOutcome {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            @Suppress("DEPRECATION")
-            val path = context.contentResolver.query(
-                uri,
-                arrayOf(MediaStore.Audio.Media.DATA),
-                null,
-                null,
-                null,
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            } ?: return LyricsWriteOutcome.Skipped("Song path unavailable")
-            return writeFile(File(path), lrcName, lyrics)
-        }
-
-        val details = context.contentResolver.query(
-            uri,
-            arrayOf(MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.VOLUME_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            if (!cursor.moveToFirst()) null else cursor.getString(0) to cursor.getString(1)
-        } ?: return LyricsWriteOutcome.Skipped("Song folder unavailable")
-        val collection = MediaStore.Files.getContentUri(details.second)
-        val existing = context.contentResolver.query(
-            collection,
-            arrayOf(MediaStore.MediaColumns._ID),
-            "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
-            arrayOf(details.first, lrcName),
-            null,
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                android.content.ContentUris.withAppendedId(collection, cursor.getLong(0))
-            } else {
-                null
+    private fun writeFile(
+        folder: DocumentFile,
+        existingFiles: MutableMap<String, DocumentFile>,
+        file: LyricsExportFile,
+    ): LyricsWriteOutcome {
+        val safeFileName = file.fileName.safeFileName()
+        return try {
+            val key = safeFileName.lowercase()
+            val legacyKey = "$key.txt"
+            val existing = existingFiles[key]
+            val legacyTxt = existingFiles[legacyKey]
+            val renamedLegacy = legacyTxt?.takeIf { it.renameTo(safeFileName) }?.also {
+                existingFiles.remove(legacyKey)
+                existingFiles[key] = it
             }
+            val target = existing ?: renamedLegacy
+                ?: folder.createFile(LRC_MIME_TYPE, safeFileName)?.also { existingFiles[key] = it }
+                ?: return LyricsWriteOutcome.Failed("Could not create $safeFileName")
+            if (writeUri(target.uri, file.lyrics)) LyricsWriteOutcome.Success
+            else LyricsWriteOutcome.Failed("Could not write $safeFileName")
+        } catch (error: SecurityException) {
+            LyricsWriteOutcome.Skipped("Access to $safeFileName was denied")
+        } catch (error: Exception) {
+            LyricsWriteOutcome.Failed(error.message ?: "Could not write $safeFileName")
         }
-        val target = existing ?: context.contentResolver.insert(
-            collection,
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, lrcName)
-                put(MediaStore.MediaColumns.MIME_TYPE, LRC_MIME_TYPE)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, details.first)
-            },
-        ) ?: return LyricsWriteOutcome.Skipped("Android did not allow creating the LRC file")
-        return if (writeUri(target, lyrics)) LyricsWriteOutcome.Success
-        else LyricsWriteOutcome.Failed("Could not write the LRC file")
     }
+
+    private fun String.safeFileName(): String = map { character ->
+        if (character in INVALID_FILE_NAME_CHARACTERS || character.code < 32) '_' else character
+    }.joinToString("").trim().ifBlank { "lyrics.lrc" }
 
     private fun writeUri(uri: Uri, lyrics: String): Boolean = runCatching {
         context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { writer ->
@@ -136,6 +103,9 @@ internal class LocalLyricsWriter @Inject constructor(
     }.getOrDefault(false)
 
     private companion object {
-        const val LRC_MIME_TYPE = "text/plain"
+        // text/plain makes some document providers append a second `.txt` extension.
+        const val LRC_MIME_TYPE = "application/octet-stream"
+        const val MAX_PARALLEL_WRITES = 8
+        val INVALID_FILE_NAME_CHARACTERS = setOf('\\', '/', ':', '*', '?', '"', '<', '>', '|')
     }
 }

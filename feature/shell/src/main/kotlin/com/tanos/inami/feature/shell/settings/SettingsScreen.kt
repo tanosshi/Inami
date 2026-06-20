@@ -122,6 +122,7 @@ fun SettingsRoute(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
+    onOpenEnricherSettings: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
@@ -135,6 +136,7 @@ fun SettingsRoute(
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
+    val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -153,6 +155,21 @@ fun SettingsRoute(
                     android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
             viewModel.setDownloadTreeUri(uri.toString())
+        }
+    }
+
+    val lyricsExportTreePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.exportSyncedLyrics(uri.toString())
         }
     }
 
@@ -201,6 +218,7 @@ fun SettingsRoute(
             soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
+            lyricsExportState = lyricsExportState,
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() +
                     contentPadding.calculateTopPadding(),
@@ -241,9 +259,17 @@ fun SettingsRoute(
             onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
             onPlayerTopShowLyricsChange = viewModel::setPlayerTopShowLyrics,
             onPlayerTopShowQueueChange = viewModel::setPlayerTopShowQueue,
+            onPlayerShowShuffleChange = viewModel::setPlayerShowShuffle,
+            onPlayerShowRepeatChange = viewModel::setPlayerShowRepeat,
+            onPlayerShowLikeChange = viewModel::setPlayerShowLike,
+            onPlayerShowShareChange = viewModel::setPlayerShowShare,
+            onPlayerShowDownloadChange = viewModel::setPlayerShowDownload,
+            onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
+            onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
-            onEnrichNow = onOpenMetadataInspector,
-            onExportSyncedLyrics = viewModel::exportSyncedLyrics,
+            onOpenMetadataInspector = onOpenMetadataInspector,
+            onOpenEnricherSettings = onOpenEnricherSettings,
+            onExportSyncedLyrics = { lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
             onExportBackup = viewModel::openBackupSheet,
@@ -264,7 +290,14 @@ fun SettingsRoute(
 
     if (showEnrichModal) {
         BatchEnrichmentSheet(
-            onConfirm = viewModel::confirmEnrichment,
+            onConfirm = {
+                if (settings.metadataEnricherOptions.isEmpty()) {
+                    viewModel.dismissEnrichModal()
+                    onOpenEnricherSettings()
+                } else {
+                    viewModel.confirmEnrichment()
+                }
+            },
             onDismiss = viewModel::dismissEnrichModal,
         )
     }
@@ -426,6 +459,7 @@ fun SettingsScreen(
     soulseekState: SoulseekSettingsUiState = SoulseekSettingsUiState(),
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     isStreamingEngineUpdating: Boolean = false,
+    lyricsExportState: LyricsExportUiState = LyricsExportUiState.Idle,
     contentPadding: PaddingValues = PaddingValues(),
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
@@ -461,8 +495,16 @@ fun SettingsScreen(
     onPlayerTopShowSleepTimerChange: (Boolean) -> Unit = {},
     onPlayerTopShowLyricsChange: (Boolean) -> Unit = {},
     onPlayerTopShowQueueChange: (Boolean) -> Unit = {},
+    onPlayerShowShuffleChange: (Boolean) -> Unit = {},
+    onPlayerShowRepeatChange: (Boolean) -> Unit = {},
+    onPlayerShowLikeChange: (Boolean) -> Unit = {},
+    onPlayerShowShareChange: (Boolean) -> Unit = {},
+    onPlayerShowDownloadChange: (Boolean) -> Unit = {},
+    onPlayerShowLyricsChange: (Boolean) -> Unit = {},
+    onSamsungShrinkCoverOnPauseChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
-    onEnrichNow: () -> Unit = {},
+    onOpenMetadataInspector: () -> Unit = {},
+    onOpenEnricherSettings: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
@@ -569,36 +611,96 @@ fun SettingsScreen(
         }
 
         settingsSection("Player") {
-            SwitchRow(
-                title = "Comment button on player",
-                subtitle = "Show a comment button next to the favorite icon.",
-                checked = settings.playerCommentButtonEnabled,
-                onCheckedChange = onPlayerCommentButtonChange,
-            )
-            SwitchRow(
-                title = "Show back button",
-                subtitle = "Show the back button in the player top bar.",
-                checked = settings.playerTopShowBack,
-                onCheckedChange = onPlayerTopShowBackChange,
-            )
-            SwitchRow(
-                title = "Show sleep timer",
-                subtitle = "Show the sleep timer action in the player top bar.",
-                checked = settings.playerTopShowSleepTimer,
-                onCheckedChange = onPlayerTopShowSleepTimerChange,
-            )
+            val preset = settings.uiPreset
+
+            if (preset == UiPreset.SAMSUNG_MUSIC) {
+                SwitchRow(
+                    title = "Make cover smaller on pause",
+                    subtitle = "Smoothly shrink and reposition the cover when playback is paused.",
+                    checked = settings.samsungShrinkCoverOnPause,
+                    onCheckedChange = onSamsungShrinkCoverOnPauseChange,
+                )
+            }
+            
+            if (preset == UiPreset.YOUTUBE_MUSIC || preset == UiPreset.DEFAULT) {
+                SwitchRow(
+                    title = "Comment button on player",
+                    subtitle = "Show a comment button next to the favorite icon.",
+                    checked = settings.playerCommentButtonEnabled,
+                    onCheckedChange = onPlayerCommentButtonChange,
+                )
+            }
+            if (preset == UiPreset.DEFAULT) {
+                SwitchRow(
+                    title = "Show back button",
+                    subtitle = "Show the back button in the player top bar.",
+                    checked = settings.playerTopShowBack,
+                    onCheckedChange = onPlayerTopShowBackChange,
+                )
+            }
+            if (preset == UiPreset.DEFAULT || preset == UiPreset.SPOTIFY) {
+                SwitchRow(
+                    title = "Show sleep timer",
+                    subtitle = "Show the sleep timer action in the player.",
+                    checked = settings.playerTopShowSleepTimer,
+                    onCheckedChange = onPlayerTopShowSleepTimerChange,
+                )
+            }
             SwitchRow(
                 title = "Show lyrics button",
-                subtitle = "Show the lyrics action in the player top bar.",
-                checked = settings.playerTopShowLyrics,
-                onCheckedChange = onPlayerTopShowLyricsChange,
+                subtitle = "Show the lyrics action in the player.",
+                checked = settings.playerTopShowLyrics && settings.playerShowLyrics,
+                onCheckedChange = {
+                    onPlayerTopShowLyricsChange(it)
+                    onPlayerShowLyricsChange(it)
+                },
             )
+            if (preset != UiPreset.SPOTIFY) {
+                SwitchRow(
+                    title = "Show queue button",
+                    subtitle = "Show the queue action in the player.",
+                    checked = settings.playerTopShowQueue,
+                    onCheckedChange = onPlayerTopShowQueueChange,
+                )
+            }
+
+            // Core playback controls customizability
             SwitchRow(
-                title = "Show queue button",
-                subtitle = "Show the queue action in the player top bar.",
-                checked = settings.playerTopShowQueue,
-                onCheckedChange = onPlayerTopShowQueueChange,
+                title = "Show shuffle button",
+                subtitle = "Toggle the visibility of the shuffle action.",
+                checked = settings.playerShowShuffle,
+                onCheckedChange = onPlayerShowShuffleChange,
             )
+            if (preset != UiPreset.SPOTIFY) {
+                SwitchRow(
+                    title = "Show repeat button",
+                    subtitle = "Toggle the visibility of the repeat mode action.",
+                    checked = settings.playerShowRepeat,
+                    onCheckedChange = onPlayerShowRepeatChange,
+                )
+            }
+            SwitchRow(
+                title = "Show like button",
+                subtitle = "Toggle the visibility of the favorite/like action.",
+                checked = settings.playerShowLike,
+                onCheckedChange = onPlayerShowLikeChange,
+            )
+            if (preset == UiPreset.SPOTIFY || preset == UiPreset.YOUTUBE_MUSIC) {
+                SwitchRow(
+                    title = "Show share button",
+                    subtitle = "Toggle the visibility of the share action.",
+                    checked = settings.playerShowShare,
+                    onCheckedChange = onPlayerShowShareChange,
+                )
+            }
+            if (preset == UiPreset.YOUTUBE_MUSIC) {
+                SwitchRow(
+                    title = "Show download button",
+                    subtitle = "Toggle the visibility of the download action.",
+                    checked = settings.playerShowDownload,
+                    onCheckedChange = onPlayerShowDownloadChange,
+                )
+            }
         }
 
         settingsSection("Library") {
@@ -623,26 +725,30 @@ fun SettingsScreen(
                 checked = settings.autoEnrichEnabled,
                 onCheckedChange = onAutoEnrichChange,
             )
-            OutlinedButton(
-                onClick = onOpenEnrichmentProgress,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("View enrichment progress")
-            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Metadata inspector", style = MaterialTheme.typography.bodyLarge)
+                    Text("Customize enricher", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Open the verbose inspector to see which fields each song has and refresh them.",
+                        text = if (settings.metadataEnricherOptions.isEmpty()) {
+                            "Nothing selected"
+                        } else {
+                            "${settings.metadataEnricherOptions.size} options selected"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = onEnrichNow) { Text("Inspect") }
+                OutlinedButton(onClick = onOpenEnricherSettings) { Text("Customize") }
+            }
+            OutlinedButton(
+                onClick = onOpenEnrichmentProgress,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("View enrichment progress")
             }
             SwitchRow(
                 title = "Floating lyrics",
@@ -657,11 +763,33 @@ fun SettingsScreen(
             )
             OutlinedButton(
                 onClick = onExportSyncedLyrics,
+                enabled = lyricsExportState !is LyricsExportUiState.Exporting,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Default.Download, contentDescription = null)
+                if (lyricsExportState is LyricsExportUiState.Exporting) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(Icons.Default.Download, contentDescription = null)
+                }
                 Spacer(Modifier.size(8.dp))
-                Text("Export synced lyrics to .lrc")
+                Text(
+                    if (lyricsExportState is LyricsExportUiState.Exporting) {
+                        "Exporting synced lyrics…"
+                    } else {
+                        "Export synced lyrics to .lrc"
+                    },
+                )
+            }
+            when (val exportState = lyricsExportState) {
+                LyricsExportUiState.Idle, LyricsExportUiState.Exporting -> Unit
+                is LyricsExportUiState.Success -> ExportStatus(
+                    message = exportState.message,
+                    succeeded = true,
+                )
+                is LyricsExportUiState.Failed -> ExportStatus(
+                    message = exportState.message,
+                    succeeded = false,
+                )
             }
         }
 
@@ -817,6 +945,21 @@ fun SettingsScreen(
         }
 
         settingsSection("Diagnostics") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Metadata inspector", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "See which fields each song has and refresh them.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(onClick = onOpenMetadataInspector) { Text("Inspect") }
+            }
             Text(
                 text = "View verbose app logs to diagnose playback, streaming, downloads and Soulseek.",
                 style = MaterialTheme.typography.bodySmall,
@@ -890,6 +1033,45 @@ fun SettingsScreen(
                 dismissButton = {
                     TextButton(onClick = { showStreamingDialog = false }) { Text("Cancel") }
                 },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExportStatus(
+    message: String,
+    succeeded: Boolean,
+) {
+    val containerColor = if (succeeded) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = if (succeeded) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = if (succeeded) Icons.Default.Check else Icons.Default.BugReport,
+                contentDescription = null,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
             )
         }
     }

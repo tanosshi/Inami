@@ -122,6 +122,7 @@ class MetadataInspectorViewModel @Inject constructor(
             artist = song.artist,
             album = song.album,
             durationMs = song.durationMs,
+            sourceUrl = song.streamSourceUrl,
         )
         runCatching { metadataRepository.enrich(song.id, input) }
             .onSuccess { (result, _) ->

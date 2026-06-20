@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 private val RANDOM_USER_AGENTS = listOf(
@@ -22,7 +23,6 @@ class MetadataHttp(private val client: OkHttpClient) {
 
     private val failureSequence = AtomicLong(0)
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
-
     fun checkpoint(): Long = failureSequence.get()
 
     fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> =
@@ -43,17 +43,20 @@ class MetadataHttp(private val client: OkHttpClient) {
     }
 
     fun getText(url: String, headers: Map<String, String> = emptyMap()): String? {
+        val isLastFm = url.isLastFmUrl()
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
         return try {
-            client.newCall(builder.build()).execute().use { response ->
+            val call = client.newCall(builder.build())
+            if (isLastFm) call.timeout().timeout(LAST_FM_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
                         MetadataHttpFailureKind.OVERLOADED
                     } else {
                         MetadataHttpFailureKind.HTTP
                     }
-                    recordFailure(url, kind, "HTTP ${response.code}")
+                    recordFailure(url, kind, "HTTP ${response.code}", response.code)
                     return null
                 }
                 response.body?.string()
@@ -89,18 +92,25 @@ class MetadataHttp(private val client: OkHttpClient) {
         }
     }
 
-    private fun recordFailure(url: String, kind: MetadataHttpFailureKind, message: String?) {
+    private fun recordFailure(
+        url: String,
+        kind: MetadataHttpFailureKind,
+        message: String?,
+        statusCode: Int? = null,
+    ) {
         failures += MetadataHttpFailure(
             sequence = failureSequence.incrementAndGet(),
             url = url,
             kind = kind,
             message = message,
+            statusCode = statusCode,
         )
         while (failures.size > MAX_RECORDED_FAILURES) failures.poll()
     }
 
     private companion object {
         const val MAX_RECORDED_FAILURES = 200
+        const val LAST_FM_CALL_TIMEOUT_MS = 7_000L
     }
 }
 
@@ -111,11 +121,11 @@ data class MetadataHttpFailure(
     val url: String,
     val kind: MetadataHttpFailureKind,
     val message: String?,
-) {
-    val isLastFm: Boolean
-        get() = url.contains("last.fm", ignoreCase = true) ||
-            url.contains("audioscrobbler.com", ignoreCase = true)
-}
+    val statusCode: Int? = null,
+)
+
+private fun String.isLastFmUrl(): Boolean =
+    contains("last.fm", ignoreCase = true) || contains("audioscrobbler.com", ignoreCase = true)
 
 fun JSONObject.optStr(name: String): String? =
     optString(name, "").trim().takeIf { it.isNotBlank() }

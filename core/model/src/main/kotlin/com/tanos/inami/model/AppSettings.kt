@@ -36,6 +36,7 @@ data class AppSettings(
     val sleepTimerFadeOut: Boolean = true,
 
     val autoEnrichEnabled: Boolean = false,
+    val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
     val floatingLyricsEnabled: Boolean = false,
     val lyricsSource: LyricsSource = LyricsSource.PREFER_ONLINE,
     val playerCommentButtonEnabled: Boolean = false,
@@ -43,6 +44,13 @@ data class AppSettings(
     val playerTopShowSleepTimer: Boolean = true,
     val playerTopShowLyrics: Boolean = true,
     val playerTopShowQueue: Boolean = true,
+    val playerShowShuffle: Boolean = true,
+    val playerShowRepeat: Boolean = true,
+    val playerShowLike: Boolean = true,
+    val playerShowShare: Boolean = true,
+    val playerShowDownload: Boolean = true,
+    val playerShowLyrics: Boolean = true,
+    val samsungShrinkCoverOnPause: Boolean = true,
 
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
@@ -56,11 +64,28 @@ data class AppSettings(
     val deezerArtistSearchEnabled: Boolean = false,
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
-    val soulseekUsername: String = "inami_f22bc566",
+    val soulseekUsername: String = "",
     val scrobblingEnabled: Boolean = false,
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
 )
+
+@Serializable
+enum class MetadataEnricherOption {
+    LYRICS_LRCLIB,
+    LYRICS_NETEASE,
+    LYRICS_VOCADB,
+    COVERS_ITUNES,
+    COVERS_BANDCAMP,
+    TAGS_ITUNES,
+    TAGS_LAST_FM,
+    TAGS_MUSICBRAINZ,
+    ARTIST_IMAGES_WIKIMEDIA,
+    ARTIST_IMAGES_DEEZER,
+    COMMENTS_YOUTUBE_MUSIC,
+    COMMENTS_SOUNDCLOUD,
+    COMMENTS_LAST_FM,
+}
 
 @Serializable
 enum class AppFont {

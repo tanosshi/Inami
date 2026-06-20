@@ -5,6 +5,7 @@ data class MetadataInput(
     val artist: String,
     val album: String,
     val durationMs: Long? = null,
+    val sourceUrl: String? = null,
 )
 
 data class SongComment(
@@ -12,7 +13,14 @@ data class SongComment(
     val text: String,
     val profile: String,
     val date: String,
+    val streamPositionMs: Long? = null,
 )
+
+enum class CommentProvider {
+    YOUTUBE,
+    SOUNDCLOUD,
+    LAST_FM,
+}
 
 data class MetadataResult(
     val title: String?,
@@ -37,6 +45,7 @@ data class MetadataResult(
     val bandcampUrl: String? = null,
     val comments: List<SongComment> = emptyList(),
     val commentsFetchCompleted: Boolean = comments.isNotEmpty(),
+    val commentGroups: Map<CommentProvider, List<SongComment>> = emptyMap(),
     val normalTrackDurationMs: Long? = null,
     val missingFields: List<String> = emptyList(),
     val sourceAttempts: List<MetadataSourceAttempt> = emptyList(),

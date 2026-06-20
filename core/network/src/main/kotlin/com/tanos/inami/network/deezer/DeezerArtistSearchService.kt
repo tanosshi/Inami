@@ -31,13 +31,13 @@ class DeezerArtistSearchService @Inject constructor(
             .data
             .asSequence()
             .filter { it.name.isNotBlank() }
-            .filter { it.pictureMedium.isArtistCover() }
+            .filter { it.bestPicture.isArtistCover() }
             .distinctBy { it.name.trim().lowercase() }
             .map { artist ->
                 RemoteArtist(
                     sourceId = "deezer:${artist.id}",
                     name = artist.name.trim(),
-                    imageUrl = artist.pictureMedium,
+                    imageUrl = artist.bestPicture,
                 )
             }
             .take(limit)
@@ -64,7 +64,11 @@ class DeezerArtistSearchService @Inject constructor(
         val id: Long,
         val name: String,
         @SerialName("picture_medium") val pictureMedium: String? = null,
-    )
+        @SerialName("picture_xl") val pictureXl: String? = null,
+    ) {
+        val bestPicture: String?
+            get() = pictureXl ?: pictureMedium
+    }
 
     private companion object {
         const val BASE_URL = "https://api.deezer.com/"

@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.MediaStoreScanner
 import com.tanos.inami.data.scan.SafScanner
@@ -21,6 +22,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
     private val safScanner: SafScanner,
     private val indexer: LibraryIndexer,
     private val settingsStore: SettingsDataStore,
+    private val mediaStoreChangeTracker: MediaStoreChangeTracker,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = runCatching {
@@ -42,6 +44,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             }
             indexer.refreshOnLaunch(mediaStoreScanner.scan(ignoredTrees) + safItems, repairIds)
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
+            mediaStoreChangeTracker.markCurrentAudioCountSynced()
             return@runCatching Result.success()
         }
 
@@ -57,6 +60,9 @@ internal class LibraryScanWorker @AssistedInject constructor(
         }
         val removeMissing = inputData.getBoolean(KEY_REMOVE_MISSING, true)
         indexer.index(items, removeMissing = removeMissing)
+        if (source == null || source == ScanSource.MEDIA_STORE) {
+            mediaStoreChangeTracker.markCurrentAudioCountSynced()
+        }
         Result.success()
     }.getOrElse {
         indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.message ?: "Scan failed")

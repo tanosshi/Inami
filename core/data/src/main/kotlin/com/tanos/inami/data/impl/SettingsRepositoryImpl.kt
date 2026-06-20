@@ -8,6 +8,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
@@ -53,6 +54,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
+    override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
+        store.edit { it.setMetadataEnricherOptions(options) }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
@@ -60,6 +63,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = store.edit { it.setPlayerTopSleep(enabled) }
     override suspend fun setPlayerTopShowLyrics(enabled: Boolean) = store.edit { it.setPlayerTopLyrics(enabled) }
     override suspend fun setPlayerTopShowQueue(enabled: Boolean) = store.edit { it.setPlayerTopQueue(enabled) }
+    override suspend fun setPlayerShowShuffle(enabled: Boolean) = store.edit { it.setPlayerShowShuffle(enabled) }
+    override suspend fun setPlayerShowRepeat(enabled: Boolean) = store.edit { it.setPlayerShowRepeat(enabled) }
+    override suspend fun setPlayerShowLike(enabled: Boolean) = store.edit { it.setPlayerShowLike(enabled) }
+    override suspend fun setPlayerShowShare(enabled: Boolean) = store.edit { it.setPlayerShowShare(enabled) }
+    override suspend fun setPlayerShowDownload(enabled: Boolean) = store.edit { it.setPlayerShowDownload(enabled) }
+    override suspend fun setPlayerShowLyrics(enabled: Boolean) = store.edit { it.setPlayerShowLyrics(enabled) }
+    override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
+        store.edit { it.setSamsungShrinkCoverOnPause(enabled) }
 
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }

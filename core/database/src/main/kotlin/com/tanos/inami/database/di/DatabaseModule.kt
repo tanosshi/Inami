@@ -10,6 +10,7 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SongDao
@@ -49,4 +50,6 @@ object DatabaseModule {
     @Provides fun provideCommentDao(db: InamiDatabase): CommentDao = db.commentDao()
 
     @Provides fun provideMetadataCacheDao(db: InamiDatabase): MetadataCacheDao = db.metadataCacheDao()
+
+    @Provides fun provideProviderCommentsDao(db: InamiDatabase): ProviderCommentsDao = db.providerCommentsDao()
 }

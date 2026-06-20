@@ -14,6 +14,7 @@ import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
@@ -85,6 +86,9 @@ internal class SettingsDataStore(
         fun setSkipSilence(enabled: Boolean) { prefs[Keys.SKIP_SILENCE] = enabled }
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
+        fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
+            prefs[Keys.METADATA_ENRICHER_OPTIONS] = options.mapTo(mutableSetOf()) { it.name }
+        }
         fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
@@ -92,6 +96,15 @@ internal class SettingsDataStore(
         fun setPlayerTopSleep(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SLEEP] = enabled }
         fun setPlayerTopLyrics(enabled: Boolean) { prefs[Keys.PLAYER_TOP_LYRICS] = enabled }
         fun setPlayerTopQueue(enabled: Boolean) { prefs[Keys.PLAYER_TOP_QUEUE] = enabled }
+        fun setPlayerShowShuffle(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SHUFFLE] = enabled }
+        fun setPlayerShowRepeat(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_REPEAT] = enabled }
+        fun setPlayerShowLike(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_LIKE] = enabled }
+        fun setPlayerShowShare(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SHARE] = enabled }
+        fun setPlayerShowDownload(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_DOWNLOAD] = enabled }
+        fun setPlayerShowLyrics(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_LYRICS] = enabled }
+        fun setSamsungShrinkCoverOnPause(enabled: Boolean) {
+            prefs[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE] = enabled
+        }
 
         fun setDownloadTreeUri(uri: String?) {
             if (uri == null) prefs.remove(Keys.DOWNLOAD_TREE) else prefs[Keys.DOWNLOAD_TREE] = uri
@@ -135,6 +148,7 @@ internal class SettingsDataStore(
         val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
+        val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
@@ -142,6 +156,13 @@ internal class SettingsDataStore(
         val PLAYER_TOP_SLEEP = booleanPreferencesKey("player_top_sleep")
         val PLAYER_TOP_LYRICS = booleanPreferencesKey("player_top_lyrics")
         val PLAYER_TOP_QUEUE = booleanPreferencesKey("player_top_queue")
+        val PLAYER_SHOW_SHUFFLE = booleanPreferencesKey("player_show_shuffle")
+        val PLAYER_SHOW_REPEAT = booleanPreferencesKey("player_show_repeat")
+        val PLAYER_SHOW_LIKE = booleanPreferencesKey("player_show_like")
+        val PLAYER_SHOW_SHARE = booleanPreferencesKey("player_show_share")
+        val PLAYER_SHOW_DOWNLOAD = booleanPreferencesKey("player_show_download")
+        val PLAYER_SHOW_LYRICS = booleanPreferencesKey("player_show_lyrics")
+        val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
@@ -208,6 +229,11 @@ internal class SettingsDataStore(
             preAmpDb = this[Keys.PRE_AMP_DB] ?: defaults.preAmpDb,
             skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
+            metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
+                ?.mapNotNullTo(mutableSetOf()) { name ->
+                    runCatching { MetadataEnricherOption.valueOf(name) }.getOrNull()
+                }
+                ?: defaults.metadataEnricherOptions,
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
@@ -215,6 +241,14 @@ internal class SettingsDataStore(
             playerTopShowSleepTimer = this[Keys.PLAYER_TOP_SLEEP] ?: defaults.playerTopShowSleepTimer,
             playerTopShowLyrics = this[Keys.PLAYER_TOP_LYRICS] ?: defaults.playerTopShowLyrics,
             playerTopShowQueue = this[Keys.PLAYER_TOP_QUEUE] ?: defaults.playerTopShowQueue,
+            playerShowShuffle = this[Keys.PLAYER_SHOW_SHUFFLE] ?: defaults.playerShowShuffle,
+            playerShowRepeat = this[Keys.PLAYER_SHOW_REPEAT] ?: defaults.playerShowRepeat,
+            playerShowLike = this[Keys.PLAYER_SHOW_LIKE] ?: defaults.playerShowLike,
+            playerShowShare = this[Keys.PLAYER_SHOW_SHARE] ?: defaults.playerShowShare,
+            playerShowDownload = this[Keys.PLAYER_SHOW_DOWNLOAD] ?: defaults.playerShowDownload,
+            playerShowLyrics = this[Keys.PLAYER_SHOW_LYRICS] ?: defaults.playerShowLyrics,
+            samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]
+                ?: defaults.samsungShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
             streamLikeDownloadSource = enumOrDefault(

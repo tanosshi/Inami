@@ -6,6 +6,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
@@ -42,6 +43,7 @@ interface SettingsRepository {
     suspend fun setSkipSilence(enabled: Boolean)
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
+    suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
     suspend fun setLyricsSource(source: LyricsSource)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
@@ -49,6 +51,13 @@ interface SettingsRepository {
     suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)
     suspend fun setPlayerTopShowLyrics(enabled: Boolean)
     suspend fun setPlayerTopShowQueue(enabled: Boolean)
+    suspend fun setPlayerShowShuffle(enabled: Boolean)
+    suspend fun setPlayerShowRepeat(enabled: Boolean)
+    suspend fun setPlayerShowLike(enabled: Boolean)
+    suspend fun setPlayerShowShare(enabled: Boolean)
+    suspend fun setPlayerShowDownload(enabled: Boolean)
+    suspend fun setPlayerShowLyrics(enabled: Boolean)
+    suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)

@@ -15,6 +15,7 @@ import kotlinx.coroutines.selects.select
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import com.tanos.inami.model.MetadataEnricherOption
 
 data class OnlineLyricsResult(
     val lyrics: String,
@@ -43,12 +44,14 @@ class LyricsFetcher(private val http: MetadataHttp) {
         playbackDurationMs: Long? = null,
         normalTrackDurationMs: Long? = null,
         onFirstResult: suspend (String) -> Unit = {},
+        enabledOptions: Set<MetadataEnricherOption>? = null,
     ): FetchedLyrics = coroutineScope {
         if (artist.isBlank() && track.isBlank()) return@coroutineScope FetchedLyrics(null, emptyList())
         val ua = randomBrowserUserAgent()
         val shortenedArtist = artist.substringBefore(',').trim()
             .takeIf { it.isNotBlank() && it != artist.trim() }
-        val otherProviders = Provider.entries.filterNot { it == Provider.LRCLIB }
+        val providers = Provider.entries.filter { enabledOptions == null || it.option in enabledOptions }
+        val otherProviders = providers.filterNot { it == Provider.LRCLIB }
         val searches = mutableListOf<ProviderSearch>()
         val completedCandidates = mutableListOf<LyricsCandidate>()
         var firstDelivered = false
@@ -65,7 +68,7 @@ class LyricsFetcher(private val http: MetadataHttp) {
             )
         }
 
-        Provider.entries.forEach { launch(it, artist, shortened = false) }
+        providers.forEach { launch(it, artist, shortened = false) }
 
         try {
             while (searches.isNotEmpty()) {
@@ -272,10 +275,10 @@ class LyricsFetcher(private val http: MetadataHttp) {
         )
     }
 
-    private enum class Provider(val label: String) {
-        LRCLIB("LRCLIB"),
-        VOCADB("VocaDB"),
-        NETEASE("NetEase"),
+    private enum class Provider(val label: String, val option: MetadataEnricherOption) {
+        LRCLIB("LRCLIB", MetadataEnricherOption.LYRICS_LRCLIB),
+        VOCADB("VocaDB", MetadataEnricherOption.LYRICS_VOCADB),
+        NETEASE("NetEase", MetadataEnricherOption.LYRICS_NETEASE),
     }
 
     private data class ProviderSearch(

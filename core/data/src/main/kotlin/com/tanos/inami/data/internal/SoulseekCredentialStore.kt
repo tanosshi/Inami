@@ -56,6 +56,6 @@ internal class SoulseekCredentialStore(context: Context) {
 }
 
 internal object SoulseekDefaults {
-    const val DEFAULT_USERNAME = "inami_f22bc566"
-    const val DEFAULT_PASSWORD = "uIcyhFEDtHAqnAU"
+    const val DEFAULT_USERNAME = ""
+    const val DEFAULT_PASSWORD = ""
 }

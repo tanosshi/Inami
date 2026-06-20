@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.uipresets
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -53,9 +55,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.painterResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -63,6 +68,7 @@ import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
@@ -156,48 +162,66 @@ fun SamsungPlaylistsContent(
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
-    val trackCount = (tracksState as? UiState.Content)?.data.orEmpty().size
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val trackCount = tracks.size
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
-    val headerCount = 2
-    Row(Modifier.fillMaxSize().padding(contentPadding)) {
-        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+    val headerCount = 3
+    Box(Modifier.fillMaxSize().padding(contentPadding)) {
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             item { SamsungSortRow() }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 19.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(playlists.take(3).ifEmpty { emptyList() }, key = { "featured-${it.id}" }) { playlist ->
-                        Column(Modifier.width(136.dp).clickable {
-                            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
-                        }) {
-                            PlaylistArtworkCollage(
-                                artworkUris = playlist.artworkUris,
+                    val featured = listOf(
+                        "Recently added" to tracks.getOrNull(0)?.artworkUri,
+                        "Most played" to tracks.getOrNull(1)?.artworkUri,
+                        "Recently played" to tracks.getOrNull(2)?.artworkUri,
+                    )
+                    items(featured, key = { it.first }) { (title, artworkUri) ->
+                        Column(
+                            modifier = Modifier.width(136.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ArtworkImage(
+                                model = artworkUri,
+                                contentDescription = title,
                                 modifier = Modifier.size(136.dp),
                                 shape = RoundedCornerShape(20.dp),
                             )
                             Text(
-                                text = playlist.name,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(top = 8.dp),
+                                text = title,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                ),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${playlist.trackCount} tracks",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = "$trackCount ${if (trackCount == 1) "track" else "tracks"}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 13.sp,
+                                    lineHeight = 17.sp,
+                                ),
+                                color = Color(0xFF99999E),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
                 }
             }
+            item { Spacer(Modifier.height(24.dp)) }
             items(playlists, key = { it.id }) { playlist ->
-                SamsungListRow(
+                SamsungPlaylistRow(
                     title = playlist.name,
-                    subtitle = "${playlist.trackCount} tracks",
+                    trackCount = playlist.trackCount,
                     artworkUris = playlist.artworkUris,
                     onClick = {
                         if (playlist.isSmart) {
@@ -220,6 +244,8 @@ fun SamsungPlaylistsContent(
             }
         }
         AlphabetIndexStrip(
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 246.dp),
+            width = 34.dp,
             onLetter = { letter ->
                 val index = playlists.indexOfFirst {
                     it.name.firstOrNull()?.uppercaseChar() == letter
@@ -474,7 +500,10 @@ fun SamsungAlbumDetailContent(
 }
 
 @Composable
-private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
+private fun SamsungSortRow(
+    label: String = "Name",
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().height(58.dp).padding(start = 18.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -486,7 +515,7 @@ private fun SamsungSortRow(trailing: (@Composable () -> Unit)? = null) {
             modifier = Modifier.size(24.dp),
         )
         Text(
-            text = "Name",
+            text = label,
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
             fontWeight = FontWeight.SemiBold,
             color = Color(0xFF99999E),
@@ -512,11 +541,15 @@ private fun SamsungShufflePlayCluster(onShuffle: () -> Unit, onPlay: () -> Unit)
 }
 
 @Composable
-private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
+private fun AlphabetIndexStrip(
+    onLetter: (Char) -> Unit,
+    modifier: Modifier = Modifier,
+    width: Dp = 30.dp,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxHeight()
-            .width(30.dp)
+            .width(width)
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -544,6 +577,56 @@ private fun AlphabetIndexStrip(onLetter: (Char) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SamsungPlaylistRow(
+    title: String,
+    trackCount: Int,
+    artworkUris: List<String>,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(end = 28.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(53.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 17.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaylistArtworkCollage(
+                artworkUris = artworkUris,
+                modifier = Modifier.size(45.dp),
+                shape = RoundedCornerShape(8.dp),
+            )
+            Spacer(Modifier.width(15.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                ),
+                color = Color(0xFFFAFAFF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "$trackCount ${if (trackCount == 1) "track" else "tracks"}",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                ),
+                color = Color(0xFF99999E),
+                modifier = Modifier.padding(end = 20.dp),
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 77.dp),
+            color = Color(0xFF3A3A3D),
+        )
     }
 }
 
@@ -760,77 +843,95 @@ fun SamsungPlaylistDetailContent(
     val playlist = detail.playlist
     val songs = detail.tracks
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+    Column(
+        modifier = Modifier.fillMaxSize().background(Color.Black),
     ) {
-        item {
+        Column(
+            modifier = Modifier.fillMaxWidth().height(326.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().statusBarsPadding().height(76.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onNavigateUp) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                IconButton(
+                    onClick = onNavigateUp,
+                    modifier = Modifier.padding(start = 13.dp).size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.samsung_back),
+                        contentDescription = "Back",
+                        tint = Color.White,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = {}) {
+                IconButton(onClick = {}, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.FavoriteBorder, contentDescription = "Favourite")
                 }
-                IconButton(onClick = {}) {
+                IconButton(onClick = {}, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Filled.Add, contentDescription = "Add tracks")
                 }
-                IconButton(onClick = {}) {
+                IconButton(
+                    onClick = {},
+                    modifier = Modifier.padding(end = 14.dp).size(40.dp),
+                ) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "More")
                 }
             }
+            PlaylistArtworkCollage(
+                artworkUris = playlist?.artworkUris ?: songs.mapNotNull { it.artworkUri },
+                modifier = Modifier.size(124.dp),
+                shape = RoundedCornerShape(20.dp),
+            )
+            Text(
+                text = playlist?.name ?: "Playlist",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                ),
+                fontWeight = FontWeight.Normal,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 16.dp, start = 24.dp, end = 24.dp),
+            )
+            Text(
+                text = "${songs.size} ${if (songs.size == 1) "track" else "tracks"}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.padding(top = 5.dp),
+            )
         }
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color(0xFF17171A),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
-                PlaylistArtworkCollage(
-                    artworkUris = playlist?.artworkUris ?: songs.mapNotNull { it.artworkUri },
-                    modifier = Modifier.size(196.dp),
-                    shape = RoundedCornerShape(18.dp),
-                )
-                Text(
-                    text = playlist?.name ?: "Playlist",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 25.sp,
-                        lineHeight = 31.sp,
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(
-                    text = "${songs.size} tracks",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.58f),
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-        }
-        item {
-            SamsungSortRow(
-                trailing = {
-                    SamsungShufflePlayCluster(
-                        onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
-                        onPlay = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                item {
+                    SamsungSortRow(
+                        label = "Custom",
+                        trailing = {
+                            SamsungShufflePlayCluster(
+                                onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                                onPlay = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                            )
+                        },
                     )
-                },
-            )
-        }
-        items(songs, key = { it.id }) { song ->
-            SamsungListRow(
-                title = song.title,
-                subtitle = song.artist,
-                artworkUri = song.artworkUri,
-                onClick = { handoff.playSong(song.id) },
-            )
+                }
+                items(songs, key = { it.id }) { song ->
+                    SamsungListRow(
+                        title = song.title,
+                        subtitle = song.artist,
+                        artworkUri = song.artworkUri,
+                        onClick = { handoff.playSong(song.id) },
+                    )
+                }
+            }
         }
     }
 }

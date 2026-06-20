@@ -82,6 +82,8 @@ fun SamsungShell(
     miniPlayer: @Composable () -> Unit = {},
 ) {
     val atRoot = backStack.currentTabDepth <= 1
+    val active = backStack.entries.lastOrNull()
+    val playlistDetailActive = active is PlaylistDetail
     val selectedIndex = SAMSUNG_TABS.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { SAMSUNG_TABS.size }
     val scope = rememberCoroutineScope()
@@ -128,6 +130,7 @@ fun SamsungShell(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            if (!playlistDetailActive) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -207,6 +210,7 @@ fun SamsungShell(
                     }
                 }
             }
+            }
         },
         bottomBar = {
             Box(
@@ -225,8 +229,12 @@ fun SamsungShell(
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
                 .background(Color.Black),
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color(0xFF17171A),
+            shape = if (playlistDetailActive) {
+                RoundedCornerShape(0.dp)
+            } else {
+                RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            },
+            color = if (playlistDetailActive) Color.Black else Color(0xFF17171A),
         ) {
             val bodyPadding = PaddingValues(bottom = innerPadding.calculateBottomPadding())
             if (atRoot && backStack.topLevelRoute in SAMSUNG_TABS) {
@@ -243,7 +251,6 @@ fun SamsungShell(
                     )
                 }
             } else {
-                val active = backStack.entries.lastOrNull()
                 if (active is AlbumDetail) {
                     SamsungAlbumDetailContent(
                         key = active,

@@ -89,6 +89,7 @@ import coil3.compose.AsyncImage
 @Composable
 fun EnrichmentProgressScreen(
     onNavigateUp: () -> Unit,
+    onCustomizeEnricher: () -> Unit = {},
     viewModel: EnrichmentProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -137,7 +138,10 @@ fun EnrichmentProgressScreen(
                     state = state,
                     isRunning = isRunning,
                     onPause = viewModel::stopEnrichment,
-                    onResume = viewModel::forceRestart,
+                    onResume = {
+                        if (state.selectedOptions.isEmpty()) onCustomizeEnricher()
+                        else viewModel.forceRestart()
+                    },
                 )
             }
 

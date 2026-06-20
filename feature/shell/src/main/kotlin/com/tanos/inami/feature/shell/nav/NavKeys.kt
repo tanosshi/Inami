@@ -56,6 +56,9 @@ data class TagEditor(val songId: Long) : NavKey
 data object MetadataInspector : NavKey
 
 @Serializable
+data object MetadataEnricherSettings : NavKey
+
+@Serializable
 data class SmartPlaylistEditor(val id: Long? = null) : NavKey
 
 @Serializable

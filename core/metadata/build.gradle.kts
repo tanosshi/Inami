@@ -19,6 +19,7 @@ android {
 dependencies {
     api(project(":core:model"))
     implementation(project(":core:common"))
+    implementation(project(":core:network"))
     // :core:data depends on :core:metadata (api), so we must NOT depend on :core:data here
     implementation(project(":core:database"))
 

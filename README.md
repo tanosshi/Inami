@@ -52,33 +52,33 @@ _The **one and only** proper music player, with all the features you need._
 <div align="center">
 
 | Feature                                                 | Importance                        | Completion     |
-|---------------------------------------------------------| --------------------------------- | -------------- |
+| ------------------------------------------------------- | --------------------------------- | -------------- |
 | Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important**                  | ✅ **Done**    |
-| Search and stream music                                 | 🔴 **Important**                  | 🟡 **Ongoing** |
-| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important**                  | 🟡 **Ongoing** |
+| Search and stream music                                 | 🔴 **Important**                  | ✅ **Done**    |
+| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important**                  | ✅ **Done**    |
 | Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important**                  | 🔄 **Planned** |
 | Tag cloud feature (In profile)                          | 🔴 **Important**                  | 🔄 **Planned** |
 | Custom logo and app name                                | 🟡 **High**                       | 🔄 **Planned** |
 | Music recommendations, offline version after            | 🟡 **High**                       | 🔄 **Planned** |
 | Tiktok-like scroll feed for offline music recs          | 🟡 **High**                       | 🔄 **Planned** |
-| Gapless playback                                        | 🟡 **High**                       | 🔄 **Planned**    |
+| Gapless playback                                        | 🟡 **High**                       | 🔄 **Planned** |
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**                       | 🔄 **Planned** |
 | Music energy score of the day / Mainstream score        | 🟡 **High**                       | 🔄 **Planned** |
 | Control music from PC/web                               | 🟡 **High**                       | 🔄 **Planned** |
 | Artist fan image board                                  | 🟡 **High**                       | 🔄 **Planned** |
-| Automatic word for word lyrics (waveform predict)       | 🟡 **High**                       | 🔄 **Planned**    |
+| Automatic word for word lyrics (waveform predict)       | 🟡 **High**                       | 🔄 **Planned** |
 | Volume normalizing                                      | 🟡 **High**                       | 🔄 **Planned** |
-| Smart playlists                                         | 🟢 **Low**                        | 🔄 **Planned**    |
-| Integration with Last.fm                                | 🟢 **Low**                        | 🔄 **Planned**    |
-| View local most played artist/track                     | 🟢 **Low**                        | 🔄 **Planned**    |
-| Sync data, songs and playlists                          | 🟢 **Low**                        | 🔄 **Planned**    |
-| Automatic music recommender (Bored detector)            | 🟢 **Low**                        | 🔄 **Planned**    |
-| Automatic sleep timer                                   | 🟢 **Low**                        | 🔄 **Planned**    |
-| Floating lyrics                                         | 🟢 **Low**                        | 🔄 **Planned**    |
-| Soundcloud-like comments                                | 🟢 **Low**                        | 🔄 **Planned**    |
+| Smart playlists                                         | 🟢 **Low**                        | 🔄 **Planned** |
+| Integration with Last.fm                                | 🟢 **Low**                        | 🔄 **Planned** |
+| View local most played artist/track                     | 🟢 **Low**                        | 🔄 **Planned** |
+| Sync data, songs and playlists                          | 🟢 **Low**                        | 🔄 **Planned** |
+| Automatic music recommender (Bored detector)            | 🟢 **Low**                        | 🔄 **Planned** |
+| Automatic sleep timer                                   | 🟢 **Low**                        | 🔄 **Planned** |
+| Floating lyrics                                         | 🟢 **Low**                        | 🔄 **Planned** |
+| Soundcloud-like comments                                | 🟢 **Low**                        | 🔄 **Planned** |
 | Copy music link; even when offline.                     | 🟢 **Low**                        | 🔄 **Planned** |
 | Squiggly line in notification (if possible)             | 🟢 **Low**                        | 🔄 **Planned** |
-| Show last.fm stats in For You                           | 🟢 **Low**                        | 🔄 **Planned**    |
+| Show last.fm stats in For You                           | 🟢 **Low**                        | 🔄 **Planned** |
 | Discord Rich Presence (Battery consuming)               | 🟢 **Low** ⁉ **Success-rate low** | 🔄 **Planned** |
 | Airbuds™ (app) support (Challenging)                    | ⁉ **Scrap?**                      | Deciding       |
 | In-app equalizer                                        | ⁉ **Scrap?**                      | Deciding       |

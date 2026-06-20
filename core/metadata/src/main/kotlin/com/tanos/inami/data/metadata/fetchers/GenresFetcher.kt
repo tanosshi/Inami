@@ -6,10 +6,18 @@ class GenresFetcher(
     private val http: MetadataHttp,
     private val apiKey: () -> String,
 ) {
-    fun fetch(artist: String, fallback: String, itunesGenre: String?): GenresOutcome {
+    fun fetch(
+        artist: String,
+        fallback: String,
+        itunesGenre: String?,
+        useLastFm: Boolean = true,
+        useItunes: Boolean = true,
+    ): GenresOutcome {
         val notes = mutableListOf<String>()
         val key = apiKey().trim()
-        val lastFmGenres = if (key.isBlank()) {
+        val lastFmGenres = if (!useLastFm) {
+            emptyList()
+        } else if (key.isBlank()) {
             notes += "Last.fm top tags skipped (no API key configured)."
             emptyList()
         } else {
@@ -21,7 +29,7 @@ class GenresFetcher(
             genres
         }
         val combined = LinkedHashSet<String>()
-        itunesGenre?.lowercase()?.takeIf { it.isNotBlank() }?.let { combined += it }
+        if (useItunes) itunesGenre?.lowercase()?.takeIf { it.isNotBlank() }?.let { combined += it }
         combined += lastFmGenres
         return GenresOutcome(combined.toList(), notes)
     }

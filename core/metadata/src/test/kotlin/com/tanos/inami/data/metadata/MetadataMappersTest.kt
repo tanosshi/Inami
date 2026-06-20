@@ -61,10 +61,21 @@ class MetadataMappersTest {
     }
 
     @Test
-    fun `failed comments fetch remains null so enrichment retries it`() {
+    fun `failed comments fetch remains incomplete`() {
         val entity = result.copy(comments = emptyList(), commentsFetchCompleted = false).toEntity(1L)
 
         assertEquals(null, entity.commentsJson)
         assertTrue(!entity.toResult().commentsFetchCompleted)
+    }
+
+    @Test
+    fun `comment playback timestamp round trips through cache`() {
+        val comment = SongComment("user", "text", "avatar", "date", streamPositionMs = 42_000L)
+
+        val back = result.copy(comments = listOf(comment), commentsFetchCompleted = true)
+            .toEntity(1L)
+            .toResult()
+
+        assertEquals(42_000L, back.comments.single().streamPositionMs)
     }
 }

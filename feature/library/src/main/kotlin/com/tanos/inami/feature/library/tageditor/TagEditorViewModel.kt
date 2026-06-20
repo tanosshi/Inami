@@ -72,6 +72,7 @@ class TagEditorViewModel @Inject constructor(
                 artist = editable.artist,
                 album = editable.album,
                 durationMs = song.durationMs,
+                sourceUrl = song.streamSourceUrl,
             )
             runCatching { metadataRepository.enrich(song.id, input) }
                 .onSuccess { (result, diff) ->

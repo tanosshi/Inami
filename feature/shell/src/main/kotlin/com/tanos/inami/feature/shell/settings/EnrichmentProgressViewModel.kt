@@ -9,6 +9,8 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.data.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,12 +27,14 @@ data class EnrichmentProgressUiState(
     val status: EnrichmentStatus = EnrichmentStatus.Idle,
     val logs: List<EnrichmentLogEntry> = emptyList(),
     val retries: Map<Long, List<String>> = emptyMap(),
+    val selectedOptions: Set<MetadataEnricherOption> = emptySet(),
 )
 
 @HiltViewModel
 class EnrichmentProgressViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val metadataRepository: MetadataRepository,
+    settingsRepository: SettingsRepository,
     libraryRepository: LibraryRepository,
 ) : ViewModel() {
 
@@ -41,13 +45,15 @@ class EnrichmentProgressViewModel @Inject constructor(
         metadataRepository.observeSongsNeedingEnrichment(),
         metadataRepository.observeEnrichedSongs(),
         metadataRepository.observeCountNeedingEnrichment(),
-        metadataRepository.observeEnrichmentStatus()
-    ) { pending, done, pendingCount, status ->
+        metadataRepository.observeEnrichmentStatus(),
+        settingsRepository.observeSettings(),
+    ) { pending, done, pendingCount, status, settings ->
         EnrichmentProgressUiState(
             done = done,
             pending = pending,
             totalCount = done.size + pendingCount,
-            status = status
+            status = status,
+            selectedOptions = settings.metadataEnricherOptions,
         )
     }
 

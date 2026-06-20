@@ -238,6 +238,7 @@ internal class LibraryIndexer @Inject constructor(
 
     private fun SongEntity.toRawScanItem(artworkUri: String?): RawScanItem = RawScanItem(
         id = id,
+        displayName = displayName,
         title = title,
         artist = artist,
         album = album,

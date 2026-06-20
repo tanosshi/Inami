@@ -10,14 +10,23 @@ object LrcParser {
         if (raw.isNullOrBlank()) return Lyrics.None
         if (raw.trim().equals("instrumental", ignoreCase = true)) return Lyrics.Instrumental
 
-        val lines = raw.lineSequence()
-            .mapNotNull { line -> parseLine(line) }
+        val lines = mutableListOf<LyricLine>()
+        raw.lineSequence().forEach { line ->
+            val parsed = parseLine(line)
+            if (parsed != null) {
+                lines.add(parsed)
+            } else if (lines.isNotEmpty() && line.isNotBlank()) {
+                val last = lines.removeAt(lines.size - 1)
+                lines.add(last.copy(text = (last.text + "\n" + line.trim()).trim()))
+            }
+        }
+
+        val processedLines = lines
             .filter { it.text.isNotBlank() }
             .distinctBy { it.startMs }
             .sortedBy { it.startMs }
-            .toList()
 
-        return if (lines.isNotEmpty()) Lyrics.Synced(lines) else Lyrics.Plain(raw.trim())
+        return if (processedLines.isNotEmpty()) Lyrics.Synced(processedLines) else Lyrics.Plain(raw.trim())
     }
 
     private fun parseLine(line: String): LyricLine? {

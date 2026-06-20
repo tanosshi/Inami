@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.metadata.SongComment
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -7,6 +8,7 @@ data class ShoutboxFetchResult(
     val comments: List<SongComment>,
     val completed: Boolean,
     val diagnostic: String? = null,
+    val notFound: Boolean = false,
 )
 
 class ShoutboxFetchException(message: String) : Exception(message)
@@ -24,8 +26,13 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
             return ShoutboxFetchResult(emptyList(), false, "artist or title was blank")
         }
         val url = shoutboxUrl(artist, song)
+        val checkpoint = http.checkpoint()
         val html = http.getText(url, LAST_FM_HTML_HEADERS)
-            ?: return ShoutboxFetchResult(emptyList(), false, "Last.fm request failed")
+            ?: return if (http.failuresSince(checkpoint).any { it.url == url && it.statusCode == 404 }) {
+                ShoutboxFetchResult(emptyList(), completed = true, diagnostic = "HTTP 404", notFound = true)
+            } else {
+                ShoutboxFetchResult(emptyList(), false, "Last.fm request failed")
+            }
         return extractResult(html, normalizeAvatar = false)
     }
 
@@ -56,15 +63,12 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
             }
             var text = Regex("<div class=\"shout-body\">\\s*<p>\\s*([\\s\\S]*?)\\s*</p>")
                 .find(block)?.groupValues?.getOrNull(1).orEmpty()
-            text = text.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
-            text = text
-                .replace("&#39;", "'")
-                .replace("&quot;", "\"")
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("\\'", "'")
-                .replace("&#34;", "\"")
+            text = text.unescapeHtml()
+            text = text.replace(Regex("<[^>]+>"), " ")
+            text = text.lineSequence()
+                .map { it.replace(Regex("[ \\t]+"), " ").trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString("\n")
             val date = Regex("<time[^>]+datetime=\"([^\"]+)\"")
                 .find(block)?.groupValues?.getOrNull(1).orEmpty()
             if (text.isBlank() || user.length < 4) continue
@@ -107,10 +111,14 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
     private companion object {
         val LAST_FM_HTML_HEADERS = mapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language" to "en-US,en;q=0.9",
             "Referer" to "https://www.last.fm/",
+            "Sec-Fetch-Dest" to "document",
+            "Sec-Fetch-Mode" to "navigate",
+            "Sec-Fetch-Site" to "same-origin",
+            "Sec-Fetch-User" to "?1",
             "Upgrade-Insecure-Requests" to "1",
         )
 
