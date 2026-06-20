@@ -6,6 +6,7 @@ import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.MetadataSourceAttempt
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.flow.Flow
 
 sealed interface EnrichmentStatus {
@@ -28,6 +29,7 @@ interface MetadataRepository {
         input: MetadataInput,
         batchCompleted: Int = 0,
         batchTotal: Int = 0,
+        options: Set<MetadataEnricherOption> = MetadataEnricherOption.entries.toSet(),
         onProgress: (Song, String) -> Unit = { _, _ -> },
     ): Pair<MetadataResult, List<MetadataDiff>>
 
@@ -37,7 +39,12 @@ interface MetadataRepository {
 
     suspend fun cachedArtworkUri(artworkUrl: String): String?
 
-    suspend fun fetchComments(artist: String, title: String): List<SongComment>
+    suspend fun fetchComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+    ): List<SongComment>
 
     suspend fun fetchArtistComments(name: String): List<SongComment>
 
@@ -74,7 +81,7 @@ interface MetadataRepository {
 
     suspend fun retryFailedEnrichment()
 
-    suspend fun exportCachedSyncedLyrics(): LyricsExportSummary
+    suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
 }
 
 data class LyricsExportSummary(

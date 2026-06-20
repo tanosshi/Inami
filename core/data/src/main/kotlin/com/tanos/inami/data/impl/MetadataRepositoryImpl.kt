@@ -1,6 +1,8 @@
 package com.tanos.inami.data.impl
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
@@ -14,6 +16,7 @@ import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.MusicBrainzRateLimiter
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.scan.LocalLyricsWriter
+import com.tanos.inami.data.scan.LyricsExportFile
 import com.tanos.inami.data.scan.LyricsWriteOutcome
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 import com.tanos.inami.data.metadata.MetadataDiff
@@ -21,14 +24,26 @@ import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.metadata.CommentProvider
+import com.tanos.inami.data.metadata.CommentsFetchException
+import com.tanos.inami.data.metadata.decodeComments
 import com.tanos.inami.data.metadata.diffFrom
+import com.tanos.inami.data.metadata.encodeComments
 import com.tanos.inami.data.metadata.toEntity
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.ProviderCommentsDao
+import com.tanos.inami.database.ProviderCommentsEntity
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.MetadataEnricherOption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +54,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
@@ -49,6 +65,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val fetcher: MetadataFetcher,
     private val rateLimiter: MusicBrainzRateLimiter,
     private val dao: MetadataCacheDao,
+    private val providerCommentsDao: ProviderCommentsDao,
     private val songDao: com.tanos.inami.database.SongDao,
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
@@ -71,15 +88,23 @@ internal class MetadataRepositoryImpl @Inject constructor(
         input: MetadataInput,
         batchCompleted: Int,
         batchTotal: Int,
+        options: Set<MetadataEnricherOption>,
         onProgress: (Song, String) -> Unit,
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
         skipRequested.set(false)
         currentEnrichJob = coroutineContext[Job]
         val song = songDao.getById(songId)?.toSong()
         try {
-            rateLimiter.awaitSlot()
+            if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
+                MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
+            ) {
+                rateLimiter.awaitSlot()
+            }
             val existing = dao.get(songId)
-            val result = fetcher.fetch(input, existing?.toResult()) { step ->
+            val existingResult = existing?.toResult()?.copy(
+                commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
+            )
+            val result = fetcher.fetch(input, existingResult, options) { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
                 if (song != null) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
@@ -106,6 +131,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                     lyricsOrigin = if (keepLocalLyrics) "LOCAL" else finalResult.lyrics?.let { "ONLINE" },
                 ),
             )
+            persistProviderComments(songId, finalResult.commentGroups)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
             finalResult to finalResult.diffFrom(input)
         } finally {
@@ -122,9 +148,22 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override suspend fun isEnriched(songId: Long): Boolean =
         withContext(ioDispatcher) { dao.isEnriched(songId) }
 
-    override suspend fun fetchComments(artist: String, title: String): List<SongComment> =
+    override suspend fun fetchComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+    ): List<SongComment> =
         withContext(ioDispatcher) {
-            fetcher.fetchSongComments(artist, title)
+            val cached = songId?.let { providerCommentsDao.getForSong(it) }.orEmpty()
+            preferredProviderComments(cached)?.let { return@withContext it }
+
+            val result = fetcher.fetchSongCommentsResult(artist, title, sourceUrl)
+            if (!result.completed) {
+                throw CommentsFetchException("YouTube, SoundCloud, and Last.fm returned no comments")
+            }
+            if (songId != null) persistProviderComments(songId, result.providerComments)
+            result.comments
         }
 
     override suspend fun fetchArtistComments(name: String): List<SongComment> =
@@ -135,6 +174,40 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun triggerEnrichment() {
         BatchMetadataWorker.enqueue(context)
     }
+
+    private suspend fun persistProviderComments(
+        songId: Long,
+        groups: Map<CommentProvider, List<SongComment>>,
+    ) {
+        if (groups.isEmpty()) return
+        val fetchedAt = System.currentTimeMillis()
+        providerCommentsDao.replaceForSong(
+            songId,
+            groups.map { (provider, comments) ->
+                ProviderCommentsEntity(
+                    songId = songId,
+                    provider = provider.name,
+                    commentsJson = comments.encodeComments() ?: "[]",
+                    fetchedAtEpochMs = fetchedAt,
+                )
+            },
+        )
+    }
+
+    private fun preferredProviderComments(rows: List<ProviderCommentsEntity>): List<SongComment>? {
+        val groups = providerCommentGroups(rows)
+        return listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD, CommentProvider.LAST_FM)
+            .firstNotNullOfOrNull { provider ->
+                groups[provider]?.takeIf { it.isNotEmpty() }
+            }
+    }
+
+    private fun providerCommentGroups(
+        rows: List<ProviderCommentsEntity>,
+    ): Map<CommentProvider, List<SongComment>> = rows.mapNotNull { row ->
+        val provider = runCatching { CommentProvider.valueOf(row.provider) }.getOrNull() ?: return@mapNotNull null
+        provider to row.commentsJson.decodeComments()
+    }.toMap()
 
     override fun observeCountNeedingEnrichment(): Flow<Int> =
         dao.observeCountNeedingEnrichment()
@@ -210,33 +283,51 @@ internal class MetadataRepositoryImpl @Inject constructor(
         BatchMetadataWorker.enqueue(context)
     }
 
-    override suspend fun exportCachedSyncedLyrics(): LyricsExportSummary = withContext(ioDispatcher) {
+    override suspend fun exportCachedSyncedLyrics(
+        destinationTreeUri: String,
+    ): LyricsExportSummary = withContext(ioDispatcher) {
         val synced = dao.cachedLyricsForExport().filter { row ->
             LrcParser.parse(row.lyrics) is Lyrics.Synced
         }
-        var exported = 0
-        var skipped = 0
-        var failed = 0
-        synced.forEach { row ->
-            when (
-                localLyricsWriter.write(
-                    sourceUri = row.mediaUri,
-                    displayName = row.displayName,
-                    isSafSourced = row.isSafSourced,
-                    lyrics = row.lyrics,
-                )
-            ) {
-                LyricsWriteOutcome.Success -> exported++
-                is LyricsWriteOutcome.Skipped -> skipped++
-                is LyricsWriteOutcome.Failed -> failed++
-            }
+        val namedLyrics = coroutineScope {
+            val permits = Semaphore(MAX_PARALLEL_FILE_NAME_QUERIES)
+            synced.map { row ->
+                async {
+                    val sourceFileName = permits.withPermit {
+                        sourceFileName(row.mediaUri)
+                    } ?: row.displayName
+                    row to File(sourceFileName).nameWithoutExtension.ifBlank { "lyrics-${row.songId}" }
+                }
+            }.awaitAll()
         }
+        val files = namedLyrics.map { (row, baseName) ->
+            LyricsExportFile(
+                fileName = "$baseName.lrc",
+                lyrics = row.lyrics,
+            )
+        }
+        val outcomes = localLyricsWriter.writeAll(destinationTreeUri, files)
         LyricsExportSummary(
             syncedFound = synced.size,
-            exported = exported,
-            skipped = skipped,
-            failed = failed,
+            exported = outcomes.count { it is LyricsWriteOutcome.Success },
+            skipped = outcomes.count { it is LyricsWriteOutcome.Skipped },
+            failed = outcomes.count { it is LyricsWriteOutcome.Failed },
         )
+    }
+
+    private fun sourceFileName(mediaUri: String): String? {
+        val uri = runCatching { Uri.parse(mediaUri) }.getOrNull() ?: return null
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.takeIf(String::isNotBlank) else null
+            }
+        }.getOrNull()
     }
 
     override suspend fun cachedArtworkUri(artworkUrl: String): String? = withContext(ioDispatcher) {
@@ -301,6 +392,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
         const val MAX_ENRICHMENT_LOGS = 100
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"
         const val KEY_RETRIES = "retries"

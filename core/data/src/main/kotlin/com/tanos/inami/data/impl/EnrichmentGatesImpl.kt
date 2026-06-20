@@ -12,6 +12,7 @@ import com.tanos.inami.database.SongDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.tanos.inami.model.MetadataEnricherOption
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,6 +23,9 @@ class EnrichmentSettingsImpl @Inject constructor(
 ) : EnrichmentSettings {
     override fun observeAutoEnrichEnabled(): Flow<Boolean> =
         settingsRepository.observeSettings().map { it.autoEnrichEnabled }
+
+    override fun observeOptions(): Flow<Set<MetadataEnricherOption>> =
+        settingsRepository.observeSettings().map { it.metadataEnricherOptions }
 }
 
 @Singleton
@@ -49,6 +53,7 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
                     artist = song.artist,
                     album = song.album,
                     durationMs = song.durationMs,
+                    sourceUrl = null,
                 ),
             )
             if (result.size >= limit) break

@@ -19,6 +19,7 @@ class AppViewModel @Inject constructor(
 ) : ViewModel() {
 
     init {
+        libraryRepository.startWatchingForChanges()
         viewModelScope.launch { libraryRepository.refreshOnLaunch() }
     }
 

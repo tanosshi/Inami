@@ -19,6 +19,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE isDeleted = 0")
     suspend fun getAllActive(): List<SongEntity>
 
+    @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0")
+    suspend fun activeCount(): Int
+
     @Query("SELECT * FROM songs WHERE id = :songId")
     fun observeById(songId: Long): Flow<SongEntity?>
 

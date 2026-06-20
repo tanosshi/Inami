@@ -105,6 +105,7 @@ internal class MediaStoreScanner @Inject constructor(
 
                 items += RawScanItem(
                     id = id,
+                    displayName = cursor.getString(displayNameCol).orEmpty(),
                     title = cursor.getString(titleCol).orEmpty().ifBlank { "Unknown" },
                     artist = cursor.getString(artistCol).orEmpty().ifBlank { "Unknown Artist" },
                     album = cursor.getString(albumCol).orEmpty().ifBlank { "Unknown Album" },

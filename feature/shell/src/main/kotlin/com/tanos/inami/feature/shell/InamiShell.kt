@@ -67,6 +67,7 @@ import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
+import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
@@ -129,6 +130,7 @@ fun InamiShell(
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
+    var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(notificationAction) {
         when (notificationAction) {
@@ -281,6 +283,9 @@ fun InamiShell(
                         showSleepTimer = settings.playerTopShowSleepTimer,
                         showLyrics = settings.playerTopShowLyrics,
                         showQueue = settings.playerTopShowQueue,
+                        showShuffle = settings.playerShowShuffle,
+                        showRepeat = settings.playerShowRepeat,
+                        showLike = settings.playerShowLike,
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                     )
                     PlayerSheetPill(
@@ -294,6 +299,11 @@ fun InamiShell(
                     animationSpeed = settings.vendorAnimationSpeed,
                     progressBarStyle = settings.progressBarStyle,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
+                    showLike = settings.playerShowLike,
+                    showShuffle = settings.playerShowShuffle,
+                    showSleepTimer = settings.playerTopShowSleepTimer,
+                    showShare = settings.playerShowShare,
+                    showLyrics = settings.playerShowLyrics,
                 )
                 UiPreset.YOUTUBE_MUSIC -> YtmPlayerSheet(
                     onClose = closePlayer,
@@ -303,12 +313,26 @@ fun InamiShell(
                     animationSpeed = settings.vendorAnimationSpeed,
                     progressBarStyle = settings.progressBarStyle,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
+                    showLike = settings.playerShowLike,
+                    showComments = settings.playerCommentButtonEnabled,
+                    showShare = settings.playerShowShare,
+                    showDownload = settings.playerShowDownload,
+                    showShuffle = settings.playerShowShuffle,
+                    showRepeat = settings.playerShowRepeat,
+                    showLyrics = settings.playerShowLyrics,
+                    showQueue = settings.playerTopShowQueue,
                 )
                 UiPreset.SAMSUNG_MUSIC -> SamsungPlayerSheet(
                     onClose = closePlayer,
                     progressBarStyle = settings.progressBarStyle,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     modifier = Modifier.fillMaxSize(),
+                    showLike = settings.playerShowLike,
+                    showShuffle = settings.playerShowShuffle,
+                    showRepeat = settings.playerShowRepeat,
+                    showLyrics = settings.playerShowLyrics,
+                    showQueue = settings.playerTopShowQueue,
+                    shrinkCoverOnPause = settings.samsungShrinkCoverOnPause,
                 )
             }
         }
@@ -349,6 +373,7 @@ fun InamiShell(
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { showProgressStyles = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
+                onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEnrichmentProgress = {
                     showSettings = false
                     backStack.add(EnrichmentProgress)
@@ -363,6 +388,13 @@ fun InamiShell(
         BackHandler { showMetadataInspector = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
+        }
+    }
+
+    AnimatedScreen(visible = showMetadataEnricherSettings) {
+        BackHandler { showMetadataEnricherSettings = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
         }
     }
 
@@ -445,6 +477,7 @@ fun InamiShell(
                 showDebug = false
                 showLastFmConnect = false
                 showMetadataInspector = false
+                showMetadataEnricherSettings = false
                 backStack.add(EnrichmentProgress)
             },
             onScanClick = {

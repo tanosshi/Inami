@@ -34,4 +34,20 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS provider_comments (
+                songId INTEGER NOT NULL,
+                provider TEXT NOT NULL,
+                commentsJson TEXT NOT NULL,
+                fetchedAtEpochMs INTEGER NOT NULL,
+                PRIMARY KEY(songId, provider)
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

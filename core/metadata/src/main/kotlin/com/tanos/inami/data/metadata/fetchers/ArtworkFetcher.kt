@@ -11,12 +11,12 @@ data class ArtworkResult(
 
 class ArtworkFetcher(private val http: MetadataHttp) {
 
-    fun fetch(artist: String, album: String): ArtworkResult {
-        val itunes = fetchItunesAlbumCover(artist, album)
+    fun fetch(artist: String, album: String, useItunes: Boolean = true, useBandcamp: Boolean = true): ArtworkResult {
+        val itunes = if (useItunes) fetchItunesAlbumCover(artist, album) else null
         if (itunes != null) {
             return ArtworkResult(itunes.first, "iTunes album artwork", itunes.second)
         }
-        val bandcamp = fetchBandcampAlbumCover(artist, album)
+        val bandcamp = if (useBandcamp) fetchBandcampAlbumCover(artist, album) else null
         if (bandcamp != null) {
             return ArtworkResult(bandcamp, "Bandcamp album artwork", null)
         }

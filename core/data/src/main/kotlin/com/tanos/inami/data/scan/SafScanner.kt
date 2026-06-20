@@ -53,6 +53,7 @@ internal class SafScanner @Inject constructor(
         val title = File(displayName).nameWithoutExtension.ifBlank { displayName }
         return RawScanItem(
             id = syntheticId,
+            displayName = displayName,
             title = title,
             artist = "Unknown Artist",
             album = "Unknown Album",

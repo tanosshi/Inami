@@ -20,6 +20,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tanos.inami.common.InamiConstants
+import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
@@ -44,6 +45,8 @@ class BatchMetadataWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result {
         if (!settings.observeAutoEnrichEnabled().first()) return Result.success()
+        val options = settings.observeOptions().first()
+        if (options.isEmpty()) return Result.success()
 
         ensureChannels()
         setForeground(foregroundInfo("Preparing your library", "Metadata enrichment is starting", 0, 0))
@@ -51,8 +54,6 @@ class BatchMetadataWorker @AssistedInject constructor(
         var completed = 0
         var failed = 0
         var consecutiveFailures = 0
-        val deferredSourceRetries = linkedMapOf<Long, PendingEnrichment>()
-
         val pending = runCatching {
             songSource.songsNeedingEnrichment(total.coerceAtLeast(PAGE_SIZE))
         }.getOrElse { error ->
@@ -69,6 +70,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                             input = item.input,
                             batchCompleted = completed,
                             batchTotal = total,
+                            options = options,
                         ) { song, step ->
                             notificationManager.notify(
                                 NOTIFICATION_ID,
@@ -81,9 +83,6 @@ class BatchMetadataWorker @AssistedInject constructor(
                                 ),
                             )
                         }.first
-                        if (MetadataFetcher.DEFERRED_SOURCE_RETRY_NOTE in outcome.notes) {
-                            deferredSourceRetries[item.songId] = item
-                        }
                         repository.recordEnrichmentDiagnostics(
                             songId = item.songId,
                             title = outcome.searchLabel(item.input),
@@ -142,7 +141,6 @@ class BatchMetadataWorker @AssistedInject constructor(
                 }
         }
 
-        retryDeferredSources(deferredSourceRetries.values.toList(), completed, total)
         val stillMissing = repository.observeEnrichmentRetries().first().size
         repository.updateEnrichmentStatus(EnrichmentStatus.Completed(completed, failed))
         notificationManager.notify(
@@ -153,48 +151,6 @@ class BatchMetadataWorker @AssistedInject constructor(
             ),
         )
         return Result.success()
-    }
-
-    private suspend fun retryDeferredSources(
-        retries: List<PendingEnrichment>,
-        completed: Int,
-        total: Int,
-    ) {
-        if (retries.isEmpty()) return
-        notificationManager.notify(
-            NOTIFICATION_ID,
-            statusNotification("Redoing missing metadata", "${retries.size} songs moved to the end of the queue"),
-        )
-        retries.forEachIndexed { index, item ->
-            runCatching {
-                val outcome = repository.enrich(
-                    songId = item.songId,
-                    input = item.input,
-                    batchCompleted = completed,
-                    batchTotal = total,
-                ) { song, step ->
-                    notificationManager.notify(
-                        NOTIFICATION_ID,
-                        progressNotification(
-                            song.title,
-                            song.artist,
-                            "Retrying sources • $step",
-                            index,
-                            retries.size,
-                        ),
-                    )
-                }.first
-                repository.recordEnrichmentDiagnostics(
-                    songId = item.songId,
-                    title = outcome.searchLabel(item.input),
-                    attempts = outcome.sourceAttempts,
-                    missingFields = outcome.missingFields,
-                )
-            }.onFailure { error ->
-                if (error is CancellationException) throw error
-                Log.w(TAG, "Cooldown retry failed for ${item.input.title}", error)
-            }
-        }
     }
 
     private fun handleQueueFailure(error: Throwable): Result = when (classify(error)) {
@@ -329,7 +285,7 @@ class BatchMetadataWorker @AssistedInject constructor(
 }
 
 private fun MetadataResult.searchLabel(input: MetadataInput): String {
-    val resolvedArtist = artist?.takeIf { it.isNotBlank() } ?: input.artist
-    val resolvedTitle = title?.takeIf { it.isNotBlank() } ?: input.title
+    val resolvedArtist = (artist?.takeIf { it.isNotBlank() } ?: input.artist).unescapeHtml()
+    val resolvedTitle = (title?.takeIf { it.isNotBlank() } ?: input.title).unescapeHtml()
     return if (resolvedArtist.isBlank()) resolvedTitle else "$resolvedArtist — $resolvedTitle"
 }

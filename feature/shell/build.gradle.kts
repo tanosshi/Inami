@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.glance.appwidget)
     implementation(libs.glance.material3)
     implementation(libs.window)
+    implementation(libs.oneui.icons)
 
     implementation(project(":feature:player"))
     implementation(project(":core:playback"))

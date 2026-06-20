@@ -151,6 +151,9 @@ fun NowPlayingScreen(
     showSleepTimer: Boolean = true,
     showLyricsAction: Boolean = true,
     showQueue: Boolean = true,
+    showShuffle: Boolean = true,
+    showRepeat: Boolean = true,
+    showLike: Boolean = true,
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showLyrics) { showLyrics = false }
@@ -162,7 +165,6 @@ fun NowPlayingScreen(
     }
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        // player whenever AMOLED black wasn't flattening both colors.
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             InamiTopBar(
@@ -315,14 +317,14 @@ fun NowPlayingScreen(
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = song.artist,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -335,18 +337,20 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
-                    if (findingDownloadSources) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    } else {
-                        MorphingLikeIcon(
-                            isLiked = state.isLiked,
-                            modifier = Modifier.size(24.dp),
-                        )
+                if (showLike) {
+                    IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                        if (findingDownloadSources) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            MorphingLikeIcon(
+                                isLiked = state.isLiked,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -376,6 +380,8 @@ fun NowPlayingScreen(
                 onSkipPrevious = onSkipPrevious,
                 onCycleRepeat = onCycleRepeat,
                 onToggleShuffle = onToggleShuffle,
+                showShuffle = showShuffle,
+                showRepeat = showRepeat,
             )
 
             Spacer(Modifier.height(88.dp))
@@ -447,6 +453,8 @@ private fun TransportControls(
     onSkipPrevious: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleShuffle: () -> Unit,
+    showShuffle: Boolean = true,
+    showRepeat: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -454,12 +462,16 @@ private fun TransportControls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToggleIcon(
-            icon = Icons.Filled.Shuffle,
-            contentDescription = "Shuffle",
-            active = shuffleEnabled,
-            onClick = onToggleShuffle,
-        )
+        if (showShuffle) {
+            ToggleIcon(
+                icon = Icons.Filled.Shuffle,
+                contentDescription = "Shuffle",
+                active = shuffleEnabled,
+                onClick = onToggleShuffle,
+            )
+        } else {
+            Spacer(Modifier.size(48.dp))
+        }
 
         IconButton(onClick = onSkipPrevious, enabled = hasPrevious) {
             Icon(
@@ -496,17 +508,21 @@ private fun TransportControls(
             )
         }
 
-        val (repeatIcon, repeatActive) = when (repeatMode) {
-            RepeatMode.OFF -> Icons.Filled.Repeat to false
-            RepeatMode.ALL -> Icons.Filled.Repeat to true
-            RepeatMode.ONE -> Icons.Filled.RepeatOne to true
+        if (showRepeat) {
+            val (repeatIcon, repeatActive) = when (repeatMode) {
+                RepeatMode.OFF -> Icons.Filled.Repeat to false
+                RepeatMode.ALL -> Icons.Filled.Repeat to true
+                RepeatMode.ONE -> Icons.Filled.RepeatOne to true
+            }
+            ToggleIcon(
+                icon = repeatIcon,
+                contentDescription = "Repeat mode: ${repeatMode.name.lowercase()}",
+                active = repeatActive,
+                onClick = onCycleRepeat,
+            )
+        } else {
+            Spacer(Modifier.size(48.dp))
         }
-        ToggleIcon(
-            icon = repeatIcon,
-            contentDescription = "Repeat mode: ${repeatMode.name.lowercase()}",
-            active = repeatActive,
-            onClick = onCycleRepeat,
-        )
     }
 }
 

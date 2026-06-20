@@ -73,6 +73,7 @@ fun List<SongComment>.encodeComments(): String? {
         obj.put("text", comment.text)
         obj.put("profile", comment.profile)
         obj.put("date", comment.date)
+        obj.put("streamPositionMs", comment.streamPositionMs ?: JSONObject.NULL)
         array.put(obj)
     }
     return array.toString()
@@ -89,6 +90,7 @@ fun String?.decodeComments(): List<SongComment> {
             text = obj.optString("text", ""),
             profile = obj.optString("profile", ""),
             date = obj.optString("date", ""),
+            streamPositionMs = obj.optLong("streamPositionMs", -1L).takeIf { it >= 0L },
         )
     }
     return result
@@ -128,9 +130,15 @@ fun MetadataResult.toJson(pretty: Boolean = true): String {
         obj.put("text", comment.text)
         obj.put("profile", comment.profile)
         obj.put("date", comment.date)
+        obj.put("streamPositionMs", comment.streamPositionMs ?: JSONObject.NULL)
         commentsArray.put(obj)
     }
     root.put("comments", commentsArray)
+    val groupedComments = JSONObject()
+    commentGroups.forEach { (provider, providerComments) ->
+        groupedComments.put(provider.name, JSONArray(providerComments.encodeComments() ?: "[]"))
+    }
+    root.put("commentGroups", groupedComments)
     root.put("commentsFetchCompleted", commentsFetchCompleted)
     root.put("normalTrackDurationMs", normalTrackDurationMs ?: JSONObject.NULL)
     return if (pretty) root.toString(2) else root.toString()

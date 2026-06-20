@@ -14,6 +14,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
@@ -61,6 +62,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
+
+    private val _lyricsExportState = MutableStateFlow<LyricsExportUiState>(LyricsExportUiState.Idle)
+    val lyricsExportState: StateFlow<LyricsExportUiState> = _lyricsExportState.asStateFlow()
 
     private val _soulseekState = MutableStateFlow(SoulseekSettingsUiState())
     val soulseekState: StateFlow<SoulseekSettingsUiState> = _soulseekState.asStateFlow()
@@ -112,8 +116,81 @@ class SettingsViewModel @Inject constructor(
                     UiPreset.DEFAULT -> ProgressBarStyle.CAPSULE
                 },
             )
-            if (preset != UiPreset.DEFAULT) settingsRepository.setAmoledDark(false)
+
+            // Update player settings dynamically based on preset capabilities
+            when (preset) {
+                UiPreset.DEFAULT -> {
+                    settingsRepository.setPlayerTopShowBack(true)
+                    settingsRepository.setPlayerTopShowSleepTimer(true)
+                    settingsRepository.setPlayerTopShowLyrics(true)
+                    settingsRepository.setPlayerTopShowQueue(true)
+                    settingsRepository.setPlayerShowShuffle(true)
+                    settingsRepository.setPlayerShowRepeat(true)
+                    settingsRepository.setPlayerShowLike(true)
+                    settingsRepository.setPlayerShowShare(true)
+                    settingsRepository.setPlayerShowDownload(true)
+                    settingsRepository.setPlayerShowLyrics(true)
+                    settingsRepository.setPlayerCommentButtonEnabled(false)
+                }
+                UiPreset.SPOTIFY -> {
+                    settingsRepository.setAmoledDark(false)
+                    settingsRepository.setPlayerTopShowBack(false)
+                    settingsRepository.setPlayerTopShowSleepTimer(true)
+                    settingsRepository.setPlayerTopShowLyrics(true)
+                    settingsRepository.setPlayerTopShowQueue(false)
+                    settingsRepository.setPlayerShowShuffle(true)
+                    settingsRepository.setPlayerShowRepeat(false)
+                    settingsRepository.setPlayerShowLike(true)
+                    settingsRepository.setPlayerShowShare(true)
+                    settingsRepository.setPlayerShowDownload(false)
+                    settingsRepository.setPlayerShowLyrics(true)
+                    settingsRepository.setPlayerCommentButtonEnabled(false)
+                }
+                UiPreset.YOUTUBE_MUSIC -> {
+                    settingsRepository.setAmoledDark(false)
+                    settingsRepository.setPlayerTopShowBack(false)
+                    settingsRepository.setPlayerTopShowSleepTimer(false)
+                    settingsRepository.setPlayerTopShowLyrics(true)
+                    settingsRepository.setPlayerTopShowQueue(true)
+                    settingsRepository.setPlayerShowShuffle(true)
+                    settingsRepository.setPlayerShowRepeat(true)
+                    settingsRepository.setPlayerShowLike(true)
+                    settingsRepository.setPlayerShowShare(true)
+                    settingsRepository.setPlayerShowDownload(true)
+                    settingsRepository.setPlayerShowLyrics(true)
+                    settingsRepository.setPlayerCommentButtonEnabled(true)
+                }
+                UiPreset.SAMSUNG_MUSIC -> {
+                    settingsRepository.setAmoledDark(false)
+                    settingsRepository.setPlayerTopShowBack(false)
+                    settingsRepository.setPlayerTopShowSleepTimer(false)
+                    settingsRepository.setPlayerTopShowLyrics(true)
+                    settingsRepository.setPlayerTopShowQueue(true)
+                    settingsRepository.setPlayerShowShuffle(true)
+                    settingsRepository.setPlayerShowRepeat(true)
+                    settingsRepository.setPlayerShowLike(true)
+                    settingsRepository.setPlayerShowShare(false)
+                    settingsRepository.setPlayerShowDownload(false)
+                    settingsRepository.setPlayerShowLyrics(true)
+                    settingsRepository.setPlayerCommentButtonEnabled(false)
+                }
+            }
         }
+
+    fun setPlayerShowShuffle(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowShuffle(enabled) }
+    fun setPlayerShowRepeat(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowRepeat(enabled) }
+    fun setPlayerShowLike(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowLike(enabled) }
+    fun setPlayerShowShare(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowShare(enabled) }
+    fun setPlayerShowDownload(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowDownload(enabled) }
+    fun setPlayerShowLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowLyrics(enabled) }
+    fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
 
     fun setAppFont(font: AppFont) = launchUpdate { settingsRepository.setAppFont(font) }
     fun setProgressBarStyle(style: ProgressBarStyle) =
@@ -207,6 +284,9 @@ class SettingsViewModel @Inject constructor(
             if (enabled) _showEnrichModal.value = true
         }
 
+    fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
+        launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
+
     fun confirmEnrichment() {
         _showEnrichModal.value = false
         metadataRepository.triggerEnrichment()
@@ -216,12 +296,14 @@ class SettingsViewModel @Inject constructor(
         _showEnrichModal.value = false
     }
 
-    fun exportSyncedLyrics() {
+    fun exportSyncedLyrics(destinationTreeUri: String) {
+        _lyricsExportState.value = LyricsExportUiState.Exporting
         viewModelScope.launch {
-            _userMessage.value = runCatching { metadataRepository.exportCachedSyncedLyrics() }
-                .fold(
+            runCatching {
+                metadataRepository.exportCachedSyncedLyrics(destinationTreeUri)
+            }.fold(
                     onSuccess = { result ->
-                        if (result.syncedFound == 0) {
+                        val message = if (result.syncedFound == 0) {
                             "No cached synchronized lyrics were found."
                         } else {
                             buildString {
@@ -230,8 +312,18 @@ class SettingsViewModel @Inject constructor(
                                 if (result.failed > 0) append(" ${result.failed} failed.")
                             }
                         }
+                        _lyricsExportState.value = if (result.failed == 0 && result.skipped == 0) {
+                            LyricsExportUiState.Success(message)
+                        } else {
+                            LyricsExportUiState.Failed(message)
+                        }
+                        _userMessage.value = message
                     },
-                    onFailure = { "Lyrics export failed: ${it.readableMessage()}" },
+                    onFailure = {
+                        val message = "Lyrics export failed: ${it.readableMessage()}"
+                        _lyricsExportState.value = LyricsExportUiState.Failed(message)
+                        _userMessage.value = message
+                    },
                 )
         }
     }
@@ -317,6 +409,13 @@ class SettingsViewModel @Inject constructor(
 
     private fun Throwable.readableMessage(): String =
         message?.takeIf(String::isNotBlank) ?: javaClass.simpleName
+}
+
+sealed interface LyricsExportUiState {
+    data object Idle : LyricsExportUiState
+    data object Exporting : LyricsExportUiState
+    data class Success(val message: String) : LyricsExportUiState
+    data class Failed(val message: String) : LyricsExportUiState
 }
 
 data class SoulseekSettingsUiState(

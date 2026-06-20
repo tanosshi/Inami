@@ -126,6 +126,7 @@ fun keyId(key: NavKey): String = when (key) {
     MostPlayed -> "mostPlayed"
     FolderPicker -> "folderPicker"
     MetadataInspector -> "metaInspector"
+    MetadataEnricherSettings -> "metadataEnricherSettings"
     else -> key.toString()
 }
 
@@ -151,6 +152,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "mostPlayed" -> MostPlayed
     id == "folderPicker" -> FolderPicker
     id == "metaInspector" -> MetadataInspector
+    id == "metadataEnricherSettings" -> MetadataEnricherSettings
     else -> null
 }
 

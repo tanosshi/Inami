@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.common.unescapeHtml
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import kotlin.math.min
@@ -48,7 +49,8 @@ fun String.isMetaUnknownArtist(): Boolean {
 }
 
 fun String.cleanLyricsText(): String {
-    val lines = replace("\\n", "\n")
+    val lines = unescapeHtml()
+        .replace("\\n", "\n")
         .replace("\r\n", "\n")
         .lineSequence()
         .map { it.trim() }

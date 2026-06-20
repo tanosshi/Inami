@@ -8,7 +8,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +27,7 @@ class YtmCommentsViewModel @Inject constructor(
 
     private var lastKey: String? = null
 
-    fun load(songId: Long?, artist: String?, title: String?) {
+    fun load(songId: Long?, artist: String?, title: String?, sourceUrl: String? = null) {
         val resolvedArtist = artist?.trim().orEmpty()
         val resolvedTitle = title?.trim().orEmpty()
         if (resolvedArtist.isBlank() || resolvedTitle.isBlank()) {
@@ -36,18 +35,13 @@ class YtmCommentsViewModel @Inject constructor(
             _state.value = YtmCommentsUi()
             return
         }
-        val key = "${songId ?: 0L}|$resolvedArtist|$resolvedTitle"
+        val key = "${songId ?: 0L}|$resolvedArtist|$resolvedTitle|${sourceUrl.orEmpty()}"
         if (key == lastKey && !_state.value.comments.isEmpty()) return
         lastKey = key
         _state.value = YtmCommentsUi(loading = true)
         viewModelScope.launch {
             val result = runCatching {
-                val cached = songId?.let { metadataRepository.observe(it).first() }
-                if (cached?.commentsFetchCompleted == true) {
-                    cached.comments
-                } else {
-                    metadataRepository.fetchComments(resolvedArtist, resolvedTitle)
-                }
+                metadataRepository.fetchComments(songId, resolvedArtist, resolvedTitle, sourceUrl)
             }
             _state.value = result.fold(
                 onSuccess = { YtmCommentsUi(loading = false, comments = it) },

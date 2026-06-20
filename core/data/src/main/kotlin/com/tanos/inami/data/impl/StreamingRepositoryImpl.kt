@@ -4,6 +4,7 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
@@ -156,7 +157,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
             result.onSuccess { hits ->
                 Log.i(TAG, "${extractor.backend} search returned ${hits.size} results for \"$query\"")
-                return Result.success(hits)
+                return Result.success(hits.map {
+                    it.copy(
+                        title = it.title.unescapeHtml(),
+                        artist = it.artist?.unescapeHtml()
+                    )
+                })
             }.onFailure {
                 Log.w(TAG, "${extractor.backend} search failed for \"$query\"", it)
                 lastError = it
@@ -301,8 +307,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return RemoteTrack(
             sourceId = stableId,
             sourceUrl = stableId,
-            title = displayName,
-            artist = details.ifBlank { username },
+            title = displayName.unescapeHtml(),
+            artist = details.ifBlank { username }.unescapeHtml(),
             durationMs = durationSeconds?.toLong()?.times(1000) ?: 0L,
             backend = StreamSource.SOULSEEK,
             soulseekItem = this,

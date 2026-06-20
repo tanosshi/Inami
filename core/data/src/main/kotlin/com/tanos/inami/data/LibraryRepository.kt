@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 interface LibraryRepository {
     fun observeScanState(): Flow<ScanState>
 
-    /** Persist a SAF tree the user picked via `ACTION_OPEN_DOCUMENT_TREE` (writable for tags). */
     suspend fun addSafTree(treeUri: String)
 
     suspend fun removeSafTree(treeUri: String)
@@ -24,6 +23,8 @@ interface LibraryRepository {
     suspend fun rescan(source: ScanSource? = null): InamiResult<Unit>
 
     suspend fun refreshOnLaunch(): InamiResult<Unit>
+
+    fun startWatchingForChanges()
 
     suspend fun debugCorruptHalfLibrary(): Int
 

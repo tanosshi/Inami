@@ -2,7 +2,10 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -13,11 +16,13 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.MediaStoreScanner
@@ -31,15 +36,22 @@ import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.util.concurrent.atomic.AtomicBoolean
+import android.provider.MediaStore
 
 @Singleton
 internal class LibraryRepositoryImpl @Inject constructor(
@@ -53,9 +65,33 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val artistDao: ArtistDao,
     private val genreDao: GenreDao,
     private val metadataCacheDao: MetadataCacheDao,
-    private val workManager: WorkManager,
+    private val workManager: Lazy<WorkManager>,
+    private val mediaStoreChangeTracker: MediaStoreChangeTracker,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
+
+    private val observingMediaStore = AtomicBoolean(false)
+    private var mediaStoreChangeJob: Job? = null
+    private val mediaStoreObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            onChange(selfChange, null)
+        }
+
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            mediaStoreChangeJob?.cancel()
+            mediaStoreChangeJob = applicationScope.launch(ioDispatcher) {
+                // File copies often produce several MediaStore notifications. Let them settle and scan once.
+                delay(MEDIA_STORE_DEBOUNCE_MS)
+                enqueueScan(
+                    source = ScanSource.MEDIA_STORE,
+                    removeMissing = true,
+                    quickLaunch = true,
+                    replaceExisting = false,
+                )
+            }
+        }
+    }
 
     override fun observeScanState(): Flow<ScanState> = indexer.scanState
 
@@ -109,7 +145,25 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refreshOnLaunch(): InamiResult<Unit> = withContext(ioDispatcher) {
-        enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = false, quickLaunch = true)
+        val databaseHasSongs = songDao.activeCount() > 0
+        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs)) {
+            return@withContext InamiResult.Success(Unit)
+        }
+        enqueueScan(
+            source = ScanSource.MEDIA_STORE,
+            removeMissing = true,
+            quickLaunch = true,
+            replaceExisting = false,
+        )
+    }
+
+    override fun startWatchingForChanges() {
+        if (!observingMediaStore.compareAndSet(false, true)) return
+        context.contentResolver.registerContentObserver(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            true,
+            mediaStoreObserver,
+        )
     }
 
     override suspend fun debugCorruptHalfLibrary(): Int = withContext(ioDispatcher) {
@@ -155,10 +209,10 @@ internal class LibraryRepositoryImpl @Inject constructor(
         source: ScanSource?,
         removeMissing: Boolean,
         quickLaunch: Boolean = false,
+        replaceExisting: Boolean = true,
     ): InamiResult<Unit> {
         return runCatching {
-            val request = OneTimeWorkRequestBuilder<LibraryScanWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            val requestBuilder = OneTimeWorkRequestBuilder<LibraryScanWorker>()
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .setInputData(
                     workDataOf(
@@ -167,11 +221,13 @@ internal class LibraryRepositoryImpl @Inject constructor(
                         LibraryScanWorker.KEY_QUICK_LAUNCH to quickLaunch,
                     ),
                 )
-                .build()
-            workManager.enqueueUniqueWork(
+            if (!quickLaunch) {
+                requestBuilder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            workManager.get().enqueueUniqueWork(
                 LibraryScanWorker.UNIQUE_ONE_SHOT,
-                ExistingWorkPolicy.REPLACE,
-                request,
+                if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                requestBuilder.build(),
             )
         }.fold(
             onSuccess = { InamiResult.Success(Unit) },
@@ -184,11 +240,15 @@ internal class LibraryRepositoryImpl @Inject constructor(
             .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        workManager.enqueueUniquePeriodicWork(
+        workManager.get().enqueueUniquePeriodicWork(
             LibraryScanWorker.UNIQUE_PERIODIC,
             ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
+    }
+
+    private companion object {
+        const val MEDIA_STORE_DEBOUNCE_MS = 1_500L
     }
 
     override suspend fun songsNeedingEnrichment(limit: Int): List<Song> = withContext(ioDispatcher) {

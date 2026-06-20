@@ -30,6 +30,9 @@ fun PlayerScreen(
     showSleepTimer: Boolean = true,
     showLyrics: Boolean = true,
     showQueue: Boolean = true,
+    showShuffle: Boolean = true,
+    showRepeat: Boolean = true,
+    showLike: Boolean = true,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +48,9 @@ fun PlayerScreen(
         showSleepTimer = showSleepTimer,
         showLyrics = showLyrics,
         showQueue = showQueue,
+        showShuffle = showShuffle,
+        showRepeat = showRepeat,
+        showLike = showLike,
         onPlayPause = viewModel::playPause,
         onSkipNext = viewModel::skipToNext,
         onSkipPrevious = viewModel::skipToPrevious,
@@ -93,6 +99,9 @@ internal fun PlayerScreenContent(
     showSleepTimer: Boolean = true,
     showLyrics: Boolean = true,
     showQueue: Boolean = true,
+    showShuffle: Boolean = true,
+    showRepeat: Boolean = true,
+    showLike: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
 ) {
     NowPlayingScreen(
@@ -116,6 +125,9 @@ internal fun PlayerScreenContent(
         showSleepTimer = showSleepTimer,
         showLyricsAction = showLyrics,
         showQueue = showQueue,
+        showShuffle = showShuffle,
+        showRepeat = showRepeat,
+        showLike = showLike,
         lyricsAvailable = lyricsAvailable,
         modifier = modifier,
     )
