@@ -69,6 +69,7 @@ import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
+import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
@@ -124,6 +125,7 @@ fun InamiShell(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
+    var showPlayerPresets by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
@@ -276,6 +278,7 @@ fun InamiShell(
                     PlayerScreen(
                         onNavigateUp = closePlayer,
                         progressBarStyle = settings.progressBarStyle,
+                        defaultPlayerLayout = settings.defaultPlayerLayout,
                         fluidProgressEnabled = settings.fluidProgressEnabled,
                         commentButtonEnabled = settings.playerCommentButtonEnabled,
                         onOpenComments = { showDefaultComments = true },
@@ -372,6 +375,7 @@ fun InamiShell(
                 onConnectLastFm = { showLastFmConnect = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { showProgressStyles = true },
+                onOpenPlayerPresets = { showPlayerPresets = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEnrichmentProgress = {
@@ -407,6 +411,15 @@ fun InamiShell(
     AnimatedScreen(visible = showProgressStyles) {
         FullScreenOverlay(title = "Progress bar style", onBack = { showProgressStyles = false }) { padding ->
             ProgressBarStyleRoute(contentPadding = padding)
+        }
+    }
+
+    AnimatedScreen(visible = showPlayerPresets) {
+        FullScreenOverlay(title = "Player presets", onBack = { showPlayerPresets = false }) { padding ->
+            PlayerPresetRoute(
+                contentPadding = padding,
+                onApplied = { showPlayerPresets = false },
+            )
         }
     }
 
@@ -473,6 +486,7 @@ fun InamiShell(
                 showSearch = false
                 showUiPresets = false
                 showProgressStyles = false
+                showPlayerPresets = false
                 showLogs = false
                 showDebug = false
                 showLastFmConnect = false

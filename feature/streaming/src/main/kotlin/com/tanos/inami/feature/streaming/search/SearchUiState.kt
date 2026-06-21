@@ -8,6 +8,7 @@ data class SearchUiState(
     val query: String = "",
     val phase: SearchPhase = SearchPhase.Idle,
     val localResults: List<Song> = emptyList(),
+    val favoriteSongIds: Set<Long> = emptySet(),
     val resolvingIds: Set<String> = emptySet(),
     val disclaimerAccepted: Boolean = true,
     val message: String? = null,

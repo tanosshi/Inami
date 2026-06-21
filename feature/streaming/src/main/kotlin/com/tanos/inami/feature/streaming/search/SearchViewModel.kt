@@ -119,18 +119,26 @@ class SearchViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    private val libraryState = combine(localResults, playerController.state) { local, playback ->
+        SearchLibraryState(
+            localResults = local,
+            favoriteSongIds = playback.favoriteSongIds,
+        )
+    }
+
     private val searchState =
         combine(
             query,
             phase,
             resolvingIds,
-            localResults,
+            libraryState,
             settingsRepository.observeSettings().map { it.legalDisclaimerAccepted },
-        ) { q, ph, resolving, local, accepted ->
+        ) { q, ph, resolving, library, accepted ->
             SearchUiState(
                 query = q,
                 phase = ph,
-                localResults = local,
+                localResults = library.localResults,
+                favoriteSongIds = library.favoriteSongIds,
                 resolvingIds = resolving,
                 disclaimerAccepted = accepted,
             )
@@ -364,5 +372,10 @@ class SearchViewModel @Inject constructor(
         val tracksEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
+    )
+
+    private data class SearchLibraryState(
+        val localResults: List<Song>,
+        val favoriteSongIds: Set<Long>,
     )
 }

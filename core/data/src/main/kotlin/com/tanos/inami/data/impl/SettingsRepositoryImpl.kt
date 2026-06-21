@@ -6,6 +6,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -40,6 +41,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }
     override suspend fun setProgressBarStyle(style: ProgressBarStyle) =
         store.edit { it.setProgressBarStyle(style) }
+    override suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
+        store.edit { it.setDefaultPlayerLayout(layout) }
     override suspend fun setFluidProgressEnabled(enabled: Boolean) =
         store.edit { it.setFluidProgressEnabled(enabled) }
     override suspend fun setAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setAnimationSpeed(speed) }

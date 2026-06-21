@@ -2,9 +2,9 @@
 
 # Inami
 
-🚧 **Work in Progress**, in very early stage right now; everything is prone to change.
+🚧 **Work in Progress**, in early stage right now; everything is prone to change.
 
-_The **one and only** proper music player, with all the features you need._
+_A music player that feels like home, which is entirely yours._
 
 <div align="center">
 
@@ -12,6 +12,7 @@ _The **one and only** proper music player, with all the features you need._
 
 </div>
 
+[//]: <todo: need to make this an image>
 ## How Inami will stand out from others
 
 - Everything is customizable, from every aspect of the app including the app logo. If you do not want something, toggle it off.
@@ -26,6 +27,7 @@ _The **one and only** proper music player, with all the features you need._
 
 ---
 
+[//]: <will remove most of these later>
 ## 📦 Features
 
 | Feature                          | Priority       |
@@ -49,6 +51,7 @@ _The **one and only** proper music player, with all the features you need._
 
 ## 🎯 Extra Feature Roadmap
 
+[//]: <todo: need to make this an image>
 <div align="center">
 
 | Feature                                                 | Importance                        | Completion     |
@@ -86,17 +89,26 @@ _The **one and only** proper music player, with all the features you need._
 | Modify animation curves per element (Advanced)          | ⁉ **Scrap?**                      | Deciding       |
 | Directly output to DAC                                  | ⁉ **Scrap?**                      | Deciding       |
 
-#### '⁉' indicates that i'll think about it after core functions are done.
-
-> It is most likely that Inami will weigh more than 1GB after install with all the features implemented, enabled and **cached** in app.
-
 ## </div>
 
 ---
 
 <div align="center">
+Extremely heavy credits to the following people, as I've referenced their work and/or used their code in this project
 
-Inspired by [auxio](https://github.com/OxygenCobalt/Auxio) and [Metro](https://github.com/MuntashirAkon/Metro) (Originally RetroMusicPlayer). And light inspiration from [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler).
+[OxygenCobalt](https://github.com/OxygenCobalt/Auxio), the developer of Auxio, the theme of the app is heavily inspired by Auxio, and a ton of screens may be referenced from Auxio.
+
+[z-huang](https://github.com/z-huang/innertune), the developer of Innertune, once again, a ton of beautiful screens and UI elements are referenced from Innertune.
+
+[Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler), we have used their theming of the user modal and lightly took inspiration from their layout
+
+
+> If you do not feel comfortable with the fact that your project has been referenced in this project, please contact me or create an issue. I do not mean any harm and do not endorse any misuse of your work. Inami is an entirely free and open source project, and I do not plan to make any money from it. I am not associated with any of the projects referenced in this project.
+</div>
+
+---
+
+<div align="center">
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
@@ -110,5 +122,3 @@ Inspired by [auxio](https://github.com/OxygenCobalt/Auxio) and [Metro](https://g
 
 Inami is released under the GNU General Public License v3.0
 (GPLv3), which can be found [here](LICENSE)
-
-> I am not associated with anything you do in this app.

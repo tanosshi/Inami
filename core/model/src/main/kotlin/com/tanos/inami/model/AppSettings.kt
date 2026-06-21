@@ -23,6 +23,7 @@ data class AppSettings(
     val uiPreset: UiPreset = UiPreset.DEFAULT,
     val appFont: AppFont = AppFont.AUTO,
     val progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    val defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     val fluidProgressEnabled: Boolean = true,
     val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
@@ -107,6 +108,13 @@ enum class ProgressBarStyle {
     SEGMENTED,
     DOTS,
     CAPSULE,
+    SPLIT_MARKER,
+}
+
+@Serializable
+enum class DefaultPlayerLayout {
+    CLASSIC,
+    BOTTOM_PREF,
 }
 
 @Serializable

@@ -11,10 +11,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
+import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 
 @Composable
 fun PlayerScreen(
@@ -23,6 +25,7 @@ fun PlayerScreen(
     onOpenQueue: () -> Unit = {},
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
@@ -66,6 +69,7 @@ fun PlayerScreen(
         onOpenQueue = onOpenQueue,
         onOpenLyrics = onOpenLyrics,
         progressBarStyle = progressBarStyle,
+        defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         modifier = modifier,
     )
@@ -92,6 +96,7 @@ internal fun PlayerScreenContent(
     onOpenQueue: () -> Unit = {},
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
@@ -103,6 +108,7 @@ internal fun PlayerScreenContent(
     showRepeat: Boolean = true,
     showLike: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
+    currentLyric: String? = rememberCurrentLyricLine(),
 ) {
     NowPlayingScreen(
         state = uiState,
@@ -110,6 +116,7 @@ internal fun PlayerScreenContent(
         onOpenQueue = onOpenQueue,
         onOpenLyrics = onOpenLyrics,
         progressBarStyle = progressBarStyle,
+        defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         onPlayPause = onPlayPause,
         onSkipNext = onSkipNext,
@@ -129,6 +136,7 @@ internal fun PlayerScreenContent(
         showRepeat = showRepeat,
         showLike = showLike,
         lyricsAvailable = lyricsAvailable,
+        currentLyric = currentLyric,
         modifier = modifier,
     )
 
@@ -188,7 +196,8 @@ private fun PlayerScreenPreview() {
             onOpenLyrics = {},
             progressBarStyle = ProgressBarStyle.CAPSULE,
             fluidProgressEnabled = true,
-            lyricsAvailable = true
+            lyricsAvailable = true,
+            currentLyric = "Sample lyric line"
         )
     }
 }

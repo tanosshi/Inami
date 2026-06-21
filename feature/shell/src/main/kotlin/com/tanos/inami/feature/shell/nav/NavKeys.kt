@@ -35,6 +35,9 @@ data object Profile : NavKey
 data object Settings : NavKey
 
 @Serializable
+data object PlayerPresets : NavKey
+
+@Serializable
 data object Search : NavKey
 
 @Serializable

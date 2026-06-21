@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,13 +24,18 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,11 +48,14 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import kotlinx.coroutines.delay
 
 @Composable
 fun StreamResultsList(
     phase: SearchPhase,
     localResults: List<Song>,
+    favoriteSongIds: Set<Long> = emptySet(),
+    downloadedTitles: Set<String> = emptySet(),
     resolvingIds: Set<String>,
     onPlay: (RemoteTrack) -> Unit,
     onPlayLocal: (Song) -> Unit,
@@ -51,7 +64,12 @@ fun StreamResultsList(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showBackendBadge: Boolean = false,
+    filter: SearchFilter = SearchFilter.All,
 ) {
+    val normalizedDownloadedTitles = remember(downloadedTitles) {
+        downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
+    }
+
     when (phase) {
         SearchPhase.Idle ->
             if (localResults.isEmpty()) {
@@ -67,8 +85,15 @@ fun StreamResultsList(
                     contentPadding = contentPadding,
                 ) {
                     item { SectionLabel("From your library") }
-                    items(items = localResults, key = { "idle:${it.id}" }) { song ->
-                        LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
+                    itemsIndexed(items = localResults, key = { _, song -> "idle:${song.id}" }) { index, song ->
+                        AnimatedResultItem(index = index) {
+                            LocalSongRow(
+                                song = song,
+                                isLiked = song.id in favoriteSongIds,
+                                isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                onPlay = { onPlayLocal(song) },
+                            )
+                        }
                     }
                 }
             }
@@ -78,12 +103,18 @@ fun StreamResultsList(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
-                if (phase !is SearchPhase.Results && localResults.isNotEmpty()) {
+                if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists) {
                     item { SectionLabel("On this device") }
-                    items(items = localResults, key = { "local:${it.id}" }) { song ->
-                        LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
+                    itemsIndexed(items = localResults, key = { _, song -> "local:${song.id}" }) { index, song ->
+                        AnimatedResultItem(index = index) {
+                            LocalSongRow(
+                                song = song,
+                                isLiked = song.id in favoriteSongIds,
+                                isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                onPlay = { onPlayLocal(song) },
+                            )
+                        }
                     }
-                    item { OnlineSectionDivider() }
                 }
 
                 when (phase) {
@@ -100,37 +131,66 @@ fun StreamResultsList(
                     }
                     is SearchPhase.Error -> item { InlineMessage("Online search failed: ${phase.reason}") }
                     is SearchPhase.Results -> {
-                        if (phase.artists.isNotEmpty()) {
-                            item { SectionLabel("Artists") }
-                            items(items = phase.artists, key = { it.sourceId }) { artist ->
-                                RemoteArtistRow(artist)
+                        val showArtists = filter == SearchFilter.All || filter == SearchFilter.Artists
+                        val showRemoteTracks = filter == SearchFilter.All || filter == SearchFilter.Songs
+                        val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
+
+                        if (showArtists && phase.artists.isNotEmpty()) {
+                            item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
+                            if (filter == SearchFilter.All) {
+                                item(key = "top:${phase.artists.first().sourceId}") {
+                                    AnimatedResultItem(index = 0) {
+                                        RemoteArtistRow(phase.artists.first())
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(items = phase.artists, key = { _, artist -> artist.sourceId }) { index, artist ->
+                                    AnimatedResultItem(index = index) {
+                                        RemoteArtistRow(artist)
+                                    }
+                                }
                             }
                         }
-                        if (localResults.isNotEmpty()) {
-                            if (phase.artists.isNotEmpty()) item { OnlineSectionDivider() }
-                            item { SectionLabel("Tracks on this device") }
-                            items(items = localResults, key = { "local:${it.id}" }) { song ->
-                                LocalSongRow(song = song, onPlay = { onPlayLocal(song) })
+                        if (showLocalTracks && localResults.isNotEmpty()) {
+                            item { SectionLabel(if (filter == SearchFilter.Library) "From your library" else "On this device") }
+                            itemsIndexed(items = localResults, key = { _, song -> "local:${song.id}" }) { index, song ->
+                                AnimatedResultItem(index = index) {
+                                    LocalSongRow(
+                                        song = song,
+                                        isLiked = song.id in favoriteSongIds,
+                                        isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                        onPlay = { onPlayLocal(song) },
+                                    )
+                                }
                             }
                         }
-                        if (phase.tracks.isNotEmpty()) {
-                            if (phase.artists.isNotEmpty() || localResults.isNotEmpty()) {
-                                item { OnlineSectionDivider() }
-                            }
-                            item { SectionLabel("Tracks") }
-                            items(
+                        if (showRemoteTracks && phase.tracks.isNotEmpty()) {
+                            item { SectionLabel("Songs") }
+                            itemsIndexed(
                                 items = phase.tracks,
-                                key = { it.backend.name + ":" + it.sourceId },
-                            ) { track ->
-                                RemoteTrackRow(
-                                    track = track,
-                                    isResolving = track.sourceId in resolvingIds,
-                                    onPlay = { onPlay(track) },
-                                    onEnqueue = { onEnqueue(track) },
-                                    onDownload = { format -> onDownload(track, format) },
-                                    showBackendBadge = showBackendBadge,
-                                )
+                                key = { _, track -> track.backend.name + ":" + track.sourceId },
+                            ) { index, track ->
+                                val matchingSong = localResults.firstOrNull { song -> track.matches(song) }
+                                AnimatedResultItem(index = index) {
+                                    RemoteTrackRow(
+                                        track = track,
+                                        isResolving = track.sourceId in resolvingIds,
+                                        isLiked = matchingSong?.id?.let { it in favoriteSongIds } == true,
+                                        isDownloaded = track.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                        onPlay = { onPlay(track) },
+                                        onEnqueue = { onEnqueue(track) },
+                                        onDownload = { format -> onDownload(track, format) },
+                                        showBackendBadge = showBackendBadge,
+                                    )
+                                }
                             }
+                        }
+                        if (
+                            (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
+                            (filter == SearchFilter.Library && localResults.isEmpty()) ||
+                            (filter == SearchFilter.Songs && phase.tracks.isEmpty() && localResults.isEmpty())
+                        ) {
+                            item { InlineMessage("No ${filter.label.lowercase()} found") }
                         }
                     }
                     SearchPhase.Idle -> Unit
@@ -143,15 +203,32 @@ fun StreamResultsList(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
     )
 }
 
 @Composable
-private fun OnlineSectionDivider() {
-    HorizontalDivider(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+private fun AnimatedResultItem(
+    index: Int,
+    content: @Composable () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        delay((index.coerceAtMost(5) * 22L))
+        visible = true
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(150)) +
+            slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 5 },
+    ) {
+        content()
+    }
 }
 
 @Composable
@@ -167,7 +244,7 @@ private fun InlineMessage(text: String) {
 @Composable
 private fun RemoteArtistRow(artist: RemoteArtist) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -181,6 +258,7 @@ private fun RemoteArtistRow(artist: RemoteArtist) {
             Text(
                 text = artist.name,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -194,9 +272,14 @@ private fun RemoteArtistRow(artist: RemoteArtist) {
 }
 
 @Composable
-private fun LocalSongRow(song: Song, onPlay: () -> Unit) {
+private fun LocalSongRow(
+    song: Song,
+    isLiked: Boolean,
+    isDownloaded: Boolean,
+    onPlay: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -207,17 +290,39 @@ private fun LocalSongRow(song: Song, onPlay: () -> Unit) {
             shape = RoundedCornerShape(8.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                song.title,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
+                Text(
+                    text = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
+
+private fun RemoteTrack.matches(song: Song): Boolean {
+    if (title.normalizedTrackText() != song.title.normalizedTrackText()) return false
+    val remoteArtist = artist?.normalizedTrackText().orEmpty()
+    return remoteArtist.isEmpty() || remoteArtist == song.artist.normalizedTrackText()
+}
+
+private fun String.normalizedTrackText(): String =
+    trim().lowercase().replace(WHITESPACE, " ")
+
+private val WHITESPACE = Regex("\\s+")
 
 @Composable
 private fun EmptyState(

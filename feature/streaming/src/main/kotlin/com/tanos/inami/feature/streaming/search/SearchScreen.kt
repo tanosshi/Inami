@@ -1,17 +1,32 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,9 +39,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 
@@ -76,6 +94,11 @@ fun SearchScreen(
         SearchScaffoldContent(
             state = state,
             downloadActivityStatus = downloadState.activityStatus,
+            downloadedTitles = downloadState.items
+                .asSequence()
+                .filter { it.state is DownloadState.Completed }
+                .map { it.title }
+                .toSet(),
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
             onOpenDownloads = onOpenDownloads,
@@ -94,6 +117,7 @@ fun SearchScreen(
 private fun SearchScaffoldContent(
     state: SearchUiState,
     downloadActivityStatus: String?,
+    downloadedTitles: Set<String>,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -104,7 +128,9 @@ private fun SearchScaffoldContent(
     showBackendBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.padding(horizontal = 8.dp)) {
+    var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
+
+    Column(modifier = modifier) {
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
@@ -123,13 +149,17 @@ private fun SearchScaffoldContent(
             },
             singleLine = true,
             shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.Transparent,
-                unfocusedContainerColor = Color.Transparent,
-                focusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outline,
-                unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outline,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                focusedBorderColor = Color.Transparent,
+                unfocusedBorderColor = Color.Transparent,
             ),
+        )
+        SearchFilters(
+            selected = selectedFilter,
+            onSelected = { selectedFilter = it },
         )
         state.activityStatus?.let { status ->
             ActionStatusText(status)
@@ -138,16 +168,85 @@ private fun SearchScaffoldContent(
             ActionStatusText(status)
         }
         Box(Modifier.weight(1f)) {
-            StreamResultsList(
-                phase = state.phase,
-                localResults = state.localResults,
-                resolvingIds = state.resolvingIds,
-                onPlay = onPlay,
-                onPlayLocal = onPlayLocal,
-                onEnqueue = onEnqueue,
-                onDownload = onDownload,
-                modifier = Modifier.fillMaxSize(),
-                showBackendBadge = showBackendBadge,
+            AnimatedContent(
+                targetState = selectedFilter,
+                transitionSpec = {
+                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    (fadeIn(tween(170, delayMillis = 35)) +
+                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * it / 10 })
+                        .togetherWith(
+                            fadeOut(tween(120)) +
+                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -direction * it / 12 },
+                        )
+                },
+                label = "search category results",
+            ) { filter ->
+                StreamResultsList(
+                    phase = state.phase,
+                    localResults = state.localResults,
+                    favoriteSongIds = state.favoriteSongIds,
+                    downloadedTitles = downloadedTitles,
+                    resolvingIds = state.resolvingIds,
+                    onPlay = onPlay,
+                    onPlayLocal = onPlayLocal,
+                    onEnqueue = onEnqueue,
+                    onDownload = onDownload,
+                    modifier = Modifier.fillMaxSize(),
+                    showBackendBadge = showBackendBadge,
+                    filter = filter,
+                )
+            }
+        }
+    }
+}
+
+enum class SearchFilter(val label: String) {
+    All("All"),
+    Songs("Songs"),
+    Artists("Artists"),
+    Library("Library"),
+}
+
+@Composable
+private fun SearchFilters(
+    selected: SearchFilter,
+    onSelected: (SearchFilter) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(SearchFilter.entries) { filter ->
+            val isSelected = selected == filter
+            val containerColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    Color.Transparent
+                },
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "${filter.label} chip color",
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (isSelected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                label = "${filter.label} chip label color",
+            )
+            FilterChip(
+                selected = isSelected,
+                onClick = { onSelected(filter) },
+                label = { Text(filter.label) },
+                shape = RoundedCornerShape(10.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = containerColor,
+                    labelColor = labelColor,
+                    selectedContainerColor = containerColor,
+                    selectedLabelColor = labelColor,
+                ),
             )
         }
     }
@@ -173,6 +272,7 @@ private fun SearchScaffoldContentPreview() {
                 phase = SearchPhase.Idle
             ),
             downloadActivityStatus = null,
+            downloadedTitles = emptySet(),
             onQueryChange = {},
             onClearQuery = {},
             onOpenDownloads = {},

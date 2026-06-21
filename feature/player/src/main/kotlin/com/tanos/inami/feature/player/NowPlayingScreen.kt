@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -75,6 +76,7 @@ import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
@@ -86,6 +88,7 @@ fun NowPlayingRoute(
     modifier: Modifier = Modifier,
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
@@ -100,6 +103,7 @@ fun NowPlayingRoute(
         onOpenQueue = onOpenQueue,
         onOpenLyrics = onOpenLyrics,
         progressBarStyle = progressBarStyle,
+        defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         onPlayPause = viewModel::playPause,
         onSkipNext = viewModel::skipToNext,
@@ -142,6 +146,7 @@ fun NowPlayingScreen(
     findingDownloadSources: Boolean = false,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(),
     currentLyric: String? = rememberCurrentLyricLine(),
@@ -155,8 +160,9 @@ fun NowPlayingScreen(
     showRepeat: Boolean = true,
     showLike: Boolean = true,
 ) {
-    var showLyrics by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showLyrics) { showLyrics = false }
+    val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
+    var showLyrics by rememberSaveable(defaultPlayerLayout) { mutableStateOf(bottomPrefLayout) }
+    BackHandler(enabled = showLyrics && !bottomPrefLayout) { showLyrics = false }
     val context = LocalContext.current
     LaunchedEffect(findingDownloadSources) {
         if (findingDownloadSources) {
@@ -171,13 +177,13 @@ fun NowPlayingScreen(
                 title = "",
                 modifier = Modifier.padding(top = 8.dp),
                 onNavigateUp = when {
-                    showLyrics -> ({ showLyrics = false })
+                    showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
                     showBack -> onNavigateUp
                     else -> null
                 },
                 actions = {
                     val sleepLabel = state.sleepTimer.remainingLabel()
-                    if (showSleepTimer) {
+                    if (showSleepTimer && !bottomPrefLayout) {
                         IconButton(onClick = onOpenSleepTimer) {
                             Icon(
                                 imageVector = Icons.Filled.Bedtime,
@@ -190,7 +196,7 @@ fun NowPlayingScreen(
                             )
                         }
                     }
-                    if (showLyricsAction) {
+                    if (showLyricsAction && !bottomPrefLayout) {
                         IconButton(
                             onClick = { showLyrics = !showLyrics },
                             enabled = lyricsAvailable || showLyrics,
@@ -206,7 +212,7 @@ fun NowPlayingScreen(
                             )
                         }
                     }
-                    if (showQueue) {
+                    if (showQueue && !bottomPrefLayout) {
                         IconButton(onClick = onOpenQueue) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
@@ -254,14 +260,18 @@ fun NowPlayingScreen(
                 targetState = showLyrics,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "defaultPlayerLyrics",
+                label = "bottomPrefLyrics",
             ) { lyricsVisible ->
                 if (lyricsVisible) {
                     EmbeddedLyricsPanel(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = 12.dp, bottom = 16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                            .padding(top = if (bottomPrefLayout) 0.dp else 12.dp, bottom = 16.dp),
+                        containerColor = if (bottomPrefLayout) {
+                            androidx.compose.ui.graphics.Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)
+                        },
                     )
                 } else {
                     Box(
@@ -296,7 +306,7 @@ fun NowPlayingScreen(
                             (slideInVertically { height -> height } + fadeIn()) togetherWith
                                 (slideOutVertically { height -> -height } + fadeOut())
                         },
-                        label = "defaultPlayerLyric",
+                        label = "bottomPrefLyric",
                     ) { lyric ->
                         Text(
                             text = lyric,
@@ -307,17 +317,21 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(if (bottomPrefLayout) 4.dp else 10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = if (bottomPrefLayout) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 2,
+                        textAlign = if (bottomPrefLayout) TextAlign.Center else TextAlign.Start,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -325,10 +339,11 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
+                        textAlign = if (bottomPrefLayout) TextAlign.Center else TextAlign.Start,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (commentButtonEnabled) {
+                if (commentButtonEnabled && !bottomPrefLayout) {
                     IconButton(onClick = onOpenComments) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Comment,
@@ -337,7 +352,7 @@ fun NowPlayingScreen(
                         )
                     }
                 }
-                if (showLike) {
+                if (showLike && !bottomPrefLayout) {
                     IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
                         if (findingDownloadSources) {
                             CircularProgressIndicator(
@@ -355,7 +370,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(Modifier.size(16.dp))
+            Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
 
             SeekBar(
                 progressFraction = state.progressFraction,
@@ -382,9 +397,42 @@ fun NowPlayingScreen(
                 onToggleShuffle = onToggleShuffle,
                 showShuffle = showShuffle,
                 showRepeat = showRepeat,
+                showLike = showLike,
+                isLiked = state.isLiked,
+                onToggleLike = onToggleLike,
+                isBottomPref = bottomPrefLayout,
             )
 
-            Spacer(Modifier.height(88.dp))
+            if (bottomPrefLayout) {
+                Spacer(Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showShuffle) IconButton(onClick = onToggleShuffle) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                    }
+                    if (showLyricsAction) IconButton(onClick = { showLyrics = true }) {
+                        Icon(Icons.Filled.Lyrics, contentDescription = "Lyrics")
+                    }
+                    if (showSleepTimer) IconButton(onClick = onOpenSleepTimer) {
+                        Icon(Icons.Filled.Bedtime, contentDescription = "Sleep timer")
+                    }
+                    if (showQueue) IconButton(onClick = onOpenQueue) {
+                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue")
+                    }
+                    if (commentButtonEnabled) IconButton(onClick = onOpenComments) {
+                        Icon(Icons.AutoMirrored.Filled.Comment, contentDescription = "Comments")
+                    }
+                    IconButton(onClick = {}) {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More")
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            } else {
+                Spacer(Modifier.height(88.dp))
+            }
         }
     }
 }
@@ -420,6 +468,7 @@ private fun SeekBar(
             isScrubbing = scrubFraction != null,
             activeColor = MaterialTheme.colorScheme.primary,
             inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
+            canvasHeight = if (style == ProgressBarStyle.SPLIT_MARKER) 44.dp else 36.dp,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -455,6 +504,10 @@ private fun TransportControls(
     onToggleShuffle: () -> Unit,
     showShuffle: Boolean = true,
     showRepeat: Boolean = true,
+    showLike: Boolean = true,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
+    isBottomPref: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -462,7 +515,11 @@ private fun TransportControls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (showShuffle) {
+        if (isBottomPref && showLike) {
+            IconButton(onClick = onToggleLike) {
+                MorphingLikeIcon(isLiked = isLiked, modifier = Modifier.size(24.dp))
+            }
+        } else if (showShuffle) {
             ToggleIcon(
                 icon = Icons.Filled.Shuffle,
                 contentDescription = "Shuffle",
@@ -483,8 +540,16 @@ private fun TransportControls(
 
         FilledIconButton(
             onClick = onPlayPause,
-            modifier = Modifier.size(72.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(),
+            modifier = Modifier.size(if (isBottomPref) 66.dp else 72.dp),
+            shape = if (isBottomPref) RoundedCornerShape(20.dp) else androidx.compose.foundation.shape.CircleShape,
+            colors = if (isBottomPref) {
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            } else {
+                IconButtonDefaults.filledIconButtonColors()
+            },
         ) {
             if (isBuffering) {
                 CircularProgressIndicator(

@@ -67,90 +67,104 @@ object ThemePresets {
     }
 
 
-    private val dynamic = ResolvedThemePreset(
-        id = ThemePresetId.DYNAMIC,
-        name = "Material You",
-        isBuiltIn = true,
-        seedColor = null, // derive from wallpaper at theme time
-        lightScheme = brandLight, // fallback when dynamic color is unavailable
-        darkScheme = brandDark,
-        typography = InamiType.Default,
-        shapes = InamiShapes.Default,
-    )
+    private val dynamic by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.DYNAMIC,
+            name = "Material You",
+            isBuiltIn = true,
+            seedColor = null, // derive from wallpaper at theme time
+            lightScheme = brandLight, // fallback when dynamic color is unavailable
+            darkScheme = brandDark,
+            typography = InamiType.Default,
+            shapes = InamiShapes.Default,
+        )
+    }
 
-    private val youtubeMusic = ResolvedThemePreset(
-        id = ThemePresetId.YOUTUBE_MUSIC,
-        name = "Accented Pink",
-        isBuiltIn = true,
-        seedColor = InamiPalette.YtmRed.toArgbLong(),
-        lightScheme = seedScheme(InamiPalette.YtmRed, dark = false, style = PaletteStyle.Vibrant),
-        darkScheme = seedScheme(InamiPalette.YtmRed, dark = true, style = PaletteStyle.Vibrant)
-            .withDarkSurfaces(InamiPalette.YtmDarkSurface, InamiPalette.YtmDarkSurfaceContainer),
-        typography = InamiType.YouTubeMusic,
-        shapes = InamiShapes.Rounded,
-    )
+    private val youtubeMusic by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.YOUTUBE_MUSIC,
+            name = "Accented Pink",
+            isBuiltIn = true,
+            seedColor = InamiPalette.YtmRed.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.YtmRed, dark = false, style = PaletteStyle.Vibrant),
+            darkScheme = seedScheme(InamiPalette.YtmRed, dark = true, style = PaletteStyle.Vibrant)
+                .withDarkSurfaces(InamiPalette.YtmDarkSurface, InamiPalette.YtmDarkSurfaceContainer),
+            typography = InamiType.YouTubeMusic,
+            shapes = InamiShapes.Rounded,
+        )
+    }
 
-    private val playfulPink = ResolvedThemePreset(
-        id = ThemePresetId.PLAYFUL_PINK,
-        name = "Playful Pink",
-        isBuiltIn = true,
-        seedColor = InamiPalette.PlayfulPink.toArgbLong(),
-        lightScheme = seedScheme(InamiPalette.PlayfulPink, dark = false, style = PaletteStyle.Expressive),
-        darkScheme = seedScheme(InamiPalette.PlayfulPink, dark = true, style = PaletteStyle.Expressive),
-        typography = InamiType.PlayfulPink,
-        shapes = InamiShapes.Pill,
-    )
+    private val playfulPink by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.PLAYFUL_PINK,
+            name = "Playful Pink",
+            isBuiltIn = true,
+            seedColor = InamiPalette.PlayfulPink.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.PlayfulPink, dark = false, style = PaletteStyle.Expressive),
+            darkScheme = seedScheme(InamiPalette.PlayfulPink, dark = true, style = PaletteStyle.Expressive),
+            typography = InamiType.PlayfulPink,
+            shapes = InamiShapes.Pill,
+        )
+    }
 
-    private val spotify = ResolvedThemePreset(
-        id = ThemePresetId.SPOTIFY_REPLICA,
-        name = "Sceneric Green",
-        isBuiltIn = true,
-        seedColor = InamiPalette.SpotifyGreen.toArgbLong(),
-        lightScheme = seedScheme(InamiPalette.SpotifyGreen, dark = false, style = PaletteStyle.TonalSpot),
-        darkScheme = seedScheme(InamiPalette.SpotifyGreen, dark = true, style = PaletteStyle.TonalSpot)
-            .withDarkSurfaces(InamiPalette.SpotifyDarkSurface, InamiPalette.SpotifyDarkSurfaceContainer),
-        typography = InamiType.Spotify,
-        shapes = InamiShapes.Soft,
-    )
+    private val spotify by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.SPOTIFY_REPLICA,
+            name = "Sceneric Green",
+            isBuiltIn = true,
+            seedColor = InamiPalette.SpotifyGreen.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.SpotifyGreen, dark = false, style = PaletteStyle.TonalSpot),
+            darkScheme = seedScheme(InamiPalette.SpotifyGreen, dark = true, style = PaletteStyle.TonalSpot)
+                .withDarkSurfaces(InamiPalette.SpotifyDarkSurface, InamiPalette.SpotifyDarkSurfaceContainer),
+            typography = InamiType.Spotify,
+            shapes = InamiShapes.Soft,
+        )
+    }
 
-    private val sharpDark = ResolvedThemePreset(
-        id = ThemePresetId.SHARP_DARK,
-        name = "Sharp Dark",
-        isBuiltIn = true,
-        seedColor = InamiPalette.SharpAccent.toArgbLong(),
-        // ThemeMode.LIGHT never produces an unreadable surface.
-        lightScheme = seedScheme(InamiPalette.SharpAccent, dark = false, style = PaletteStyle.Monochrome),
-        darkScheme = seedScheme(InamiPalette.SharpAccent, dark = true, style = PaletteStyle.Monochrome)
-            .withDarkSurfaces(InamiPalette.SharpBlack, InamiPalette.SharpSurfaceContainer),
-        typography = InamiType.SharpDark,
-        shapes = InamiShapes.Sharp,
-    )
+    private val sharpDark by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.SHARP_DARK,
+            name = "Sharp Dark",
+            isBuiltIn = true,
+            seedColor = InamiPalette.SharpAccent.toArgbLong(),
+            // ThemeMode.LIGHT never produces an unreadable surface.
+            lightScheme = seedScheme(InamiPalette.SharpAccent, dark = false, style = PaletteStyle.Monochrome),
+            darkScheme = seedScheme(InamiPalette.SharpAccent, dark = true, style = PaletteStyle.Monochrome)
+                .withDarkSurfaces(InamiPalette.SharpBlack, InamiPalette.SharpSurfaceContainer),
+            typography = InamiType.SharpDark,
+            shapes = InamiShapes.Sharp,
+        )
+    }
 
-    private val samsungMusic = ResolvedThemePreset(
-        id = ThemePresetId.SAMSUNG_MUSIC,
-        name = "Samsung Music",
-        isBuiltIn = true,
-        seedColor = InamiPalette.SamsungAccent.toArgbLong(),
-        lightScheme = seedScheme(InamiPalette.SamsungAccent, dark = false, style = PaletteStyle.Vibrant),
-        darkScheme = seedScheme(InamiPalette.SamsungAccent, dark = true, style = PaletteStyle.Vibrant)
-            .withDarkSurfaces(InamiPalette.SamsungBlack, InamiPalette.SamsungSurfaceContainer),
-        typography = InamiType.SharpDark,
-        shapes = InamiShapes.Sharp,
-    )
+    private val samsungMusic by lazy {
+        ResolvedThemePreset(
+            id = ThemePresetId.SAMSUNG_MUSIC,
+            name = "Samsung Music",
+            isBuiltIn = true,
+            seedColor = InamiPalette.SamsungAccent.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.SamsungAccent, dark = false, style = PaletteStyle.Vibrant),
+            darkScheme = seedScheme(InamiPalette.SamsungAccent, dark = true, style = PaletteStyle.Vibrant)
+                .withDarkSurfaces(InamiPalette.SamsungBlack, InamiPalette.SamsungSurfaceContainer),
+            typography = InamiType.SharpDark,
+            shapes = InamiShapes.Sharp,
+        )
+    }
 
-    val builtIns: Map<ThemePresetId, ResolvedThemePreset> = linkedMapOf(
-        ThemePresetId.DYNAMIC to dynamic,
-        ThemePresetId.YOUTUBE_MUSIC to youtubeMusic,
-        ThemePresetId.PLAYFUL_PINK to playfulPink,
-        ThemePresetId.SPOTIFY_REPLICA to spotify,
-        ThemePresetId.SHARP_DARK to sharpDark,
-        ThemePresetId.SAMSUNG_MUSIC to samsungMusic,
-    )
+    val builtIns: Map<ThemePresetId, ResolvedThemePreset> by lazy {
+        linkedMapOf(
+            ThemePresetId.DYNAMIC to dynamic,
+            ThemePresetId.YOUTUBE_MUSIC to youtubeMusic,
+            ThemePresetId.PLAYFUL_PINK to playfulPink,
+            ThemePresetId.SPOTIFY_REPLICA to spotify,
+            ThemePresetId.SHARP_DARK to sharpDark,
+            ThemePresetId.SAMSUNG_MUSIC to samsungMusic,
+        )
+    }
 
-    val all: List<ResolvedThemePreset> = builtIns.values.toList()
+    val all: List<ResolvedThemePreset> by lazy { builtIns.values.toList() }
 
     /** The Material You / dynamic preset; the safe default fallback everywhere. */
-    val default: ResolvedThemePreset = dynamic
+    val default: ResolvedThemePreset get() = dynamic
 
     fun builtIn(id: ThemePresetId): ResolvedThemePreset = builtIns[id] ?: default
 

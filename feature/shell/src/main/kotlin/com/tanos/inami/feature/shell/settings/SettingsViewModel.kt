@@ -12,6 +12,7 @@ import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -195,6 +196,36 @@ class SettingsViewModel @Inject constructor(
     fun setAppFont(font: AppFont) = launchUpdate { settingsRepository.setAppFont(font) }
     fun setProgressBarStyle(style: ProgressBarStyle) =
         launchUpdate { settingsRepository.setProgressBarStyle(style) }
+    fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
+        launchUpdate { settingsRepository.setDefaultPlayerLayout(layout) }
+
+    fun applyPlayerCustomization(
+        layout: DefaultPlayerLayout,
+        options: PlayerPreviewOptions,
+    ) = launchUpdate {
+        settingsRepository.setUiPreset(UiPreset.DEFAULT)
+        when (layout) {
+            DefaultPlayerLayout.CLASSIC -> {
+                settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.CLASSIC)
+                settingsRepository.setProgressBarStyle(ProgressBarStyle.CAPSULE)
+                settingsRepository.setFluidProgressEnabled(true)
+            }
+            DefaultPlayerLayout.BOTTOM_PREF -> {
+                settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.BOTTOM_PREF)
+                settingsRepository.setProgressBarStyle(ProgressBarStyle.SPLIT_MARKER)
+                settingsRepository.setFluidProgressEnabled(false)
+            }
+        }
+        settingsRepository.setPlayerTopShowBack(options.showBack)
+        settingsRepository.setPlayerTopShowSleepTimer(options.showSleepTimer)
+        settingsRepository.setPlayerTopShowLyrics(options.showLyrics)
+        settingsRepository.setPlayerShowLyrics(options.showLyrics)
+        settingsRepository.setPlayerTopShowQueue(options.showQueue)
+        settingsRepository.setPlayerShowShuffle(options.showShuffle)
+        settingsRepository.setPlayerShowRepeat(options.showRepeat)
+        settingsRepository.setPlayerShowLike(options.showLike)
+        settingsRepository.setPlayerCommentButtonEnabled(options.showComments)
+    }
     fun setFluidProgressEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFluidProgressEnabled(enabled) }
 
