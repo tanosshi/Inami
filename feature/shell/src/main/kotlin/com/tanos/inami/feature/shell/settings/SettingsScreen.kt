@@ -121,6 +121,7 @@ fun SettingsRoute(
     onConnectLastFm: () -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
+    onOpenPlayerPresets: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
@@ -239,6 +240,7 @@ fun SettingsRoute(
             onOpenSleepTimer = { showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
+            onOpenPlayerPresets = onOpenPlayerPresets,
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenLibrarySources = onOpenLibrarySources,
@@ -474,6 +476,7 @@ fun SettingsScreen(
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
+    onOpenPlayerPresets: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
@@ -612,6 +615,16 @@ fun SettingsScreen(
 
         settingsSection("Player") {
             val preset = settings.uiPreset
+
+            Button(
+                onClick = onOpenPlayerPresets,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Presets")
+            }
+            OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
+                Text("Progress bar style")
+            }
 
             if (preset == UiPreset.SAMSUNG_MUSIC) {
                 SwitchRow(

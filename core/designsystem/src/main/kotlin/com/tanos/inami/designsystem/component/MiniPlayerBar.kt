@@ -1,5 +1,6 @@
 package com.tanos.inami.designsystem.component
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,19 +8,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,28 +48,29 @@ fun MiniPlayerBar(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 3.dp,
-        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onClick)
-                    .padding(8.dp),
+                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ArtworkImage(
                     model = song.artworkUri,
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(52.dp),
+                    shape = RoundedCornerShape(5.dp),
                 )
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = song.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -75,28 +82,68 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onPlayPause) {
+                IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
                     if (state.isBuffering && song.source == SongSource.STREAM) {
-                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            strokeWidth = 2.5.dp,
+                        )
                     } else {
                         MorphingPlayPauseIcon(
                             isPlaying = state.isPlaying,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
-                IconButton(onClick = onSkipNext) {
-                    Icon(Icons.Filled.SkipNext, contentDescription = "Skip to next")
+                IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Filled.SkipNext,
+                        contentDescription = "Skip to next",
+                        modifier = Modifier.size(27.dp),
+                    )
                 }
             }
             if (state.durationMs > 0L) {
                 val progress = (state.positionMs.toFloat() / state.durationMs.toFloat())
                     .coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val progressColor = MaterialTheme.colorScheme.primary
+                val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(3.dp),
+                ) {
+                    val playhead = size.width * progress
+                    val halfGap = 3.dp.toPx()
+                    val playedEnd = (playhead - halfGap).coerceAtLeast(0f)
+                    val remainingStart = (playhead + halfGap).coerceAtMost(size.width)
+
+                    if (playedEnd > 0f) {
+                        drawLine(
+                            color = progressColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
+                            end = androidx.compose.ui.geometry.Offset(playedEnd, size.height / 2f),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                    if (remainingStart < size.width) {
+                        drawLine(
+                            color = trackColor,
+                            start = androidx.compose.ui.geometry.Offset(remainingStart, size.height / 2f),
+                            end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
             }
+            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+            androidx.compose.foundation.layout.Spacer(
+                Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
+            )
         }
     }
 }

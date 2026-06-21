@@ -12,6 +12,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -66,6 +67,7 @@ internal class SettingsDataStore(
         fun setUiPreset(preset: UiPreset) { prefs[Keys.UI_PRESET] = preset.name }
         fun setAppFont(font: AppFont) { prefs[Keys.APP_FONT] = font.name }
         fun setProgressBarStyle(style: ProgressBarStyle) { prefs[Keys.PROGRESS_BAR_STYLE] = style.name }
+        fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) { prefs[Keys.DEFAULT_PLAYER_LAYOUT] = layout.name }
         fun setFluidProgressEnabled(enabled: Boolean) { prefs[Keys.FLUID_PROGRESS] = enabled }
         fun setAnimationSpeed(speed: AnimationSpeed) { prefs[Keys.ANIMATION_SPEED] = speed.name }
         fun setVendorAnimationSpeed(speed: AnimationSpeed) {
@@ -182,6 +184,7 @@ internal class SettingsDataStore(
         val UI_PRESET = stringPreferencesKey("ui_preset")
         val APP_FONT = stringPreferencesKey("app_font")
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
+        val DEFAULT_PLAYER_LAYOUT = stringPreferencesKey("default_player_layout")
         val FLUID_PROGRESS = booleanPreferencesKey("fluid_progress")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
@@ -209,6 +212,7 @@ internal class SettingsDataStore(
                 else -> enumOrDefault(savedFont, defaults.appFont)
             },
             progressBarStyle = enumOrDefault(this[Keys.PROGRESS_BAR_STYLE], defaults.progressBarStyle),
+            defaultPlayerLayout = enumOrDefault(this[Keys.DEFAULT_PLAYER_LAYOUT], defaults.defaultPlayerLayout),
             fluidProgressEnabled = this[Keys.FLUID_PROGRESS] ?: defaults.fluidProgressEnabled,
             animationSpeed = enumOrDefault(this[Keys.ANIMATION_SPEED], defaults.animationSpeed),
             vendorAnimationSpeed = enumOrDefault(

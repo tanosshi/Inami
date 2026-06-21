@@ -4,6 +4,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -31,6 +32,7 @@ interface SettingsRepository {
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
+    suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)
     suspend fun setFluidProgressEnabled(enabled: Boolean)
     suspend fun setAnimationSpeed(speed: AnimationSpeed)
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)

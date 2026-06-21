@@ -158,6 +158,38 @@ fun PlaybackProgressBar(
                     )
                 }
             }
+            ProgressBarStyle.SPLIT_MARKER -> {
+                val gap = 7.dp.toPx()
+                val trackHeight = 14.dp.toPx()
+                val markerWidth = 3.dp.toPx()
+                if (activeX > gap) {
+                    drawRoundRect(
+                        color = activeColor,
+                        topLeft = Offset(0f, centerY - trackHeight / 2f),
+                        size = Size((activeX - gap).coerceAtLeast(0f), trackHeight),
+                        cornerRadius = CornerRadius(trackHeight / 2f),
+                    )
+                }
+                if (activeX + gap < size.width) {
+                    drawRoundRect(
+                        color = inactiveColor,
+                        topLeft = Offset(activeX + gap, centerY - trackHeight / 2f),
+                        size = Size(size.width - activeX - gap, trackHeight),
+                        cornerRadius = CornerRadius(trackHeight / 2f),
+                    )
+                    drawCircle(
+                        color = activeColor.copy(alpha = 0.72f),
+                        radius = 2.dp.toPx(),
+                        center = Offset(size.width - 7.dp.toPx(), centerY),
+                    )
+                }
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(activeX - markerWidth / 2f, centerY - 20.dp.toPx()),
+                    size = Size(markerWidth, 40.dp.toPx()),
+                    cornerRadius = CornerRadius(markerWidth / 2f),
+                )
+            }
         }
     }
 }

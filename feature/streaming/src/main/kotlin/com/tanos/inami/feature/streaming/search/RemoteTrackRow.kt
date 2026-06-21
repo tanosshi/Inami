@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -42,6 +45,8 @@ import com.tanos.inami.model.StreamSource
 fun RemoteTrackRow(
     track: RemoteTrack,
     isResolving: Boolean,
+    isLiked: Boolean = false,
+    isDownloaded: Boolean = false,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
     onDownload: (DownloadFormat) -> Unit,
@@ -56,7 +61,7 @@ fun RemoteTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = !isResolving, onClick = onPlay)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .semantics { contentDescription = "${track.title} by ${track.artist ?: "Unknown artist"}" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -80,6 +85,7 @@ fun RemoteTrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -87,6 +93,7 @@ fun RemoteTrackRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
                 Text(
                     text = listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.formatDuration())
                         .joinToString(" · ")
@@ -141,6 +148,29 @@ fun RemoteTrackRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun TrackStatusIcons(
+    isLiked: Boolean,
+    isDownloaded: Boolean,
+) {
+    if (isLiked) {
+        Icon(
+            imageVector = Icons.Filled.Favorite,
+            contentDescription = "Liked",
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (isDownloaded) {
+        Icon(
+            imageVector = Icons.Filled.DownloadDone,
+            contentDescription = "Downloaded",
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 

@@ -45,6 +45,7 @@ import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.SettingsRoute
+import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 
 @Composable
 fun InamiNavDisplay(
@@ -119,7 +120,11 @@ fun InamiNavDisplay(
                 }
             }
             entry<AlbumDetail> { key ->
-                AlbumDetailScreen(key, contentPadding = contentPadding)
+                AlbumDetailScreen(
+                    key = key,
+                    contentPadding = contentPadding,
+                    onNavigateUp = { backStack.removeLast() },
+                )
             }
 
             entry<Artists> {
@@ -162,7 +167,11 @@ fun InamiNavDisplay(
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
+                    onOpenPlayerPresets = { backStack.add(PlayerPresets) },
                 )
+            }
+            entry<PlayerPresets> {
+                PlayerPresetRoute(onApplied = { backStack.removeLast() })
             }
             entry<MetadataInspector> {
                 MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })

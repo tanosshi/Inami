@@ -64,6 +64,7 @@ import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.routeMeta
+import com.tanos.inami.feature.shell.screens.DetailScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 import kotlinx.coroutines.launch
@@ -252,11 +253,13 @@ fun SamsungShell(
                 }
             } else {
                 if (active is AlbumDetail) {
-                    SamsungAlbumDetailContent(
-                        key = active,
-                        onNavigateUp = backStack::removeLast,
-                        contentPadding = bodyPadding,
-                    )
+                    DetailScreenEntrance {
+                        SamsungAlbumDetailContent(
+                            key = active,
+                            onNavigateUp = backStack::removeLast,
+                            contentPadding = bodyPadding,
+                        )
+                    }
                 } else if (active is ArtistDetail) {
                     SamsungArtistDetailContent(
                         key = active,
@@ -265,11 +268,13 @@ fun SamsungShell(
                         contentPadding = bodyPadding,
                     )
                 } else if (active is PlaylistDetail) {
-                    SamsungPlaylistDetailContent(
-                        key = active,
-                        onNavigateUp = backStack::removeLast,
-                        contentPadding = bodyPadding,
-                    )
+                    DetailScreenEntrance {
+                        SamsungPlaylistDetailContent(
+                            key = active,
+                            onNavigateUp = backStack::removeLast,
+                            contentPadding = bodyPadding,
+                        )
+                    }
                 } else {
                     InamiNavDisplay(
                         backStack = backStack,

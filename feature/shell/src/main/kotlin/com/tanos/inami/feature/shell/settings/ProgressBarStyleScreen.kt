@@ -134,4 +134,5 @@ private fun ProgressBarStyle.displayName(): String = when (this) {
     ProgressBarStyle.SEGMENTED -> "Segmented"
     ProgressBarStyle.DOTS -> "Dots"
     ProgressBarStyle.CAPSULE -> "Thick capsule"
+    ProgressBarStyle.SPLIT_MARKER -> "Split marker"
 }

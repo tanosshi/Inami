@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.playlist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.PlayerController
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
@@ -21,7 +22,10 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
+    playerController: PlayerController,
 ) : ViewModel() {
+
+    val playbackState = playerController.state
 
     val playlists: StateFlow<UiState<List<Playlist>>> =
         playlistRepository.observePlaylists()

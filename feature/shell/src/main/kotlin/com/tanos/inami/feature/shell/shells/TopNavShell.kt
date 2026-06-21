@@ -135,7 +135,7 @@ fun TopNavShell(
             }
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Box(Modifier.fillMaxWidth()) {
                 miniPlayer()
             }
         },
