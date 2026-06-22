@@ -36,28 +36,6 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 
-@Composable
-fun EmbeddedLyricsPanel(
-    modifier: Modifier = Modifier,
-    textColor: Color = MaterialTheme.colorScheme.onSurface,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-    viewModel: LyricsViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
-
-    EmbeddedLyricsContent(
-        state = state,
-        positionMs = positionMs,
-        onSeek = viewModel::onSeek,
-        onLoad = viewModel::onLoad,
-        textColor = textColor,
-        accentColor = accentColor,
-        containerColor = containerColor,
-        modifier = modifier
-    )
-}
 
 @Composable
 fun EmbeddedLyricsContent(

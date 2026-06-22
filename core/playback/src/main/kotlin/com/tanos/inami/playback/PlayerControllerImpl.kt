@@ -41,7 +41,6 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -310,13 +309,11 @@ class PlayerControllerImpl @Inject constructor(
             if (tickerJob?.isActive == true) return
             tickerJob = scope.launch {
                 while (isActive) {
-                    withContext(mainDispatcher) {
-                        _state.value = _state.value.copy(
-                            positionMs = player.currentPosition.coerceAtLeast(0L),
-                            durationMs = player.duration.coerceAtLeast(0L),
-                        )
-                    }
                     delay(POSITION_POLL_MS)
+                    _state.value = _state.value.copy(
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        durationMs = player.duration.coerceAtLeast(0L),
+                    )
                 }
             }
         } else {

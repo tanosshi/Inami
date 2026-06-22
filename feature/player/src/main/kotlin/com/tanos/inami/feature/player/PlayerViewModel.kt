@@ -15,8 +15,6 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +23,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -38,19 +35,14 @@ class PlayerViewModel @Inject constructor(
     private val soulseekController: SoulseekDownloadController,
 ) : ViewModel() {
 
-    private val positionTick = MutableStateFlow(0L)
-
     private val _findingDownloadSources = MutableStateFlow(false)
     val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
-
-    private var tickerJob: Job? = null
 
     val uiState: StateFlow<PlayerUiState> =
         combine(
             playerController.state,
             sleepTimerController.state,
-            positionTick,
-        ) { playback, sleepTimer, _ ->
+        ) { playback, sleepTimer ->
             PlayerUiState(
                 playback = playback,
                 sleepTimer = sleepTimer,
@@ -68,11 +60,6 @@ class PlayerViewModel @Inject constructor(
             .map { it.currentSong != null }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    init {
-        startPositionTicker()
-    }
-
 
     fun playPause() {
         val playing = playerController.state.value.isPlaying
@@ -159,24 +146,4 @@ class PlayerViewModel @Inject constructor(
     fun cancelSleepTimer() = sleepTimerController.cancel()
 
 
-    private fun startPositionTicker() {
-        tickerJob?.cancel()
-        tickerJob = viewModelScope.launch {
-            while (isActive) {
-                if (playerController.state.value.isPlaying) {
-                    positionTick.value = positionTick.value + 1
-                }
-                delay(POSITION_TICK_MS)
-            }
-        }
-    }
-
-    override fun onCleared() {
-        tickerJob?.cancel()
-        super.onCleared()
-    }
-
-    private companion object {
-        const val POSITION_TICK_MS = 500L
-    }
 }
