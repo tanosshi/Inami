@@ -64,6 +64,8 @@ interface MetadataRepository {
 
     fun restartEnrichment()
 
+    suspend fun resetEnrichmentQueue()
+
     fun updateEnrichmentStatus(status: EnrichmentStatus)
 
     fun observeEnrichmentLogs(): Flow<List<EnrichmentLogEntry>>

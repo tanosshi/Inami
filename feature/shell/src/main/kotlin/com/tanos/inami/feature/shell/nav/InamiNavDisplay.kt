@@ -29,6 +29,7 @@ import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.shell.screens.AlbumDetailScreen
 import com.tanos.inami.feature.shell.screens.AlbumsScreen
 import com.tanos.inami.feature.shell.screens.ArtistDetailScreen
+import com.tanos.inami.feature.shell.screens.ArtistOnlineSongsScreen
 import com.tanos.inami.feature.shell.screens.ArtistsScreen
 import com.tanos.inami.feature.shell.screens.DetailPlaceholder
 import com.tanos.inami.feature.shell.screens.FavouritesScreen
@@ -139,6 +140,14 @@ fun InamiNavDisplay(
                     key = key,
                     contentPadding = contentPadding,
                     onNavigateUp = { backStack.removeLast() },
+                    onOpenOnlineSongs = backStack::add,
+                )
+            }
+            entry<ArtistOnlineSongs> { key ->
+                ArtistOnlineSongsScreen(
+                    key = key,
+                    contentPadding = contentPadding,
+                    onNavigateUp = { backStack.removeLast() },
                 )
             }
 
@@ -185,7 +194,14 @@ fun InamiNavDisplay(
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
                 )
             }
-            entry<Search> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
+            entry<Search> {
+                StreamingScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    onOpenArtist = { artist ->
+                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                )
+            }
             entry<Help> { HelpScreen(contentPadding = contentPadding) }
 
             entry<Lyrics> {
@@ -194,7 +210,14 @@ fun InamiNavDisplay(
                     onNavigateUp = { backStack.removeLast() },
                 )
             }
-            entry<Streaming> { StreamingScreen(modifier = Modifier.fillMaxSize()) }
+            entry<Streaming> {
+                StreamingScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    onOpenArtist = { artist ->
+                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                )
+            }
             entry<ProfileFull> {
                 ProfileScreen(
                     modifier = Modifier.fillMaxSize(),

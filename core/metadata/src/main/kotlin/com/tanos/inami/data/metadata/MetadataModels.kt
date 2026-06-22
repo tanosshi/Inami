@@ -20,6 +20,7 @@ enum class CommentProvider {
     YOUTUBE,
     SOUNDCLOUD,
     LAST_FM,
+    CUSTOM,
 }
 
 data class MetadataResult(

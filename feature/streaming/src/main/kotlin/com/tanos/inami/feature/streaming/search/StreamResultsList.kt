@@ -61,6 +61,7 @@ fun StreamResultsList(
     onPlayLocal: (Song) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onOpenArtist: (RemoteArtist) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showBackendBadge: Boolean = false,
@@ -140,13 +141,13 @@ fun StreamResultsList(
                             if (filter == SearchFilter.All) {
                                 item(key = "top:${phase.artists.first().sourceId}") {
                                     AnimatedResultItem(index = 0) {
-                                        RemoteArtistRow(phase.artists.first())
+                                        RemoteArtistRow(phase.artists.first(), onOpenArtist)
                                     }
                                 }
                             } else {
                                 itemsIndexed(items = phase.artists, key = { _, artist -> artist.sourceId }) { index, artist ->
                                     AnimatedResultItem(index = index) {
-                                        RemoteArtistRow(artist)
+                                        RemoteArtistRow(artist, onOpenArtist)
                                     }
                                 }
                             }
@@ -242,9 +243,9 @@ private fun InlineMessage(text: String) {
 }
 
 @Composable
-private fun RemoteArtistRow(artist: RemoteArtist) {
+private fun RemoteArtistRow(artist: RemoteArtist, onClick: (RemoteArtist) -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onClick(artist) }.padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

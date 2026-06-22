@@ -68,6 +68,8 @@ import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.ArtistDetailViewModel
+import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
@@ -393,6 +395,7 @@ fun SamsungAlbumDetailContent(
     contentPadding: PaddingValues = PaddingValues(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
+    missingViewModel: AlbumMissingViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
@@ -401,6 +404,11 @@ fun SamsungAlbumDetailContent(
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val songs = remember(tracks, album?.name) {
         tracks.filter { album != null && it.album == album.name }
+    }
+    val missingState by missingViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(album?.artistName, album?.name, songs) {
+        val current = album ?: return@LaunchedEffect
+        missingViewModel.load(current.artistName, current.name, songs.map { it.title })
     }
 
     LazyColumn(
@@ -495,6 +503,28 @@ fun SamsungAlbumDetailContent(
                 artworkUri = song.artworkUri,
                 onClick = { handoff.playSong(song.id) },
             )
+        }
+        if (missingState.tracks.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    HorizontalDivider(color = Color(0xFF3A3A3D), modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(
+                        "Missing",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF99999E),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    )
+                }
+            }
+            items(missingState.tracks, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
+                SamsungListRow(
+                    title = track.title,
+                    subtitle = track.artist,
+                    artworkUri = album?.artworkUri,
+                    onClick = { missingViewModel.play(track) },
+                )
+            }
         }
     }
 }
@@ -709,15 +739,18 @@ fun SamsungArtistDetailContent(
     contentPadding: PaddingValues = PaddingValues(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
+    artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
 ) {
     val artistId = key.artistId.toLongOrNull()
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
+    val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, artist?.name) {
-        tracks.filter { artist != null && it.artist == artist.name }
+    val songs = remember(tracks, artistName) {
+        tracks.filter { artistName != null && it.artist.equals(artistName, ignoreCase = true) }
     }
     val allAlbums = (albumsState as? UiState.Content)?.data.orEmpty()
     val albums = remember(allAlbums, artistId, artist?.name) {
@@ -725,6 +758,12 @@ fun SamsungArtistDetailContent(
     }
 
     var selectedTab by remember { mutableStateOf(0) }
+
+    LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
+    LaunchedEffect(onlineState.settingsLoaded, onlineState.artistScreensEnabled) {
+        if (onlineState.settingsLoaded && !onlineState.artistScreensEnabled) onNavigateUp()
+    }
+    if (!onlineState.settingsLoaded || !onlineState.artistScreensEnabled) return
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -735,7 +774,7 @@ fun SamsungArtistDetailContent(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
-                text = artist?.name ?: "Artist",
+                text = onlineState.displayName ?: artistName ?: "Artist",
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
@@ -754,7 +793,7 @@ fun SamsungArtistDetailContent(
             }
         }
         SamsungSegmentedControl(
-            labels = listOf("Track (${songs.size})", "Album (${albums.size})"),
+            labels = listOf("Track (${songs.size + onlineState.songs.size})", "Album (${albums.size})"),
             selected = selectedTab,
             onSelect = { selectedTab = it },
         )
@@ -767,8 +806,8 @@ fun SamsungArtistDetailContent(
                     SamsungSortRow(
                         trailing = {
                             SamsungShufflePlayCluster(
-                                onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
-                                onPlay = { artistId?.let(handoff::playArtist) },
+                                onShuffle = { artistDetailViewModel.playAll(songs, shuffle = true) },
+                                onPlay = { artistDetailViewModel.playAll(songs) },
                             )
                         },
                     )
@@ -780,6 +819,24 @@ fun SamsungArtistDetailContent(
                         artworkUri = song.artworkUri,
                         onClick = { handoff.playSong(song.id) },
                     )
+                }
+                if (onlineState.songs.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Online songs",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        )
+                    }
+                    items(onlineState.songs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+                        SamsungListRow(
+                            title = track.title,
+                            subtitle = listOfNotNull(track.artist, track.backend.name.replace('_', ' ')).joinToString(" • "),
+                            artworkUri = track.thumbnailUrl,
+                            onClick = { artistDetailViewModel.play(track) },
+                        )
+                    }
                 }
             }
         } else {

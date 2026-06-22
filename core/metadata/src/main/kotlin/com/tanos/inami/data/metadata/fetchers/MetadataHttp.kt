@@ -2,6 +2,8 @@ package com.tanos.inami.data.metadata.fetchers
 
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -50,6 +52,33 @@ class MetadataHttp(private val client: OkHttpClient) {
             val call = client.newCall(builder.build())
             if (isLastFm) call.timeout().timeout(LAST_FM_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
+                        MetadataHttpFailureKind.OVERLOADED
+                    } else {
+                        MetadataHttpFailureKind.HTTP
+                    }
+                    recordFailure(url, kind, "HTTP ${response.code}", response.code)
+                    return null
+                }
+                response.body?.string()
+            }
+        } catch (error: IOException) {
+            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
+            null
+        } catch (error: RuntimeException) {
+            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
+            null
+        }
+    }
+
+    fun postJson(url: String, body: String, headers: Map<String, String> = emptyMap()): String? {
+        val builder = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        headers.forEach { (k, v) -> builder.header(k, v) }
+        return try {
+            client.newCall(builder.build()).execute().use { response ->
                 if (!response.isSuccessful) {
                     val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
                         MetadataHttpFailureKind.OVERLOADED

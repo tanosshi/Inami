@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,8 @@ internal fun DefaultCommentsOverlay(
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
     val song = playbackState.currentSong
+    val isAmoled = MaterialTheme.colorScheme.surface == Color.Black &&
+        MaterialTheme.colorScheme.surfaceContainerLow == Color.Black
 
     LaunchedEffect(song?.id) {
         commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
@@ -116,14 +119,17 @@ internal fun DefaultCommentsOverlay(
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = if (isAmoled) 12.dp else 16.dp,
+                        vertical = if (isAmoled) 6.dp else 12.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (isAmoled) 6.dp else 12.dp),
                 ) {
                     items(
                         items = commentsState.comments,
                         key = { "${it.user}|${it.date}|${it.text}" },
                     ) { comment ->
-                        MaterialCommentCard(comment)
+                        MaterialCommentCard(comment = comment, compact = isAmoled)
                     }
                 }
             }
@@ -171,28 +177,34 @@ private fun CommentMessage(
 }
 
 @Composable
-private fun MaterialCommentCard(comment: SongComment) {
+private fun MaterialCommentCard(
+    comment: SongComment,
+    compact: Boolean,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 16.dp,
+                vertical = if (compact) 8.dp else 16.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
             verticalAlignment = Alignment.Top,
         ) {
             if (comment.profile.isNotBlank()) {
                 ArtworkImage(
                     model = comment.profile,
                     contentDescription = null,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(if (compact) 40.dp else 44.dp),
                     shape = CircleShape,
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(if (compact) 40.dp else 44.dp)
                         .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -206,7 +218,11 @@ private fun MaterialCommentCard(comment: SongComment) {
             Column(Modifier.weight(1f)) {
                 Text(
                     text = comment.user,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (compact) {
+                        MaterialTheme.typography.labelLarge
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -214,14 +230,22 @@ private fun MaterialCommentCard(comment: SongComment) {
                 if (comment.date.isNotBlank()) {
                     Text(
                         text = comment.date.take(10),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = if (compact) {
+                            MaterialTheme.typography.labelSmall
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = comment.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(top = 8.dp),
+                    style = if (compact) {
+                        MaterialTheme.typography.bodyMedium
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
                 )
             }
         }

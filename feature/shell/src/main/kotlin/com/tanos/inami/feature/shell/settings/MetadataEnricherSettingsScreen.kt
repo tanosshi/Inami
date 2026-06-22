@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +25,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -37,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,6 +63,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomMetadataProvider
 
 private data class EnricherGroup(
     val title: String,
@@ -122,43 +129,93 @@ fun MetadataEnricherSettingsRoute(
     modifier: Modifier = Modifier,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
+    customProviderViewModel: CustomProviderViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Set<MetadataEnricherOption>?>(null) }
+    var customProviders by remember { mutableStateOf<List<CustomMetadataProvider>?>(null) }
+    var showCustomProviderEditor by remember { mutableStateOf(false) }
+    val customProviderTestState by customProviderViewModel.testState.collectAsStateWithLifecycle()
     LaunchedEffect(settings.metadataEnricherOptions) {
         if (selected == null) selected = settings.metadataEnricherOptions
+        if (customProviders == null) customProviders = settings.customMetadataProviders
     }
-    MetadataEnricherSettingsScreen(
-        selected = selected ?: settings.metadataEnricherOptions,
-        onSelectedChange = { selected = it },
-        onEnableYouTubeEngine = {
-            settingsViewModel.setStreamingEnabled(true)
-            downloadsViewModel.updateYtDlp()
+    AnimatedContent(
+        targetState = showCustomProviderEditor,
+        transitionSpec = {
+            if (targetState) {
+                slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 3 } + fadeOut()
+            } else {
+                slideInHorizontally { -it / 3 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
+            }
         },
-        onSave = {
-            settingsViewModel.setMetadataEnricherOptions(selected.orEmpty())
-            onNavigateUp()
-        },
-        onNavigateUp = onNavigateUp,
+        label = "custom provider screen",
         modifier = modifier,
-    )
+    ) { editingCustomProvider ->
+        if (editingCustomProvider) {
+            CustomProviderEditorScreen(
+                testState = customProviderTestState,
+                onTest = customProviderViewModel::test,
+                onResetTest = customProviderViewModel::resetTest,
+                onSave = { provider ->
+                    val updated = customProviders.orEmpty() + provider
+                    customProviders = updated
+                    settingsViewModel.setCustomMetadataProviders(updated)
+                    customProviderViewModel.resetTest()
+                    showCustomProviderEditor = false
+                },
+                onNavigateUp = {
+                    customProviderViewModel.resetTest()
+                    showCustomProviderEditor = false
+                },
+            )
+        } else {
+            MetadataEnricherSettingsScreen(
+                selected = selected ?: settings.metadataEnricherOptions,
+                customProviders = customProviders ?: settings.customMetadataProviders,
+                youtubeEngineEnabled = settings.streamingEnabled,
+                onSelectedChange = { selected = it },
+                onCustomProvidersChange = { customProviders = it },
+                onAddCustomProvider = { showCustomProviderEditor = true },
+                onEnableYouTubeEngine = {
+                    settingsViewModel.setStreamingEnabled(true)
+                    downloadsViewModel.updateYtDlp()
+                },
+                onSave = {
+                    settingsViewModel.setMetadataEnricherOptions(selected.orEmpty())
+                    settingsViewModel.setCustomMetadataProviders(customProviders.orEmpty())
+                    onNavigateUp()
+                },
+                onNavigateUp = onNavigateUp,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MetadataEnricherSettingsScreen(
     selected: Set<MetadataEnricherOption>,
+    customProviders: List<CustomMetadataProvider>,
+    youtubeEngineEnabled: Boolean,
     onSelectedChange: (Set<MetadataEnricherOption>) -> Unit,
+    onCustomProvidersChange: (List<CustomMetadataProvider>) -> Unit,
+    onAddCustomProvider: () -> Unit,
     onEnableYouTubeEngine: () -> Unit,
     onSave: () -> Unit,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var pendingYouTube by remember { mutableStateOf(false) }
+    var pendingYouTubeEngineOption by remember { mutableStateOf<MetadataEnricherOption?>(null) }
     var pendingLastFmComments by remember { mutableStateOf(false) }
     var pendingEnableAll by remember { mutableStateOf(false) }
+    var showAdvancedDisclaimer by remember { mutableStateOf(false) }
     val allOptions = remember { enricherGroups.flatMap { it.options }.map { it.first }.toSet() }
     val allEnabled = selected.containsAll(allOptions)
+    val enabledCustomCount = customProviders.count { it.enabled }
+    val youtubeEngineAgreed = youtubeEngineEnabled ||
+        MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in selected ||
+        MetadataEnricherOption.COMMENTS_SOUNDCLOUD in selected
     val selectedProgress by animateFloatAsState(
         targetValue = selected.size.toFloat() / allOptions.size.coerceAtLeast(1),
         animationSpec = spring(),
@@ -167,7 +224,9 @@ fun MetadataEnricherSettingsScreen(
 
     fun toggle(option: MetadataEnricherOption, enabled: Boolean) {
         when {
-            enabled && option == MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC -> pendingYouTube = true
+            enabled && option in youtubeEngineCommentOptions && !youtubeEngineAgreed -> {
+                pendingYouTubeEngineOption = option
+            }
             enabled && option == MetadataEnricherOption.COMMENTS_LAST_FM -> pendingLastFmComments = true
             enabled -> onSelectedChange(selected + option)
             else -> onSelectedChange(selected - option)
@@ -195,7 +254,7 @@ fun MetadataEnricherSettingsScreen(
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
                         AnimatedContent(
-                            targetState = selected.size,
+                            targetState = selected.size + enabledCustomCount,
                             transitionSpec = { fadeIn() togetherWith fadeOut() },
                             label = "save selection label",
                         ) { count ->
@@ -352,6 +411,119 @@ fun MetadataEnricherSettingsScreen(
                         }
                     }
                 }
+                if (customProviders.isNotEmpty()) {
+                    item(key = "custom-providers") {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Custom providers", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Your advanced JSON sources. Enabled providers participate in metadata enrichment.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                customProviders.forEach { provider ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = provider.enabled,
+                                            onClick = {
+                                                onCustomProvidersChange(
+                                                    customProviders.map {
+                                                        if (it.id == provider.id) it.copy(enabled = !it.enabled) else it
+                                                    },
+                                                )
+                                            },
+                                            label = {
+                                                Column(Modifier.padding(vertical = 6.dp)) {
+                                                    Text(provider.name)
+                                                    Text(
+                                                        provider.category.name.replace('_', ' ').lowercase(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                    )
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                onCustomProvidersChange(customProviders.filterNot { it.id == provider.id })
+                                            },
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete ${provider.name}")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "add-custom-provider") {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = if (showAdvancedDisclaimer) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    ) {
+                        AnimatedContent(
+                            targetState = showAdvancedDisclaimer,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "advanced provider disclaimer",
+                        ) { showDisclaimer ->
+                            if (showDisclaimer) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(Icons.Filled.Warning, contentDescription = null)
+                                    Text("Advanced users only", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        "Custom providers can send song and artist names to third-party endpoints. " +
+                                            "Incorrect paths may import bad metadata, and API keys entered as headers " +
+                                            "are stored on this device. Only continue if you understand the endpoint, " +
+                                            "its response format, and its terms.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { showAdvancedDisclaimer = false }) { Text("Cancel") }
+                                        Button(onClick = {
+                                            showAdvancedDisclaimer = false
+                                            onAddCustomProvider()
+                                        }) { Text("I understand") }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(Icons.Filled.Add, contentDescription = null)
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Add custom provider", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "Connect an advanced JSON metadata source.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { showAdvancedDisclaimer = true }) { Text("Add") }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -383,22 +555,29 @@ fun MetadataEnricherSettingsScreen(
         )
     }
 
-    if (pendingYouTube) {
+    pendingYouTubeEngineOption?.let { pendingOption ->
+        val sourceName = if (pendingOption == MetadataEnricherOption.COMMENTS_SOUNDCLOUD) {
+            "SoundCloud"
+        } else {
+            "YouTube Music"
+        }
         AlertDialog(
-            onDismissRequest = { pendingYouTube = false },
-            title = { Text("Download YouTube Music comments?") },
+            onDismissRequest = { pendingYouTubeEngineOption = null },
+            title = { Text("Download $sourceName comments?") },
             text = {
                 Text(
-                    "YouTube Music comments use the YouTube (NewPipe) engine. Continuing will also " +
+                    "$sourceName comments use the YouTube (NewPipe) engine. Continuing will also " +
                         "enable and update the streaming engine. You are responsible for complying " +
                         "with the laws and service terms in your region.",
                 )
             },
-            dismissButton = { TextButton(onClick = { pendingYouTube = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { pendingYouTubeEngineOption = null }) { Text("Cancel") }
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    pendingYouTube = false
-                    onSelectedChange(selected + MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC)
+                    pendingYouTubeEngineOption = null
+                    onSelectedChange(selected + pendingOption)
                     onEnableYouTubeEngine()
                 }) { Text("Continue") }
             },
@@ -427,3 +606,8 @@ fun MetadataEnricherSettingsScreen(
         )
     }
 }
+
+private val youtubeEngineCommentOptions = setOf(
+    MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,
+    MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
+)

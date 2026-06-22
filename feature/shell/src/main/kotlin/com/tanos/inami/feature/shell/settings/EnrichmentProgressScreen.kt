@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,11 +52,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -99,6 +102,7 @@ fun EnrichmentProgressScreen(
         songsById[songId]?.let { it to fields }
     }
     var serviceActivityExpanded by rememberSaveable { mutableStateOf(false) }
+    var showResetQueueSheet by rememberSaveable { mutableStateOf(false) }
     val currentStatus = state.status
     var lastProcessingStatus by remember { mutableStateOf<EnrichmentStatus.Processing?>(null) }
     LaunchedEffect(currentStatus) {
@@ -127,6 +131,14 @@ fun EnrichmentProgressScreen(
                 },
             )
         },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { showResetQueueSheet = true },
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Restart entire queue")
+            }
+        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -139,7 +151,9 @@ fun EnrichmentProgressScreen(
                     isRunning = isRunning,
                     onPause = viewModel::stopEnrichment,
                     onResume = {
-                        if (state.selectedOptions.isEmpty()) onCustomizeEnricher()
+                        if (state.selectedOptions.isEmpty() && state.enabledCustomProviderCount == 0) {
+                            onCustomizeEnricher()
+                        }
                         else viewModel.forceRestart()
                     },
                 )
@@ -221,6 +235,62 @@ fun EnrichmentProgressScreen(
                         MaterialTheme.colorScheme.primary,
                         modifier = Modifier.animateItem(),
                     )
+                }
+            }
+        }
+    }
+
+    if (showResetQueueSheet) {
+        ResetEnrichmentQueueSheet(
+            onDismiss = { showResetQueueSheet = false },
+            onConfirm = {
+                showResetQueueSheet = false
+                viewModel.resetEntireQueue()
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ResetEnrichmentQueueSheet(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text("Restart the entire queue?", style = MaterialTheme.typography.titleLarge)
+            }
+            Text(
+                "Every song will be queued for metadata enrichment again. Nothing will be lost—your existing metadata stays in place while providers check for updates.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("Cancel")
+                }
+                Button(onClick = onConfirm, modifier = Modifier.weight(1f)) {
+                    Text("Restart queue")
                 }
             }
         }

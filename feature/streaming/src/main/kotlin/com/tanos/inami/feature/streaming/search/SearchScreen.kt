@@ -53,6 +53,7 @@ import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,6 +62,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     onOpenDownloads: () -> Unit = {},
     showBackendBadge: Boolean = false,
+    onOpenArtist: (RemoteArtist) -> Unit = {},
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -106,6 +108,7 @@ fun SearchScreen(
             onPlayLocal = searchViewModel::playLocal,
             onEnqueue = searchViewModel::enqueue,
             onDownload = { track, format -> downloadsViewModel.download(track, format) },
+            onOpenArtist = onOpenArtist,
             showBackendBadge = showBackendBadge,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
@@ -125,6 +128,7 @@ private fun SearchScaffoldContent(
     onPlayLocal: (Song) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onOpenArtist: (RemoteArtist) -> Unit,
     showBackendBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -191,6 +195,7 @@ private fun SearchScaffoldContent(
                     onPlayLocal = onPlayLocal,
                     onEnqueue = onEnqueue,
                     onDownload = onDownload,
+                    onOpenArtist = onOpenArtist,
                     modifier = Modifier.fillMaxSize(),
                     showBackendBadge = showBackendBadge,
                     filter = filter,
@@ -280,6 +285,7 @@ private fun SearchScaffoldContentPreview() {
             onPlayLocal = {},
             onEnqueue = {},
             onDownload = { _, _ -> },
+            onOpenArtist = {},
             showBackendBadge = false
         )
     }

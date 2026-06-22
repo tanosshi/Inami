@@ -18,6 +18,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,13 +120,19 @@ fun SongRow(
     onClick: () -> Unit = {},
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val subtitle = remember(artist, album) {
+        when {
+            artist.isBlank() -> album
+            album.isBlank() -> artist
+            else -> "$artist • $album"
+        }
+    }
     ListItem(
         modifier = modifier.clickable(onClick = onClick),
         headlineContent = {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
-            val subtitle = listOf(artist, album).filter { it.isNotBlank() }.joinToString(" • ")
             Text(text = subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         leadingContent = {
@@ -134,6 +141,7 @@ fun SongRow(
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(8.dp),
+                crossfade = false,
             )
         },
         trailingContent = trailing,

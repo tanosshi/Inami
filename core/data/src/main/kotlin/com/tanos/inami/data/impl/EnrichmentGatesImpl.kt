@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomMetadataProvider
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +27,9 @@ class EnrichmentSettingsImpl @Inject constructor(
 
     override fun observeOptions(): Flow<Set<MetadataEnricherOption>> =
         settingsRepository.observeSettings().map { it.metadataEnricherOptions }
+
+    override fun observeCustomProviders(): Flow<List<CustomMetadataProvider>> =
+        settingsRepository.observeSettings().map { it.customMetadataProviders }
 }
 
 @Singleton

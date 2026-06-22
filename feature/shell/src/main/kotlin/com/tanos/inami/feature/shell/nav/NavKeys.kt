@@ -47,7 +47,17 @@ data object Help : NavKey
 data class AlbumDetail(val albumId: String) : NavKey
 
 @Serializable
-data class ArtistDetail(val artistId: String) : NavKey
+data class ArtistDetail(
+    val artistId: String,
+    val artistName: String? = null,
+    val imageUrl: String? = null,
+) : NavKey
+
+@Serializable
+data class ArtistOnlineSongs(
+    val artistName: String,
+    val imageUrl: String? = null,
+) : NavKey
 
 @Serializable
 data class PlaylistDetail(val id: Long) : NavKey

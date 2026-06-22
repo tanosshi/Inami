@@ -2,10 +2,12 @@ package com.tanos.inami.data.metadata
 
 import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomMetadataProvider
 
 interface EnrichmentSettings {
     fun observeAutoEnrichEnabled(): Flow<Boolean>
     fun observeOptions(): Flow<Set<MetadataEnricherOption>>
+    fun observeCustomProviders(): Flow<List<CustomMetadataProvider>>
 }
 
 interface EnrichmentSongSource {

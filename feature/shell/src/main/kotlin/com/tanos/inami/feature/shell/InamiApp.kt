@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,6 +31,11 @@ fun InamiAppContent(
     appViewModel: AppViewModel = hiltViewModel(),
 ) {
     val settings by appViewModel.settings.collectAsStateWithLifecycle()
+
+    LaunchedEffect(appViewModel) {
+        withFrameNanos { }
+        appViewModel.onFirstFrameRendered()
+    }
 
     val themedSettings = when (settings.uiPreset) {
         UiPreset.SPOTIFY -> settings.copy(
@@ -61,6 +67,7 @@ fun InamiAppContent(
                 settings = settings,
                 notificationAction = notificationAction,
                 onNotificationActionConsumed = onNotificationActionConsumed,
+                onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
                 modifier = modifier.fillMaxSize(),
             )
         }

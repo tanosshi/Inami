@@ -75,6 +75,7 @@ import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
+import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
@@ -88,6 +89,7 @@ import com.tanos.inami.feature.shell.uipresets.YtmShell
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
@@ -98,6 +100,7 @@ fun InamiShell(
     modifier: Modifier = Modifier,
     notificationAction: String? = null,
     onNotificationActionConsumed: () -> Unit = {},
+    onAudioPermissionGranted: () -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
 ) {
@@ -116,7 +119,11 @@ fun InamiShell(
         }
     }
 
-    val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
+    val profileState = if (settings.scrobblingEnabled) {
+        profileViewModel.profileUiState.collectAsStateWithLifecycle().value
+    } else {
+        ProfileUiState()
+    }
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
@@ -133,6 +140,12 @@ fun InamiShell(
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
+
+    RuntimePermissionOnboarding(
+        playbackActive = miniPlayerActive,
+        onAudioPermissionGranted = onAudioPermissionGranted,
+        onChooseMusicFolder = { showLibrarySources = true },
+    )
 
     LaunchedEffect(notificationAction) {
         when (notificationAction) {
@@ -289,6 +302,7 @@ fun InamiShell(
                         showShuffle = settings.playerShowShuffle,
                         showRepeat = settings.playerShowRepeat,
                         showLike = settings.playerShowLike,
+                        autoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                     )
                     PlayerSheetPill(
@@ -455,7 +469,13 @@ fun InamiShell(
                     }
                 },
             ) { padding ->
-                StreamingScreen(modifier = Modifier.fillMaxSize().padding(padding))
+                StreamingScreen(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    onOpenArtist = { artist ->
+                        showSearch = false
+                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                )
             }
         }
     }

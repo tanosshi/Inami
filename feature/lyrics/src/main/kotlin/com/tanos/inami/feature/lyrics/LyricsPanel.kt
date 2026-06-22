@@ -130,9 +130,17 @@ fun rememberCurrentLyricLine(viewModel: LyricsViewModel = hiltViewModel()): Stri
 }
 
 @Composable
-fun rememberLyricsAvailable(viewModel: LyricsViewModel = hiltViewModel()): Boolean {
+fun rememberLyricsAvailable(
+    viewModel: LyricsViewModel = hiltViewModel(),
+    expectedSongId: Long? = null,
+): Boolean {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    return state.lyrics !is Lyrics.None
+    if (expectedSongId != null && state.songId != expectedSongId) return false
+    return when (val lyrics = state.lyrics) {
+        is Lyrics.Synced -> lyrics.lines.any { it.text.isNotBlank() }
+        is Lyrics.Plain -> lyrics.text.isNotBlank()
+        Lyrics.Instrumental, Lyrics.None -> false
+    }
 }
 
 @Composable

@@ -4,6 +4,8 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
@@ -27,6 +29,7 @@ interface SettingsRepository {
     suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun setAmoledDark(enabled: Boolean)
     suspend fun setCustomSeedColor(color: Long?)
+    suspend fun setColorSource(source: ColorSource) = Unit
     suspend fun setLauncherIcon(iconId: String)
     suspend fun setAppDisplayNameOverride(name: String?)
     suspend fun setUiPreset(preset: UiPreset)
@@ -46,6 +49,7 @@ interface SettingsRepository {
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
+    suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
     suspend fun setLyricsSource(source: LyricsSource)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
@@ -59,6 +63,7 @@ interface SettingsRepository {
     suspend fun setPlayerShowShare(enabled: Boolean)
     suspend fun setPlayerShowDownload(enabled: Boolean)
     suspend fun setPlayerShowLyrics(enabled: Boolean)
+    suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)

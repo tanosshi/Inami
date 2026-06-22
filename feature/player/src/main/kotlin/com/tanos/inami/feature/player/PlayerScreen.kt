@@ -36,6 +36,7 @@ fun PlayerScreen(
     showShuffle: Boolean = true,
     showRepeat: Boolean = true,
     showLike: Boolean = true,
+    autoArtworkFallback: Boolean = true,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -54,6 +55,7 @@ fun PlayerScreen(
         showShuffle = showShuffle,
         showRepeat = showRepeat,
         showLike = showLike,
+        autoArtworkFallback = autoArtworkFallback,
         onPlayPause = viewModel::playPause,
         onSkipNext = viewModel::skipToNext,
         onSkipPrevious = viewModel::skipToPrevious,
@@ -107,7 +109,8 @@ internal fun PlayerScreenContent(
     showShuffle: Boolean = true,
     showRepeat: Boolean = true,
     showLike: Boolean = true,
-    lyricsAvailable: Boolean = rememberLyricsAvailable(),
+    autoArtworkFallback: Boolean = true,
+    lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
     currentLyric: String? = rememberCurrentLyricLine(),
 ) {
     NowPlayingScreen(
@@ -135,6 +138,7 @@ internal fun PlayerScreenContent(
         showShuffle = showShuffle,
         showRepeat = showRepeat,
         showLike = showLike,
+        autoArtworkFallback = autoArtworkFallback,
         lyricsAvailable = lyricsAvailable,
         currentLyric = currentLyric,
         modifier = modifier,
