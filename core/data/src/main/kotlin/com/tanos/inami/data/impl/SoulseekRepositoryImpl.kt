@@ -221,13 +221,17 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         val query = SoulseekMatching.buildQuery(artist, title)
         if (query.isBlank()) return SoulseekRanked(query, emptyList(), null)
         val results = runCatching { demoSearch(query, limit = SoulseekMatching.SEARCH_LIMIT) }
-            .getOrElse { return SoulseekRanked(query, emptyList(), null) }
+            .getOrElse { error ->
+                Log.w(TAG, "rankMatches search failed for \"$query\"", error)
+                return SoulseekRanked(query, emptyList(), null)
+            }
         val tokens = SoulseekMatching.tokenize("$artist $title")
         val ranked = results.items.sortedByDescending { SoulseekMatching.score(it, tokens, preferLossless) }
         val best = ranked.firstOrNull { item ->
             SoulseekMatching.isAcceptableFormat(item, preferLossless) &&
                 SoulseekMatching.matchRatio(item, tokens) >= SoulseekMatching.CONFIDENT_RATIO
         }
+        Log.i(TAG, "rankMatches query=\"$query\" items=${ranked.size} best=${best != null} users=${results.respondingUsers}")
         return SoulseekRanked(query = query, items = ranked, best = best)
     }
 

@@ -55,6 +55,7 @@ class RealSoulseekClient @Inject constructor(
                 listener.soTimeout = SOCKET_POLL_TIMEOUT_MS
                 SoulseekCodec.writeSetListenPort(connection.socket.getOutputStream(), listener.localPort)
                 val token = Random.nextInt(1, Int.MAX_VALUE)
+                Log.i(TAG, "search start query=\"${query.trim()}\" token=$token listenPort=${listener.localPort} limit=$limit")
                 val items = ConcurrentLinkedQueue<SoulseekSearchItem>()
                 val users = Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -63,12 +64,12 @@ class RealSoulseekClient @Inject constructor(
                         while (isActive && items.size < limit) {
                             try {
                                 listener.accept().use { peer ->
+                                    Log.i(TAG, "search inbound peer ${peer.inetAddress?.hostAddress}")
                                     readPeerResponses(peer, token, items, users, limit)
                                 }
                             } catch (_: SocketTimeoutException) {
-                                // Poll coroutine cancellation and the result limit.
                             } catch (error: SocketException) {
-                                if (isActive) throw error
+                                if (isActive) Log.w(TAG, "search accept error: ${error.message}")
                             }
                         }
                     }
@@ -85,6 +86,7 @@ class RealSoulseekClient @Inject constructor(
                             if (SoulseekCodec.serverCode(frame) == SoulseekCodec.CONNECT_TO_PEER) {
                                 val peer = runCatching { SoulseekCodec.parseConnectToPeer(frame) }.getOrNull()
                                 if (peer?.type == PEER_CONNECTION_TYPE) {
+                                    Log.i(TAG, "search indirect ConnectToPeer from=${peer.username}")
                                     launch {
                                         connectToPeer(peer)?.use { socket ->
                                             SoulseekCodec.writePierceFirewall(
@@ -108,10 +110,12 @@ class RealSoulseekClient @Inject constructor(
                     connection.socket.close()
                 }
 
-                SoulseekSearchResult(
+                val result = SoulseekSearchResult(
                     items = items.distinctBy { "${it.username} ${it.fileName}" }.take(limit),
                     respondingUsers = users.size,
                 )
+                Log.i(TAG, "search done respondingUsers=${users.size} items=${result.items.size}")
+                result
             }
         }
     }
@@ -442,12 +446,19 @@ class RealSoulseekClient @Inject constructor(
             } catch (_: EOFException) {
                 break
             }
-            val response = runCatching { SoulseekCodec.parseSearchResponse(frame, token) }.getOrNull()
-                ?: continue
+            val parsed = runCatching { SoulseekCodec.parseSearchResponse(frame, token) }
+            val response = parsed.getOrNull()
+            if (response == null) {
+                if (parsed.isFailure) {
+                    Log.w(TAG, "search parse error (frame=${frame.size}B): ${parsed.exceptionOrNull()?.message}")
+                }
+                continue
+            }
             users += response.username
             response.items.forEach { item ->
                 if (items.size < limit) items += item
             }
+            Log.i(TAG, "search response user=${response.username} files=${response.items.size}")
         }
     }
 
@@ -479,7 +490,7 @@ class RealSoulseekClient @Inject constructor(
         const val PEER_CONNECT_TIMEOUT_MS = 3_000
         const val PEER_READ_TIMEOUT_MS = 2_000
         const val SOCKET_POLL_TIMEOUT_MS = 500
-        const val SEARCH_WINDOW_MS = 8_000L
+        const val SEARCH_WINDOW_MS = 15_000L
         const val TRANSFER_CONNECT_TIMEOUT_MS = 8_000
         const val TRANSFER_READ_TIMEOUT_MS = 30_000
         const val RESOLVE_WAIT_MS = 10_000L

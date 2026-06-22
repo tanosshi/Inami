@@ -157,11 +157,17 @@ class SoulseekDownloadController @Inject constructor(
         }
         val ranked = runCatching {
             soulseek.get().rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)
-        }.getOrElse { SoulseekRanked("", emptyList(), null) }
+        }.getOrElse { error ->
+            Log.w(TAG, "Soulseek rankMatches threw", error)
+            SoulseekRanked("", emptyList(), null)
+        }
         val best = ranked.best
         if (best != null) {
             downloadSoulseekItem(track.title, best, current.downloadTreeUri)
             return
+        }
+        if (ranked.items.isEmpty()) {
+            _status.value = "No Soulseek results for \"$searchArtist $searchTitle\""
         }
         _picker.value = SoulseekPickerState(
             track = track,
