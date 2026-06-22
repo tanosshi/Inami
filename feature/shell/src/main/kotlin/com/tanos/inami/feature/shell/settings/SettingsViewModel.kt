@@ -15,6 +15,7 @@ import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
@@ -324,6 +325,18 @@ class SettingsViewModel @Inject constructor(
 
     fun setFloatingLyricsLineCount(count: Int) =
         launchUpdate { settingsRepository.setFloatingLyricsLineCount(count) }
+
+    fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) =
+        launchUpdate { settingsRepository.setFloatingLyricsAnimation(value) }
+
+    fun setFloatingLyricsOpacity(value: Int) =
+        launchUpdate { settingsRepository.setFloatingLyricsOpacity(value) }
+
+    fun setFloatingLyricsNoBackground(value: Boolean) =
+        launchUpdate { settingsRepository.setFloatingLyricsNoBackground(value) }
+
+    fun setFloatingLyricsAutoContrast(value: Boolean) =
+        launchUpdate { settingsRepository.setFloatingLyricsAutoContrast(value) }
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }

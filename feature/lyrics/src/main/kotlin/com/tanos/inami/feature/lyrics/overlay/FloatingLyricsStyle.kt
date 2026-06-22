@@ -2,6 +2,7 @@ package com.tanos.inami.feature.lyrics.overlay
 
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.FloatingLyricAnimation
 
 data class FloatingLyricsStyle(
     val bgColor: Long?,
@@ -12,6 +13,10 @@ data class FloatingLyricsStyle(
     val paddingDp: Int,
     val lineCount: Int,
     val locked: Boolean,
+    val animation: FloatingLyricAnimation,
+    val opacity: Int,
+    val noBackground: Boolean,
+    val autoContrast: Boolean,
 )
 
 fun AppSettings.toFloatingLyricsStyle(): FloatingLyricsStyle =
@@ -24,4 +29,8 @@ fun AppSettings.toFloatingLyricsStyle(): FloatingLyricsStyle =
         paddingDp = floatingLyricsPaddingDp,
         lineCount = floatingLyricsLineCount.coerceAtLeast(1),
         locked = floatingLyricsLocked,
+        animation = floatingLyricsAnimation,
+        opacity = floatingLyricsOpacity,
+        noBackground = floatingLyricsNoBackground,
+        autoContrast = floatingLyricsAutoContrast,
     )

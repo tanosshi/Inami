@@ -1,6 +1,21 @@
 package com.tanos.inami.feature.lyrics.overlay
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -10,13 +25,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.appFontFamily
+import com.tanos.inami.model.FloatingLyricAnimation
 
 @Composable
 fun FloatingLyricsOverlayContent(
@@ -25,12 +44,26 @@ fun FloatingLyricsOverlayContent(
     style: FloatingLyricsStyle,
     modifier: Modifier = Modifier,
 ) {
-    val background = style.bgColor?.let { Color(it.toULong()) }
-        ?: MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
-    val textColor = style.textColor?.let { Color(it.toULong()) }
-        ?: MaterialTheme.colorScheme.onSurface
+    val background = when {
+        style.noBackground -> Color.Transparent
+        style.bgColor != null -> Color(style.bgColor)
+        else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)
+    }
+    val darkSystem = isSystemInDarkTheme()
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val textColor = if (style.autoContrast) {
+        val behind = if (background == Color.Transparent) {
+            if (darkSystem) Color.Black else Color.White
+        } else {
+            background
+        }
+        if (behind.luminance() > 0.5f) Color.Black else Color.White
+    } else {
+        style.textColor?.let { Color(it) } ?: onSurface
+    }
     val fontFamily = appFontFamily(style.font)
     val lineCount = style.lineCount.coerceAtLeast(1)
+    val overlayAlpha = style.opacity.coerceIn(0, 100) / 100f
 
     val window = if (lines.isEmpty()) {
         emptyList()
@@ -42,32 +75,72 @@ fun FloatingLyricsOverlayContent(
     Column(
         modifier = modifier
             .widthIn(max = 320.dp)
+            .alpha(overlayAlpha)
             .clip(RoundedCornerShape(style.cornerRadiusDp.dp))
             .background(background)
             .padding(style.paddingDp.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (window.isEmpty()) {
-            Text(
-                text = "♪",
-                color = textColor,
-                fontFamily = fontFamily,
-                fontSize = style.fontSizeSp.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-        } else {
-            window.forEachIndexed { index, text ->
-                val isActive = index == 0
-                Text(
-                    text = text.ifBlank { "♪" },
-                    color = if (isActive) textColor else textColor.copy(alpha = 0.6f),
-                    fontFamily = fontFamily,
-                    fontSize = style.fontSizeSp.sp,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                )
+        AnimatedContent(
+            targetState = window,
+            transitionSpec = { transitionFor(style.animation) },
+            label = "floating-lyrics",
+        ) { current ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (current.isEmpty()) {
+                    LyricLine("♪", textColor, fontFamily, style.fontSizeSp, active = true)
+                } else {
+                    current.forEachIndexed { index, text ->
+                        LyricLine(
+                            text = text.ifBlank { "♪" },
+                            color = if (index == 0) textColor else textColor.copy(alpha = 0.6f),
+                            fontFamily = fontFamily,
+                            fontSizeSp = style.fontSizeSp,
+                            active = index == 0,
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun LyricLine(
+    text: String,
+    color: Color,
+    fontFamily: FontFamily,
+    fontSizeSp: Int,
+    active: Boolean,
+) {
+    Text(
+        text = text,
+        color = color,
+        fontFamily = fontFamily,
+        fontSize = fontSizeSp.sp,
+        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+        textAlign = TextAlign.Center,
+    )
+}
+
+private fun transitionFor(animation: FloatingLyricAnimation): ContentTransform {
+    val duration = 350
+    val spec = tween<Float>(duration)
+    return when (animation) {
+        FloatingLyricAnimation.NONE ->
+            EnterTransition.None togetherWith ExitTransition.None
+        FloatingLyricAnimation.FADE ->
+            fadeIn(spec) togetherWith fadeOut(spec)
+        FloatingLyricAnimation.CAROUSEL ->
+            (slideInVertically(tween(duration)) { it } + fadeIn(spec)) togetherWith
+                (slideOutVertically(tween(duration)) { -it } + fadeOut(spec))
+        FloatingLyricAnimation.MORPH ->
+            (scaleIn(spec, initialScale = 0.92f) + fadeIn(spec)) togetherWith
+                (scaleOut(spec, targetScale = 1.08f) + fadeOut(spec))
+        FloatingLyricAnimation.APPEAR ->
+            (scaleIn(spec, initialScale = 0.8f) + fadeIn(spec)) togetherWith fadeOut(spec)
+        FloatingLyricAnimation.BLOCKY ->
+            (expandVertically(tween(duration)) + fadeIn(spec)) togetherWith
+                (shrinkVertically(tween(duration)) + fadeOut(spec))
     }
 }
