@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -12,8 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,7 +35,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.ProgressBarStyle
+import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 @Composable
@@ -49,11 +56,39 @@ fun PlaybackProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
+    var interactionFraction by remember { mutableStateOf<Float?>(null) }
+    var previousModelFraction by remember { mutableFloatStateOf(fraction) }
+    val modelJumped = fraction < previousModelFraction ||
+        abs(fraction - previousModelFraction) >= SEEK_JUMP_THRESHOLD
+    val renderedTarget = interactionFraction ?: fraction
+    val shouldSnap = isScrubbing || interactionFraction != null || modelJumped
     val animatedFraction by animateFloatAsState(
-        targetValue = fraction,
-        animationSpec = if (fluid && !isScrubbing) tween(durationMillis = 950) else tween(0),
+        targetValue = renderedTarget,
+        animationSpec = if (fluid && !shouldSnap) {
+            tween(durationMillis = FLUID_ANIMATION_MS, easing = LinearEasing)
+        } else {
+            snap()
+        },
         label = "playbackProgress",
     )
+
+    SideEffect {
+        previousModelFraction = fraction
+    }
+
+    LaunchedEffect(fraction, interactionFraction) {
+        val selected = interactionFraction ?: return@LaunchedEffect
+        if (abs(fraction - selected) <= SEEK_ACKNOWLEDGEMENT_TOLERANCE) {
+            interactionFraction = null
+        }
+    }
+
+    LaunchedEffect(interactionFraction) {
+        val selected = interactionFraction ?: return@LaunchedEffect
+        delay(SEEK_ACKNOWLEDGEMENT_TIMEOUT_MS)
+        if (interactionFraction == selected) interactionFraction = null
+    }
+
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
     Canvas(
         modifier = modifier
@@ -61,17 +96,22 @@ fun PlaybackProgressBar(
             .height(canvasHeight)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    onProgressChangeFinished((offset.x / size.width).coerceIn(0f, 1f))
+                    val selected = (offset.x / size.width).coerceIn(0f, 1f)
+                    interactionFraction = selected
+                    lastDragFraction = selected
+                    onProgressChangeFinished(selected)
                 }
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         lastDragFraction = (offset.x / size.width).coerceIn(0f, 1f)
+                        interactionFraction = lastDragFraction
                         onProgressChange(lastDragFraction)
                     },
                     onHorizontalDrag = { change, _ ->
                         lastDragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                        interactionFraction = lastDragFraction
                         onProgressChange(lastDragFraction)
                     },
                     onDragEnd = { onProgressChangeFinished(lastDragFraction) },
@@ -193,6 +233,11 @@ fun PlaybackProgressBar(
         }
     }
 }
+
+private const val FLUID_ANIMATION_MS = 420
+private const val SEEK_JUMP_THRESHOLD = 0.015f
+private const val SEEK_ACKNOWLEDGEMENT_TOLERANCE = 0.01f
+private const val SEEK_ACKNOWLEDGEMENT_TIMEOUT_MS = 2_000L
 
 @Preview(showBackground = true)
 @Composable
