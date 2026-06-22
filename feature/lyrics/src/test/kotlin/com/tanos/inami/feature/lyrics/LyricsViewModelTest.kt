@@ -183,6 +183,10 @@ class LyricsViewModelTest {
         override suspend fun setFloatingLyricsPaddingDp(dp: Int) = Unit
         override suspend fun setFloatingLyricsLocked(locked: Boolean) = Unit
         override suspend fun setFloatingLyricsLineCount(count: Int) = Unit
+        override suspend fun setFloatingLyricsAnimation(value: com.tanos.inami.model.FloatingLyricAnimation) = Unit
+        override suspend fun setFloatingLyricsOpacity(value: Int) = Unit
+        override suspend fun setFloatingLyricsNoBackground(value: Boolean) = Unit
+        override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = Unit
         override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit

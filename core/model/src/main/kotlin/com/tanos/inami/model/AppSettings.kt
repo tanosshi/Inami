@@ -48,6 +48,10 @@ data class AppSettings(
     val floatingLyricsPaddingDp: Int = 12,
     val floatingLyricsLocked: Boolean = false,
     val floatingLyricsLineCount: Int = 3,
+    val floatingLyricsAnimation: FloatingLyricAnimation = FloatingLyricAnimation.FADE,
+    val floatingLyricsOpacity: Int = 100,
+    val floatingLyricsNoBackground: Boolean = false,
+    val floatingLyricsAutoContrast: Boolean = false,
     val lyricsSource: LyricsSource = LyricsSource.PREFER_ONLINE,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
@@ -80,6 +84,16 @@ data class AppSettings(
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
 )
+
+@Serializable
+enum class FloatingLyricAnimation {
+    CAROUSEL,
+    MORPH,
+    APPEAR,
+    BLOCKY,
+    FADE,
+    NONE,
+}
 
 @Serializable
 enum class MetadataEnricherOption {

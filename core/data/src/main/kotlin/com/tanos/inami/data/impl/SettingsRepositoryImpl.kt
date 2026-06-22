@@ -4,6 +4,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
@@ -73,6 +74,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setFloatingLyricsPaddingDp(dp: Int) = store.edit { it.setFloatingLyricsPaddingDp(dp) }
     override suspend fun setFloatingLyricsLocked(locked: Boolean) = store.edit { it.setFloatingLyricsLocked(locked) }
     override suspend fun setFloatingLyricsLineCount(count: Int) = store.edit { it.setFloatingLyricsLineCount(count) }
+    override suspend fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) = store.edit { it.setFloatingLyricsAnimation(value) }
+    override suspend fun setFloatingLyricsOpacity(value: Int) = store.edit { it.setFloatingLyricsOpacity(value) }
+    override suspend fun setFloatingLyricsNoBackground(value: Boolean) = store.edit { it.setFloatingLyricsNoBackground(value) }
+    override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = store.edit { it.setFloatingLyricsAutoContrast(value) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }

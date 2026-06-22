@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
@@ -59,6 +60,10 @@ interface SettingsRepository {
     suspend fun setFloatingLyricsPaddingDp(dp: Int)
     suspend fun setFloatingLyricsLocked(locked: Boolean)
     suspend fun setFloatingLyricsLineCount(count: Int)
+    suspend fun setFloatingLyricsAnimation(value: FloatingLyricAnimation)
+    suspend fun setFloatingLyricsOpacity(value: Int)
+    suspend fun setFloatingLyricsNoBackground(value: Boolean)
+    suspend fun setFloatingLyricsAutoContrast(value: Boolean)
     suspend fun setLyricsSource(source: LyricsSource)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)

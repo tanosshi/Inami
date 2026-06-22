@@ -14,6 +14,7 @@ import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -110,6 +111,10 @@ internal class SettingsDataStore(
         fun setFloatingLyricsPaddingDp(dp: Int) { prefs[Keys.FL_PADDING] = dp }
         fun setFloatingLyricsLocked(locked: Boolean) { prefs[Keys.FL_LOCKED] = locked }
         fun setFloatingLyricsLineCount(count: Int) { prefs[Keys.FL_LINE_COUNT] = count }
+        fun setFloatingLyricsAnimation(value: FloatingLyricAnimation) { prefs[Keys.FL_ANIMATION] = value.name }
+        fun setFloatingLyricsOpacity(value: Int) { prefs[Keys.FL_OPACITY] = value }
+        fun setFloatingLyricsNoBackground(value: Boolean) { prefs[Keys.FL_NO_BG] = value }
+        fun setFloatingLyricsAutoContrast(value: Boolean) { prefs[Keys.FL_AUTO_CONTRAST] = value }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
@@ -182,6 +187,10 @@ internal class SettingsDataStore(
         val FL_PADDING = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_padding_dp")
         val FL_LOCKED = booleanPreferencesKey("floating_lyrics_locked")
         val FL_LINE_COUNT = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_line_count")
+        val FL_ANIMATION = stringPreferencesKey("floating_lyrics_animation")
+        val FL_OPACITY = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_opacity")
+        val FL_NO_BG = booleanPreferencesKey("floating_lyrics_no_background")
+        val FL_AUTO_CONTRAST = booleanPreferencesKey("floating_lyrics_auto_contrast")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
@@ -285,6 +294,10 @@ internal class SettingsDataStore(
             floatingLyricsPaddingDp = this[Keys.FL_PADDING] ?: defaults.floatingLyricsPaddingDp,
             floatingLyricsLocked = this[Keys.FL_LOCKED] ?: defaults.floatingLyricsLocked,
             floatingLyricsLineCount = this[Keys.FL_LINE_COUNT] ?: defaults.floatingLyricsLineCount,
+            floatingLyricsAnimation = enumOrDefault(this[Keys.FL_ANIMATION], defaults.floatingLyricsAnimation),
+            floatingLyricsOpacity = this[Keys.FL_OPACITY] ?: defaults.floatingLyricsOpacity,
+            floatingLyricsNoBackground = this[Keys.FL_NO_BG] ?: defaults.floatingLyricsNoBackground,
+            floatingLyricsAutoContrast = this[Keys.FL_AUTO_CONTRAST] ?: defaults.floatingLyricsAutoContrast,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,

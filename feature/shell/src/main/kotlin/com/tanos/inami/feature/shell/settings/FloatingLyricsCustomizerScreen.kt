@@ -1,16 +1,19 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -23,14 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsOverlayContent
 import com.tanos.inami.feature.lyrics.overlay.toFloatingLyricsStyle
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.FloatingLyricAnimation
 import kotlinx.coroutines.delay
 
 private val DEMO = listOf(
@@ -62,6 +64,10 @@ fun FloatingLyricsCustomizerRoute(
         onPaddingChange = viewModel::setFloatingLyricsPaddingDp,
         onLineCountChange = viewModel::setFloatingLyricsLineCount,
         onLockedChange = viewModel::setFloatingLyricsLocked,
+        onAnimationChange = viewModel::setFloatingLyricsAnimation,
+        onOpacityChange = viewModel::setFloatingLyricsOpacity,
+        onNoBackgroundChange = viewModel::setFloatingLyricsNoBackground,
+        onAutoContrastChange = viewModel::setFloatingLyricsAutoContrast,
     )
 }
 
@@ -78,6 +84,10 @@ fun FloatingLyricsCustomizerScreen(
     onPaddingChange: (Int) -> Unit = {},
     onLineCountChange: (Int) -> Unit = {},
     onLockedChange: (Boolean) -> Unit = {},
+    onAnimationChange: (FloatingLyricAnimation) -> Unit = {},
+    onOpacityChange: (Int) -> Unit = {},
+    onNoBackgroundChange: (Boolean) -> Unit = {},
+    onAutoContrastChange: (Boolean) -> Unit = {},
 ) {
     val style = settings.toFloatingLyricsStyle()
 
@@ -107,15 +117,7 @@ fun FloatingLyricsCustomizerScreen(
                 .fillMaxWidth()
                 .height(200.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF1B2A4A),
-                            Color(0xFF6D3B86),
-                            Color(0xFF1B2A4A),
-                        ),
-                    ),
-                ),
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
         ) {
             FloatingLyricsOverlayContent(
@@ -125,6 +127,18 @@ fun FloatingLyricsCustomizerScreen(
             )
         }
 
+        AnimationPicker(
+            selected = settings.floatingLyricsAnimation,
+            onSelect = onAnimationChange,
+        )
+
+        SwitchRow(
+            title = "No background",
+            subtitle = "Show the lyrics with a fully transparent background.",
+            checked = settings.floatingLyricsNoBackground,
+            onCheckedChange = onNoBackgroundChange,
+        )
+
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Background color", style = MaterialTheme.typography.titleSmall)
             AccentPicker(
@@ -132,6 +146,13 @@ fun FloatingLyricsCustomizerScreen(
                 onSelect = onBgColorChange,
             )
         }
+
+        SwitchRow(
+            title = "Auto-contrast text",
+            subtitle = "Pick black or white text based on what's behind the lyrics.",
+            checked = settings.floatingLyricsAutoContrast,
+            onCheckedChange = onAutoContrastChange,
+        )
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Text color", style = MaterialTheme.typography.titleSmall)
@@ -144,6 +165,14 @@ fun FloatingLyricsCustomizerScreen(
         FontPicker(
             selected = settings.floatingLyricsFont,
             onSelect = onFontChange,
+        )
+
+        SliderControl(
+            label = "Opacity",
+            value = settings.floatingLyricsOpacity,
+            valueRange = 0f..100f,
+            unit = "%",
+            onChange = onOpacityChange,
         )
 
         SliderControl(
@@ -188,6 +217,39 @@ fun FloatingLyricsCustomizerScreen(
 }
 
 @Composable
+private fun AnimationPicker(
+    selected: FloatingLyricAnimation,
+    onSelect: (FloatingLyricAnimation) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Animation", style = MaterialTheme.typography.titleSmall)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FloatingLyricAnimation.entries.forEach { option ->
+                FilterChip(
+                    selected = selected == option,
+                    onClick = { onSelect(option) },
+                    label = { Text(animationLabel(option)) },
+                )
+            }
+        }
+    }
+}
+
+private fun animationLabel(animation: FloatingLyricAnimation): String = when (animation) {
+    FloatingLyricAnimation.CAROUSEL -> "Carousel"
+    FloatingLyricAnimation.MORPH -> "Morph"
+    FloatingLyricAnimation.APPEAR -> "Appear"
+    FloatingLyricAnimation.BLOCKY -> "Blocky"
+    FloatingLyricAnimation.FADE -> "Fade"
+    FloatingLyricAnimation.NONE -> "None"
+}
+
+@Composable
 private fun SliderControl(
     label: String,
     value: Int,
@@ -195,7 +257,8 @@ private fun SliderControl(
     unit: String,
     onChange: (Int) -> Unit,
 ) {
-    val steps = (valueRange.endInclusive - valueRange.start).toInt() - 1
+    val span = (valueRange.endInclusive - valueRange.start).toInt() - 1
+    val steps = if (span in 1..30) span else 0
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = if (unit.isEmpty()) "$label: $value" else "$label: $value $unit",
@@ -205,7 +268,7 @@ private fun SliderControl(
             value = value.toFloat().coerceIn(valueRange),
             onValueChange = { onChange(it.toInt()) },
             valueRange = valueRange,
-            steps = if (steps > 0) steps else 0,
+            steps = steps,
         )
     }
 }

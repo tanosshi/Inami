@@ -3,6 +3,7 @@ package com.tanos.inami.feature.lyrics.overlay
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.FloatingLyricAnimation
 
 @Composable
 fun FloatingLyricLine(
@@ -27,4 +28,8 @@ private val DefaultSingleLineStyle = FloatingLyricsStyle(
     paddingDp = 16,
     lineCount = 1,
     locked = false,
+    animation = FloatingLyricAnimation.FADE,
+    opacity = 100,
+    noBackground = false,
+    autoContrast = false,
 )
