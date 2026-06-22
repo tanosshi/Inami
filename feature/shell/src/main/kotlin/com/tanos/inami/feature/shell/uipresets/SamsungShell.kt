@@ -65,6 +65,7 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.screens.DetailScreenEntrance
+import com.tanos.inami.feature.shell.screens.SettingsStyleScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 import kotlinx.coroutines.launch
@@ -268,7 +269,7 @@ fun SamsungShell(
                         contentPadding = bodyPadding,
                     )
                 } else if (active is PlaylistDetail) {
-                    DetailScreenEntrance {
+                    SettingsStyleScreenEntrance {
                         SamsungPlaylistDetailContent(
                             key = active,
                             onNavigateUp = backStack::removeLast,

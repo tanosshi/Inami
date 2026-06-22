@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -504,9 +505,25 @@ fun SamsungAlbumDetailContent(
                 onClick = { handoff.playSong(song.id) },
             )
         }
+        if (missingState.isLoading) {
+            item(key = "missing-loading") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().animateItem().padding(horizontal = 20.dp, vertical = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White,
+                    )
+                    Text("Checking for missing tracks…", color = Color(0xFF99999E))
+                }
+            }
+        }
         if (missingState.tracks.isNotEmpty()) {
             item {
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().animateItem().padding(top = 12.dp)) {
                     HorizontalDivider(color = Color(0xFF3A3A3D), modifier = Modifier.padding(horizontal = 16.dp))
                     Text(
                         "Missing",
@@ -518,12 +535,14 @@ fun SamsungAlbumDetailContent(
                 }
             }
             items(missingState.tracks, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
-                SamsungListRow(
-                    title = track.title,
-                    subtitle = track.artist,
-                    artworkUri = album?.artworkUri,
-                    onClick = { missingViewModel.play(track) },
-                )
+                Box(Modifier.animateItem()) {
+                    SamsungListRow(
+                        title = track.title,
+                        subtitle = track.artist,
+                        artworkUri = album?.artworkUri,
+                        onClick = { missingViewModel.play(track) },
+                    )
+                }
             }
         }
     }
