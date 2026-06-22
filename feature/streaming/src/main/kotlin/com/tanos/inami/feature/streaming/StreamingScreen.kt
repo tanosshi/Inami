@@ -14,11 +14,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.search.SearchScreen
+import com.tanos.inami.model.RemoteArtist
 
 @Composable
 fun StreamingScreen(
     modifier: Modifier = Modifier,
     showBackendBadge: Boolean = false,
+    onOpenArtist: (RemoteArtist) -> Unit = {},
 ) {
     var screen by rememberSaveable { mutableStateOf(StreamingTab.SEARCH) }
 
@@ -33,6 +35,7 @@ fun StreamingScreen(
                 SearchScreen(
                     onOpenDownloads = { screen = StreamingTab.DOWNLOADS },
                     showBackendBadge = showBackendBadge,
+                    onOpenArtist = onOpenArtist,
                 )
 
             StreamingTab.DOWNLOADS ->

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -53,6 +54,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -93,6 +95,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.data.BackupCatalog
+import com.tanos.inami.data.BackupExportSelection
+import com.tanos.inami.data.BackupImportSelection
+import com.tanos.inami.data.BackupMetadataField
+import com.tanos.inami.data.BackupPreview
+import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.player.SleepTimerSheet
@@ -137,6 +145,7 @@ fun SettingsRoute(
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
+    val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
@@ -174,16 +183,7 @@ fun SettingsRoute(
         }
     }
 
-    var backupOptions by remember {
-        mutableStateOf(
-            BackupOptions(
-                settings = true,
-                playlists = true,
-                stats = true,
-                metadata = false,
-            ),
-        )
-    }
+    var backupOptions by remember { mutableStateOf(BackupExportSelection()) }
 
     val backupExporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -191,16 +191,13 @@ fun SettingsRoute(
         if (uri != null) {
             viewModel.exportBackup(
                 destDocumentUri = uri.toString(),
-                includeSettings = backupOptions.settings,
-                includePlaylists = backupOptions.playlists,
-                includeStats = backupOptions.stats,
-                includeMetadata = backupOptions.metadata,
+                selection = backupOptions,
             )
         }
     }
     val backupImporter = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? -> if (uri != null) viewModel.importBackup(uri.toString()) }
+    ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
 
     LaunchedEffect(userMessage) {
         userMessage?.let {
@@ -293,7 +290,7 @@ fun SettingsRoute(
     if (showEnrichModal) {
         BatchEnrichmentSheet(
             onConfirm = {
-                if (settings.metadataEnricherOptions.isEmpty()) {
+                if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
                     viewModel.dismissEnrichModal()
                     onOpenEnricherSettings()
                 } else {
@@ -306,152 +303,218 @@ fun SettingsRoute(
 
     if (showBackupSheet) {
         BackupSelectionSheet(
+            state = backupUiState,
             onDismiss = viewModel::dismissBackupSheet,
-            onExport = { options ->
-                backupOptions = options
-                backupExporter.launch("inami-backup.json")
-            },
+            onExport = { selection -> backupOptions = selection; backupExporter.launch("inami-backup.json") },
+            onImport = viewModel::importBackup,
         )
     }
 }
 
-data class BackupOptions(
-    val settings: Boolean,
-    val playlists: Boolean,
-    val stats: Boolean,
-    val metadata: Boolean,
-)
-
 @Composable
 fun BackupSelectionSheet(
+    state: BackupUiState,
     onDismiss: () -> Unit,
-    onExport: (BackupOptions) -> Unit,
+    onExport: (BackupExportSelection) -> Unit,
+    onImport: (String, BackupImportSelection) -> Unit,
 ) {
-    var settings by remember { mutableStateOf(true) }
-    var playlists by remember { mutableStateOf(true) }
-    var stats by remember { mutableStateOf(true) }
-    var metadata by remember { mutableStateOf(false) }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                "Export Backup",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                "Choose what you want to include in your local backup file.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                BackupOptionRow(
-                    title = "Settings",
-                    subtitle = "App theme, personalization, and preferences.",
-                    checked = settings,
-                    onCheckedChange = { settings = it },
-                )
-                BackupOptionRow(
-                    title = "Playlists",
-                    subtitle = "All your manual and smart playlists.",
-                    checked = playlists,
-                    onCheckedChange = { playlists = it },
-                )
-                BackupOptionRow(
-                    title = "Play Statistics",
-                    subtitle = "Play counts and last played dates for all songs.",
-                    checked = stats,
-                    onCheckedChange = { stats = it },
-                )
-                BackupOptionRow(
-                    title = "Metadata Cache",
-                    subtitle = "Downloaded lyrics, artwork URLs, and enriched tags.",
-                    checked = metadata,
-                    onCheckedChange = { metadata = it },
-                )
+        when (state) {
+            BackupUiState.Idle, BackupUiState.LoadingExport, BackupUiState.LoadingImport -> {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
             }
+            is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport)
+            is BackupUiState.Import -> ImportBackupContent(state.uri, state.preview, onImport)
+        }
+    }
+}
 
-            Button(
-                onClick = {
-                    onExport(
-                        BackupOptions(
-                            settings = settings,
-                            playlists = playlists,
-                            stats = stats,
-                            metadata = metadata,
-                        ),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = settings || playlists || stats || metadata,
+@Composable
+private fun ExportBackupContent(catalog: BackupCatalog, onExport: (BackupExportSelection) -> Unit) {
+    val availableSettings = remember(catalog) {
+        BackupSettingsGroup.entries.filterNot {
+            it == BackupSettingsGroup.CUSTOM_PROVIDERS && !catalog.hasCustomProviders
+        }
+    }
+    var settings by remember(catalog) { mutableStateOf(availableSettings.toSet()) }
+    var playlists by remember(catalog) { mutableStateOf(catalog.playlists.map { it.id }.toSet()) }
+    var smartPlaylists by remember(catalog) { mutableStateOf(catalog.smartPlaylists.map { it.id }.toSet()) }
+    var stats by remember(catalog) { mutableStateOf(true) }
+    var metadata by remember(catalog) { mutableStateOf(emptySet<BackupMetadataField>()) }
+    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || metadata.isNotEmpty()
+
+    BackupSheetFrame(
+        title = "Create a backup",
+        subtitle = "Pick exactly what travels with this file.",
+        action = "Export JSON",
+        actionEnabled = any,
+        onAction = { onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+    ) {
+        BackupAllControls(
+            onAll = {
+                settings = availableSettings.toSet()
+                playlists = catalog.playlists.map { it.id }.toSet()
+                smartPlaylists = catalog.smartPlaylists.map { it.id }.toSet()
+                stats = true
+                metadata = BackupMetadataField.entries.toSet()
+            },
+            onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
+        )
+        BackupGroup("Settings", "${settings.size} of ${availableSettings.size} groups", settings.isNotEmpty()) {
+            availableSettings.forEach { item ->
+                BackupChoice(item.label, item in settings) { settings = settings.toggle(item) }
+            }
+        }
+        BackupGroup("Playlists", "${playlists.size + smartPlaylists.size} selected", playlists.isNotEmpty() || smartPlaylists.isNotEmpty()) {
+            catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { playlists = playlists.toggle(item.id) } }
+            catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} · Smart", item.id in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(item.id) } }
+            if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
+        }
+        BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
+        BackupGroup("Metadata cache", "${metadata.size} of ${BackupMetadataField.entries.size} types", metadata.isNotEmpty()) {
+            BackupMetadataField.entries.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
+        }
+    }
+}
+
+@Composable
+private fun ImportBackupContent(uri: String, preview: BackupPreview, onImport: (String, BackupImportSelection) -> Unit) {
+    var settings by remember(preview) { mutableStateOf(preview.settingsGroups) }
+    var playlists by remember(preview) { mutableStateOf(preview.playlists.indices.toSet()) }
+    var smartPlaylists by remember(preview) { mutableStateOf(preview.smartPlaylists.indices.toSet()) }
+    var stats by remember(preview) { mutableStateOf(preview.hasStats) }
+    var metadata by remember(preview) { mutableStateOf(preview.metadataFields) }
+    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || metadata.isNotEmpty()
+
+    BackupSheetFrame(
+        title = "Restore a backup",
+        subtitle = "Everything is selected. Turn off anything you want to keep unchanged.",
+        action = "Import selected",
+        actionEnabled = any,
+        onAction = { onImport(uri, BackupImportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+    ) {
+        BackupAllControls(
+            onAll = {
+                settings = preview.settingsGroups
+                playlists = preview.playlists.indices.toSet()
+                smartPlaylists = preview.smartPlaylists.indices.toSet()
+                stats = preview.hasStats
+                metadata = preview.metadataFields
+            },
+            onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
+        )
+        if (preview.settingsGroups.isNotEmpty()) BackupGroup("Settings", "${settings.size} selected", settings.isNotEmpty()) {
+            preview.settingsGroups.forEach { item -> BackupChoice(item.label, item in settings) { settings = settings.toggle(item) } }
+        }
+        if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup("Playlists", "${playlists.size + smartPlaylists.size} selected", playlists.isNotEmpty() || smartPlaylists.isNotEmpty()) {
+            preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { playlists = playlists.toggle(i) } }
+            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name · Smart", i in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(i) } }
+        }
+        if (preview.hasStats) BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
+        if (preview.metadataFields.isNotEmpty()) BackupGroup("Metadata cache", "${metadata.size} selected", metadata.isNotEmpty()) {
+            preview.metadataFields.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
+        }
+    }
+}
+
+@Composable
+private fun BackupSheetFrame(
+    title: String,
+    subtitle: String,
+    action: String,
+    actionEnabled: Boolean,
+    onAction: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { content() }
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(action) }
+    }
+}
+
+@Composable
+private fun BackupAllControls(onAll: () -> Unit, onNone: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = onNone) { Text("Clear") }
+        TextButton(onClick = onAll) { Text("Select all") }
+    }
+}
+
+@Composable
+private fun BackupGroup(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    content: @Composable () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Export JSON")
+                Box(Modifier.size(10.dp).clip(CircleShape).background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Filled.ExpandMore, null, Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f })
+            }
+            AnimatedVisibility(expanded) {
+                Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+                    Spacer(Modifier.height(6.dp))
+                    content()
+                }
             }
         }
     }
 }
 
 @Composable
-private fun BackupOptionRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Surface(
-        onClick = { onCheckedChange(!checked) },
-        shape = RoundedCornerShape(16.dp),
-        color = if (checked) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        },
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (checked) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (checked) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+private fun BackupChoiceCard(title: String, subtitle: String, checked: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = if (checked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .42f)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Checkbox(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-            )
+            Checkbox(checked, onCheckedChange = { onClick() })
         }
     }
 }
+
+@Composable
+private fun BackupChoice(label: String, checked: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onCheckedChange = { onClick() })
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+@Composable
+private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
 
 @Composable
 fun SettingsScreen(
@@ -746,10 +809,12 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Customize enricher", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = if (settings.metadataEnricherOptions.isEmpty()) {
+                        text = if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
                             "Nothing selected"
                         } else {
-                            "${settings.metadataEnricherOptions.size} options selected"
+                            val selectedCount = settings.metadataEnricherOptions.size +
+                                settings.customMetadataProviders.count { it.enabled }
+                            "$selectedCount options selected"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -757,11 +822,26 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = onOpenEnricherSettings) { Text("Customize") }
             }
-            OutlinedButton(
-                onClick = onOpenEnrichmentProgress,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("View enrichment progress")
+                Column(Modifier.weight(1f)) {
+                    Text("Enrichment progress", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "See the status of artwork, lyrics, and metadata updates.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenEnrichmentProgress,
+                    enabled = settings.metadataEnricherOptions.isNotEmpty() ||
+                        settings.customMetadataProviders.any { it.enabled },
+                ) {
+                    Text("View")
+                }
             }
             SwitchRow(
                 title = "Floating lyrics",

@@ -29,6 +29,7 @@ fun ArtworkImage(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
     contentScale: ContentScale = ContentScale.Crop,
+    crossfade: Boolean = true,
     fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
 ) {
     Box(
@@ -39,10 +40,10 @@ fun ArtworkImage(
             fallbackIcon()
         } else {
             val context = LocalPlatformContext.current
-            val request = remember(model, context) {
+            val request = remember(model, context, crossfade) {
                 ImageRequest.Builder(context)
                     .data(model)
-                    .crossfade(true)
+                    .crossfade(crossfade)
                     .build()
             }
             fallbackIcon()

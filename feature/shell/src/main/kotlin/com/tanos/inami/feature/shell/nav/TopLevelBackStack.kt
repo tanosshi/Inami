@@ -120,6 +120,7 @@ fun keyId(key: NavKey): String = when (key) {
     Help -> "help"
     is AlbumDetail -> "album:${key.albumId}"
     is ArtistDetail -> "artist:${key.artistId}"
+    is ArtistOnlineSongs -> "artistOnline:${android.net.Uri.encode(key.artistName)}"
     is PlaylistDetail -> "playlist:${key.id}"
     is TagEditor -> "tagEditor:${key.songId}"
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
@@ -145,6 +146,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "help" -> Help
     id.startsWith("album:") -> AlbumDetail(id.removePrefix("album:"))
     id.startsWith("artist:") -> ArtistDetail(id.removePrefix("artist:"))
+    id.startsWith("artistOnline:") -> ArtistOnlineSongs(android.net.Uri.decode(id.removePrefix("artistOnline:")))
     id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id.startsWith("smartEditor:") ->

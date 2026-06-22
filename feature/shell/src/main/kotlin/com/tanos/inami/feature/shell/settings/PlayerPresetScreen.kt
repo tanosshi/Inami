@@ -69,6 +69,7 @@ data class PlayerPreviewOptions(
     val showRepeat: Boolean,
     val showLike: Boolean,
     val showComments: Boolean,
+    val showBottomPrefAutoArtworkFallback: Boolean,
 )
 
 @Composable
@@ -111,10 +112,11 @@ fun PlayerPresetScreen(
                 showRepeat = settings.playerShowRepeat,
                 showLike = settings.playerShowLike,
                 showComments = settings.playerCommentButtonEnabled,
+                showBottomPrefAutoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
             ),
         )
     }
-    var showCustomization by remember { mutableStateOf(false) }
+    var customizationLayout by remember { mutableStateOf<DefaultPlayerLayout?>(null) }
 
     Column(
         modifier = modifier
@@ -133,7 +135,7 @@ fun PlayerPresetScreen(
             PlayerLayoutPreview(
                 layout = layout,
                 options = options,
-                onLongPress = { showCustomization = true },
+                onLongPress = { customizationLayout = layout },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
@@ -173,11 +175,12 @@ fun PlayerPresetScreen(
         }
     }
 
-    if (showCustomization) {
+    customizationLayout?.let { heldLayout ->
         PlayerCustomizationDialog(
+            layout = heldLayout,
             options = options,
             onOptionsChange = { options = it },
-            onDismiss = { showCustomization = false },
+            onDismiss = { customizationLayout = null },
         )
     }
 }
@@ -191,6 +194,8 @@ private fun PlayerLayoutPreview(
     modifier: Modifier = Modifier,
 ) {
     val isBottomPref = layout == DefaultPlayerLayout.BOTTOM_PREF
+    val showLyricsInPreview = isBottomPref
+
     Surface(
         modifier = modifier.combinedClickable(onClick = {}, onLongClick = onLongPress),
         shape = RoundedCornerShape(30.dp),
@@ -214,7 +219,7 @@ private fun PlayerLayoutPreview(
             PlayerTopBarPreview(isBottomPref, options)
             Spacer(Modifier.height(8.dp))
 
-            if (isBottomPref) {
+            if (showLyricsInPreview) {
                 LyricsPreview()
             } else {
                 Box(
@@ -383,6 +388,7 @@ private fun TransportPreview(isBottomPref: Boolean, options: PlayerPreviewOption
 
 @Composable
 private fun PlayerCustomizationDialog(
+    layout: DefaultPlayerLayout,
     options: PlayerPreviewOptions,
     onOptionsChange: (PlayerPreviewOptions) -> Unit,
     onDismiss: () -> Unit,
@@ -418,6 +424,11 @@ private fun PlayerCustomizationDialog(
                 }
                 PreviewSwitch("Show like button", options.showLike) {
                     onOptionsChange(options.copy(showLike = it))
+                }
+                if (layout == DefaultPlayerLayout.BOTTOM_PREF) {
+                    PreviewSwitch("Auto artwork fallback", options.showBottomPrefAutoArtworkFallback) {
+                        onOptionsChange(options.copy(showBottomPrefAutoArtworkFallback = it))
+                    }
                 }
             }
         },
@@ -458,6 +469,7 @@ private fun PlayerLayoutPreview_Classic_Preview() {
                     showRepeat = true,
                     showLike = true,
                     showComments = true,
+                    showBottomPrefAutoArtworkFallback = true,
                 ),
                 onLongPress = {}
             )
@@ -481,6 +493,7 @@ private fun PlayerLayoutPreview_BottomPref_Preview() {
                     showRepeat = true,
                     showLike = true,
                     showComments = true,
+                    showBottomPrefAutoArtworkFallback = true,
                 ),
                 onLongPress = {}
             )

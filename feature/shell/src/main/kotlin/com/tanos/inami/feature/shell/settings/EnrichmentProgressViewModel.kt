@@ -28,6 +28,7 @@ data class EnrichmentProgressUiState(
     val logs: List<EnrichmentLogEntry> = emptyList(),
     val retries: Map<Long, List<String>> = emptyMap(),
     val selectedOptions: Set<MetadataEnricherOption> = emptySet(),
+    val enabledCustomProviderCount: Int = 0,
 )
 
 @HiltViewModel
@@ -54,6 +55,7 @@ class EnrichmentProgressViewModel @Inject constructor(
             totalCount = done.size + pendingCount,
             status = status,
             selectedOptions = settings.metadataEnricherOptions,
+            enabledCustomProviderCount = settings.customMetadataProviders.count { it.enabled },
         )
     }
 
@@ -80,6 +82,10 @@ class EnrichmentProgressViewModel @Inject constructor(
 
     fun forceRestart() {
         metadataRepository.restartEnrichment()
+    }
+
+    fun resetEntireQueue() {
+        viewModelScope.launch { metadataRepository.resetEnrichmentQueue() }
     }
 
     fun retryAllFailed() {

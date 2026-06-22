@@ -64,7 +64,11 @@ private fun TracksContent(
     ) { songs ->
         Box(Modifier.fillMaxSize()) {
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                items(songs, key = { it.id }) { song ->
+                items(
+                    items = songs,
+                    key = { it.id },
+                    contentType = { "track" },
+                ) { song ->
                     SongRow(
                         title = song.title,
                         artist = song.artist,

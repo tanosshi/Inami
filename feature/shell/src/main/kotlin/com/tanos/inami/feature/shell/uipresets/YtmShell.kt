@@ -169,6 +169,9 @@ fun YtmShell(
             when {
                 key == "search" -> StreamingScreen(
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    onOpenArtist = { artist ->
+                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
                 )
                 key == "samples" -> YtmSamplesPlaceholder(contentPadding = innerPadding)
                 key == Home -> YtmHomeContent(

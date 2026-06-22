@@ -11,6 +11,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
@@ -26,6 +27,8 @@ import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
@@ -91,6 +94,9 @@ internal class SettingsDataStore(
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
             prefs[Keys.METADATA_ENRICHER_OPTIONS] = options.mapTo(mutableSetOf()) { it.name }
         }
+        fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {
+            prefs[Keys.CUSTOM_METADATA_PROVIDERS] = settingsJson.encodeToString(providers)
+        }
         fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
@@ -104,6 +110,9 @@ internal class SettingsDataStore(
         fun setPlayerShowShare(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SHARE] = enabled }
         fun setPlayerShowDownload(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_DOWNLOAD] = enabled }
         fun setPlayerShowLyrics(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_LYRICS] = enabled }
+        fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) {
+            prefs[Keys.PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK] = enabled
+        }
         fun setSamsungShrinkCoverOnPause(enabled: Boolean) {
             prefs[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE] = enabled
         }
@@ -151,6 +160,7 @@ internal class SettingsDataStore(
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
+        val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
@@ -164,6 +174,7 @@ internal class SettingsDataStore(
         val PLAYER_SHOW_SHARE = booleanPreferencesKey("player_show_share")
         val PLAYER_SHOW_DOWNLOAD = booleanPreferencesKey("player_show_download")
         val PLAYER_SHOW_LYRICS = booleanPreferencesKey("player_show_lyrics")
+        val PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK = booleanPreferencesKey("player_bottom_pref_auto_artwork_fallback")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
@@ -238,6 +249,13 @@ internal class SettingsDataStore(
                     runCatching { MetadataEnricherOption.valueOf(name) }.getOrNull()
                 }
                 ?: defaults.metadataEnricherOptions,
+            customMetadataProviders = this[Keys.CUSTOM_METADATA_PROVIDERS]
+                ?.let { encoded ->
+                    runCatching {
+                        settingsJson.decodeFromString<List<CustomMetadataProvider>>(encoded)
+                    }.getOrNull()
+                }
+                ?: defaults.customMetadataProviders,
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
@@ -251,6 +269,8 @@ internal class SettingsDataStore(
             playerShowShare = this[Keys.PLAYER_SHOW_SHARE] ?: defaults.playerShowShare,
             playerShowDownload = this[Keys.PLAYER_SHOW_DOWNLOAD] ?: defaults.playerShowDownload,
             playerShowLyrics = this[Keys.PLAYER_SHOW_LYRICS] ?: defaults.playerShowLyrics,
+            playerBottomPrefAutoArtworkFallback = this[Keys.PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK]
+                ?: defaults.playerBottomPrefAutoArtworkFallback,
             samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]
                 ?: defaults.samsungShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
@@ -275,4 +295,9 @@ internal class SettingsDataStore(
 
     private inline fun <reified E : Enum<E>> enumOrDefault(name: String?, default: E): E =
         name?.let { runCatching { enumValueOf<E>(it) }.getOrNull() } ?: default
+}
+
+private val settingsJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
 }

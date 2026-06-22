@@ -9,6 +9,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.CircuitBreaker
+import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -39,6 +40,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val artistSearchService: ArtistSearchService,
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
+    private val itunesLookup: ItunesLookup,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
@@ -112,6 +114,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     )
                 }
                 .onFailure { lastError = it }
+            if (hits.isNotEmpty()) {
+                emit(InamiResult.Success(hits.distinctBy { it.backend.name + ":" + it.sourceId }))
+            }
         }
         if (includeSoulseek) {
             searchSoulseek(query, limit)
@@ -127,6 +132,21 @@ internal class StreamingRepositoryImpl @Inject constructor(
             emit(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
         }
     }.flowOn(ioDispatcher)
+
+    override suspend fun canonicalizeArtistName(name: String): String? =
+        itunesLookup.canonicalArtist(name)
+
+    override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
+        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
+            track.artist.orEmpty(),
+            track.title,
+        )
+        val verified = itunesLookup.verify(artist, title) ?: return track
+        return track.copy(artist = verified.first, title = verified.second)
+    }
+
+    override suspend fun albumTracks(artist: String, album: String) =
+        itunesLookup.albumTracks(artist, album)
 
     override fun searchArtists(query: String, limit: Int): Flow<InamiResult<List<RemoteArtist>>> = flow {
         emit(InamiResult.Loading)

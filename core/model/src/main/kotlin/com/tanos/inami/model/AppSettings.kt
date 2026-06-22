@@ -38,6 +38,7 @@ data class AppSettings(
 
     val autoEnrichEnabled: Boolean = false,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
+    val customMetadataProviders: List<CustomMetadataProvider> = emptyList(),
     val floatingLyricsEnabled: Boolean = false,
     val lyricsSource: LyricsSource = LyricsSource.PREFER_ONLINE,
     val playerCommentButtonEnabled: Boolean = false,
@@ -51,6 +52,7 @@ data class AppSettings(
     val playerShowShare: Boolean = true,
     val playerShowDownload: Boolean = true,
     val playerShowLyrics: Boolean = true,
+    val playerBottomPrefAutoArtworkFallback: Boolean = true,
     val samsungShrinkCoverOnPause: Boolean = true,
 
     val downloadTreeUri: String? = null,

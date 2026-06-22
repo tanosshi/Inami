@@ -32,7 +32,9 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -40,7 +42,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -65,6 +69,8 @@ import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScreen
 import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
 import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouritesScreen
@@ -77,9 +83,12 @@ import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as Librar
 import com.tanos.inami.feature.library.stats.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.ArtistDetailViewModel
+import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
 import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Favourites
 import com.tanos.inami.feature.shell.nav.FolderPicker
@@ -327,6 +336,7 @@ fun AlbumDetailScreen(
     onNavigateUp: (() -> Unit)? = null,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
+    missingViewModel: AlbumMissingViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
@@ -335,6 +345,11 @@ fun AlbumDetailScreen(
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val songs = remember(tracks, album?.name) {
         tracks.filter { album != null && it.album == album.name }
+    }
+    val missingState by missingViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(album?.artistName, album?.name, songs) {
+        val current = album ?: return@LaunchedEffect
+        missingViewModel.load(current.artistName, current.name, songs.map { it.title })
     }
 
     DetailScreenEntrance(modifier = modifier) {
@@ -371,6 +386,8 @@ fun AlbumDetailScreen(
                 onShuffle = { albumId?.let(handoff::shuffleAlbum) },
                 songs = songs,
                 onSongClick = handoff::playSong,
+                missingSongs = missingState.tracks,
+                onMissingSongClick = missingViewModel::play,
             )
         }
     }
@@ -382,22 +399,33 @@ fun ArtistDetailScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: () -> Unit = {},
+    onOpenOnlineSongs: (ArtistOnlineSongs) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
+    artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
 ) {
     val artistId = key.artistId.toLongOrNull()
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
+    val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
+    val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, artist?.name) {
-        tracks.filter { artist != null && it.artist == artist.name }
+    val songs = remember(tracks, artistName) {
+        tracks.filter { artistName != null && it.artist.equals(artistName, ignoreCase = true) }
     }
 
-    val backdropUri = remember(artist?.imageUri, songs, artistId) {
+    LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
+    LaunchedEffect(onlineState.settingsLoaded, onlineState.artistScreensEnabled) {
+        if (onlineState.settingsLoaded && !onlineState.artistScreensEnabled) onNavigateUp()
+    }
+    if (!onlineState.settingsLoaded || !onlineState.artistScreensEnabled) return
+
+    val backdropUri = remember(artist?.imageUri, key.imageUrl, songs, artistId) {
         artist?.imageUri?.takeIf { it.isNotBlank() }
+            ?: key.imageUrl?.takeIf { it.isNotBlank() }
             ?: run {
                 val covers = songs.mapNotNull { it.artworkUri?.takeIf { uri -> uri.isNotBlank() } }.distinct()
                 if (covers.isEmpty()) {
@@ -413,16 +441,71 @@ fun ArtistDetailScreen(
         modifier = modifier,
         contentPadding = contentPadding,
         backdropUri = backdropUri,
-        title = artist?.name ?: "Artist",
-        subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} tracks",
-        playEnabled = artistId != null,
-        onPlay = { artistId?.let(handoff::playArtist) },
-        onRadio = { artistId?.let(handoff::playArtist) },
+        title = onlineState.displayName ?: artistName ?: "Artist",
+        subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} local • ${onlineState.songs.size} online",
+        playEnabled = artistName != null && (songs.isNotEmpty() || onlineState.onlineSongsEnabled),
+        onPlay = { artistDetailViewModel.playAll(songs) },
+        onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
         songs = songs,
         favoriteSongIds = favoriteSongIds,
         onSongClick = handoff::playSong,
+        onlineSongs = onlineState.songs,
+        onlineLoading = onlineState.isLoading,
+        onOnlineSongClick = artistDetailViewModel::play,
+        onOpenOnlineSongs = {
+            artistName?.let { onOpenOnlineSongs(ArtistOnlineSongs(it, backdropUri)) }
+        },
         onNavigateUp = onNavigateUp,
     )
+}
+
+@Composable
+fun ArtistOnlineSongsScreen(
+    key: ArtistOnlineSongs,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    viewModel: ArtistDetailViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(key.artistName) { viewModel.load(key.artistName, limit = 50) }
+    LaunchedEffect(state.settingsLoaded, state.artistScreensEnabled) {
+        if (state.settingsLoaded && !state.artistScreensEnabled) onNavigateUp()
+    }
+    if (!state.settingsLoaded || !state.artistScreensEnabled) return
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = { Text(state.displayName ?: key.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+        ) {
+            item { ArtistSectionHeader("Online songs") }
+            items(state.songs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+                OnlineArtistSongRow(track = track, onClick = { viewModel.play(track) })
+            }
+            if (state.isLoading) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else if (state.songs.isEmpty()) {
+                item { Text("No more online songs found.", modifier = Modifier.padding(24.dp)) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -435,6 +518,8 @@ private fun AlbumDetailContent(
     onShuffle: () -> Unit,
     songs: List<Song>,
     onSongClick: (Long) -> Unit,
+    missingSongs: List<CatalogTrack>,
+    onMissingSongClick: (CatalogTrack) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -533,6 +618,36 @@ private fun AlbumDetailContent(
                     }
                 },
             )
+        }
+        if (missingSongs.isNotEmpty()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(
+                        text = "Missing",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
+                    )
+                }
+            }
+            items(missingSongs, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
+                ListItem(
+                    modifier = Modifier.clickable { onMissingSongClick(track) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = { Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingContent = {
+                        Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                track.trackNumber.takeIf { it > 0 }?.toString() ?: "–",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                )
+            }
         }
         if (songs.isEmpty()) {
             item {
@@ -673,6 +788,10 @@ private fun ArtistHero(
     songs: List<Song>,
     favoriteSongIds: Set<Long>,
     onSongClick: (Long) -> Unit,
+    onlineSongs: List<RemoteTrack>,
+    onlineLoading: Boolean,
+    onOnlineSongClick: (RemoteTrack) -> Unit,
+    onOpenOnlineSongs: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: (() -> Unit)? = null,
@@ -744,7 +863,7 @@ private fun ArtistHero(
             ) {
                 Button(
                     onClick = onPlay,
-                    enabled = playEnabled && songs.isNotEmpty(),
+                    enabled = playEnabled,
                     modifier = Modifier.weight(1f).height(46.dp),
                     shape = RoundedCornerShape(23.dp),
                 ) {
@@ -754,7 +873,7 @@ private fun ArtistHero(
                 }
                 OutlinedButton(
                     onClick = onRadio,
-                    enabled = playEnabled && songs.isNotEmpty(),
+                    enabled = playEnabled,
                     modifier = Modifier.weight(1f).height(46.dp),
                     shape = RoundedCornerShape(23.dp),
                 ) {
@@ -786,10 +905,22 @@ private fun ArtistHero(
                 onClick = { onSongClick(song.id) },
             )
         }
-        if (songs.isEmpty()) {
+        if (onlineLoading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        } else if (onlineSongs.isNotEmpty()) {
+            item { ArtistSectionHeader(title = "Online songs", onClick = onOpenOnlineSongs) }
+            items(onlineSongs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+                OnlineArtistSongRow(track = track, onClick = { onOnlineSongClick(track) })
+            }
+        }
+        if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) {
             item {
                 Text(
-                    text = "No tracks indexed for this artist yet.",
+                    text = "No songs found for this artist.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(24.dp),
@@ -800,7 +931,7 @@ private fun ArtistHero(
 }
 
 @Composable
-private fun ArtistSectionHeader(title: String) {
+private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 14.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -812,13 +943,43 @@ private fun ArtistSectionHeader(title: String) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(12.dp),
-        )
+        if (onClick != null) {
+            IconButton(onClick = onClick) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
+            }
+        } else {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(12.dp),
+            )
+        }
     }
+}
+
+@Composable
+private fun OnlineArtistSongRow(track: RemoteTrack, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Text(
+                listOfNotNull(track.artist, track.backend.name.replace('_', ' ')).joinToString(" • "),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingContent = {
+            ArtworkImage(
+                model = track.thumbnailUrl,
+                contentDescription = null,
+                modifier = Modifier.size(54.dp),
+                shape = RoundedCornerShape(7.dp),
+            )
+        },
+    )
 }
 
 @Composable
@@ -936,6 +1097,10 @@ private fun ArtistHeroPreview() {
             songs = songs,
             favoriteSongIds = setOf(2L),
             onSongClick = {},
+            onlineSongs = emptyList(),
+            onlineLoading = false,
+            onOnlineSongClick = {},
+            onOpenOnlineSongs = {},
         )
     }
 }

@@ -37,6 +37,7 @@ import com.tanos.inami.database.ProviderCommentsEntity
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomProviderCategory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
@@ -69,6 +71,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val songDao: com.tanos.inami.database.SongDao,
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
+    private val settingsRepository: com.tanos.inami.data.SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {
 
@@ -104,7 +107,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val existingResult = existing?.toResult()?.copy(
                 commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
             )
-            val result = fetcher.fetch(input, existingResult, options) { step ->
+            val customProviders = settingsRepository.observeSettings().first().customMetadataProviders
+            val result = fetcher.fetch(input, existingResult, options, customProviders) { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
                 if (song != null) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
@@ -159,11 +163,29 @@ internal class MetadataRepositoryImpl @Inject constructor(
             preferredProviderComments(cached)?.let { return@withContext it }
 
             val result = fetcher.fetchSongCommentsResult(artist, title, sourceUrl)
-            if (!result.completed) {
+            val customComments = settingsRepository.observeSettings().first().customMetadataProviders
+                .filter { it.enabled && it.category == CustomProviderCategory.COMMENTS }
+                .flatMap { provider ->
+                    fetcher.testCustomProvider(
+                        provider,
+                        MetadataInput(title = title, artist = artist, album = "", sourceUrl = sourceUrl),
+                    ).comments
+                }
+                .distinctBy { comment ->
+                    Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+                }
+            if (!result.completed && customComments.isEmpty()) {
                 throw CommentsFetchException("YouTube, SoundCloud, and Last.fm returned no comments")
             }
-            if (songId != null) persistProviderComments(songId, result.providerComments)
-            result.comments
+            val groups = if (customComments.isEmpty()) {
+                result.providerComments
+            } else {
+                result.providerComments + (CommentProvider.CUSTOM to customComments)
+            }
+            if (songId != null) persistProviderComments(songId, groups)
+            (result.comments + customComments).distinctBy { comment ->
+                Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+            }
         }
 
     override suspend fun fetchArtistComments(name: String): List<SongComment> =
@@ -196,7 +218,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private fun preferredProviderComments(rows: List<ProviderCommentsEntity>): List<SongComment>? {
         val groups = providerCommentGroups(rows)
-        return listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD, CommentProvider.LAST_FM)
+        return listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD, CommentProvider.LAST_FM, CommentProvider.CUSTOM)
             .firstNotNullOfOrNull { provider ->
                 groups[provider]?.takeIf { it.isNotEmpty() }
             }
@@ -235,6 +257,15 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override fun restartEnrichment() {
         androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
+        BatchMetadataWorker.enqueue(context)
+    }
+
+    override suspend fun resetEnrichmentQueue() = withContext(ioDispatcher) {
+        androidx.work.WorkManager.getInstance(context)
+            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
+        currentEnrichJob?.cancel()
+        dao.markAllNeedsEnrichment()
+        _enrichmentStatus.value = EnrichmentStatus.Idle
         BatchMetadataWorker.enqueue(context)
     }
 

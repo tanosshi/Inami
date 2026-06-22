@@ -6,6 +6,8 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
@@ -35,6 +37,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setUseDynamicColor(enabled: Boolean) = store.edit { it.setUseDynamicColor(enabled) }
     override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
     override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
+    override suspend fun setColorSource(source: ColorSource) = store.edit { it.setColorSource(source) }
     override suspend fun setLauncherIcon(iconId: String) = store.edit { it.setLauncherIcon(iconId) }
     override suspend fun setAppDisplayNameOverride(name: String?) = store.edit { it.setAppDisplayNameOverride(name) }
     override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
@@ -59,6 +62,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         store.edit { it.setMetadataEnricherOptions(options) }
+    override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
+        store.edit { it.setCustomMetadataProviders(providers) }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
@@ -72,6 +77,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setPlayerShowShare(enabled: Boolean) = store.edit { it.setPlayerShowShare(enabled) }
     override suspend fun setPlayerShowDownload(enabled: Boolean) = store.edit { it.setPlayerShowDownload(enabled) }
     override suspend fun setPlayerShowLyrics(enabled: Boolean) = store.edit { it.setPlayerShowLyrics(enabled) }
+    override suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) =
+        store.edit { it.setPlayerBottomPrefAutoArtworkFallback(enabled) }
     override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         store.edit { it.setSamsungShrinkCoverOnPause(enabled) }
 

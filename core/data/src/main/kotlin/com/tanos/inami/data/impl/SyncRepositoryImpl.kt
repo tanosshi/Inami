@@ -6,14 +6,23 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.BackupMetadata
+import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPlayStat
 import com.tanos.inami.data.BackupPlaylist
+import com.tanos.inami.data.BackupCatalog
+import com.tanos.inami.data.BackupCatalogItem
+import com.tanos.inami.data.BackupExportSelection
+import com.tanos.inami.data.BackupImportSelection
+import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupResult
+import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.data.BackupSmartPlaylist
 import com.tanos.inami.data.LibraryBackup
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
@@ -27,6 +36,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import com.tanos.inami.model.AppSettings
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -95,31 +107,43 @@ internal class SyncRepositoryImpl @Inject constructor(
         InamiResult.Success(playlistId)
     }
 
+    override suspend fun backupCatalog(): BackupCatalog = withContext(ioDispatcher) {
+        val settings = settingsRepository.observeSettings().first()
+        BackupCatalog(
+            playlists = playlistDao.observePlaylists().first().map { BackupCatalogItem(it.id, it.name) },
+            smartPlaylists = smartPlaylistDao.observeAll().first().map { BackupCatalogItem(it.id, it.name) },
+            hasCustomProviders = settings.customMetadataProviders.isNotEmpty(),
+        )
+    }
+
     override suspend fun exportBackup(
         destDocumentUri: String,
-        includeSettings: Boolean,
-        includePlaylists: Boolean,
-        includeStats: Boolean,
-        includeMetadata: Boolean,
+        selection: BackupExportSelection,
     ): InamiResult<Unit> = io {
         val songById = songDao.observeAll().first().associateBy { it.id }
 
-        val settings = if (includeSettings) settingsRepository.observeSettings().first() else null
+        val settings = selection.settingsGroups.takeIf { it.isNotEmpty() }?.let { groups ->
+            val element = json.encodeToJsonElement(
+                AppSettings.serializer(),
+                settingsRepository.observeSettings().first(),
+            ).jsonObject
+            JsonObject(element.filterKeys { key -> groups.any { key in settingKeys(it) } })
+        }
 
-        val playlists = if (includePlaylists) {
-            playlistDao.observePlaylists().first().map { pl ->
+        val playlists = selection.playlistIds.takeIf { it.isNotEmpty() }?.let { ids ->
+            playlistDao.observePlaylists().first().filter { it.id in ids }.map { pl ->
                 val paths = playlistDao.observePlaylistTracks(pl.id).first().map { it.mediaUri }
                 BackupPlaylist(name = pl.name, songPaths = paths)
             }
-        } else null
+        }
 
-        val smart = if (includePlaylists) {
-            smartPlaylistDao.observeAll().first().map {
+        val smart = selection.smartPlaylistIds.takeIf { it.isNotEmpty() }?.let { ids ->
+            smartPlaylistDao.observeAll().first().filter { it.id in ids }.map {
                 BackupSmartPlaylist(name = it.name, ruleSetJson = it.ruleSetJson)
             }
-        } else null
+        }
 
-        val stats = if (includeStats) {
+        val stats = if (selection.includeStats) {
             playStatsDao.topSongs(Int.MAX_VALUE).first().mapNotNull { row ->
                 val path = songById[row.songId]?.mediaUri ?: return@mapNotNull null
                 BackupPlayStat(
@@ -130,92 +154,282 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         } else null
 
-        val metadata = if (includeMetadata) {
-            metadataDao.cachedLyricsForExport().map { row ->
-                val entity = metadataDao.get(row.songId)
+        val metadata = selection.metadataFields.takeIf { it.isNotEmpty() }?.let { fields ->
+            metadataDao.allForBackup().map { entity ->
                 BackupMetadata(
-                    mediaUri = row.mediaUri,
-                    title = entity?.title,
-                    artist = entity?.artist,
-                    album = entity?.album,
-                    artworkUrl = entity?.artworkUrl,
-                    lyrics = entity?.lyrics,
-                    releaseDate = entity?.releaseDate,
-                    genres = entity?.genres ?: "",
-                    artistMbid = entity?.artistMbid,
-                    artistCountry = entity?.artistCountry,
-                    sources = entity?.sources ?: "",
-                    enriched = entity?.enriched ?: true,
+                    mediaUri = entity.mediaUri,
+                    title = entity.title.takeIf { BackupMetadataField.TAGS in fields },
+                    artist = entity.artist.takeIf { BackupMetadataField.TAGS in fields },
+                    album = entity.album.takeIf { BackupMetadataField.TAGS in fields },
+                    artworkUrl = entity.artworkUrl.takeIf { BackupMetadataField.ORIGINAL_COVER_URLS in fields },
+                    lyrics = entity.lyrics.takeIf { BackupMetadataField.LYRICS in fields },
+                    lyricsOrigin = entity.lyricsOrigin.takeIf { BackupMetadataField.LYRICS in fields },
+                    releaseDate = entity.releaseDate.takeIf { BackupMetadataField.TAGS in fields },
+                    genres = entity.genres.takeIf { BackupMetadataField.TAGS in fields },
+                    sources = entity.sources.takeIf { BackupMetadataField.TAGS in fields },
+                    artistMbid = entity.artistMbid.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    artistCountry = entity.artistCountry.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    artistImageUrl = entity.artistImageUrl.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    artistImageSource = entity.artistImageSource.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    wikidataId = entity.wikidataId.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    tumblrUrl = entity.tumblrUrl.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    bandcampUrl = entity.bandcampUrl.takeIf { BackupMetadataField.ARTIST_DETAILS in fields },
+                    listeners = entity.listeners.takeIf { BackupMetadataField.LISTENERS_AND_POPULARITY in fields },
+                    popularity = entity.popularity.takeIf { BackupMetadataField.LISTENERS_AND_POPULARITY in fields },
+                    trackSmallInfo = entity.trackSmallInfo.takeIf { BackupMetadataField.TRACK_INFO in fields },
+                    trackBigInfo = entity.trackBigInfo.takeIf { BackupMetadataField.TRACK_INFO in fields },
+                    notes = entity.notes.takeIf { BackupMetadataField.TRACK_INFO in fields },
+                    normalTrackDurationMs = entity.normalTrackDurationMs.takeIf { BackupMetadataField.TRACK_INFO in fields },
+                    commentsJson = entity.commentsJson.takeIf { BackupMetadataField.COMMENTS in fields },
                 )
             }
-        } else null
+        }
 
         val backup = LibraryBackup(
             exportedAtSec = nowSec(),
             settings = settings,
+            settingsGroups = selection.settingsGroups,
             playlists = playlists,
             smartPlaylists = smart,
             playStats = stats,
             metadata = metadata,
+            metadataFields = selection.metadataFields,
         )
         writeText(destDocumentUri, json.encodeToString(LibraryBackup.serializer(), backup))
         InamiResult.Success(Unit)
     }
 
-    override suspend fun importBackup(srcDocumentUri: String): InamiResult<BackupResult> = io {
-        val text = readText(srcDocumentUri) ?: return@io InamiResult.Error(IllegalStateException("Cannot read backup"))
-        val backup = runCatching { json.decodeFromString(LibraryBackup.serializer(), text) }
-            .getOrElse { return@io InamiResult.Error(it) }
+    override suspend fun inspectBackup(srcDocumentUri: String): InamiResult<BackupPreview> = io {
+        val backup = readBackup(srcDocumentUri) ?: return@io InamiResult.Error(IllegalStateException("Cannot read backup"))
+        InamiResult.Success(
+            BackupPreview(
+                settingsGroups = availableSettingsGroups(backup),
+                playlists = backup.playlists.orEmpty().map { it.name },
+                smartPlaylists = backup.smartPlaylists.orEmpty().map { it.name },
+                hasStats = backup.playStats != null,
+                metadataFields = availableMetadataFields(backup),
+            ),
+        )
+    }
+
+    override suspend fun importBackup(
+        srcDocumentUri: String,
+        selection: BackupImportSelection,
+    ): InamiResult<BackupResult> = io {
+        val backup = readBackup(srcDocumentUri) ?: return@io InamiResult.Error(IllegalStateException("Cannot read backup"))
 
         var playlistsRestored = 0
-        var settingsRestored = false
+        var settingsGroupsRestored = 0
+        var statsRestored = 0
+        var metadataRestored = 0
 
-        backup.settings?.let { s ->
-            // Restore settings
-            settingsRepository.setNavMode(s.navMode)
-            settingsRepository.setThemeMode(s.themeMode)
-            settingsRepository.setThemePreset(s.themePresetId)
-            settingsRepository.setUseDynamicColor(s.useDynamicColor)
-            settingsRepository.setAmoledDark(s.amoledDark)
-            settingsRepository.setCustomSeedColor(s.customSeedColor)
-            settingsRepository.setUiPreset(s.uiPreset)
-            settingsRepository.setAppFont(s.appFont)
-            settingsRepository.setAnimationSpeed(s.animationSpeed)
-            settingsRepository.setVendorAnimationSpeed(s.vendorAnimationSpeed)
-            settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
-            settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
-            settingsRepository.setEnabledTabs(s.enabledTabs)
-            settingsRestored = true
+        backup.settings?.let { objectValue ->
+            val s = json.decodeFromJsonElement(AppSettings.serializer(), objectValue)
+            selection.settingsGroups.intersect(availableSettingsGroups(backup)).forEach { group ->
+                restoreSettingsGroup(group, s)
+                settingsGroupsRestored++
+            }
         }
 
-        backup.playlists?.forEach { pl ->
+        backup.playlists.orEmpty().forEachIndexed { index, pl ->
+            if (index !in selection.playlistIndexes) return@forEachIndexed
             val songIds = resolvePaths(pl.songPaths)
             val playlistId = playlistDao.insertPlaylist(
                 PlaylistEntity(name = pl.name, createdAtSec = nowSec(), isSmart = false),
             )
-            if (songIds.isNotEmpty()) {
-                playlistDao.insertMembers(
-                    songIds.mapIndexed { i, id ->
-                        PlaylistSongEntity(playlistId = playlistId, songId = id, position = i)
-                    },
-                )
-            }
+            if (songIds.isNotEmpty()) playlistDao.insertMembers(songIds.mapIndexed { i, id ->
+                PlaylistSongEntity(playlistId = playlistId, songId = id, position = i)
+            })
             playlistsRestored++
         }
 
-        backup.smartPlaylists?.forEach { sp ->
-            smartPlaylistDao.insert(SmartPlaylistEntity(name = sp.name, ruleSetJson = sp.ruleSetJson))
+        backup.smartPlaylists.orEmpty().forEachIndexed { index, sp ->
+            if (index in selection.smartPlaylistIndexes) {
+                smartPlaylistDao.insert(SmartPlaylistEntity(name = sp.name, ruleSetJson = sp.ruleSetJson))
+                playlistsRestored++
+            }
         }
 
-        // We could also restore metadata if we wanted, but the prompt only asked for backup option.
-        
-        InamiResult.Success(
-            BackupResult(
-                playlistsRestored = playlistsRestored,
-                settingsRestored = settingsRestored,
-            ),
+        if (selection.includeStats) {
+            val songs = songDao.observeAll().first()
+            val byUri = songs.associateBy { it.mediaUri }
+            val byTail = songs.associateBy { it.mediaUri.fileTail() }
+            backup.playStats.orEmpty().forEach { stat ->
+                val song = byUri[stat.songPath] ?: byTail[stat.songPath.fileTail()] ?: return@forEach
+                repeat(stat.playCount.coerceAtLeast(0)) { offset ->
+                    playStatsDao.record(
+                        PlayEventEntity(
+                            songId = song.id,
+                            playedAtSec = stat.lastPlayedSec - offset,
+                            msPlayed = song.durationMs,
+                            completed = true,
+                        ),
+                    )
+                }
+                statsRestored++
+            }
+        }
+
+        val selectedMetadata = selection.metadataFields.intersect(availableMetadataFields(backup))
+        if (selectedMetadata.isNotEmpty()) {
+            val songs = songDao.observeAll().first()
+            val byUri = songs.associateBy { it.mediaUri }
+            val byTail = songs.associateBy { it.mediaUri.fileTail() }
+            backup.metadata.orEmpty().forEach { item ->
+                val song = byUri[item.mediaUri] ?: byTail[item.mediaUri.fileTail()] ?: return@forEach
+                val old = metadataDao.get(song.id) ?: MetadataCacheEntity(songId = song.id)
+                metadataDao.upsert(old.merge(item, selectedMetadata))
+                metadataRestored++
+            }
+        }
+
+        InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored))
+    }
+
+    private suspend fun restoreSettingsGroup(group: BackupSettingsGroup, s: AppSettings) {
+        when (group) {
+            BackupSettingsGroup.APPEARANCE -> {
+                settingsRepository.setNavMode(s.navMode)
+                settingsRepository.setThemeMode(s.themeMode)
+                settingsRepository.setThemePreset(s.themePresetId)
+                settingsRepository.setUseDynamicColor(s.useDynamicColor)
+                settingsRepository.setAmoledDark(s.amoledDark)
+                settingsRepository.setCustomSeedColor(s.customSeedColor)
+                settingsRepository.setColorSource(s.colorSource)
+                settingsRepository.setLauncherIcon(s.launcherIconId)
+                settingsRepository.setAppDisplayNameOverride(s.appDisplayNameOverride)
+                settingsRepository.setUiPreset(s.uiPreset)
+                settingsRepository.setAppFont(s.appFont)
+                settingsRepository.setAnimationSpeed(s.animationSpeed)
+                settingsRepository.setVendorAnimationSpeed(s.vendorAnimationSpeed)
+                settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
+                settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
+                settingsRepository.setEnabledTabs(s.enabledTabs)
+            }
+            BackupSettingsGroup.PLAYER -> {
+                settingsRepository.setProgressBarStyle(s.progressBarStyle)
+                settingsRepository.setDefaultPlayerLayout(s.defaultPlayerLayout)
+                settingsRepository.setFluidProgressEnabled(s.fluidProgressEnabled)
+                settingsRepository.setNormalizationMode(s.normalizationMode)
+                settingsRepository.setPreAmpDb(s.preAmpDb)
+                settingsRepository.setSkipSilence(s.skipSilence)
+                settingsRepository.setPlayerCommentButtonEnabled(s.playerCommentButtonEnabled)
+                settingsRepository.setPlayerTopShowBack(s.playerTopShowBack)
+                settingsRepository.setPlayerTopShowSleepTimer(s.playerTopShowSleepTimer)
+                settingsRepository.setPlayerTopShowLyrics(s.playerTopShowLyrics)
+                settingsRepository.setPlayerTopShowQueue(s.playerTopShowQueue)
+                settingsRepository.setPlayerShowShuffle(s.playerShowShuffle)
+                settingsRepository.setPlayerShowRepeat(s.playerShowRepeat)
+                settingsRepository.setPlayerShowLike(s.playerShowLike)
+                settingsRepository.setPlayerShowShare(s.playerShowShare)
+                settingsRepository.setPlayerShowDownload(s.playerShowDownload)
+                settingsRepository.setPlayerShowLyrics(s.playerShowLyrics)
+                settingsRepository.setPlayerBottomPrefAutoArtworkFallback(s.playerBottomPrefAutoArtworkFallback)
+                settingsRepository.setSamsungShrinkCoverOnPause(s.samsungShrinkCoverOnPause)
+            }
+            BackupSettingsGroup.METADATA_AND_LYRICS -> {
+                settingsRepository.setAutoEnrichEnabled(s.autoEnrichEnabled)
+                settingsRepository.setMetadataEnricherOptions(s.metadataEnricherOptions)
+                settingsRepository.setFloatingLyricsEnabled(s.floatingLyricsEnabled)
+                settingsRepository.setLyricsSource(s.lyricsSource)
+            }
+            BackupSettingsGroup.CUSTOM_PROVIDERS ->
+                settingsRepository.setCustomMetadataProviders(s.customMetadataProviders)
+            BackupSettingsGroup.DOWNLOADS -> {
+                settingsRepository.setDownloadTreeUri(s.downloadTreeUri)
+                settingsRepository.setDefaultDownloadFormat(s.defaultDownloadFormat)
+                settingsRepository.setStreamLikeDownloadSource(s.streamLikeDownloadSource)
+                settingsRepository.setLegalDisclaimerAccepted(s.legalDisclaimerAccepted)
+            }
+            BackupSettingsGroup.SERVICES -> {
+                settingsRepository.setSoulseekSearchEnabled(s.soulseekSearchEnabled)
+                settingsRepository.setStreamingEnabled(s.streamingEnabled)
+                settingsRepository.setStrictYouTubeSearchEnabled(s.strictYouTubeSearchEnabled)
+                settingsRepository.setDeezerArtistSearchEnabled(s.deezerArtistSearchEnabled)
+                settingsRepository.setYtDlpEngineInfo(s.ytDlpVersion, s.ytDlpUpdatedAtMs)
+                settingsRepository.setSoulseekUsername(s.soulseekUsername)
+                settingsRepository.setScrobblingEnabled(s.scrobblingEnabled)
+            }
+        }
+    }
+
+    private fun readBackup(uri: String): LibraryBackup? = readText(uri)?.let { text ->
+        runCatching { json.decodeFromString(LibraryBackup.serializer(), text) }.getOrNull()
+    }
+
+    private fun availableSettingsGroups(backup: LibraryBackup): Set<BackupSettingsGroup> = when {
+        backup.settings == null -> emptySet()
+        backup.settingsGroups.isNotEmpty() -> backup.settingsGroups
+        else -> BackupSettingsGroup.entries.toSet() // schema v2 backups contained all settings
+    }
+
+    private fun availableMetadataFields(backup: LibraryBackup): Set<BackupMetadataField> = when {
+        backup.metadata == null -> emptySet()
+        backup.metadataFields.isNotEmpty() -> backup.metadataFields
+        else -> BackupMetadataField.entries.toSet() // schema v2 metadata was one indivisible category
+    }
+
+    private fun settingKeys(group: BackupSettingsGroup): Set<String> = when (group) {
+        BackupSettingsGroup.APPEARANCE -> setOf(
+            "navMode", "themeMode", "themePresetId", "useDynamicColor", "amoledDark",
+            "customSeedColor", "colorSource", "launcherIconId", "appDisplayNameOverride",
+            "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "cornerRadiusDp",
+            "tabIndicatorStyle", "enabledTabs",
+        )
+        BackupSettingsGroup.PLAYER -> setOf(
+            "progressBarStyle", "defaultPlayerLayout", "fluidProgressEnabled", "normalizationMode",
+            "preAmpDb", "skipSilence", "playerCommentButtonEnabled",
+            "playerTopShowBack", "playerTopShowSleepTimer", "playerTopShowLyrics", "playerTopShowQueue",
+            "playerShowShuffle", "playerShowRepeat", "playerShowLike", "playerShowShare",
+            "playerShowDownload", "playerShowLyrics", "playerBottomPrefAutoArtworkFallback",
+            "samsungShrinkCoverOnPause",
+        )
+        BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
+            "autoEnrichEnabled", "metadataEnricherOptions",
+            "floatingLyricsEnabled", "lyricsSource",
+        )
+        BackupSettingsGroup.CUSTOM_PROVIDERS -> setOf("customMetadataProviders")
+        BackupSettingsGroup.DOWNLOADS -> setOf(
+            "downloadTreeUri", "defaultDownloadFormat", "streamLikeDownloadSource",
+            "legalDisclaimerAccepted",
+        )
+        BackupSettingsGroup.SERVICES -> setOf(
+            "soulseekSearchEnabled", "streamingEnabled", "strictYouTubeSearchEnabled",
+            "deezerArtistSearchEnabled", "ytDlpVersion", "ytDlpUpdatedAtMs", "soulseekUsername",
+            "scrobblingEnabled",
         )
     }
+
+    private fun MetadataCacheEntity.merge(
+        item: BackupMetadata,
+        fields: Set<BackupMetadataField>,
+    ): MetadataCacheEntity = copy(
+        title = if (BackupMetadataField.TAGS in fields) item.title else title,
+        artist = if (BackupMetadataField.TAGS in fields) item.artist else artist,
+        album = if (BackupMetadataField.TAGS in fields) item.album else album,
+        releaseDate = if (BackupMetadataField.TAGS in fields) item.releaseDate else releaseDate,
+        genres = if (BackupMetadataField.TAGS in fields) item.genres.orEmpty() else genres,
+        sources = if (BackupMetadataField.TAGS in fields) item.sources.orEmpty() else sources,
+        artworkUrl = if (BackupMetadataField.ORIGINAL_COVER_URLS in fields) item.artworkUrl else artworkUrl,
+        lyrics = if (BackupMetadataField.LYRICS in fields) item.lyrics else lyrics,
+        lyricsOrigin = if (BackupMetadataField.LYRICS in fields) item.lyricsOrigin else lyricsOrigin,
+        artistMbid = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistMbid else artistMbid,
+        artistCountry = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistCountry else artistCountry,
+        artistImageUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistImageUrl else artistImageUrl,
+        artistImageSource = if (BackupMetadataField.ARTIST_DETAILS in fields) item.artistImageSource else artistImageSource,
+        wikidataId = if (BackupMetadataField.ARTIST_DETAILS in fields) item.wikidataId else wikidataId,
+        tumblrUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.tumblrUrl else tumblrUrl,
+        bandcampUrl = if (BackupMetadataField.ARTIST_DETAILS in fields) item.bandcampUrl else bandcampUrl,
+        listeners = if (BackupMetadataField.LISTENERS_AND_POPULARITY in fields) item.listeners else listeners,
+        popularity = if (BackupMetadataField.LISTENERS_AND_POPULARITY in fields) item.popularity else popularity,
+        trackSmallInfo = if (BackupMetadataField.TRACK_INFO in fields) item.trackSmallInfo else trackSmallInfo,
+        trackBigInfo = if (BackupMetadataField.TRACK_INFO in fields) item.trackBigInfo else trackBigInfo,
+        notes = if (BackupMetadataField.TRACK_INFO in fields) item.notes.orEmpty() else notes,
+        normalTrackDurationMs = if (BackupMetadataField.TRACK_INFO in fields) item.normalTrackDurationMs else normalTrackDurationMs,
+        commentsJson = if (BackupMetadataField.COMMENTS in fields) item.commentsJson else commentsJson,
+        fetchedAtEpochMs = nowSec() * 1000L,
+        enriched = true,
+    )
 
     // --- Path resolution + SAF I/O -----------------------------------------------------------
 

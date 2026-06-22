@@ -23,6 +23,8 @@ import com.tanos.inami.data.metadata.fetchers.ArtistImage
 import com.tanos.inami.data.metadata.fetchers.ArtistRelations
 import com.tanos.inami.data.metadata.fetchers.GenresOutcome
 import com.tanos.inami.data.metadata.fetchers.TrackInfo
+import com.tanos.inami.data.metadata.fetchers.CustomMetadataProviderFetcher
+import com.tanos.inami.data.metadata.fetchers.CustomProviderResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -33,6 +35,8 @@ import com.tanos.inami.network.ArtistSearchService
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.CustomProviderCategory
 
 class MetadataFetcher(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -56,9 +60,17 @@ class MetadataFetcher(
         newPipe = RealNewPipeCommentGateway(NewPipeCommentsClient(client)),
         lastFm = LastFmCommentGateway(lastFmCommentsFetcher::fetchSongCommentsResult),
     )
+    private val customProviderFetcher = CustomMetadataProviderFetcher(http)
 
     fun cancelActiveRequests() {
         http.cancelActiveRequests()
+    }
+
+    suspend fun testCustomProvider(
+        provider: CustomMetadataProvider,
+        input: MetadataInput,
+    ): CustomProviderResult = withContext(Dispatchers.IO) {
+        customProviderFetcher.fetch(provider, input)
     }
 
     suspend fun fetchSongComments(
@@ -113,6 +125,7 @@ class MetadataFetcher(
         input: MetadataInput,
         existing: MetadataResult? = null,
         options: Set<MetadataEnricherOption> = MetadataEnricherOption.entries.toSet(),
+        customProviders: List<CustomMetadataProvider> = emptyList(),
         onProgress: (String) -> Unit = {},
     ): MetadataResult = withContext(Dispatchers.IO) {
         val httpCheckpoint = http.checkpoint()
@@ -329,6 +342,7 @@ class MetadataFetcher(
         onProgress("Finalizing metadata...")
 
         val hasGenreOption = MetadataEnricherOption.TAGS_LAST_FM in options || MetadataEnricherOption.TAGS_ITUNES in options
+        var resolvedGenres = parallel.genres.genres
         if (hasGenreOption) {
             notes += parallel.genres.notes
             if (parallel.genres.genres.isNotEmpty()) {
@@ -337,7 +351,7 @@ class MetadataFetcher(
             }
         }
 
-        val artworkUrl = parallel.artwork.imageUrl
+        var artworkUrl = parallel.artwork.imageUrl
         val hasArtworkOption = MetadataEnricherOption.COVERS_ITUNES in options || MetadataEnricherOption.COVERS_BANDCAMP in options
         if (hasArtworkOption) {
             parallel.artwork.source?.let {
@@ -350,7 +364,7 @@ class MetadataFetcher(
         }
 
         val hasLyricsOption = options.any { it.name.startsWith("LYRICS_") }
-        val lyrics = parallel.lyrics.lyrics?.also {
+        var lyrics = parallel.lyrics.lyrics?.also {
             if (hasLyricsOption) {
                 sources += "Lyrics (${parallel.lyrics.providers.joinToString()})"
             }
@@ -379,7 +393,7 @@ class MetadataFetcher(
             sources += "MusicBrainz artist relations"
         }
 
-        val artistImage = if (!existing?.artistImageUrl.isNullOrBlank()) {
+        var artistImage = if (!existing?.artistImageUrl.isNullOrBlank()) {
             ArtistImage(existing.artistImageUrl, "Existing cache", null)
         } else if (MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA !in options &&
             MetadataEnricherOption.ARTIST_IMAGES_DEEZER !in options
@@ -404,7 +418,9 @@ class MetadataFetcher(
         }
 
         val commentsOutcome = parallel.comments
-        val comments = commentsOutcome.comments
+        var comments = commentsOutcome.comments
+        var commentGroups = commentsOutcome.providerComments
+        var commentsFetchCompleted = commentsOutcome.completed
         val hasCommentOption = options.any { it.name.startsWith("COMMENTS_") }
         if (commentsOutcome.completed && hasCommentOption) {
             if (commentsOutcome.attempts.isEmpty()) {
@@ -412,6 +428,46 @@ class MetadataFetcher(
             } else {
                 sources += commentsOutcome.attempts.filter { it.worked }.map { it.service }
             }
+        }
+
+        val customOutcomes = customProviders.filter { it.enabled }.map { provider ->
+            customProviderFetcher.fetch(
+                provider,
+                MetadataInput(
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationMs = input.durationMs,
+                    sourceUrl = input.sourceUrl,
+                ),
+            )
+        }
+        customOutcomes.filter { it.worked }.forEach { outcome ->
+            outcome.title?.let { title = it }
+            outcome.artist?.let { artist = it }
+            outcome.album?.let { album = it }
+            outcome.releaseDate?.let { releaseDate = it }
+            if (outcome.genres.isNotEmpty()) resolvedGenres = outcome.genres
+            outcome.artworkUrl?.let { artworkUrl = it }
+            outcome.artistImageUrl?.let {
+                artistImage = ArtistImage(it, outcome.provider.name, null)
+            }
+            outcome.lyrics?.let { lyrics = it }
+            if (outcome.comments.isNotEmpty()) {
+                comments = (comments + outcome.comments).distinctBy { comment ->
+                    Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+                }
+                val customComments = (commentGroups[CommentProvider.CUSTOM].orEmpty() + outcome.comments)
+                    .distinctBy { comment ->
+                        Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+                    }
+                commentGroups = commentGroups + (CommentProvider.CUSTOM to customComments)
+                commentsFetchCompleted = true
+            }
+            sources += "Custom provider (${outcome.provider.name})"
+        }
+        customOutcomes.filterNot { it.worked }.forEach { outcome ->
+            notes += "Custom provider ${outcome.provider.name}: ${outcome.error ?: "no usable data"}"
         }
 
         val artistCountry = existing?.artistCountry ?: if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options) {
@@ -443,7 +499,9 @@ class MetadataFetcher(
             if (parallel.genres.genres.isEmpty() && retryableServices.any { it.field == "genres" }) add("genres")
             if (artistImage.imageUrl == null && retryableServices.any { it.field == "artist image" }) add("artist image")
             if (listeners == null && retryableServices.any { it.field == "listeners" }) add("listeners")
-            if (hasCommentOption && !commentsOutcome.completed) add("comments")
+            if ((hasCommentOption || customProviders.any { it.enabled && it.category == CustomProviderCategory.COMMENTS }) &&
+                !commentsFetchCompleted
+            ) add("comments")
         }
         val sourceAttempts = buildList {
             val commentServices = commentsOutcome.attempts.mapTo(mutableSetOf()) { it.service }
@@ -458,6 +516,15 @@ class MetadataFetcher(
             commentsOutcome.attempts.forEach { attempt ->
                 add(MetadataSourceAttempt(attempt.service, attempt.worked, attempt.detail))
             }
+            customOutcomes.forEach { outcome ->
+                add(
+                    MetadataSourceAttempt(
+                        service = "Custom: ${outcome.provider.name}",
+                        worked = outcome.worked,
+                        detail = outcome.error ?: "worked",
+                    ),
+                )
+            }
         }
 
         val popularity: Double? = listeners?.takeIf { it > 1 }?.let { it.toDouble() / 1000.0 }
@@ -469,7 +536,7 @@ class MetadataFetcher(
             artworkUrl = artworkUrl,
             lyrics = lyrics?.unescapeHtml(),
             releaseDate = releaseDate,
-            genres = parallel.genres.genres.map { it.unescapeHtml() }.distinct(),
+            genres = resolvedGenres.map { it.unescapeHtml() }.distinct(),
             artistMbid = when {
                 saveMusicBrainzTags -> relations.mbid ?: lastFmMbid ?: existing?.artistMbid
                 hasLastFmTags -> lastFmMbid ?: existing?.artistMbid
@@ -488,8 +555,8 @@ class MetadataFetcher(
             tumblrUrl = if (saveMusicBrainzTags) relations.tumblrUrl else existing?.tumblrUrl,
             bandcampUrl = if (saveMusicBrainzTags) relations.bandcampUrl else existing?.bandcampUrl,
             comments = comments,
-            commentsFetchCompleted = commentsOutcome.completed,
-            commentGroups = commentsOutcome.providerComments,
+            commentsFetchCompleted = commentsFetchCompleted,
+            commentGroups = commentGroups,
             normalTrackDurationMs = normalTrackDurationMs,
             missingFields = missingFields,
             sourceAttempts = sourceAttempts,

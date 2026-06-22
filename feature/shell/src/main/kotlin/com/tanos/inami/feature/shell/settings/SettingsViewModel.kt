@@ -9,6 +9,10 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.BackupCatalog
+import com.tanos.inami.data.BackupExportSelection
+import com.tanos.inami.data.BackupImportSelection
+import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
@@ -16,6 +20,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
@@ -75,6 +80,8 @@ class SettingsViewModel @Inject constructor(
 
     private val _showBackupSheet = MutableStateFlow(false)
     val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
+    private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
+    val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -190,6 +197,8 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerShowDownload(enabled) }
     fun setPlayerShowLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowLyrics(enabled) }
+    fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerBottomPrefAutoArtworkFallback(enabled) }
     fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
 
@@ -225,6 +234,7 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setPlayerShowRepeat(options.showRepeat)
         settingsRepository.setPlayerShowLike(options.showLike)
         settingsRepository.setPlayerCommentButtonEnabled(options.showComments)
+        settingsRepository.setPlayerBottomPrefAutoArtworkFallback(options.showBottomPrefAutoArtworkFallback)
     }
     fun setFluidProgressEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFluidProgressEnabled(enabled) }
@@ -318,6 +328,9 @@ class SettingsViewModel @Inject constructor(
     fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
 
+    fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
+        launchUpdate { settingsRepository.setCustomMetadataProviders(providers) }
+
     fun confirmEnrichment() {
         _showEnrichModal.value = false
         metadataRepository.triggerEnrichment()
@@ -382,28 +395,27 @@ class SettingsViewModel @Inject constructor(
 
     fun openBackupSheet() {
         _showBackupSheet.value = true
+        _backupUiState.value = BackupUiState.LoadingExport
+        viewModelScope.launch {
+            _backupUiState.value = BackupUiState.Export(syncRepository.backupCatalog())
+        }
     }
 
     fun dismissBackupSheet() {
         _showBackupSheet.value = false
+        _backupUiState.value = BackupUiState.Idle
     }
 
     fun exportBackup(
         destDocumentUri: String,
-        includeSettings: Boolean,
-        includePlaylists: Boolean,
-        includeStats: Boolean,
-        includeMetadata: Boolean,
+        selection: BackupExportSelection,
     ) {
         viewModelScope.launch {
             _showBackupSheet.value = false
             _userMessage.value = when (
                 val result = syncRepository.exportBackup(
                     destDocumentUri = destDocumentUri,
-                    includeSettings = includeSettings,
-                    includePlaylists = includePlaylists,
-                    includeStats = includeStats,
-                    includeMetadata = includeMetadata,
+                    selection = selection,
                 )
             ) {
                 is InamiResult.Success -> "Library backup exported"
@@ -413,15 +425,32 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Import a previously-exported JSON backup from the SAF document the user picked. */
-    fun importBackup(srcDocumentUri: String) {
+    fun inspectBackup(srcDocumentUri: String) {
+        _showBackupSheet.value = true
+        _backupUiState.value = BackupUiState.LoadingImport
         viewModelScope.launch {
-            _userMessage.value = when (val result = syncRepository.importBackup(srcDocumentUri)) {
+            when (val result = syncRepository.inspectBackup(srcDocumentUri)) {
+                is InamiResult.Success -> _backupUiState.value = BackupUiState.Import(srcDocumentUri, result.data)
+                is InamiResult.Error -> {
+                    _showBackupSheet.value = false
+                    _backupUiState.value = BackupUiState.Idle
+                    _userMessage.value = "Cannot inspect backup: ${result.throwable.message ?: "unknown error"}"
+                }
+                InamiResult.Loading -> Unit
+            }
+        }
+    }
+
+    fun importBackup(srcDocumentUri: String, selection: BackupImportSelection) {
+        viewModelScope.launch {
+            _showBackupSheet.value = false
+            _backupUiState.value = BackupUiState.Idle
+            _userMessage.value = when (val result = syncRepository.importBackup(srcDocumentUri, selection)) {
                 is InamiResult.Success -> {
                     val r = result.data
                     buildString {
                         append("Import successful. ")
-                        if (r.settingsRestored) append("Settings restored. ")
+                        if (r.settingsGroupsRestored > 0) append("${r.settingsGroupsRestored} setting group(s) restored. ")
                         if (r.playlistsRestored > 0) append("${r.playlistsRestored} playlist(s) restored. ")
                         if (r.statsRestored > 0) append("${r.statsRestored} stats restored. ")
                         if (r.metadataRestored > 0) append("${r.metadataRestored} metadata items restored. ")
@@ -447,6 +476,14 @@ sealed interface LyricsExportUiState {
     data object Exporting : LyricsExportUiState
     data class Success(val message: String) : LyricsExportUiState
     data class Failed(val message: String) : LyricsExportUiState
+}
+
+sealed interface BackupUiState {
+    data object Idle : BackupUiState
+    data object LoadingExport : BackupUiState
+    data object LoadingImport : BackupUiState
+    data class Export(val catalog: BackupCatalog) : BackupUiState
+    data class Import(val uri: String, val preview: BackupPreview) : BackupUiState
 }
 
 data class SoulseekSettingsUiState(

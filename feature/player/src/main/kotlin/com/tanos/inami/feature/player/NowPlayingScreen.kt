@@ -148,7 +148,7 @@ fun NowPlayingScreen(
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
-    lyricsAvailable: Boolean = rememberLyricsAvailable(),
+    lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = state.currentSong?.id),
     currentLyric: String? = rememberCurrentLyricLine(),
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
@@ -159,9 +159,28 @@ fun NowPlayingScreen(
     showShuffle: Boolean = true,
     showRepeat: Boolean = true,
     showLike: Boolean = true,
+    autoArtworkFallback: Boolean = true,
 ) {
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
-    var showLyrics by rememberSaveable(defaultPlayerLayout) { mutableStateOf(bottomPrefLayout) }
+    val currentSongId = state.currentSong?.id
+    var showLyrics by rememberSaveable(
+        defaultPlayerLayout,
+        currentSongId,
+        lyricsAvailable,
+        autoArtworkFallback,
+    ) {
+        mutableStateOf(
+            if (bottomPrefLayout) {
+                if (autoArtworkFallback) {
+                    lyricsAvailable
+                } else {
+                    true
+                }
+            } else {
+                false
+            }
+        )
+    }
     BackHandler(enabled = showLyrics && !bottomPrefLayout) { showLyrics = false }
     val context = LocalContext.current
     LaunchedEffect(findingDownloadSources) {
@@ -413,7 +432,10 @@ fun NowPlayingScreen(
                     if (showShuffle) IconButton(onClick = onToggleShuffle) {
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
-                    if (showLyricsAction) IconButton(onClick = { showLyrics = true }) {
+                    if (showLyricsAction) IconButton(
+                        onClick = { if (lyricsAvailable) showLyrics = true },
+                        enabled = lyricsAvailable,
+                    ) {
                         Icon(Icons.Filled.Lyrics, contentDescription = "Lyrics")
                     }
                     if (showSleepTimer) IconButton(onClick = onOpenSleepTimer) {

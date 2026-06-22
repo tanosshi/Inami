@@ -1,29 +1,94 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.model.AppSettings
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 interface SyncRepository {
     suspend fun exportPlaylistM3u(playlistId: Long, destDocumentUri: String): InamiResult<Unit>
-
     suspend fun importPlaylistM3u(srcDocumentUri: String, playlistName: String): InamiResult<Long>
+
+    suspend fun backupCatalog(): BackupCatalog
 
     suspend fun exportBackup(
         destDocumentUri: String,
-        includeSettings: Boolean = true,
-        includePlaylists: Boolean = true,
-        includeStats: Boolean = true,
-        includeMetadata: Boolean = false,
+        selection: BackupExportSelection,
     ): InamiResult<Unit>
 
-    suspend fun importBackup(srcDocumentUri: String): InamiResult<BackupResult>
+    suspend fun inspectBackup(srcDocumentUri: String): InamiResult<BackupPreview>
+
+    suspend fun importBackup(
+        srcDocumentUri: String,
+        selection: BackupImportSelection,
+    ): InamiResult<BackupResult>
 }
+
+@Serializable
+enum class BackupSettingsGroup {
+    APPEARANCE, PLAYER, METADATA_AND_LYRICS, CUSTOM_PROVIDERS, DOWNLOADS, SERVICES;
+
+    val label: String get() = when (this) {
+        APPEARANCE -> "Appearance & navigation"
+        PLAYER -> "Playback & player controls"
+        METADATA_AND_LYRICS -> "Metadata & lyrics"
+        CUSTOM_PROVIDERS -> "Custom metadata providers"
+        DOWNLOADS -> "Downloads"
+        SERVICES -> "Streaming & services"
+    }
+}
+
+@Serializable
+enum class BackupMetadataField {
+    LYRICS, ORIGINAL_COVER_URLS, TAGS, ARTIST_DETAILS, LISTENERS_AND_POPULARITY,
+    TRACK_INFO, COMMENTS;
+
+    val label: String get() = when (this) {
+        LYRICS -> "Lyrics"
+        ORIGINAL_COVER_URLS -> "Original cover URLs"
+        TAGS -> "Titles, albums, dates & genres"
+        ARTIST_DETAILS -> "Artist details & links"
+        LISTENERS_AND_POPULARITY -> "Listeners & popularity"
+        TRACK_INFO -> "Track information"
+        COMMENTS -> "Cached comments"
+    }
+}
+
+data class BackupCatalog(
+    val playlists: List<BackupCatalogItem>,
+    val smartPlaylists: List<BackupCatalogItem>,
+    val hasCustomProviders: Boolean,
+)
+
+data class BackupCatalogItem(val id: Long, val name: String)
+
+data class BackupExportSelection(
+    val settingsGroups: Set<BackupSettingsGroup> = BackupSettingsGroup.entries.toSet(),
+    val playlistIds: Set<Long> = emptySet(),
+    val smartPlaylistIds: Set<Long> = emptySet(),
+    val includeStats: Boolean = true,
+    val metadataFields: Set<BackupMetadataField> = emptySet(),
+)
+
+data class BackupImportSelection(
+    val settingsGroups: Set<BackupSettingsGroup> = emptySet(),
+    val playlistIndexes: Set<Int> = emptySet(),
+    val smartPlaylistIndexes: Set<Int> = emptySet(),
+    val includeStats: Boolean = false,
+    val metadataFields: Set<BackupMetadataField> = emptySet(),
+)
+
+data class BackupPreview(
+    val settingsGroups: Set<BackupSettingsGroup>,
+    val playlists: List<String>,
+    val smartPlaylists: List<String>,
+    val hasStats: Boolean,
+    val metadataFields: Set<BackupMetadataField>,
+)
 
 @Serializable
 data class BackupResult(
     val playlistsRestored: Int = 0,
-    val settingsRestored: Boolean = false,
+    val settingsGroupsRestored: Int = 0,
     val statsRestored: Int = 0,
     val metadataRestored: Int = 0,
 )
@@ -32,15 +97,15 @@ data class BackupResult(
 data class LibraryBackup(
     val schemaVersion: Int = SCHEMA_VERSION,
     val exportedAtSec: Long,
-    val settings: AppSettings? = null,
+    val settings: JsonObject? = null,
+    val settingsGroups: Set<BackupSettingsGroup> = emptySet(),
     val playlists: List<BackupPlaylist>? = null,
     val smartPlaylists: List<BackupSmartPlaylist>? = null,
     val playStats: List<BackupPlayStat>? = null,
     val metadata: List<BackupMetadata>? = null,
+    val metadataFields: Set<BackupMetadataField> = emptySet(),
 ) {
-    companion object {
-        const val SCHEMA_VERSION = 2
-    }
+    companion object { const val SCHEMA_VERSION = 3 }
 }
 
 @Serializable
@@ -61,9 +126,21 @@ data class BackupMetadata(
     val artworkUrl: String? = null,
     val lyrics: String? = null,
     val releaseDate: String? = null,
-    val genres: String = "",
+    val genres: String? = null,
     val artistMbid: String? = null,
     val artistCountry: String? = null,
-    val sources: String = "",
-    val enriched: Boolean = true,
+    val sources: String? = null,
+    val listeners: Long? = null,
+    val popularity: Double? = null,
+    val trackSmallInfo: String? = null,
+    val trackBigInfo: String? = null,
+    val artistImageUrl: String? = null,
+    val artistImageSource: String? = null,
+    val wikidataId: String? = null,
+    val tumblrUrl: String? = null,
+    val bandcampUrl: String? = null,
+    val notes: String? = null,
+    val commentsJson: String? = null,
+    val normalTrackDurationMs: Long? = null,
+    val lyricsOrigin: String? = null,
 )

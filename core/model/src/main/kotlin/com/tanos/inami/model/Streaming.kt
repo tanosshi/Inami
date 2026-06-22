@@ -26,6 +26,12 @@ data class RemoteArtist(
     val imageUrl: String? = null,
 )
 
+data class CatalogTrack(
+    val title: String,
+    val artist: String,
+    val trackNumber: Int = 0,
+)
+
 data class StreamResult(
     val url: String,
     val mimeType: String? = null,

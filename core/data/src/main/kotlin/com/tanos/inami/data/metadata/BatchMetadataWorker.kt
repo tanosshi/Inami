@@ -46,7 +46,8 @@ class BatchMetadataWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         if (!settings.observeAutoEnrichEnabled().first()) return Result.success()
         val options = settings.observeOptions().first()
-        if (options.isEmpty()) return Result.success()
+        val hasCustomProviders = settings.observeCustomProviders().first().any { it.enabled }
+        if (options.isEmpty() && !hasCustomProviders) return Result.success()
 
         ensureChannels()
         setForeground(foregroundInfo("Preparing your library", "Metadata enrichment is starting", 0, 0))

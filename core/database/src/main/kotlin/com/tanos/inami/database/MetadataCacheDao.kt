@@ -22,6 +22,9 @@ interface MetadataCacheDao {
     @Query("UPDATE metadata_cache SET enriched = 0 WHERE songId IN (:songIds)")
     suspend fun markNeedsEnrichment(songIds: List<Long>)
 
+    @Query("UPDATE metadata_cache SET enriched = 0")
+    suspend fun markAllNeedsEnrichment()
+
     @Query(
         """
         SELECT s.id FROM songs s
@@ -86,7 +89,47 @@ interface MetadataCacheDao {
         """,
     )
     suspend fun cachedLyricsForExport(): List<CachedLyricsExportRow>
+
+    @Query(
+        """
+        SELECT s.mediaUri AS mediaUri, m.*
+        FROM metadata_cache m
+        INNER JOIN songs s ON s.id = m.songId
+        WHERE s.isDeleted = 0
+        """,
+    )
+    suspend fun allForBackup(): List<MetadataBackupRow>
 }
+
+data class MetadataBackupRow(
+    val mediaUri: String,
+    val songId: Long,
+    val title: String?,
+    val artist: String?,
+    val album: String?,
+    val artworkUrl: String?,
+    val lyrics: String?,
+    val releaseDate: String?,
+    val genres: String,
+    val artistMbid: String?,
+    val artistCountry: String?,
+    val sources: String,
+    val fetchedAtEpochMs: Long,
+    val enriched: Boolean,
+    val listeners: Long?,
+    val popularity: Double?,
+    val trackSmallInfo: String?,
+    val trackBigInfo: String?,
+    val artistImageUrl: String?,
+    val artistImageSource: String?,
+    val wikidataId: String?,
+    val tumblrUrl: String?,
+    val bandcampUrl: String?,
+    val notes: String,
+    val commentsJson: String?,
+    val normalTrackDurationMs: Long?,
+    val lyricsOrigin: String?,
+)
 
 data class CachedLyricsExportRow(
     val songId: Long,
