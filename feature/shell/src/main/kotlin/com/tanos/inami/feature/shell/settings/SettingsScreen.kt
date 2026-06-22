@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -103,6 +104,7 @@ import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupSettingsGroup
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
@@ -135,6 +137,7 @@ fun SettingsRoute(
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
+    onOpenFloatingLyricsCustomizer: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -199,6 +202,26 @@ fun SettingsRoute(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
 
+    var showOverlayPermissionDialog by remember { mutableStateOf(false) }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (OverlayPermission.canDrawOverlays(context)) {
+            viewModel.setFloatingLyricsEnabled(true)
+        }
+    }
+    val onFloatingLyricsToggle: (Boolean) -> Unit = { enabled ->
+        if (enabled) {
+            if (OverlayPermission.canDrawOverlays(context)) {
+                viewModel.setFloatingLyricsEnabled(true)
+            } else {
+                showOverlayPermissionDialog = true
+            }
+        } else {
+            viewModel.setFloatingLyricsEnabled(false)
+        }
+    }
+
     LaunchedEffect(userMessage) {
         userMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -251,7 +274,8 @@ fun SettingsRoute(
             onSoulseekLogin = viewModel::loginSoulseek,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = profileViewModel::signOut,
-            onFloatingLyricsChange = viewModel::setFloatingLyricsEnabled,
+            onFloatingLyricsChange = onFloatingLyricsToggle,
+            onOpenFloatingLyricsCustomizer = onOpenFloatingLyricsCustomizer,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
@@ -273,6 +297,33 @@ fun SettingsRoute(
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
             onExportBackup = viewModel::openBackupSheet,
             onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
+        )
+    }
+
+    if (showOverlayPermissionDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverlayPermissionDialog = false },
+            title = { Text("Show lyrics over other apps") },
+            text = {
+                Text(
+                    "Floating lyrics draw a small overlay window on top of whatever you are doing. " +
+                        "Android requires the \"Display over other apps\" permission for this. " +
+                        "Tap Allow to open the system settings and grant it.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showOverlayPermissionDialog = false
+                        overlayPermissionLauncher.launch(
+                            OverlayPermission.overlaySettingsIntent(context),
+                        )
+                    },
+                ) { Text("Allow") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOverlayPermissionDialog = false }) { Text("Cancel") }
+            },
         )
     }
 
@@ -555,6 +606,7 @@ fun SettingsScreen(
     onConnectLastFm: () -> Unit = {},
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
+    onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
@@ -849,6 +901,31 @@ fun SettingsScreen(
                 checked = settings.floatingLyricsEnabled,
                 onCheckedChange = onFloatingLyricsChange,
             )
+            if (settings.floatingLyricsEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenFloatingLyricsCustomizer() }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Customize floating lyric", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Background, font, colors, size, radius, padding, lock, line count",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
@@ -1171,7 +1248,7 @@ private fun ExportStatus(
 }
 
 @Composable
-private fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
+internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val options = AppFont.entries.filterNot { it == AppFont.DEFAULT_SANS }
     Row(
@@ -1304,7 +1381,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -1848,7 +1925,7 @@ private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> 
 }
 
 @Composable
-private fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
+internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RgbSliderBox(selected = selected, onSelect = onSelect)
         Row(

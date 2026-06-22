@@ -65,6 +65,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
         store.edit { it.setCustomMetadataProviders(providers) }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
+    override suspend fun setFloatingLyricsBgColor(color: Long?) = store.edit { it.setFloatingLyricsBgColor(color) }
+    override suspend fun setFloatingLyricsTextColor(color: Long?) = store.edit { it.setFloatingLyricsTextColor(color) }
+    override suspend fun setFloatingLyricsFont(font: AppFont) = store.edit { it.setFloatingLyricsFont(font) }
+    override suspend fun setFloatingLyricsFontSizeSp(sp: Int) = store.edit { it.setFloatingLyricsFontSizeSp(sp) }
+    override suspend fun setFloatingLyricsCornerRadiusDp(dp: Int) = store.edit { it.setFloatingLyricsCornerRadiusDp(dp) }
+    override suspend fun setFloatingLyricsPaddingDp(dp: Int) = store.edit { it.setFloatingLyricsPaddingDp(dp) }
+    override suspend fun setFloatingLyricsLocked(locked: Boolean) = store.edit { it.setFloatingLyricsLocked(locked) }
+    override suspend fun setFloatingLyricsLineCount(count: Int) = store.edit { it.setFloatingLyricsLineCount(count) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }

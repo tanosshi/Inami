@@ -301,6 +301,30 @@ class SettingsViewModel @Inject constructor(
     fun setFloatingLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsEnabled(enabled) }
 
+    fun setFloatingLyricsBgColor(color: Long?) =
+        launchUpdate { settingsRepository.setFloatingLyricsBgColor(color) }
+
+    fun setFloatingLyricsTextColor(color: Long?) =
+        launchUpdate { settingsRepository.setFloatingLyricsTextColor(color) }
+
+    fun setFloatingLyricsFont(font: AppFont) =
+        launchUpdate { settingsRepository.setFloatingLyricsFont(font) }
+
+    fun setFloatingLyricsFontSizeSp(sp: Int) =
+        launchUpdate { settingsRepository.setFloatingLyricsFontSizeSp(sp) }
+
+    fun setFloatingLyricsCornerRadiusDp(dp: Int) =
+        launchUpdate { settingsRepository.setFloatingLyricsCornerRadiusDp(dp) }
+
+    fun setFloatingLyricsPaddingDp(dp: Int) =
+        launchUpdate { settingsRepository.setFloatingLyricsPaddingDp(dp) }
+
+    fun setFloatingLyricsLocked(locked: Boolean) =
+        launchUpdate { settingsRepository.setFloatingLyricsLocked(locked) }
+
+    fun setFloatingLyricsLineCount(count: Int) =
+        launchUpdate { settingsRepository.setFloatingLyricsLineCount(count) }
+
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }
 

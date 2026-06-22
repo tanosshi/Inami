@@ -144,23 +144,24 @@ private val SamsungFamily = FontFamily(
     Font(R.font.variable_one_ui_sans, FontWeight.Normal),
 )
 
-private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): Typography {
-    val family = when (font) {
-        AppFont.SYSTEM -> FontFamily.Default
-        AppFont.DEFAULT_SANS -> FontFamily.SansSerif
-        AppFont.GOOGLE_SANS -> GoogleSansFamily
-        AppFont.SPOTIFY_AVENIR_NEXT -> AvenirNextFamily
-        AppFont.SPOTIFY_CIRCULAR -> CircularFamily
-        AppFont.YOUTUBE_ROBOTO -> YouTubeFamily
-        AppFont.SAMSUNG_SANS -> SamsungFamily
-        AppFont.AUTO -> when (uiPreset) {
-            UiPreset.SPOTIFY -> CircularFamily
-            UiPreset.YOUTUBE_MUSIC -> YouTubeFamily
-            UiPreset.SAMSUNG_MUSIC -> SamsungFamily
-            UiPreset.DEFAULT -> FontFamily.Default
-        }
+fun appFontFamily(font: AppFont, uiPreset: UiPreset = UiPreset.DEFAULT): FontFamily = when (font) {
+    AppFont.SYSTEM -> FontFamily.Default
+    AppFont.DEFAULT_SANS -> FontFamily.SansSerif
+    AppFont.GOOGLE_SANS -> GoogleSansFamily
+    AppFont.SPOTIFY_AVENIR_NEXT -> AvenirNextFamily
+    AppFont.SPOTIFY_CIRCULAR -> CircularFamily
+    AppFont.YOUTUBE_ROBOTO -> YouTubeFamily
+    AppFont.SAMSUNG_SANS -> SamsungFamily
+    AppFont.AUTO -> when (uiPreset) {
+        UiPreset.SPOTIFY -> CircularFamily
+        UiPreset.YOUTUBE_MUSIC -> YouTubeFamily
+        UiPreset.SAMSUNG_MUSIC -> SamsungFamily
+        UiPreset.DEFAULT -> FontFamily.Default
     }
-    return base.withFontFamily(family)
+}
+
+private fun typographyFor(font: AppFont, uiPreset: UiPreset, base: Typography): Typography {
+    return base.withFontFamily(appFontFamily(font, uiPreset))
 }
 
 private fun Typography.withFontFamily(family: FontFamily) = copy(
