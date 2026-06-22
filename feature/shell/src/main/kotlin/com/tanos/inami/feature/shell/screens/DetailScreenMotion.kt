@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
@@ -40,6 +41,32 @@ internal fun DetailScreenEntrance(
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 initialOffsetY = { it / 18 },
             ),
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun SettingsStyleScreenEntrance(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        visible = true
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier.fillMaxSize(),
+        enter = fadeIn(
+            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            initialAlpha = 0.6f,
+        ) + scaleIn(
+            initialScale = 0.992f,
+            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+        ),
     ) {
         content()
     }

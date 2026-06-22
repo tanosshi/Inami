@@ -8,6 +8,9 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.RemoteTrack
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,23 +33,45 @@ class AlbumMissingViewModel @Inject constructor(
     private val _state = MutableStateFlow(AlbumMissingUiState())
     val state: StateFlow<AlbumMissingUiState> = _state.asStateFlow()
     private var loadedKey: String? = null
+    private var loadJob: Job? = null
 
     fun load(artist: String, album: String, ownedTitles: List<String>) {
-        val key = "$artist\u0000$album\u0000${ownedTitles.sorted().joinToString("\u0000")}"
+        val key = listOf(artist, album, *ownedTitles.sorted().toTypedArray()).joinToString("\u0000")
         if (key == loadedKey) return
+        loadJob?.cancel()
         loadedKey = key
-        viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
+        loadJob = viewModelScope.launch {
+            _state.value = AlbumMissingUiState(isLoading = true)
             val owned = ownedTitles.mapTo(hashSetOf()) { it.catalogKey() }
-            val missing = runCatching { streamingRepository.albumTracks(artist, album) }
-                .getOrDefault(emptyList())
+            val catalogTracks = try {
+                streamingRepository.albumTracks(artist, album).ifEmpty {
+                    delay(350)
+                    streamingRepository.albumTracks(artist, album)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (loadedKey == key) {
+                    loadedKey = null
+                    _state.value = AlbumMissingUiState()
+                }
+                return@launch
+            }
+            val missing = catalogTracks
                 .filterNot { it.title.catalogKey() in owned }
                 .distinctBy { it.title.catalogKey() }
-            _state.value = AlbumMissingUiState(tracks = missing)
+            _state.value = AlbumMissingUiState(isLoading = false, tracks = missing)
+            if (catalogTracks.isEmpty()) loadedKey = null
             if (missing.isEmpty()) return@launch
 
-            val onlineResult = streamingRepository.search("$artist $album", limit = 30)
-                .first { it !is InamiResult.Loading }
+            val onlineResult = try {
+                streamingRepository.search("$artist $album", limit = 30)
+                    .first { it !is InamiResult.Loading }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@launch
+            }
             val online = when (onlineResult) {
                 is InamiResult.Success -> onlineResult.data
                 is InamiResult.Error, InamiResult.Loading -> emptyList()

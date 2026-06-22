@@ -275,7 +275,7 @@ fun PlaylistDetailScreen(
     modifier: Modifier = Modifier,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    DetailScreenEntrance(modifier = modifier) {
+    SettingsStyleScreenEntrance(modifier = modifier) {
         LibraryPlaylistBuilderScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
@@ -387,6 +387,7 @@ fun AlbumDetailScreen(
                 songs = songs,
                 onSongClick = handoff::playSong,
                 missingSongs = missingState.tracks,
+                missingSongsLoading = missingState.isLoading,
                 onMissingSongClick = missingViewModel::play,
             )
         }
@@ -519,6 +520,7 @@ private fun AlbumDetailContent(
     songs: List<Song>,
     onSongClick: (Long) -> Unit,
     missingSongs: List<CatalogTrack>,
+    missingSongsLoading: Boolean,
     onMissingSongClick: (CatalogTrack) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -619,9 +621,28 @@ private fun AlbumDetailContent(
                 },
             )
         }
+        if (missingSongsLoading) {
+            item(key = "missing-loading") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "Checking for missing tracks…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         if (missingSongs.isNotEmpty()) {
             item {
-                Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().animateItem().padding(top = 12.dp)) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Text(
                         text = "Missing",
@@ -634,7 +655,7 @@ private fun AlbumDetailContent(
             }
             items(missingSongs, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
                 ListItem(
-                    modifier = Modifier.clickable { onMissingSongClick(track) },
+                    modifier = Modifier.animateItem().clickable { onMissingSongClick(track) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
