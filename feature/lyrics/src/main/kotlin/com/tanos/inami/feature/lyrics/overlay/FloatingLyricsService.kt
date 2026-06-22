@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
@@ -31,6 +32,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.Lyrics
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,6 +49,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
+data class FloatingLyricsWindow(
+    val lines: List<String>,
+    val activeIndex: Int,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @AndroidEntryPoint
 class FloatingLyricsService :
@@ -56,6 +63,7 @@ class FloatingLyricsService :
 
     @Inject lateinit var playerController: PlayerController
     @Inject lateinit var lyricsRepository: LyricsRepository
+    @Inject lateinit var settingsRepository: SettingsRepository
 
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry
@@ -67,29 +75,47 @@ class FloatingLyricsService :
     private var composeView: ComposeView? = null
     private lateinit var layoutParams: WindowManager.LayoutParams
 
-    private val activeLine: StateFlow<String?> by lazy {
+    private val style: StateFlow<FloatingLyricsStyle> by lazy {
+        settingsRepository.observeSettings()
+            .map { it.toFloatingLyricsStyle() }
+            .distinctUntilChanged()
+            .stateIn(
+                lifecycleScope,
+                SharingStarted.WhileSubscribed(5_000),
+                com.tanos.inami.model.AppSettings().toFloatingLyricsStyle(),
+            )
+    }
+
+    private val window: StateFlow<FloatingLyricsWindow?> by lazy {
         playerController.state
             .distinctUntilChanged { a, b -> a.currentSong?.id == b.currentSong?.id }
             .flatMapLatest { playback ->
                 val song = playback.currentSong ?: return@flatMapLatest flowOf<Lyrics>(Lyrics.None)
                 lyricsRepository.observeLyrics(song.id)
             }
-            .let { lyricsFlow ->
-                combinePositioned(lyricsFlow)
-            }
+            .let { lyricsFlow -> combineWindow(lyricsFlow) }
+            .distinctUntilChanged()
             .stateIn(lifecycleScope, SharingStarted.WhileSubscribed(5_000), null)
     }
 
-    private fun combinePositioned(lyricsFlow: Flow<Lyrics>) =
+    private fun combineWindow(lyricsFlow: Flow<Lyrics>) =
         combine(
             lyricsFlow,
             playerController.state.map { it.positionMs }.distinctUntilChanged(),
         ) { lyrics, positionMs ->
             when (lyrics) {
-                is Lyrics.Synced -> lyrics.lines
-                    .lastOrNull { it.startMs <= positionMs }
-                    ?.text
-                Lyrics.Instrumental -> "♪"
+                is Lyrics.Synced -> {
+                    val lines = lyrics.lines
+                    val activeIndex = lines.indexOfLast { it.startMs <= positionMs }
+                    if (activeIndex < 0) {
+                        null
+                    } else {
+                        FloatingLyricsWindow(
+                            lines = lines.map { it.text },
+                            activeIndex = activeIndex,
+                        )
+                    }
+                }
                 else -> null
             }
         }
@@ -124,8 +150,17 @@ class FloatingLyricsService :
                     LocalViewModelStoreOwner provides this@FloatingLyricsService,
                 ) {
                     InamiTheme {
-                        val line by activeLine.collectAsStateWithLifecycle()
-                        FloatingLyricLine(line = line)
+                        val currentStyle by style.collectAsStateWithLifecycle()
+                        val currentWindow by window.collectAsStateWithLifecycle()
+                        val shown = currentWindow
+                        composeView?.visibility = if (shown == null) View.GONE else View.VISIBLE
+                        if (shown != null) {
+                            FloatingLyricsOverlayContent(
+                                lines = shown.lines,
+                                activeIndex = shown.activeIndex,
+                                style = currentStyle,
+                            )
+                        }
                     }
                 }
             }
@@ -165,10 +200,14 @@ class FloatingLyricsService :
                 }
 
                 MotionEvent.ACTION_MOVE -> {
-                    layoutParams.x = initialX + (event.rawX - touchX).roundToInt()
-                    layoutParams.y = initialY + (event.rawY - touchY).roundToInt()
-                    if (composeView != null) windowManager.updateViewLayout(v, layoutParams)
-                    true
+                    if (style.value.locked) {
+                        false
+                    } else {
+                        layoutParams.x = initialX + (event.rawX - touchX).roundToInt()
+                        layoutParams.y = initialY + (event.rawY - touchY).roundToInt()
+                        if (composeView != null) windowManager.updateViewLayout(v, layoutParams)
+                        true
+                    }
                 }
 
                 MotionEvent.ACTION_UP -> {

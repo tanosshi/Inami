@@ -1,37 +1,30 @@
 package com.tanos.inami.feature.lyrics.overlay
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.tanos.inami.model.AppFont
 
 @Composable
 fun FloatingLyricLine(
     line: String?,
     modifier: Modifier = Modifier,
+    style: FloatingLyricsStyle = DefaultSingleLineStyle,
 ) {
-    Surface(
-        modifier = modifier.widthIn(max = 320.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f),
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
-    ) {
-        Crossfade(targetState = line.orEmpty(), label = "floatingLyric") { text ->
-            Text(
-                text = text.ifBlank { "♪" },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            )
-        }
-    }
+    FloatingLyricsOverlayContent(
+        lines = listOfNotNull(line?.takeIf { it.isNotBlank() }),
+        activeIndex = 0,
+        style = style.copy(lineCount = 1),
+        modifier = modifier,
+    )
 }
+
+private val DefaultSingleLineStyle = FloatingLyricsStyle(
+    bgColor = null,
+    textColor = null,
+    font = AppFont.AUTO,
+    fontSizeSp = 16,
+    cornerRadiusDp = 16,
+    paddingDp = 16,
+    lineCount = 1,
+    locked = false,
+)

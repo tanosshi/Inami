@@ -175,6 +175,14 @@ class LyricsViewModelTest {
         override suspend fun setSkipSilence(enabled: Boolean) = Unit
         override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
+        override suspend fun setFloatingLyricsBgColor(color: Long?) = Unit
+        override suspend fun setFloatingLyricsTextColor(color: Long?) = Unit
+        override suspend fun setFloatingLyricsFont(font: com.tanos.inami.model.AppFont) = Unit
+        override suspend fun setFloatingLyricsFontSizeSp(sp: Int) = Unit
+        override suspend fun setFloatingLyricsCornerRadiusDp(dp: Int) = Unit
+        override suspend fun setFloatingLyricsPaddingDp(dp: Int) = Unit
+        override suspend fun setFloatingLyricsLocked(locked: Boolean) = Unit
+        override suspend fun setFloatingLyricsLineCount(count: Int) = Unit
         override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
@@ -194,5 +202,22 @@ class LyricsViewModelTest {
         override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
         override suspend fun setSoulseekUsername(username: String) = Unit
         override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit
+        override suspend fun setDefaultPlayerLayout(
+            layout: com.tanos.inami.model.DefaultPlayerLayout,
+        ) = Unit
+        override suspend fun setMetadataEnricherOptions(
+            options: Set<com.tanos.inami.model.MetadataEnricherOption>,
+        ) = Unit
+        override suspend fun setCustomMetadataProviders(
+            providers: List<com.tanos.inami.model.CustomMetadataProvider>,
+        ) = Unit
+        override suspend fun setPlayerShowShuffle(enabled: Boolean) = Unit
+        override suspend fun setPlayerShowRepeat(enabled: Boolean) = Unit
+        override suspend fun setPlayerShowLike(enabled: Boolean) = Unit
+        override suspend fun setPlayerShowShare(enabled: Boolean) = Unit
+        override suspend fun setPlayerShowDownload(enabled: Boolean) = Unit
+        override suspend fun setPlayerShowLyrics(enabled: Boolean) = Unit
+        override suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) = Unit
+        override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) = Unit
     }
 }

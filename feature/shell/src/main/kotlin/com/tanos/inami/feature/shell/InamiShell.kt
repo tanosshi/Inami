@@ -72,6 +72,7 @@ import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
+import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
@@ -134,6 +135,7 @@ fun InamiShell(
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var showPlayerPresets by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
+    var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
@@ -398,7 +400,17 @@ fun InamiShell(
                 },
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
+                onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
             )
+        }
+    }
+
+    AnimatedScreen(visible = showFloatingLyricsCustomizer) {
+        FullScreenOverlay(
+            title = "Customize floating lyrics",
+            onBack = { showFloatingLyricsCustomizer = false },
+        ) { padding ->
+            FloatingLyricsCustomizerRoute(contentPadding = padding)
         }
     }
 

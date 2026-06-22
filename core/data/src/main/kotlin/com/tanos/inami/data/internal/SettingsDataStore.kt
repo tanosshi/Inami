@@ -98,6 +98,18 @@ internal class SettingsDataStore(
             prefs[Keys.CUSTOM_METADATA_PROVIDERS] = settingsJson.encodeToString(providers)
         }
         fun setFloatingLyrics(enabled: Boolean) { prefs[Keys.FLOATING_LYRICS] = enabled }
+        fun setFloatingLyricsBgColor(argb: Long?) {
+            if (argb == null) prefs.remove(Keys.FL_BG_COLOR) else prefs[Keys.FL_BG_COLOR] = argb
+        }
+        fun setFloatingLyricsTextColor(argb: Long?) {
+            if (argb == null) prefs.remove(Keys.FL_TEXT_COLOR) else prefs[Keys.FL_TEXT_COLOR] = argb
+        }
+        fun setFloatingLyricsFont(font: AppFont) { prefs[Keys.FL_FONT] = font.name }
+        fun setFloatingLyricsFontSizeSp(sp: Int) { prefs[Keys.FL_FONT_SIZE] = sp }
+        fun setFloatingLyricsCornerRadiusDp(dp: Int) { prefs[Keys.FL_CORNER_RADIUS] = dp }
+        fun setFloatingLyricsPaddingDp(dp: Int) { prefs[Keys.FL_PADDING] = dp }
+        fun setFloatingLyricsLocked(locked: Boolean) { prefs[Keys.FL_LOCKED] = locked }
+        fun setFloatingLyricsLineCount(count: Int) { prefs[Keys.FL_LINE_COUNT] = count }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
@@ -162,6 +174,14 @@ internal class SettingsDataStore(
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
+        val FL_BG_COLOR = androidx.datastore.preferences.core.longPreferencesKey("floating_lyrics_bg_color")
+        val FL_TEXT_COLOR = androidx.datastore.preferences.core.longPreferencesKey("floating_lyrics_text_color")
+        val FL_FONT = stringPreferencesKey("floating_lyrics_font")
+        val FL_FONT_SIZE = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_font_size_sp")
+        val FL_CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_corner_radius_dp")
+        val FL_PADDING = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_padding_dp")
+        val FL_LOCKED = booleanPreferencesKey("floating_lyrics_locked")
+        val FL_LINE_COUNT = androidx.datastore.preferences.core.intPreferencesKey("floating_lyrics_line_count")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
@@ -257,6 +277,14 @@ internal class SettingsDataStore(
                 }
                 ?: defaults.customMetadataProviders,
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
+            floatingLyricsBgColor = this[Keys.FL_BG_COLOR],
+            floatingLyricsTextColor = this[Keys.FL_TEXT_COLOR],
+            floatingLyricsFont = enumOrDefault(this[Keys.FL_FONT], defaults.floatingLyricsFont),
+            floatingLyricsFontSizeSp = this[Keys.FL_FONT_SIZE] ?: defaults.floatingLyricsFontSizeSp,
+            floatingLyricsCornerRadiusDp = this[Keys.FL_CORNER_RADIUS] ?: defaults.floatingLyricsCornerRadiusDp,
+            floatingLyricsPaddingDp = this[Keys.FL_PADDING] ?: defaults.floatingLyricsPaddingDp,
+            floatingLyricsLocked = this[Keys.FL_LOCKED] ?: defaults.floatingLyricsLocked,
+            floatingLyricsLineCount = this[Keys.FL_LINE_COUNT] ?: defaults.floatingLyricsLineCount,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,
