@@ -41,7 +41,7 @@ fun LibraryScreen(
     onSongClick: (Long) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
-    onGenreClick: (Long) -> Unit,
+    onGenreClick: (Long, String) -> Unit,
     onFolderClick: (String) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onOpenSmartPlaylist: (Long) -> Unit,

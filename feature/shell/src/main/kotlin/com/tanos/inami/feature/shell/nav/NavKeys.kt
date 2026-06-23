@@ -63,6 +63,9 @@ data class ArtistOnlineSongs(
 data class PlaylistDetail(val id: Long) : NavKey
 
 @Serializable
+data class GenreDetail(val genreId: Long, val genreName: String) : NavKey
+
+@Serializable
 data class TagEditor(val songId: Long) : NavKey
 
 @Serializable

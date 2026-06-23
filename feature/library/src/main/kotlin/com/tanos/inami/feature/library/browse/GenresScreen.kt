@@ -22,7 +22,7 @@ import com.tanos.inami.model.Genre
 
 @Composable
 fun GenresScreen(
-    onGenreClick: (Long) -> Unit,
+    onGenreClick: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: LibraryViewModel = hiltViewModel(),
@@ -34,7 +34,7 @@ fun GenresScreen(
 @Composable
 private fun GenresContent(
     state: UiState<List<Genre>>,
-    onGenreClick: (Long) -> Unit,
+    onGenreClick: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -49,7 +49,7 @@ private fun GenresContent(
                 IconRow(
                     title = genre.name,
                     subtitle = "${genre.trackCount} ${if (genre.trackCount == 1) "track" else "tracks"}",
-                    modifier = Modifier.clickable { onGenreClick(genre.id) },
+                    modifier = Modifier.clickable { onGenreClick(genre.id, genre.name) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Label,
@@ -71,7 +71,7 @@ private fun GenresContentPreview() {
             state = UiState.Content(
                 listOf(Genre(1, "Synthwave", 42), Genre(2, "Indie", 17)),
             ),
-            onGenreClick = {},
+            onGenreClick = { _, _ -> },
         )
     }
 }

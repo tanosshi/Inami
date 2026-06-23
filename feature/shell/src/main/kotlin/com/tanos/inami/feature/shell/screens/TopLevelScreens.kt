@@ -75,6 +75,7 @@ import com.tanos.inami.feature.library.browse.AlbumsScreen as LibraryAlbumsScree
 import com.tanos.inami.feature.library.browse.ArtistsScreen as LibraryArtistsScreen
 import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouritesScreen
 import com.tanos.inami.feature.library.browse.FoldersScreen as LibraryFoldersScreen
+import com.tanos.inami.feature.library.browse.GenreDetailScreen as LibraryGenreDetailScreen
 import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
 import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
@@ -93,6 +94,7 @@ import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Favourites
 import com.tanos.inami.feature.shell.nav.FolderPicker
 import com.tanos.inami.feature.shell.nav.Folders
+import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
@@ -122,7 +124,7 @@ fun HomeScreen(
         onSongClick = { songId -> handoff.playSong(songId); onSongClick(songId) },
         onAlbumClick = { albumId -> onOpenAlbum(AlbumDetail(albumId.toString())) },
         onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
-        onGenreClick = { /* genres are not a top-level shell destination */ },
+        onGenreClick = { _, _ -> },
         onFolderClick = { /* folder browse is reached from the library's folders tab */ },
         onOpenPlaylist = onOpenPlaylist,
         onOpenSmartPlaylist = onOpenSmartPlaylist,
@@ -166,14 +168,37 @@ fun FoldersScreen(
 
 @Composable
 fun GenresScreen(
+    onGenreClick: (Long, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     LibraryGenresScreen(
-        onGenreClick = { /* genre detail is not a shell destination yet */ },
+        onGenreClick = onGenreClick,
         modifier = modifier,
         contentPadding = contentPadding,
     )
+}
+
+@Composable
+fun GenreDetailScreen(
+    key: GenreDetail,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    SettingsStyleScreenEntrance(modifier = modifier) {
+        LibraryGenreDetailScreen(
+            genreId = key.genreId,
+            genreName = key.genreName,
+            onNavigateUp = onNavigateUp,
+            onSongClick = { songId -> handoff.playSong(songId) },
+            onPlayAll = { handoff.playGenre(key.genreId) },
+            onShuffle = { handoff.shuffleGenre(key.genreId) },
+            contentPadding = contentPadding,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable
@@ -221,7 +246,10 @@ fun TabPageContent(
             contentPadding = contentPadding,
         )
         Folders -> FoldersScreen(contentPadding = contentPadding)
-        Genres -> GenresScreen(contentPadding = contentPadding)
+        Genres -> GenresScreen(
+            onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
+            contentPadding = contentPadding,
+        )
         Favourites -> FavouritesScreen(contentPadding = contentPadding)
         else -> TracksScreen(contentPadding = contentPadding)
     }

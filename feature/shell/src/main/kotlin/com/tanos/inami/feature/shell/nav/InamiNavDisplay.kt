@@ -34,6 +34,7 @@ import com.tanos.inami.feature.shell.screens.ArtistsScreen
 import com.tanos.inami.feature.shell.screens.DetailPlaceholder
 import com.tanos.inami.feature.shell.screens.FavouritesScreen
 import com.tanos.inami.feature.shell.screens.FoldersScreen
+import com.tanos.inami.feature.shell.screens.GenreDetailScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
@@ -110,7 +111,19 @@ fun InamiNavDisplay(
                 )
             }
             entry<Folders> { FoldersScreen(contentPadding = contentPadding) }
-            entry<Genres> { GenresScreen(contentPadding = contentPadding) }
+            entry<Genres> {
+                GenresScreen(
+                    onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<GenreDetail> { key ->
+                GenreDetailScreen(
+                    key = key,
+                    onNavigateUp = { backStack.removeLast() },
+                    contentPadding = contentPadding,
+                )
+            }
             entry<Favourites> { FavouritesScreen(contentPadding = contentPadding) }
 
             entry<Albums> {
