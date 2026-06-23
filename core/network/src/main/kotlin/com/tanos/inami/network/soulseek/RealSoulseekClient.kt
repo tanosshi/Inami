@@ -65,7 +65,7 @@ class RealSoulseekClient @Inject constructor(
                             try {
                                 listener.accept().use { peer ->
                                     Log.i(TAG, "search inbound peer ${peer.inetAddress?.hostAddress}")
-                                    readPeerResponses(peer, token, items, users, limit)
+                                    runCatching { readPeerResponses(peer, token, items, users, limit) }
                                 }
                             } catch (_: SocketTimeoutException) {
                             } catch (error: SocketException) {
@@ -88,12 +88,14 @@ class RealSoulseekClient @Inject constructor(
                                 if (peer?.type == PEER_CONNECTION_TYPE) {
                                     Log.i(TAG, "search indirect ConnectToPeer from=${peer.username}")
                                     launch {
-                                        connectToPeer(peer)?.use { socket ->
-                                            SoulseekCodec.writePierceFirewall(
-                                                socket.getOutputStream(),
-                                                peer.token,
-                                            )
-                                            readPeerResponses(socket, token, items, users, limit)
+                                        runCatching {
+                                            connectToPeer(peer)?.use { socket ->
+                                                SoulseekCodec.writePierceFirewall(
+                                                    socket.getOutputStream(),
+                                                    peer.token,
+                                                )
+                                                readPeerResponses(socket, token, items, users, limit)
+                                            }
                                         }
                                     }
                                 }

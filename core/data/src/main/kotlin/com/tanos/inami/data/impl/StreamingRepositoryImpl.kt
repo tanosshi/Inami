@@ -199,6 +199,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }.onSuccess { hits ->
             Log.i(TAG, "SOULSEEK search returned ${hits.size} results for \"$query\"")
         }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it
             Log.w(TAG, "SOULSEEK search failed for \"$query\"", it)
         }
 
@@ -360,7 +361,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val TAG = "StreamingRepository"
         const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
-        const val SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS = 12_000L
+        const val SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS = 16_000L
         const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
