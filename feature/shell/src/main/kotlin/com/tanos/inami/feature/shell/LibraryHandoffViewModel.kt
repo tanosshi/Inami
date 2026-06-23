@@ -40,6 +40,17 @@ class LibraryHandoffViewModel @Inject constructor(
         viewModelScope.launch { playFrom(musicRepository.observeArtistTracks(artistId).first(), 0) }
     }
 
+    fun playGenre(genreId: Long) {
+        viewModelScope.launch { playFrom(musicRepository.observeGenreTracks(genreId).first(), 0) }
+    }
+
+    fun shuffleGenre(genreId: Long) {
+        viewModelScope.launch {
+            playFrom(musicRepository.observeGenreTracks(genreId).first().shuffled(), 0)
+            playerController.setShuffleEnabled(true)
+        }
+    }
+
     fun shuffleAll() {
         viewModelScope.launch {
             val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first().shuffled()
