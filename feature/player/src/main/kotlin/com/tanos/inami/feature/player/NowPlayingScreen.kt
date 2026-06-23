@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,9 +18,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -159,6 +163,7 @@ fun NowPlayingScreen(
     showRepeat: Boolean = true,
     showLike: Boolean = true,
     autoArtworkFallback: Boolean = true,
+    landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
 ) {
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
     val currentSongId = state.currentSong?.id
@@ -263,6 +268,108 @@ fun NowPlayingScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            return@Scaffold
+        }
+
+        if (landscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnimatedContent(
+                    targetState = showLyrics,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "landscapeArt",
+                ) { lyricsVisible ->
+                    if (lyricsVisible) {
+                        EmbeddedLyricsPanel(
+                            modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ArtworkImage(
+                                model = song.artworkUri,
+                                contentDescription = "Album art for ${song.title}",
+                                modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                                shape = RoundedCornerShape(24.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(24.dp))
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = song.artist,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (showLike) {
+                            IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                                if (findingDownloadSources) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    MorphingLikeIcon(isLiked = state.isLiked, modifier = Modifier.size(24.dp))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    SeekBar(
+                        progressFraction = state.progressFraction,
+                        positionMs = state.positionMs,
+                        durationMs = state.durationMs,
+                        onSeekFraction = onSeekFraction,
+                        style = progressBarStyle,
+                        fluid = fluidProgressEnabled,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TransportControls(
+                        isPlaying = state.isPlaying,
+                        isBuffering = state.isStreamingBuffering,
+                        hasNext = state.hasNext,
+                        hasPrevious = state.hasPrevious,
+                        repeatMode = state.repeatMode,
+                        shuffleEnabled = state.shuffleEnabled,
+                        onPlayPause = onPlayPause,
+                        onSkipNext = onSkipNext,
+                        onSkipPrevious = onSkipPrevious,
+                        onCycleRepeat = onCycleRepeat,
+                        onToggleShuffle = onToggleShuffle,
+                        showShuffle = showShuffle,
+                        showRepeat = showRepeat,
+                        showLike = showLike,
+                        isLiked = state.isLiked,
+                        onToggleLike = onToggleLike,
+                        isBottomPref = false,
+                    )
+                }
             }
             return@Scaffold
         }
