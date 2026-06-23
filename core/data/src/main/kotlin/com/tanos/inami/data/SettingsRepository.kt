@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
@@ -30,6 +31,7 @@ interface SettingsRepository {
     suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun setAmoledDark(enabled: Boolean)
     suspend fun setCustomSeedColor(color: Long?)
+    suspend fun setSyncThemeToAlbum(enabled: Boolean)
     suspend fun setColorSource(source: ColorSource) = Unit
     suspend fun setLauncherIcon(iconId: String)
     suspend fun setAppDisplayNameOverride(name: String?)
@@ -47,6 +49,9 @@ interface SettingsRepository {
     suspend fun setNormalizationMode(mode: NormalizationMode)
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
+    suspend fun setCrossfadeEnabled(enabled: Boolean)
+    suspend fun setCrossfadeDurationMs(ms: Int)
+    suspend fun setCrossfadeCurve(curve: CrossfadeCurve)
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)

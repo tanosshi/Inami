@@ -17,6 +17,7 @@ data class AppSettings(
     val useDynamicColor: Boolean = true,
     val amoledDark: Boolean = true,
     val customSeedColor: Long? = null,
+    val syncThemeToAlbum: Boolean = true,
     val colorSource: ColorSource = ColorSource.WALLPAPER,
     val launcherIconId: String = "default",
     val appDisplayNameOverride: String? = null,
@@ -35,6 +36,9 @@ data class AppSettings(
     val preAmpDb: Float = 0f,
     val skipSilence: Boolean = false,
     val sleepTimerFadeOut: Boolean = true,
+    val crossfadeEnabled: Boolean = false,
+    val crossfadeDurationMs: Int = 6000,
+    val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
 
     val autoEnrichEnabled: Boolean = false,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
@@ -84,6 +88,13 @@ data class AppSettings(
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
 )
+
+@Serializable
+enum class CrossfadeCurve {
+    LINEAR,
+    EQUAL_POWER,
+    SMOOTH,
+}
 
 @Serializable
 enum class FloatingLyricAnimation {

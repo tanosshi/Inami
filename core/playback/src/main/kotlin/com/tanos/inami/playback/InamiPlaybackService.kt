@@ -38,6 +38,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var player: ExoPlayer? = null
+    private var secondaryPlayer: ExoPlayer? = null
+    private var crossfade: CrossfadeController? = null
     private var gainProcessor: GainAudioProcessor? = null
     private var session: MediaLibrarySession? = null
     private val loudnessEnhancer = LoudnessEnhancerController()
@@ -67,7 +69,11 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             sleepTimer.cancel()
         }.also { it.register() }
 
+        val secondaryExo = playerFactory.create().exoPlayer.also { secondaryPlayer = it }
+        crossfade = CrossfadeController(exo, secondaryExo, serviceScope)
+
         observeSettings(exo)
+        observeCrossfade()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -94,6 +100,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
         session = null
         player = null
+        crossfade?.release()
+        crossfade = null
+        secondaryPlayer?.release()
+        secondaryPlayer = null
         gainProcessor = null
         super.onDestroy()
     }
@@ -132,8 +142,17 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            crossfade?.onPrimaryTransition(reason)
             applyGainFor(mediaItem)
         }
+    }
+
+    private fun observeCrossfade() {
+        settingsRepository.observeSettings()
+            .map { Triple(it.crossfadeEnabled, it.crossfadeDurationMs, it.crossfadeCurve) }
+            .distinctUntilChanged()
+            .onEach { (enabled, durationMs, curve) -> crossfade?.configure(enabled, durationMs, curve) }
+            .launchIn(serviceScope)
     }
 
     private fun applyGainFor(item: MediaItem?) {

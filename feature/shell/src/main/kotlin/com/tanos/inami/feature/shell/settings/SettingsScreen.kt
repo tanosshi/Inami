@@ -61,6 +61,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -119,6 +120,7 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
@@ -251,6 +253,10 @@ fun SettingsRoute(
             onUseDynamicColorChange = viewModel::setUseDynamicColor,
             onAmoledDarkChange = viewModel::setAmoledDark,
             onCustomSeedChange = viewModel::setCustomSeedColor,
+            onSyncThemeToAlbumChange = viewModel::setSyncThemeToAlbum,
+            onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
+            onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
+            onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
@@ -582,6 +588,10 @@ fun SettingsScreen(
     onUseDynamicColorChange: (Boolean) -> Unit = {},
     onAmoledDarkChange: (Boolean) -> Unit = {},
     onCustomSeedChange: (Long?) -> Unit = {},
+    onSyncThemeToAlbumChange: (Boolean) -> Unit = {},
+    onCrossfadeEnabledChange: (Boolean) -> Unit = {},
+    onCrossfadeDurationChange: (Int) -> Unit = {},
+    onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
@@ -690,6 +700,12 @@ fun SettingsScreen(
             )
             Text("Custom accent", style = MaterialTheme.typography.titleSmall)
             AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
+            SwitchRow(
+                title = "Sync theme to album cover",
+                subtitle = "Morph the app colors to match the current song's artwork.",
+                checked = settings.syncThemeToAlbum,
+                onCheckedChange = onSyncThemeToAlbumChange,
+            )
         }
 
         settingsSection("Appearance") {
@@ -725,6 +741,42 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = onOpenSleepTimer) { Text("Set timer") }
+            }
+            SwitchRow(
+                title = "Crossfade",
+                subtitle = "Overlap tracks: the ending song fades out as the next fades in.",
+                checked = settings.crossfadeEnabled,
+                onCheckedChange = onCrossfadeEnabledChange,
+            )
+            if (settings.crossfadeEnabled) {
+                Text(
+                    "Crossfade duration: ${settings.crossfadeDurationMs / 1000}s",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Slider(
+                    value = settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
+                    onValueChange = { onCrossfadeDurationChange(it.toInt()) },
+                    valueRange = 1000f..12000f,
+                    steps = 10,
+                )
+                Text("Curve", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CrossfadeCurve.entries.forEach { option ->
+                        FilterChip(
+                            selected = settings.crossfadeCurve == option,
+                            onClick = { onCrossfadeCurveChange(option) },
+                            label = {
+                                Text(
+                                    when (option) {
+                                        CrossfadeCurve.LINEAR -> "Linear"
+                                        CrossfadeCurve.EQUAL_POWER -> "Equal power"
+                                        CrossfadeCurve.SMOOTH -> "Smooth"
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
 

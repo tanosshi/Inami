@@ -11,6 +11,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ColorSource
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -64,6 +65,7 @@ internal class SettingsDataStore(
             if (argb == null) prefs.remove(Keys.CUSTOM_SEED) else prefs[Keys.CUSTOM_SEED] = argb
         }
         fun setColorSource(source: ColorSource) { prefs[Keys.COLOR_SOURCE] = source.name }
+        fun setSyncThemeToAlbum(enabled: Boolean) { prefs[Keys.SYNC_THEME_TO_ALBUM] = enabled }
         fun setLauncherIcon(id: String) { prefs[Keys.LAUNCHER_ICON] = id }
         fun setAppDisplayNameOverride(name: String?) {
             if (name == null) prefs.remove(Keys.APP_NAME) else prefs[Keys.APP_NAME] = name
@@ -90,6 +92,9 @@ internal class SettingsDataStore(
         fun setNormalizationMode(mode: NormalizationMode) { prefs[Keys.NORMALIZATION] = mode.name }
         fun setPreAmpDb(db: Float) { prefs[Keys.PRE_AMP_DB] = db }
         fun setSkipSilence(enabled: Boolean) { prefs[Keys.SKIP_SILENCE] = enabled }
+        fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
+        fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
+        fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
@@ -170,11 +175,15 @@ internal class SettingsDataStore(
         val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val CUSTOM_SEED = androidx.datastore.preferences.core.longPreferencesKey("custom_seed_argb")
         val COLOR_SOURCE = stringPreferencesKey("color_source")
+        val SYNC_THEME_TO_ALBUM = booleanPreferencesKey("sync_theme_to_album")
         val LAUNCHER_ICON = stringPreferencesKey("launcher_icon")
         val APP_NAME = stringPreferencesKey("app_name_override")
         val NORMALIZATION = stringPreferencesKey("normalization_mode")
         val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
+        val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
+        val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
@@ -242,6 +251,7 @@ internal class SettingsDataStore(
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
             amoledDark = this[Keys.AMOLED_DARK] ?: defaults.amoledDark,
             customSeedColor = this[Keys.CUSTOM_SEED],
+            syncThemeToAlbum = this[Keys.SYNC_THEME_TO_ALBUM] ?: defaults.syncThemeToAlbum,
             colorSource = enumOrDefault(this[Keys.COLOR_SOURCE], defaults.colorSource),
             launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
             appDisplayNameOverride = this[Keys.APP_NAME],
@@ -272,6 +282,9 @@ internal class SettingsDataStore(
             normalizationMode = enumOrDefault(this[Keys.NORMALIZATION], defaults.normalizationMode),
             preAmpDb = this[Keys.PRE_AMP_DB] ?: defaults.preAmpDb,
             skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
+            crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
+            crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
+            crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
                 ?.mapNotNullTo(mutableSetOf()) { name ->

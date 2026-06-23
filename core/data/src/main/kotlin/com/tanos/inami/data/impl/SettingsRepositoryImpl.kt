@@ -4,6 +4,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
@@ -38,6 +39,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setUseDynamicColor(enabled: Boolean) = store.edit { it.setUseDynamicColor(enabled) }
     override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
     override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
+    override suspend fun setSyncThemeToAlbum(enabled: Boolean) = store.edit { it.setSyncThemeToAlbum(enabled) }
     override suspend fun setColorSource(source: ColorSource) = store.edit { it.setColorSource(source) }
     override suspend fun setLauncherIcon(iconId: String) = store.edit { it.setLauncherIcon(iconId) }
     override suspend fun setAppDisplayNameOverride(name: String?) = store.edit { it.setAppDisplayNameOverride(name) }
@@ -59,6 +61,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }
     override suspend fun setPreAmpDb(db: Float) = store.edit { it.setPreAmpDb(db) }
     override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
+    override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
+    override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
+    override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
