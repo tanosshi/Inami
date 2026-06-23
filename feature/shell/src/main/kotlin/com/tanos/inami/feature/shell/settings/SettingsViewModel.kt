@@ -15,6 +15,7 @@ import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -337,6 +338,18 @@ class SettingsViewModel @Inject constructor(
 
     fun setFloatingLyricsAutoContrast(value: Boolean) =
         launchUpdate { settingsRepository.setFloatingLyricsAutoContrast(value) }
+
+    fun setSyncThemeToAlbum(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSyncThemeToAlbum(enabled) }
+
+    fun setCrossfadeEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setCrossfadeEnabled(enabled) }
+
+    fun setCrossfadeDurationMs(ms: Int) =
+        launchUpdate { settingsRepository.setCrossfadeDurationMs(ms) }
+
+    fun setCrossfadeCurve(curve: CrossfadeCurve) =
+        launchUpdate { settingsRepository.setCrossfadeCurve(curve) }
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }

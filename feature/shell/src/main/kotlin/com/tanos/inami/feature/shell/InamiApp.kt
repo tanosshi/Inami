@@ -3,6 +3,7 @@ package com.tanos.inami.feature.shell
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -16,6 +17,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
@@ -29,8 +31,18 @@ fun InamiAppContent(
     notificationAction: String? = null,
     onNotificationActionConsumed: () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
+    albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
 ) {
     val settings by appViewModel.settings.collectAsStateWithLifecycle()
+    val albumSeed by albumColorViewModel.albumSeed.collectAsStateWithLifecycle()
+    val applyAlbumColor = settings.uiPreset == UiPreset.DEFAULT && settings.syncThemeToAlbum && albumSeed != null
+    val animatedSeedColor by animateColorAsState(
+        targetValue = Color(albumSeed ?: settings.customSeedColor ?: 0xFF6750A4L),
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "albumSeed",
+    )
+    val effectiveSeed: Long? =
+        if (applyAlbumColor) animatedSeedColor.toArgb().toLong() and 0xFFFFFFFFL else settings.customSeedColor
 
     LaunchedEffect(appViewModel) {
         withFrameNanos { }
@@ -56,7 +68,7 @@ fun InamiAppContent(
             useDynamicColor = false,
             customSeedColor = null,
         )
-        UiPreset.DEFAULT -> settings
+        UiPreset.DEFAULT -> settings.copy(customSeedColor = effectiveSeed)
     }
 
     InamiTheme(settings = themedSettings) {

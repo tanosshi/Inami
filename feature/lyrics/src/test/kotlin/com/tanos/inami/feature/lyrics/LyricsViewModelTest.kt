@@ -157,6 +157,10 @@ class LyricsViewModelTest {
         override suspend fun setUseDynamicColor(enabled: Boolean) = Unit
         override suspend fun setAmoledDark(enabled: Boolean) = Unit
         override suspend fun setCustomSeedColor(color: Long?) = Unit
+        override suspend fun setSyncThemeToAlbum(enabled: Boolean) = Unit
+        override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
+        override suspend fun setCrossfadeDurationMs(ms: Int) = Unit
+        override suspend fun setCrossfadeCurve(curve: com.tanos.inami.model.CrossfadeCurve) = Unit
         override suspend fun setLauncherIcon(iconId: String) = Unit
         override suspend fun setAppDisplayNameOverride(name: String?) = Unit
         override suspend fun setUiPreset(preset: com.tanos.inami.model.UiPreset) = Unit
