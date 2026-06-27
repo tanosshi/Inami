@@ -1,0 +1,180 @@
+package com.tanos.inami.feature.streaming
+
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.feature.streaming.download.DownloadsViewModel
+import com.tanos.inami.feature.streaming.download.SoulseekPickerViewModel
+import com.tanos.inami.feature.streaming.download.YtDlpStatus
+import com.tanos.inami.feature.streaming.search.SearchViewModel
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadState
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SoulseekSearchItem
+import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.StreamSource
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class StreamingViewModelsTest {
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `downloads validate destination enqueue monitor cancel and consume feedback`() = runTest {
+        val settings = MutableStateFlow(AppSettings(downloadTreeUri = null))
+        val downloads = mockk<DownloadRepository>(relaxed = true) {
+            every { observeAllDownloads() } returns flowOf(emptyList())
+            every { observeDownload("job") } returns flowOf(
+                DownloadState.Queued,
+                DownloadState.Running(.5f, 3, "working"),
+                DownloadState.Completed("content://saved"),
+            )
+        }
+        val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true)
+        coEvery { downloads.enqueue(any()) } returns "job"
+        val viewModel = DownloadsViewModel(downloads, settingsRepository, soulseek)
+        viewModel.uiState.launchIn(backgroundScope)
+
+        viewModel.download(track(), DownloadFormat.MP3)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("no download folder"))
+        coVerify(exactly = 0) { downloads.enqueue(any()) }
+
+        settings.value = AppSettings(downloadTreeUri = "content://downloads")
+        viewModel.download(track(), DownloadFormat.FLAC, embedThumbnail = false)
+        advanceUntilIdle()
+        coVerify { downloads.enqueue(match { it.destTreeUri == "content://downloads" && it.format == DownloadFormat.FLAC }) }
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("Saved"))
+        viewModel.cancel("job")
+        advanceUntilIdle()
+        coVerify { downloads.cancel("job") }
+        viewModel.consumeMessage()
+        assertEquals(null, viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `yt dlp update maps every terminal state`() = runTest {
+        val downloads = mockk<DownloadRepository>(relaxed = true) {
+            every { observeAllDownloads() } returns flowOf(emptyList())
+        }
+        val settings = mockk<SettingsRepository> { every { observeSettings() } returns flowOf(AppSettings()) }
+        val controller = mockk<SoulseekDownloadController>(relaxed = true)
+        val viewModel = DownloadsViewModel(downloads, settings, controller)
+        viewModel.uiState.launchIn(backgroundScope)
+
+        coEvery { downloads.updateYtDlp() } returns DownloadState.Completed("ok")
+        viewModel.updateYtDlp()
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.ytDlp is YtDlpStatus.Updated)
+
+        coEvery { downloads.updateYtDlp() } returns DownloadState.Failed("broken")
+        viewModel.updateYtDlp()
+        advanceUntilIdle()
+        assertEquals(YtDlpStatus.Error("broken"), viewModel.uiState.value.ytDlp)
+    }
+
+    @Test
+    fun `soulseek picker exposes controller state and delegates every action`() = runTest {
+        val controller = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { picker } returns MutableStateFlow(null)
+            every { status } returns MutableStateFlow(null)
+        }
+        val item = SoulseekSearchItem("user", "file.flac", 10)
+        val viewModel = SoulseekPickerViewModel(controller)
+        viewModel.research("query")
+        viewModel.pick(item)
+        viewModel.useYtDlp()
+        viewModel.dismiss()
+        viewModel.consumeStatus()
+        advanceUntilIdle()
+
+        coVerify { controller.research("query") }
+        coVerify { controller.pick(item) }
+        coVerify { controller.useYtDlp() }
+        verify { controller.dismiss() }
+        verify { controller.consumeStatus() }
+    }
+
+    @Test
+    fun `search actions cover local playback disclaimer queue and soulseek validation`() = runTest {
+        val settings = MutableStateFlow(AppSettings(streamingEnabled = true))
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val localSong = Song(1, "Local", "Artist", "Album", 1, sourceUri = "content://local")
+        val music = mockk<MusicRepository> {
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(listOf(localSong))
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true)
+        every { player.state } returns MutableStateFlow(PlaybackState())
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+        every { settingsRepository.observeSettings() } returns settings
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true)
+        every { soulseek.status } returns MutableStateFlow(null)
+        val viewModel = SearchViewModel(streaming, music, player, settingsRepository, soulseek)
+        viewModel.uiState.launchIn(backgroundScope)
+
+        viewModel.acceptDisclaimer()
+        viewModel.playLocal(localSong)
+        viewModel.enqueue(track().copy(backend = StreamSource.SOULSEEK))
+        advanceUntilIdle()
+        coVerify { settingsRepository.setLegalDisclaimerAccepted(true) }
+        verify { player.setQueue(match { it.single().uri == "content://local" }, 0) }
+        verify { player.play() }
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("download-only"))
+
+        viewModel.play(track().copy(backend = StreamSource.SOULSEEK, soulseekItem = null))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("missing Soulseek"))
+        viewModel.consumeMessage()
+        assertEquals(null, viewModel.uiState.value.message)
+    }
+
+    private fun track() = RemoteTrack(
+        sourceId = "id",
+        sourceUrl = "https://example.test/watch",
+        title = "Track",
+        artist = "Artist",
+        backend = StreamSource.YT_DLP,
+    )
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private class MainDispatcherRule(
+    private val dispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}

@@ -26,6 +26,7 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             add("testImplementation", libs.findLibrary("junit4").get())
             add("testImplementation", libs.findLibrary("coroutines-test").get())
             add("testImplementation", libs.findLibrary("turbine").get())
+            add("testImplementation", libs.findLibrary("mockk").get())
         }
     }
 }

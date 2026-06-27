@@ -104,14 +104,10 @@ internal class MusicRepositoryImpl @Inject constructor(
         flowOf(emptyList())
 
     override fun search(query: String): Flow<List<Song>> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return flowOf(emptyList())
+        val queryTerms = query.searchTerms()
+        if (queryTerms.isEmpty()) return flowOf(emptyList())
         return allSongs.map { rows ->
-            rows.filter {
-                it.title.lowercase().contains(q) ||
-                    it.artist.lowercase().contains(q) ||
-                    it.album.lowercase().contains(q)
-            }.map { it.toSong() }
+            rows.filter { it.matches(queryTerms) }.map { it.toSong() }
         }.flowOn(defaultDispatcher)
     }
 
@@ -136,4 +132,25 @@ internal class MusicRepositoryImpl @Inject constructor(
         SortOrder.LAST_PLAYED_DESC,
         -> compareBy { it.title.lowercase() }
     }
+}
+
+private fun String.searchTerms(): List<String> =
+    trim().lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)
+
+private fun SongEntity.matches(queryTerms: List<String>): Boolean =
+    matchesSongQuery(title, artist, album, queryTerms)
+
+private fun matchesSongQuery(
+    title: String,
+    artist: String,
+    album: String,
+    queryTerms: List<String>,
+): Boolean {
+    val searchableText = "$title $artist $album".lowercase()
+    return queryTerms.all(searchableText::contains)
+}
+
+internal fun matchesSongQuery(title: String, artist: String, album: String, query: String): Boolean {
+    val queryTerms = query.searchTerms()
+    return queryTerms.isNotEmpty() && matchesSongQuery(title, artist, album, queryTerms)
 }

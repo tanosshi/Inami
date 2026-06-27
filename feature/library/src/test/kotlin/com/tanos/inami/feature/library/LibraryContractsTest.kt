@@ -1,0 +1,184 @@
+package com.tanos.inami.feature.library
+
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.TagEditRepository
+import com.tanos.inami.data.TagWriteResult
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.parentFolderPath
+import com.tanos.inami.feature.library.model.songsInFolder
+import com.tanos.inami.feature.library.model.toFolderNodes
+import com.tanos.inami.feature.library.model.toUiState
+import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.smart.SmartPlaylistViewModel
+import com.tanos.inami.feature.library.tageditor.TagEditorPhase
+import com.tanos.inami.feature.library.tageditor.TagEditorViewModel
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RuleCombine
+import com.tanos.inami.model.RuleField
+import com.tanos.inami.model.RuleOp
+import com.tanos.inami.model.SmartPlaylistRule
+import com.tanos.inami.model.SmartPlaylistRuleSet
+import com.tanos.inami.model.Song
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TestWatcher
+import org.junit.runner.Description
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class LibraryContractsTest {
+    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `folder and ui state helpers cover uri forms grouping sorting and filtering`() {
+        val songs = listOf(
+            song(1, "file:///Music/Rock/a.mp3"),
+            song(2, "content://Music/Rock/b.mp3?token=1"),
+            song(3, "file:///Music/Jazz/c.mp3"),
+            song(4, "root.mp3"),
+        )
+        assertEquals("Music/Rock", songs[0].parentFolderPath())
+        assertEquals("(root)", songs[3].parentFolderPath())
+        assertEquals(listOf("(root)", "Jazz", "Rock"), songs.toFolderNodes().map { it.displayName })
+        assertEquals(2, songs.songsInFolder("Music/Rock").size)
+        assertEquals(UiState.Empty, emptyList<Any>().toUiState())
+        assertEquals(UiState.Content(listOf(1)), listOf(1).toUiState())
+    }
+
+    @Test
+    fun `playlist validates inputs loads detail reorders and delegates mutations`() = runTest {
+        val repository = mockk<PlaylistRepository>(relaxed = true) {
+            every { observePlaylists() } returns flowOf(emptyList())
+            every { observePlaylist(9) } returns flowOf(null)
+            every { observePlaylistTracks(9) } returns flowOf(listOf(song(1), song(2), song(3)))
+        }
+        val player = mockk<PlayerController> { every { state } returns MutableStateFlow(PlaybackState()) }
+        coEvery { repository.createPlaylist("Mix") } returns 9
+        val viewModel = PlaylistViewModel(repository, player)
+        var created: Long? = null
+        viewModel.createPlaylist("   ") { created = it }
+        viewModel.createPlaylist("  Mix  ") { created = it }
+        viewModel.renamePlaylist(9, "  New  ")
+        viewModel.renamePlaylist(9, " ")
+        viewModel.addToPlaylist(9, emptyList())
+        viewModel.addToPlaylist(9, listOf(1, 2))
+        viewModel.observeDetail(9)
+        advanceUntilIdle()
+
+        assertEquals(9L, created)
+        viewModel.moveTrack(0, 2)
+        assertEquals(listOf(2L, 3L, 1L), viewModel.detail.value.tracks.map { it.id })
+        assertTrue(viewModel.detail.value.isReordering)
+        viewModel.commitReorder()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repository.createPlaylist("Mix") }
+        coVerify(exactly = 1) { repository.renamePlaylist(9, "New") }
+        coVerify(exactly = 1) { repository.addToPlaylist(9, listOf(1, 2)) }
+        coVerify { repository.reorder(9, listOf(2, 3, 1)) }
+        assertFalse(viewModel.detail.value.isReordering)
+    }
+
+    @Test
+    fun `smart playlist editor covers mutation validation create update and delete`() = runTest {
+        val repository = mockk<SmartPlaylistRepository>(relaxed = true)
+        val viewModel = SmartPlaylistViewModel(repository)
+        var saved = false
+        viewModel.save { saved = true }
+        assertFalse(saved)
+        assertTrue(viewModel.state.value.validationError != null)
+
+        viewModel.setName("  Focus  ")
+        viewModel.addRule()
+        viewModel.updateField(0, RuleField.YEAR)
+        viewModel.updateOp(0, RuleOp.BETWEEN)
+        viewModel.updateValue(0, 0, "1990")
+        viewModel.updateValue(0, 1, "2000")
+        viewModel.setCombine(RuleCombine.ANY)
+        viewModel.save { saved = true }
+        advanceUntilIdle()
+        assertTrue(saved)
+        coVerify { repository.create("Focus", match { it.combine == RuleCombine.ANY && it.rules.single().values.size == 2 }) }
+
+        val loaded = SmartPlaylistRuleSet(
+            RuleCombine.ALL,
+            listOf(SmartPlaylistRule(RuleField.ARTIST, RuleOp.EQ, listOf("A"))),
+        )
+        coEvery { repository.getRuleSet(4) } returns loaded
+        viewModel.load(4)
+        advanceUntilIdle()
+        viewModel.setName("Updated")
+        viewModel.save {}
+        viewModel.delete {}
+        advanceUntilIdle()
+        coVerify { repository.update(4, "Updated", loaded) }
+        coVerify { repository.delete(4) }
+    }
+
+    @Test
+    fun `tag editor loads sanitizes fields and maps write outcomes`() = runTest {
+        val music = mockk<MusicRepository>()
+        coEvery { music.getSong(1) } returns song(1).copy(genres = listOf("Rock"), year = 1999, trackNumber = 4)
+        coEvery { music.getSong(404) } returns null
+        val metadata = mockk<MetadataRepository>(relaxed = true)
+        val writer = mockk<TagEditRepository>()
+        coEvery { writer.write(any()) } returns TagWriteResult.Success
+        val viewModel = TagEditorViewModel(music, metadata, writer)
+
+        viewModel.load(404)
+        advanceUntilIdle()
+        assertEquals(TagEditorPhase.Error, viewModel.state.value.phase)
+        viewModel.load(1)
+        advanceUntilIdle()
+        assertEquals("Rock", viewModel.state.value.editable.genre)
+        viewModel.onTitleChange("  New title  ")
+        viewModel.onYearChange("20x26")
+        viewModel.onTrackNumberChange("#12")
+        viewModel.confirmWrite()
+        advanceUntilIdle()
+        coVerify { writer.write(match { it.newTitle == "New title" && it.newYear == 2026 && it.newTrackNumber == 12 }) }
+        assertEquals(TagEditorPhase.Written, viewModel.state.value.phase)
+
+        coEvery { writer.write(any()) } returns TagWriteResult.NeedsSafGrant("Music")
+        viewModel.confirmWrite()
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.needsSafGrant)
+        assertTrue(viewModel.state.value.errorMessage.orEmpty().contains("Music"))
+    }
+
+    private fun song(id: Long, uri: String = "content://song/$id") = Song(
+        id = id,
+        title = "Song $id",
+        artist = "Artist",
+        album = "Album",
+        durationMs = 1,
+        sourceUri = uri,
+    )
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private class MainDispatcherRule(
+    private val dispatcher: TestDispatcher = StandardTestDispatcher(),
+) : TestWatcher() {
+    override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
+    override fun finished(description: Description) = Dispatchers.resetMain()
+}
