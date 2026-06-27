@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,13 +63,15 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.MetadataEnricherOption
 
 private data class EnricherGroup(
     val title: String,
     val description: String,
     val icon: ImageVector,
+    val customProviderCategory: CustomProviderCategory,
     val options: List<Pair<MetadataEnricherOption, String>>,
 )
 
@@ -77,6 +80,7 @@ private val enricherGroups = listOf(
         "Lyrics",
         "Download lyrics from the providers you trust.",
         Icons.Filled.Lyrics,
+        CustomProviderCategory.LYRICS,
         listOf(
             MetadataEnricherOption.LYRICS_LRCLIB to "LRCLIB",
             MetadataEnricherOption.LYRICS_NETEASE to "NetEase",
@@ -87,6 +91,7 @@ private val enricherGroups = listOf(
         "Covers",
         "Find higher-quality album and track artwork.",
         Icons.Filled.Image,
+        CustomProviderCategory.COVERS,
         listOf(
             MetadataEnricherOption.COVERS_ITUNES to "iTunes",
             MetadataEnricherOption.COVERS_BANDCAMP to "Bandcamp",
@@ -96,6 +101,7 @@ private val enricherGroups = listOf(
         "Artist covers",
         "Find profile artwork for artists in your library.",
         Icons.Filled.Image,
+        CustomProviderCategory.ARTIST_COVERS,
         listOf(
             MetadataEnricherOption.ARTIST_IMAGES_DEEZER to "Deezer",
             MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA to "Wikimedia",
@@ -105,6 +111,7 @@ private val enricherGroups = listOf(
         "Tags and details",
         "Fill in genres, dates, credits, and artist details.",
         Icons.Filled.Sell,
+        CustomProviderCategory.TAGS,
         listOf(
             MetadataEnricherOption.TAGS_ITUNES to "iTunes",
             MetadataEnricherOption.TAGS_LAST_FM to "Last.fm",
@@ -115,6 +122,7 @@ private val enricherGroups = listOf(
         "Community comments",
         "Download public comments shown in the player.",
         Icons.Filled.Forum,
+        CustomProviderCategory.COMMENTS,
         listOf(
             MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC to "YouTube Music",
             MetadataEnricherOption.COMMENTS_SOUNDCLOUD to "SoundCloud",
@@ -211,13 +219,15 @@ fun MetadataEnricherSettingsScreen(
     var pendingEnableAll by remember { mutableStateOf(false) }
     var showAdvancedDisclaimer by remember { mutableStateOf(false) }
     val allOptions = remember { enricherGroups.flatMap { it.options }.map { it.first }.toSet() }
-    val allEnabled = selected.containsAll(allOptions)
     val enabledCustomCount = customProviders.count { it.enabled }
+    val selectedCount = selected.size + enabledCustomCount
+    val providerCount = allOptions.size + customProviders.size
+    val allEnabled = selected.containsAll(allOptions) && customProviders.all { it.enabled }
     val youtubeEngineAgreed = youtubeEngineEnabled ||
         MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in selected ||
         MetadataEnricherOption.COMMENTS_SOUNDCLOUD in selected
     val selectedProgress by animateFloatAsState(
-        targetValue = selected.size.toFloat() / allOptions.size.coerceAtLeast(1),
+        targetValue = selectedCount.toFloat() / providerCount.coerceAtLeast(1),
         animationSpec = spring(),
         label = "enricher selection progress",
     )
@@ -254,7 +264,7 @@ fun MetadataEnricherSettingsScreen(
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
                         AnimatedContent(
-                            targetState = selected.size + enabledCustomCount,
+                            targetState = selectedCount,
                             transitionSpec = { fadeIn() togetherWith fadeOut() },
                             label = "save selection label",
                         ) { count ->
@@ -305,15 +315,15 @@ fun MetadataEnricherSettingsScreen(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                                 AnimatedContent(
-                                    targetState = selected.size,
+                                    targetState = selectedCount,
                                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                                     label = "selection summary",
                                 ) { count ->
                                     Text(
                                         when (count) {
                                             0 -> "No providers selected"
-                                            allOptions.size -> "The full metadata treatment is enabled."
-                                            else -> "$count of ${allOptions.size} sources selected"
+                                            providerCount -> "The full metadata treatment is enabled."
+                                            else -> "$count of $providerCount sources selected"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
@@ -328,7 +338,12 @@ fun MetadataEnricherSettingsScreen(
                         )
                         FilledTonalButton(
                             onClick = {
-                                if (allEnabled) onSelectedChange(emptySet()) else pendingEnableAll = true
+                                if (allEnabled) {
+                                    onSelectedChange(emptySet())
+                                    onCustomProvidersChange(customProviders.map { it.copy(enabled = false) })
+                                } else {
+                                    pendingEnableAll = true
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -345,7 +360,12 @@ fun MetadataEnricherSettingsScreen(
                 enricherGroups.forEach { group ->
                     item(key = group.title) {
                         val groupOptions = group.options.map { it.first }.toSet()
-                        val enabledCount = selected.count { it in groupOptions }
+                        val groupCustomProviders = customProviders.filter {
+                            it.category == group.customProviderCategory
+                        }
+                        val enabledCount = selected.count { it in groupOptions } +
+                            groupCustomProviders.count { it.enabled }
+                        val groupProviderCount = group.options.size + groupCustomProviders.size
                         Surface(
                             shape = MaterialTheme.shapes.large,
                             color = if (enabledCount > 0) {
@@ -385,7 +405,7 @@ fun MetadataEnricherSettingsScreen(
                                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
                                     ) {
                                         Text(
-                                            "$enabledCount/${group.options.size}",
+                                            "$enabledCount/$groupProviderCount",
                                             style = MaterialTheme.typography.labelMedium,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                         )
@@ -406,33 +426,7 @@ fun MetadataEnricherSettingsScreen(
                                             } else null,
                                         )
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (customProviders.isNotEmpty()) {
-                    item(key = "custom-providers") {
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Custom providers", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Your advanced JSON sources. Enabled providers participate in metadata enrichment.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                customProviders.forEach { provider ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
+                                    groupCustomProviders.forEach { provider ->
                                         FilterChip(
                                             selected = provider.enabled,
                                             onClick = {
@@ -443,23 +437,23 @@ fun MetadataEnricherSettingsScreen(
                                                 )
                                             },
                                             label = {
-                                                Column(Modifier.padding(vertical = 6.dp)) {
-                                                    Text(provider.name)
-                                                    Text(
-                                                        provider.category.name.replace('_', ' ').lowercase(),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                    )
-                                                }
+                                                Text(provider.name)
                                             },
-                                            modifier = Modifier.weight(1f),
+                                            leadingIcon = if (provider.enabled) {
+                                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                                            } else null,
+                                            trailingIcon = {
+                                                Icon(
+                                                    Icons.Filled.Delete,
+                                                    contentDescription = "Delete ${provider.name}",
+                                                    modifier = Modifier.clickable {
+                                                        onCustomProvidersChange(
+                                                            customProviders.filterNot { it.id == provider.id },
+                                                        )
+                                                    },
+                                                )
+                                            },
                                         )
-                                        IconButton(
-                                            onClick = {
-                                                onCustomProvidersChange(customProviders.filterNot { it.id == provider.id })
-                                            },
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = "Delete ${provider.name}")
-                                        }
                                     }
                                 }
                             }
@@ -549,6 +543,7 @@ fun MetadataEnricherSettingsScreen(
                 TextButton(onClick = {
                     pendingEnableAll = false
                     onSelectedChange(allOptions)
+                    onCustomProvidersChange(customProviders.map { it.copy(enabled = true) })
                     onEnableYouTubeEngine()
                 }) { Text("Enable everything") }
             },
