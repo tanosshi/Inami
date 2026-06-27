@@ -1,0 +1,141 @@
+package com.tanos.inami.database
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.tanos.inami.model.RuleCombine
+import com.tanos.inami.model.RuleField
+import com.tanos.inami.model.RuleOp
+import com.tanos.inami.model.SmartPlaylistRule
+import com.tanos.inami.model.SmartPlaylistRuleSet
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class DatabaseDaoContractTest {
+    private lateinit var db: InamiDatabase
+
+    @Before
+    fun createDatabase() {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            InamiDatabase::class.java,
+        ).allowMainThreadQueries().build()
+    }
+
+    @After
+    fun closeDatabase() = db.close()
+
+    @Test
+    fun catalogSongAndSearchContract() = runTest {
+        val artistId = db.artistDao().getOrCreate("Muse")
+        assertEquals(artistId, db.artistDao().getOrCreate("Muse"))
+        val albumId = db.albumDao().getOrCreate("Origin", artistId, 2001, null)
+        assertEquals(albumId, db.albumDao().getOrCreate("Origin", artistId, 2001, null))
+        val songId = db.songDao().insert(song("content://music/folder/a.mp3", "Alpha", artistId, albumId))
+        val secondId = db.songDao().insert(song("content://music/folder/b.mp3", "Beta", artistId, albumId))
+        val genreId = db.genreDao().tag(songId, "Rock")
+        db.genreDao().tag(secondId, "Rock")
+
+        assertEquals(listOf("Alpha", "Beta"), db.songDao().observeAll().first().map { it.title })
+        assertEquals(2, db.artistDao().observeAll().first().single().trackCount)
+        assertEquals(2, db.albumDao().observeAll().first().single().trackCount)
+        assertEquals(2, db.genreDao().observeAll().first().single().trackCount)
+        assertEquals(listOf(songId, secondId), db.songDao().observeByGenre(genreId).first().map { it.id })
+        assertEquals(2, db.songDao().observeFolders().first().single().trackCount)
+        assertEquals(listOf("Alpha"), db.songDao().search("Alpha*").first().map { it.title })
+
+        val sameId = db.songDao().upsertReturningId(song("content://music/folder/a.mp3", "Renamed", artistId, albumId))
+        assertEquals(songId, sameId)
+        assertEquals("Renamed", db.songDao().getById(songId)?.title)
+        db.songDao().softDelete(listOf(songId))
+        assertEquals(1, db.songDao().activeCount())
+        db.songDao().undelete("content://music/folder/a.mp3")
+        assertEquals(2, db.songDao().activeCount())
+    }
+
+    @Test
+    fun playlistSmartPlaylistAndStatsContract() = runTest {
+        val artistId = db.artistDao().getOrCreate("Artist")
+        val firstId = db.songDao().insert(song("content://a", "A", artistId))
+        val secondId = db.songDao().insert(song("content://b", "B", artistId))
+        val playlistId = db.playlistDao().insertPlaylist(PlaylistEntity(name = "Mix", createdAtSec = 1))
+        db.playlistDao().reorder(playlistId, listOf(secondId, firstId))
+        assertEquals(listOf(secondId, firstId), db.playlistDao().observePlaylistTracks(playlistId).first().map { it.id })
+        assertEquals(1, db.playlistDao().maxPosition(playlistId))
+
+        db.playStatsDao().record(PlayEventEntity(songId = firstId, playedAtSec = 10, msPlayed = 100, completed = false))
+        db.playStatsDao().record(PlayEventEntity(songId = firstId, playedAtSec = 20, msPlayed = 100, completed = true))
+        db.playStatsDao().record(PlayEventEntity(songId = firstId, playedAtSec = 30, msPlayed = 100, completed = true))
+        assertEquals(2, db.playStatsDao().playCount(firstId))
+        assertEquals(30, db.playStatsDao().lastPlayedSec(firstId))
+        assertEquals(firstId, db.playStatsDao().topSongs(1).first().single().songId)
+        assertEquals(artistId, db.playStatsDao().topArtists(1).first().single().artistId)
+
+        val smartId = db.smartPlaylistDao().insert(SmartPlaylistEntity(name = "A only", ruleSetJson = "{}"))
+        assertEquals("A only", db.smartPlaylistDao().get(smartId)?.name)
+        val matching = db.smartPlaylistDao().runRuleSet(
+            SmartPlaylistRuleSet(
+                combine = RuleCombine.ALL,
+                rules = listOf(SmartPlaylistRule(RuleField.ARTIST, RuleOp.EQ, listOf("Artist"))),
+            ),
+        ).first()
+        assertEquals(2, matching.size)
+    }
+
+    @Test
+    fun metadataCommentsAndProviderCacheContract() = runTest {
+        val songId = db.songDao().insert(song("content://cached", "Cached"))
+        val commentId = db.commentDao().insert(
+            CommentEntity(trackId = songId, positionMs = 200, body = "Hi", author = "A", createdAtSec = 1),
+        )
+        assertEquals(listOf(commentId), db.commentDao().unsynced().map { it.id })
+        db.commentDao().markSynced(commentId, "remote")
+        assertTrue(db.commentDao().commentsForTrack(songId).first().single().synced)
+        db.commentDao().delete(commentId)
+        assertTrue(db.commentDao().commentsForTrack(songId).first().isEmpty())
+
+        assertEquals(listOf(songId), db.metadataCacheDao().songIdsNeedingEnrichment(10))
+        db.metadataCacheDao().upsert(
+            MetadataCacheEntity(songId = songId, lyrics = "words", commentsJson = "[]", enriched = true),
+        )
+        assertTrue(db.metadataCacheDao().isEnriched(songId))
+        assertEquals("words", db.metadataCacheDao().cachedLyricsForExport().single().lyrics)
+        db.metadataCacheDao().markNeedsEnrichment(listOf(songId))
+        assertFalse(db.metadataCacheDao().isEnriched(songId))
+
+        val first = ProviderCommentsEntity(songId, "one", "[1]", 1)
+        val second = ProviderCommentsEntity(songId, "two", "[2]", 2)
+        db.providerCommentsDao().upsertAll(listOf(first, second))
+        assertEquals(2, db.providerCommentsDao().getForSong(songId).size)
+        db.providerCommentsDao().replaceForSong(songId, listOf(first.copy(commentsJson = "[3]")))
+        assertEquals(listOf("one"), db.providerCommentsDao().getForSong(songId).map { it.provider })
+        db.providerCommentsDao().deleteForSong(songId)
+        assertTrue(db.providerCommentsDao().getForSong(songId).isEmpty())
+        assertNull(db.metadataCacheDao().get(Long.MAX_VALUE))
+    }
+
+    private fun song(
+        uri: String,
+        title: String,
+        artistId: Long? = null,
+        albumId: Long? = null,
+    ) = SongEntity(
+        mediaUri = uri,
+        displayName = uri.substringAfterLast('/'),
+        title = title,
+        artist = if (artistId == null) "Unknown" else "Artist",
+        album = if (albumId == null) "Unknown" else "Album",
+        artistId = artistId,
+        albumId = albumId,
+        durationMs = 1_000,
+    )
+}

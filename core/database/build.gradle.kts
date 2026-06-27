@@ -6,6 +6,9 @@ plugins {
 
 android {
     namespace = "com.tanos.inami.database"
+    defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
 }
 
 dependencies {
@@ -19,4 +22,6 @@ dependencies {
     testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.coroutines.test)
 }
