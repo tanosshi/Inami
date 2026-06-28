@@ -13,6 +13,16 @@ interface MetadataCacheDao {
     @Query("SELECT * FROM metadata_cache WHERE songId = :songId")
     suspend fun get(songId: Long): MetadataCacheEntity?
 
+    @Query(
+        """
+        SELECT m.songId AS songId, m.genres AS genres
+        FROM metadata_cache m
+        INNER JOIN songs s ON s.id = m.songId
+        WHERE s.isDeleted = 0 AND trim(m.genres) != ''
+        """,
+    )
+    suspend fun allGenres(): List<CachedGenresRow>
+
     @Upsert
     suspend fun upsert(entity: MetadataCacheEntity)
 
@@ -136,6 +146,11 @@ data class CachedLyricsExportRow(
     val mediaUri: String,
     val displayName: String,
     val lyrics: String,
+)
+
+data class CachedGenresRow(
+    val songId: Long,
+    val genres: String,
 )
 
 data class ArtistImageRow(

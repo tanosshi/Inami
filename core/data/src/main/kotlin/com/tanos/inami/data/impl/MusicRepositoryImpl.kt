@@ -5,6 +5,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
@@ -18,6 +19,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -30,6 +33,7 @@ import javax.inject.Singleton
 internal class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     private val metadataCacheDao: MetadataCacheDao,
+    private val genreDao: GenreDao,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : MusicRepository {
@@ -80,7 +84,16 @@ internal class MusicRepositoryImpl @Inject constructor(
         }.flowOn(defaultDispatcher)
 
     override fun observeGenres(): Flow<List<Genre>> =
-        flowOf(emptyList())
+        flow {
+            metadataCacheDao.allGenres().forEach { cached ->
+                genreDao.tagAll(cached.songId, cached.genres.split(','))
+            }
+            emitAll(
+                genreDao.observeAll().map { rows ->
+                    rows.map { Genre(id = it.id, name = it.name, trackCount = it.trackCount) }
+                },
+            )
+        }.flowOn(defaultDispatcher)
 
     override fun observeSong(songId: Long): Flow<Song?> =
         songDao.observeById(songId)
@@ -100,7 +113,9 @@ internal class MusicRepositoryImpl @Inject constructor(
         }.flowOn(defaultDispatcher)
 
     override fun observeGenreTracks(genreId: Long): Flow<List<Song>> =
-        flowOf(emptyList())
+        songDao.observeByGenre(genreId)
+            .map { rows -> rows.map { it.toSong() } }
+            .flowOn(defaultDispatcher)
 
     override fun search(query: String): Flow<List<Song>> {
         val queryTerms = query.searchTerms()
