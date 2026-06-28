@@ -322,10 +322,11 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
-        if (crossfadeMediaId == null) return currentMediaItemIndex
-        return (0 until mediaItemCount)
-            .firstOrNull { getMediaItemAt(it).mediaId == crossfadeMediaId }
-            ?: currentMediaItemIndex
+        return resolveDisplayedMediaItemIndex(
+            currentIndex = currentMediaItemIndex,
+            mediaIds = (0 until mediaItemCount).map { getMediaItemAt(it).mediaId },
+            crossfadeMediaId = crossfadeMediaId,
+        )
     }
 
     private fun manageTicker(player: Player) {
@@ -396,3 +397,9 @@ class PlayerControllerImpl @Inject constructor(
         const val POSITION_POLL_MS = 500L
     }
 }
+
+internal fun resolveDisplayedMediaItemIndex(
+    currentIndex: Int,
+    mediaIds: List<String>,
+    crossfadeMediaId: String?,
+): Int = crossfadeMediaId?.let(mediaIds::indexOf)?.takeIf { it >= 0 } ?: currentIndex

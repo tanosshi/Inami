@@ -69,9 +69,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             sleepTimer.cancel()
         }.also { it.register() }
 
-        crossfade = CrossfadeController(exo, serviceScope) {
-            playerFactory.create(handleAudioFocus = false).exoPlayer
-        }
+        crossfade = CrossfadeController(
+            primary = exo,
+            scope = serviceScope,
+            secondaryFactory = { playerFactory.create(handleAudioFocus = false).exoPlayer },
+            onTargetChanged = { mediaId -> session?.setCrossfadeTarget(mediaId) },
+        )
 
         observeSettings(exo)
         observeCrossfade()
