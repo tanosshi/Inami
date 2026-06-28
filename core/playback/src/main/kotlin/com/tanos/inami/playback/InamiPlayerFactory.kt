@@ -34,8 +34,11 @@ class InamiPlayerFactory @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:PlaybackHttpClient private val okHttpClient: OkHttpClient,
 ) {
+    private val mediaSourceFactory by lazy {
+        InamiMediaSourceFactory(context, okHttpClient)
+    }
 
-    fun create(): InamiPlayer {
+    fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
@@ -65,10 +68,10 @@ class InamiPlayerFactory @Inject constructor(
             .build()
 
         val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
-            .setMediaSourceFactory(InamiMediaSourceFactory(context, okHttpClient))
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
-            .setAudioAttributes(MusicAudioAttributes, /* handleAudioFocus = */ true)
-            .setHandleAudioBecomingNoisy(true)
+            .setAudioAttributes(MusicAudioAttributes, handleAudioFocus)
+            .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setSkipSilenceEnabled(false) // toggled from settings by the service
             .setWakeMode(C.WAKE_MODE_NETWORK) // network keeps a wifi lock for streaming items too
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items
