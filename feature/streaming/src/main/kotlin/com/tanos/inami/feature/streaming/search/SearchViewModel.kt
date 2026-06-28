@@ -132,15 +132,23 @@ class SearchViewModel @Inject constructor(
             phase,
             resolvingIds,
             libraryState,
-            settingsRepository.observeSettings().map { it.legalDisclaimerAccepted },
-        ) { q, ph, resolving, library, accepted ->
+            settingsRepository.observeSettings().map { settings ->
+                SearchDisclosureState(
+                    accepted = settings.legalDisclaimerAccepted,
+                    hasEnabledOnlineSearch = settings.streamingEnabled ||
+                        settings.soulseekSearchEnabled ||
+                        settings.deezerArtistSearchEnabled,
+                )
+            },
+        ) { q, ph, resolving, library, disclosure ->
             SearchUiState(
                 query = q,
                 phase = ph,
                 localResults = library.localResults,
                 favoriteSongIds = library.favoriteSongIds,
                 resolvingIds = resolving,
-                disclaimerAccepted = accepted,
+                disclaimerAccepted = disclosure.accepted,
+                hasEnabledOnlineSearch = disclosure.hasEnabledOnlineSearch,
             )
         }
 
@@ -187,6 +195,11 @@ class SearchViewModel @Inject constructor(
             }
         }
     }
+
+    private data class SearchDisclosureState(
+        val accepted: Boolean,
+        val hasEnabledOnlineSearch: Boolean,
+    )
 
     private fun prefetchTopResults(tracks: List<RemoteTrack>) {
         val targets = tracks
