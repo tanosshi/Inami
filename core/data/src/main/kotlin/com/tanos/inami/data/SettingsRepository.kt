@@ -52,6 +52,7 @@ interface SettingsRepository {
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setCrossfadeDurationMs(ms: Int)
     suspend fun setCrossfadeCurve(curve: CrossfadeCurve)
+    suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)

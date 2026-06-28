@@ -64,6 +64,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }
+    override suspend fun setCustomCrossfadeCurveStrength(strength: Float) =
+        store.edit { it.setCustomCrossfadeCurveStrength(strength) }
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =

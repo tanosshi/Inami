@@ -351,6 +351,9 @@ class SettingsViewModel @Inject constructor(
     fun setCrossfadeCurve(curve: CrossfadeCurve) =
         launchUpdate { settingsRepository.setCrossfadeCurve(curve) }
 
+    fun setCustomCrossfadeCurveStrength(strength: Float) =
+        launchUpdate { settingsRepository.setCustomCrossfadeCurveStrength(strength) }
+
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }
 

@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,6 +93,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +131,7 @@ import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
+import kotlin.math.pow
 
 @Composable
 fun SettingsRoute(
@@ -259,6 +265,7 @@ fun SettingsRoute(
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
+            onCustomCrossfadeCurveStrengthChange = viewModel::setCustomCrossfadeCurveStrength,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
@@ -628,6 +635,7 @@ fun SettingsScreen(
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
+    onCustomCrossfadeCurveStrengthChange: (Float) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
@@ -758,6 +766,7 @@ fun SettingsScreen(
         }
 
         settingsSection("Playback") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -797,7 +806,7 @@ fun SettingsScreen(
                 )
                 Text("Curve", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CrossfadeCurve.entries.forEach { option ->
+                    listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
                         FilterChip(
                             selected = settings.crossfadeCurve == option,
                             onClick = { onCrossfadeCurveChange(option) },
@@ -807,12 +816,20 @@ fun SettingsScreen(
                                         CrossfadeCurve.LINEAR -> "Linear"
                                         CrossfadeCurve.EQUAL_POWER -> "Equal power"
                                         CrossfadeCurve.SMOOTH -> "Smooth"
+                                        CrossfadeCurve.CUSTOM -> "Custom"
                                     },
                                 )
                             },
                         )
                     }
                 }
+                if (settings.crossfadeCurve == CrossfadeCurve.CUSTOM) {
+                    CustomCrossfadeCurveEditor(
+                        strength = settings.customCrossfadeCurveStrength,
+                        onStrengthChange = onCustomCrossfadeCurveStrengthChange,
+                    )
+                }
+            }
             }
         }
 
@@ -2011,6 +2028,79 @@ private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> 
                     Text(preset.name, maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CustomCrossfadeCurveEditor(
+    strength: Float,
+    onStrengthChange: (Float) -> Unit,
+) {
+    val previewProgress = remember { Animatable(0f) }
+    var testRun by remember { mutableStateOf(0) }
+    val outgoingColor = MaterialTheme.colorScheme.primary
+    val incomingColor = MaterialTheme.colorScheme.tertiary
+    val guideColor = MaterialTheme.colorScheme.outlineVariant
+    val markerColor = MaterialTheme.colorScheme.onSurface
+
+    LaunchedEffect(testRun) {
+        if (testRun > 0) {
+            previewProgress.snapTo(0f)
+            previewProgress.animateTo(1f, tween(durationMillis = 2_000, easing = LinearEasing))
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Shape: ${String.format("%.2f", strength)}",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Slider(
+            value = strength.coerceIn(0.25f, 4f),
+            onValueChange = onStrengthChange,
+            valueRange = 0.25f..4f,
+            steps = 14,
+        )
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(120.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(12.dp),
+        ) {
+            drawLine(guideColor, Offset(0f, size.height), Offset(size.width, 0f), strokeWidth = 2f)
+            var previousOut = Offset(0f, 0f)
+            var previousIn = Offset(0f, size.height)
+            for (step in 1..60) {
+                val fraction = step / 60f
+                val x = fraction * size.width
+                val fadeOut = (1f - fraction).pow(strength)
+                val fadeIn = fraction.pow(strength)
+                val nextOut = Offset(x, size.height * (1f - fadeOut))
+                val nextIn = Offset(x, size.height * (1f - fadeIn))
+                drawLine(outgoingColor, previousOut, nextOut, strokeWidth = 5f)
+                drawLine(incomingColor, previousIn, nextIn, strokeWidth = 5f)
+                previousOut = nextOut
+                previousIn = nextIn
+            }
+            val markerX = previewProgress.value * size.width
+            drawLine(
+                color = markerColor,
+                start = Offset(markerX, 0f),
+                end = Offset(markerX, size.height),
+                strokeWidth = 3f,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Outgoing", color = outgoingColor, style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = { testRun += 1 }) { Text("Test curve") }
+            Text("Incoming", color = incomingColor, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
