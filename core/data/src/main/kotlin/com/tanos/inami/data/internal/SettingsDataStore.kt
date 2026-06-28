@@ -154,6 +154,12 @@ internal class SettingsDataStore(
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
+        fun setNewPipeResolveAmount(amount: Int) {
+            prefs[Keys.NEWPIPE_RESOLVE_AMOUNT] = amount.coerceIn(1, 24)
+        }
+        fun setShowExtraSearchInformation(enabled: Boolean) {
+            prefs[Keys.SHOW_EXTRA_SEARCH_INFORMATION] = enabled
+        }
         fun setDeezerArtistSearchEnabled(enabled: Boolean) {
             prefs[Keys.DEEZER_ARTIST_SEARCH_ENABLED] = enabled
         }
@@ -225,6 +231,8 @@ internal class SettingsDataStore(
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
+        val NEWPIPE_RESOLVE_AMOUNT = androidx.datastore.preferences.core.intPreferencesKey("newpipe_resolve_amount")
+        val SHOW_EXTRA_SEARCH_INFORMATION = booleanPreferencesKey("show_extra_search_information")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
@@ -344,6 +352,10 @@ internal class SettingsDataStore(
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
+            newPipeResolveAmount = (this[Keys.NEWPIPE_RESOLVE_AMOUNT]
+                ?: defaults.newPipeResolveAmount).coerceIn(1, 24),
+            showExtraSearchInformation = this[Keys.SHOW_EXTRA_SEARCH_INFORMATION]
+                ?: defaults.showExtraSearchInformation,
             deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]
                 ?: defaults.deezerArtistSearchEnabled,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,

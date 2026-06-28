@@ -345,6 +345,8 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setSoulseekSearchEnabled(s.soulseekSearchEnabled)
                 settingsRepository.setStreamingEnabled(s.streamingEnabled)
                 settingsRepository.setStrictYouTubeSearchEnabled(s.strictYouTubeSearchEnabled)
+                settingsRepository.setNewPipeResolveAmount(s.newPipeResolveAmount)
+                settingsRepository.setShowExtraSearchInformation(s.showExtraSearchInformation)
                 settingsRepository.setDeezerArtistSearchEnabled(s.deezerArtistSearchEnabled)
                 settingsRepository.setYtDlpEngineInfo(s.ytDlpVersion, s.ytDlpUpdatedAtMs)
                 settingsRepository.setSoulseekUsername(s.soulseekUsername)
@@ -395,6 +397,7 @@ internal class SyncRepositoryImpl @Inject constructor(
         )
         BackupSettingsGroup.SERVICES -> setOf(
             "soulseekSearchEnabled", "streamingEnabled", "strictYouTubeSearchEnabled",
+            "newPipeResolveAmount", "showExtraSearchInformation",
             "deezerArtistSearchEnabled", "ytDlpVersion", "ytDlpUpdatedAtMs", "soulseekUsername",
             "scrobblingEnabled",
         )

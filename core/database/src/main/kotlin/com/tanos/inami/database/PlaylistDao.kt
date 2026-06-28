@@ -3,6 +3,7 @@ package com.tanos.inami.database
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -26,6 +27,10 @@ interface PlaylistDao {
     )
     fun observePlaylistTracks(playlistId: Long): Flow<List<SongEntity>>
 
+    @Transaction
+    @Query("SELECT * FROM playlist_import_logs WHERE playlistId = :playlistId LIMIT 1")
+    fun observeImportLog(playlistId: Long): Flow<PlaylistImportLogWithItems?>
+
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
@@ -35,8 +40,35 @@ interface PlaylistDao {
     @Delete
     suspend fun deletePlaylist(playlist: PlaylistEntity)
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMembers(members: List<PlaylistSongEntity>)
+
+    @Insert
+    suspend fun insertImportLog(log: PlaylistImportLogEntity): Long
+
+    @Insert
+    suspend fun insertImportItems(items: List<PlaylistImportItemEntity>)
+
+    @Transaction
+    suspend fun insertImportedPlaylist(
+        playlist: PlaylistEntity,
+        songIds: List<Long>,
+        sourceName: String,
+        importedAtSec: Long,
+        items: List<PlaylistImportItemEntity>,
+    ): Long {
+        val playlistId = insertPlaylist(playlist)
+        insertMembers(songIds.distinct().mapIndexed { index, songId ->
+            PlaylistSongEntity(playlistId, songId, index)
+        })
+        val logId = insertImportLog(PlaylistImportLogEntity(
+            playlistId = playlistId,
+            sourceName = sourceName,
+            importedAtSec = importedAtSec,
+        ))
+        insertImportItems(items.map { it.copy(importLogId = logId) })
+        return playlistId
+    }
 
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun removeMember(playlistId: Long, songId: Long)

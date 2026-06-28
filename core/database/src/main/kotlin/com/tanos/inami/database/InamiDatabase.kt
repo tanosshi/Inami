@@ -14,13 +14,15 @@ import androidx.room.TypeConverters
         SongGenreCrossRef::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
+        PlaylistImportLogEntity::class,
+        PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
         PlayEventEntity::class,
         CommentEntity::class,
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)

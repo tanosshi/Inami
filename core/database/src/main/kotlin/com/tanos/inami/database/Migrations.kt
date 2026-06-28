@@ -50,4 +50,43 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
     }
 }
 
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlist_import_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                playlistId INTEGER NOT NULL,
+                sourceName TEXT NOT NULL,
+                importedAtSec INTEGER NOT NULL,
+                FOREIGN KEY(playlistId) REFERENCES playlists(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_playlist_import_logs_playlistId ON playlist_import_logs(playlistId)")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS playlist_import_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                importLogId INTEGER NOT NULL,
+                sourceEntry TEXT NOT NULL,
+                matchedSongId INTEGER,
+                matchedTitle TEXT,
+                matchedArtist TEXT,
+                matchScore REAL,
+                position INTEGER NOT NULL,
+                FOREIGN KEY(importLogId) REFERENCES playlist_import_logs(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_import_items_importLogId ON playlist_import_items(importLogId)")
+    }
+}
+
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+    MIGRATION_1_2,
+    MIGRATION_2_3,
+    MIGRATION_3_4,
+    MIGRATION_4_5,
+    MIGRATION_5_6,
+)

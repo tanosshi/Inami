@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -100,6 +102,10 @@ fun PlaylistBuilderScreen(
         onCommitReorder = viewModel::commitReorder,
         onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },
         onAddToPlaylist = { viewModel.addToPlaylist(playlistId, it) },
+        onDeletePlaylist = {
+            viewModel.deletePlaylist(playlistId)
+            onNavigateUp()
+        },
         playingSongId = playbackState.currentSong?.id,
         isPlaying = playbackState.isPlaying,
         modifier = modifier,
@@ -116,11 +122,14 @@ private fun PlaylistBuilderContent(
     onCommitReorder: () -> Unit,
     onRemoveFromPlaylist: (Long) -> Unit,
     onAddToPlaylist: (List<Long>) -> Unit,
+    onDeletePlaylist: () -> Unit,
     playingSongId: Long? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var showAddMusic by remember { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var showImportLog by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -152,6 +161,8 @@ private fun PlaylistBuilderContent(
                 onPlay = { detail.tracks.firstOrNull()?.let { onSongClick(it.id) } },
                 onShuffle = { detail.tracks.randomOrNull()?.let { onSongClick(it.id) } },
                 onAddMusic = { showAddMusic = true },
+                onDelete = { showDeleteConfirmation = true },
+                onShowImportLog = { showImportLog = true },
                 onMove = onMoveTrack,
                 onDrop = onCommitReorder,
                 onRemove = onRemoveFromPlaylist,
@@ -197,6 +208,31 @@ private fun PlaylistBuilderContent(
             },
         )
     }
+
+    if (showDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirmation = false },
+            title = { Text("Delete playlist?") },
+            text = { Text("This removes the playlist, but keeps its songs in your library.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirmation = false
+                    onDeletePlaylist()
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (showImportLog) {
+        detail.playlist?.importLog?.let { log ->
+            PlaylistImportReportDialog(
+                playlistName = detail.playlist.name,
+                log = log,
+                onDismiss = { showImportLog = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -206,6 +242,8 @@ private fun PlaylistTrackList(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
+    onDelete: () -> Unit,
+    onShowImportLog: () -> Unit,
     onMove: (Int, Int) -> Unit,
     onDrop: () -> Unit,
     onRemove: (Long) -> Unit,
@@ -223,6 +261,8 @@ private fun PlaylistTrackList(
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
+                onDelete = onDelete,
+                onShowImportLog = onShowImportLog,
             )
         }
         if (tracks.isEmpty()) {
@@ -267,8 +307,11 @@ private fun PlaylistHeader(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
+    onDelete: () -> Unit,
+    onShowImportLog: () -> Unit,
 ) {
     var liked by remember { mutableStateOf(false) }
+    var optionsExpanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -306,8 +349,30 @@ private fun PlaylistHeader(
                     IconButton(onClick = onAddMusic) {
                         Icon(Icons.Filled.Add, contentDescription = "Add music")
                     }
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
+                    Box {
+                        IconButton(onClick = { optionsExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
+                        }
+                        DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
+                            if (playlist.importLog != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Import logs") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onShowImportLog()
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Delete playlist") },
+                                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                                onClick = {
+                                    optionsExpanded = false
+                                    onDelete()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -463,6 +528,7 @@ private fun PlaylistBuilderContentPreview() {
             onCommitReorder = {},
             onRemoveFromPlaylist = {},
             onAddToPlaylist = {},
+            onDeletePlaylist = {},
             playingSongId = 1,
             isPlaying = true,
         )
