@@ -38,7 +38,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private var player: ExoPlayer? = null
-    private var secondaryPlayer: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
     private var gainProcessor: GainAudioProcessor? = null
     private var session: MediaLibrarySession? = null
@@ -69,8 +68,9 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             sleepTimer.cancel()
         }.also { it.register() }
 
-        val secondaryExo = playerFactory.create().exoPlayer.also { secondaryPlayer = it }
-        crossfade = CrossfadeController(exo, secondaryExo, serviceScope)
+        crossfade = CrossfadeController(exo, serviceScope) {
+            playerFactory.create(handleAudioFocus = false).exoPlayer
+        }
 
         observeSettings(exo)
         observeCrossfade()
@@ -93,6 +93,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         becomingNoisy = null
         sleepTimer.release()
         loudnessEnhancer.release()
+        crossfade?.release()
+        crossfade = null
         session?.run {
             player.removeListener(playerListener)
             player.release()
@@ -100,10 +102,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
         session = null
         player = null
-        crossfade?.release()
-        crossfade = null
-        secondaryPlayer?.release()
-        secondaryPlayer = null
         gainProcessor = null
         super.onDestroy()
     }
@@ -142,8 +140,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            crossfade?.onPrimaryTransition(reason)
+            crossfade?.onPrimaryTransition(mediaItem, reason)
             applyGainFor(mediaItem)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            crossfade?.onPrimaryPlaybackStateChanged(playbackState)
         }
     }
 

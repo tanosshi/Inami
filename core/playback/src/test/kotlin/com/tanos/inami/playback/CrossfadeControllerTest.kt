@@ -1,0 +1,29 @@
+package com.tanos.inami.playback
+
+import com.tanos.inami.model.CrossfadeCurve
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CrossfadeControllerTest {
+    @Test
+    fun `linear curve has expected endpoints`() {
+        assertEquals(1f, fadeOutVolume(CrossfadeCurve.LINEAR, 0f), 0.0001f)
+        assertEquals(0f, fadeOutVolume(CrossfadeCurve.LINEAR, 1f), 0.0001f)
+        assertEquals(0f, fadeInVolume(CrossfadeCurve.LINEAR, 0f), 0.0001f)
+        assertEquals(1f, fadeInVolume(CrossfadeCurve.LINEAR, 1f), 0.0001f)
+    }
+
+    @Test
+    fun `equal power curve maintains power through midpoint`() {
+        val outgoing = fadeOutVolume(CrossfadeCurve.EQUAL_POWER, 0.5f)
+        val incoming = fadeInVolume(CrossfadeCurve.EQUAL_POWER, 0.5f)
+
+        assertEquals(1f, outgoing * outgoing + incoming * incoming, 0.0001f)
+    }
+
+    @Test
+    fun `smooth curve meets at half volume`() {
+        assertEquals(0.5f, fadeOutVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
+        assertEquals(0.5f, fadeInVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
+    }
+}

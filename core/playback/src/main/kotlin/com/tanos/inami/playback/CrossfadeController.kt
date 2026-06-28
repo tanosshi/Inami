@@ -1,6 +1,9 @@
 package com.tanos.inami.playback
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -10,51 +13,89 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 @UnstableApi
 class CrossfadeController(
     private val primary: ExoPlayer,
-    private val secondary: ExoPlayer,
     private val scope: CoroutineScope,
+    private val secondaryFactory: () -> ExoPlayer,
 ) {
     @Volatile private var enabled = false
-    @Volatile private var durationMs = 6_000L
+    @Volatile private var durationMs = DEFAULT_DURATION_MS
     @Volatile private var curve = CrossfadeCurve.EQUAL_POWER
 
     private var tickerJob: Job? = null
-    private var fadeJob: Job? = null
+    private var secondary: ExoPlayer? = null
+    private var primedIndex = C.INDEX_UNSET
+    private var primedMediaId: String? = null
+
     private var fading = false
+    private var handoffTransitionRequested = false
+    private var fadeStartedAtMs = 0L
+    private var activeFadeDurationMs = 0L
+    private var primaryBaseVolume = 1f
+
+    private var handoff = false
+    private var handoffStartedAtMs = 0L
+    private var handoffSeekAtMs = 0L
+    private var handoffRampStartedAtMs = 0L
+    private var lastTrace: String? = null
 
     fun configure(enabled: Boolean, durationMs: Int, curve: CrossfadeCurve) {
         this.enabled = enabled
-        this.durationMs = durationMs.toLong().coerceIn(500L, 20_000L)
+        this.durationMs = durationMs.toLong().coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
         this.curve = curve
-        if (enabled) startTicker() else { stopTicker(); resetFade() }
+        trace("configured enabled=$enabled durationMs=${this.durationMs} curve=$curve")
+        if (enabled) {
+            startTicker()
+        } else {
+            stopTicker()
+            stopOverlap(restorePrimaryVolume = true)
+        }
     }
 
-    fun onPrimaryTransition(reason: Int) {
-        if (!fading) return
-        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-            val pos = secondary.currentPosition
-            primary.volume = 1f
-            if (pos > 0L) runCatching { primary.seekTo(pos) }
+    fun onPrimaryTransition(mediaItem: MediaItem?, reason: Int) {
+        val isExpectedAutoTransition =
+            fading &&
+                (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                    (handoffTransitionRequested && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)) &&
+                !primedMediaId.isNullOrBlank() &&
+                primedMediaId == mediaItem?.mediaId
+
+        if (isExpectedAutoTransition) {
+            beginHandoff()
+        } else {
+            stopOverlap(restorePrimaryVolume = fading || handoff)
         }
-        resetFade()
+    }
+
+    fun onPrimaryPlaybackStateChanged(playbackState: Int) {
+        if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
+            stopOverlap(restorePrimaryVolume = true)
+        }
     }
 
     fun release() {
         stopTicker()
-        resetFade()
+        stopOverlap(restorePrimaryVolume = true)
+        runCatching { secondary?.release() }
+        secondary = null
     }
 
     private fun startTicker() {
         if (tickerJob?.isActive == true) return
         tickerJob = scope.launch {
+            trace("ticker started")
             while (isActive) {
-                tick()
-                delay(TICK_MS)
+                try {
+                    tick()
+                } catch (error: Throwable) {
+                    Log.e(TRACE_TAG, "ticker failed", error)
+                }
+                delay(if (fading || handoff) ACTIVE_TICK_MS else IDLE_TICK_MS)
             }
         }
     }
@@ -66,73 +107,279 @@ class CrossfadeController(
 
     private fun tick() {
         if (!enabled) return
-        if (fading) {
-            if (!primary.playWhenReady) resetFade()
+
+        if (!primary.playWhenReady) {
+            stopOverlap(restorePrimaryVolume = fading || handoff)
             return
         }
-        if (!primary.isPlaying || !primary.hasNextMediaItem()) return
-        val duration = primary.duration
-        if (duration == C.TIME_UNSET || duration <= 0L) return
-        val remaining = duration - primary.currentPosition
-        if (remaining in 1L..durationMs) startFade()
+
+        if (handoff) {
+            updateHandoff()
+            return
+        }
+
+        if (fading) {
+            updateFade()
+            return
+        }
+
+        if (!primary.isPlaying || primary.repeatMode == Player.REPEAT_MODE_ONE) {
+            unprime()
+            return
+        }
+
+        val nextIndex = primary.nextMediaItemIndex
+        val trackDurationMs = primary.duration
+        if (nextIndex == C.INDEX_UNSET || trackDurationMs == C.TIME_UNSET || trackDurationMs <= 0L) {
+            unprime()
+            return
+        }
+
+        val remainingMs = (trackDurationMs - primary.currentPosition).coerceAtLeast(0L)
+        if (CrossfadeTrigger.shouldPreload(remainingMs, durationMs)) {
+            prime(nextIndex)
+        } else {
+            unprime()
+        }
+
+        if (primedIndex == nextIndex && canBeginFade(remainingMs)) {
+            beginFade(remainingMs)
+        }
     }
 
-    private fun startFade() {
-        val nextIndex = primary.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
-        val nextItem = primary.getMediaItemAt(nextIndex)
-        fading = true
-        val prepared = runCatching {
-            secondary.volume = 0f
-            secondary.setMediaItem(nextItem)
-            secondary.prepare()
-            secondary.playWhenReady = true
-        }.isSuccess
-        if (!prepared) {
-            resetFade()
+    private fun prime(nextIndex: Int) {
+        val item = runCatching { primary.getMediaItemAt(nextIndex) }.getOrNull() ?: return
+        if (primedIndex == nextIndex && primedMediaId == item.mediaId) return
+
+        stopOverlap(restorePrimaryVolume = false)
+        val overlap = runCatching { ensureSecondary() }.getOrElse {
+            Log.e(TRACE_TAG, "failed to create overlap player", it)
+            stopOverlap(restorePrimaryVolume = false)
             return
         }
-        val total = durationMs
-        fadeJob = scope.launch {
-            var elapsed = 0L
-            while (isActive && fading && elapsed <= total) {
-                val f = (elapsed.toFloat() / total).coerceIn(0f, 1f)
-                primary.volume = fadeOutVolume(curve, f)
-                secondary.volume = fadeInVolume(curve, f)
-                delay(STEP_MS)
-                elapsed += STEP_MS
+        val prepareResult = runCatching {
+            overlap.volume = 0f
+            overlap.setMediaItem(item)
+            overlap.prepare()
+            // Prepare and buffer without silently consuming the start of the next song.
+            overlap.playWhenReady = false
+        }
+
+        if (prepareResult.isSuccess) {
+            primedIndex = nextIndex
+            primedMediaId = item.mediaId
+            trace("primed index=$nextIndex mediaId=${item.mediaId}")
+        } else {
+            Log.e(TRACE_TAG, "failed to prepare overlap player", prepareResult.exceptionOrNull())
+            stopOverlap(restorePrimaryVolume = false)
+        }
+    }
+
+    private fun canBeginFade(remainingMs: Long): Boolean {
+        val overlap = secondary ?: return false
+        val canStart = CrossfadeTrigger.canStart(
+            remainingMs = remainingMs,
+            fadeDurationMs = durationMs,
+            overlapReady = overlap.playbackState == Player.STATE_READY,
+        )
+        return canStart
+    }
+
+    private fun beginFade(remainingMs: Long) {
+        val overlap = secondary ?: return
+        primaryBaseVolume = primary.volume.coerceIn(0f, 1f)
+        activeFadeDurationMs = minOf(durationMs, remainingMs).coerceAtLeast(1L)
+        fadeStartedAtMs = SystemClock.elapsedRealtime()
+        fading = true
+        handoffTransitionRequested = false
+        overlap.volume = 0f
+        overlap.playWhenReady = true
+        trace("fade started durationMs=$activeFadeDurationMs target=$primedMediaId")
+        updateFade()
+    }
+
+    private fun updateFade() {
+        val overlap = secondary ?: run {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+        if (overlap.playbackState == Player.STATE_IDLE || overlap.playbackState == Player.STATE_ENDED) {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+
+        val elapsedMs = (SystemClock.elapsedRealtime() - fadeStartedAtMs).coerceAtLeast(0L)
+        val fraction = CrossfadeTrigger.progress(elapsedMs, activeFadeDurationMs)
+        primary.volume = (primaryBaseVolume * fadeOutVolume(curve, fraction)).coerceIn(0f, 1f)
+        overlap.volume = (primaryBaseVolume * fadeInVolume(curve, fraction)).coerceIn(0f, 1f)
+
+        // Do not wait indefinitely for the primary player's natural boundary. Once the
+        // requested fade duration is complete, make the next item current at the exact
+        // position already being heard from the overlap player.
+        if (fraction >= 1f && !handoffTransitionRequested) {
+            val targetIndex = primedIndex
+            if (targetIndex == C.INDEX_UNSET || targetIndex >= primary.mediaItemCount) {
+                stopOverlap(restorePrimaryVolume = true)
+                return
+            }
+            handoffTransitionRequested = true
+            primary.volume = 0f
+            overlap.volume = primaryBaseVolume
+            primary.seekTo(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
+            trace("fade complete; advancing index=$targetIndex positionMs=${overlap.currentPosition}")
+        }
+    }
+
+    private fun beginHandoff() {
+        val overlap = secondary ?: run {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+        handoff = true
+        handoffStartedAtMs = SystemClock.elapsedRealtime()
+        handoffSeekAtMs = 0L
+        handoffRampStartedAtMs = 0L
+        primary.volume = 0f
+        overlap.volume = primaryBaseVolume
+        updateHandoff()
+    }
+
+    private fun updateHandoff() {
+        val overlap = secondary ?: run {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+        val nowMs = SystemClock.elapsedRealtime()
+        if (overlap.playbackState == Player.STATE_IDLE ||
+            overlap.playbackState == Player.STATE_ENDED ||
+            nowMs - handoffStartedAtMs >= HANDOFF_TIMEOUT_MS
+        ) {
+            completeHandoff()
+            return
+        }
+
+        val secondaryPositionMs = overlap.currentPosition.coerceAtLeast(0L)
+        val driftMs = primary.currentPosition - secondaryPositionMs
+        if (handoffSeekAtMs == 0L ||
+            (abs(driftMs) > MAX_HANDOFF_DRIFT_MS && nowMs - handoffSeekAtMs >= RESEEK_INTERVAL_MS)
+        ) {
+            primary.seekTo(secondaryPositionMs)
+            handoffSeekAtMs = nowMs
+            handoffRampStartedAtMs = 0L
+            primary.volume = 0f
+            overlap.volume = primaryBaseVolume
+            return
+        }
+
+        val primaryIsSynchronized =
+            primary.playbackState == Player.STATE_READY &&
+                primary.isPlaying &&
+                abs(driftMs) <= RAMP_START_DRIFT_MS
+        if (!primaryIsSynchronized) {
+            primary.volume = 0f
+            overlap.volume = primaryBaseVolume
+            return
+        }
+
+        if (handoffRampStartedAtMs == 0L) handoffRampStartedAtMs = nowMs
+        val fraction =
+            ((nowMs - handoffRampStartedAtMs).toFloat() / HANDOFF_RAMP_MS).coerceIn(0f, 1f)
+        primary.volume = (primaryBaseVolume * fraction).coerceIn(0f, 1f)
+        overlap.volume = (primaryBaseVolume * (1f - fraction)).coerceIn(0f, 1f)
+        if (fraction >= 1f) completeHandoff()
+    }
+
+    private fun completeHandoff() {
+        stopOverlap(restorePrimaryVolume = true)
+    }
+
+    private fun unprime() {
+        if (!fading && !handoff && primedIndex != C.INDEX_UNSET) {
+            stopOverlap(restorePrimaryVolume = false)
+        }
+    }
+
+    private fun stopOverlap(restorePrimaryVolume: Boolean) {
+        val wasActive = fading || handoff
+        secondary?.let { overlap ->
+            runCatching {
+                overlap.playWhenReady = false
+                overlap.stop()
+                overlap.clearMediaItems()
+                overlap.volume = 0f
             }
         }
+
+        fading = false
+        handoff = false
+        handoffTransitionRequested = false
+        fadeStartedAtMs = 0L
+        activeFadeDurationMs = 0L
+        handoffStartedAtMs = 0L
+        handoffSeekAtMs = 0L
+        handoffRampStartedAtMs = 0L
+        primedIndex = C.INDEX_UNSET
+        primedMediaId = null
+
+        if (restorePrimaryVolume && wasActive) primary.volume = primaryBaseVolume
     }
 
-    private fun resetFade() {
-        fadeJob?.cancel()
-        fadeJob = null
-        fading = false
-        runCatching {
-            secondary.stop()
-            secondary.clearMediaItems()
-            secondary.volume = 0f
-        }
-        primary.volume = 1f
+    private fun ensureSecondary(): ExoPlayer =
+        secondary ?: secondaryFactory().also { secondary = it }
+
+    private fun trace(message: String) {
+        if (message == lastTrace) return
+        lastTrace = message
+        Log.i(TRACE_TAG, message)
     }
 
     private companion object {
-        const val TICK_MS = 200L
-        const val STEP_MS = 40L
+        const val DEFAULT_DURATION_MS = 6_000L
+        const val MIN_DURATION_MS = 500L
+        const val MAX_DURATION_MS = 20_000L
+        const val IDLE_TICK_MS = 100L
+        const val ACTIVE_TICK_MS = 40L
+        const val HANDOFF_RAMP_MS = 450L
+        const val HANDOFF_TIMEOUT_MS = 5_000L
+        const val MAX_HANDOFF_DRIFT_MS = 220L
+        const val RAMP_START_DRIFT_MS = 120L
+        const val RESEEK_INTERVAL_MS = 180L
+        const val TRACE_TAG = "InamiCrossfade"
     }
 }
 
-private fun fadeOutVolume(curve: CrossfadeCurve, f: Float): Float = when (curve) {
-    CrossfadeCurve.LINEAR -> 1f - f
-    CrossfadeCurve.EQUAL_POWER -> cos(f * (Math.PI / 2.0)).toFloat()
-    CrossfadeCurve.SMOOTH -> 1f - smoothstep(f)
+/** Pure transition rules kept separate so timing regressions can be unit tested. */
+internal object CrossfadeTrigger {
+    private const val PRELOAD_LEAD_MS = 3_000L
+
+    fun shouldPreload(remainingMs: Long, fadeDurationMs: Long): Boolean =
+        remainingMs in 1L..(fadeDurationMs + PRELOAD_LEAD_MS)
+
+    fun canStart(
+        remainingMs: Long,
+        fadeDurationMs: Long,
+        overlapReady: Boolean,
+    ): Boolean {
+        if (remainingMs !in 1L..fadeDurationMs || !overlapReady) return false
+        // READY already means Media3 has its configured startup buffer. Requiring a
+        // second, larger threshold here can permanently deadlock a paused preload.
+        return true
+    }
+
+    fun progress(elapsedMs: Long, fadeDurationMs: Long): Float =
+        (elapsedMs.coerceAtLeast(0L).toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
 
-private fun fadeInVolume(curve: CrossfadeCurve, f: Float): Float = when (curve) {
-    CrossfadeCurve.LINEAR -> f
-    CrossfadeCurve.EQUAL_POWER -> sin(f * (Math.PI / 2.0)).toFloat()
-    CrossfadeCurve.SMOOTH -> smoothstep(f)
+internal fun fadeOutVolume(curve: CrossfadeCurve, fraction: Float): Float = when (curve) {
+    CrossfadeCurve.LINEAR -> 1f - fraction
+    CrossfadeCurve.EQUAL_POWER -> cos(fraction * (Math.PI / 2.0)).toFloat()
+    CrossfadeCurve.SMOOTH -> 1f - smoothstep(fraction)
 }
 
-private fun smoothstep(f: Float): Float = f * f * (3f - 2f * f)
+internal fun fadeInVolume(curve: CrossfadeCurve, fraction: Float): Float = when (curve) {
+    CrossfadeCurve.LINEAR -> fraction
+    CrossfadeCurve.EQUAL_POWER -> sin(fraction * (Math.PI / 2.0)).toFloat()
+    CrossfadeCurve.SMOOTH -> smoothstep(fraction)
+}
+
+private fun smoothstep(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
