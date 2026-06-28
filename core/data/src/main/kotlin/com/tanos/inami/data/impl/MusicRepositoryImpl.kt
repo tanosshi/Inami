@@ -18,7 +18,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -84,8 +83,8 @@ internal class MusicRepositoryImpl @Inject constructor(
         flowOf(emptyList())
 
     override fun observeSong(songId: Long): Flow<Song?> =
-        allSongs
-            .map { rows -> rows.firstOrNull { it.id == songId }?.toSong() }
+        songDao.observeById(songId)
+            .map { row -> row?.toSong() }
             .flowOn(defaultDispatcher)
 
     override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
@@ -112,7 +111,7 @@ internal class MusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun getSong(songId: Long): Song? = withContext(defaultDispatcher) {
-        allSongs.first().firstOrNull { it.id == songId }?.toSong()
+        songDao.getById(songId)?.toSong()
     }
 
     private fun comparator(sortOrder: SortOrder): Comparator<Song> = when (sortOrder) {
