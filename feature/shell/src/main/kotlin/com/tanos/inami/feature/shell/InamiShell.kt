@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
@@ -267,6 +271,7 @@ fun InamiShell(
     }
 
     if (showFullPlayer) {
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val playerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val sheetScope = rememberCoroutineScope()
         val closePlayer: () -> Unit = {
@@ -282,7 +287,8 @@ fun InamiShell(
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
-            shape = if (settings.uiPreset == UiPreset.SPOTIFY) {
+            sheetMaxWidth = if (isLandscape) Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
+            shape = if (isLandscape || settings.uiPreset == UiPreset.SPOTIFY) {
                 RectangleShape
             } else {
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
