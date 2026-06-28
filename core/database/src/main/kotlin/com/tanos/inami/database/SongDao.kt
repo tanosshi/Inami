@@ -41,7 +41,9 @@ interface SongDao {
         """
         SELECT s.* FROM songs s
         JOIN song_genres sg ON sg.songId = s.id
-        WHERE sg.genreId = :genreId AND s.isDeleted = 0
+        JOIN genres g ON g.id = sg.genreId
+        WHERE g.name = (SELECT name FROM genres WHERE id = :genreId) COLLATE NOCASE
+          AND s.isDeleted = 0
         ORDER BY s.title COLLATE NOCASE ASC
         """,
     )

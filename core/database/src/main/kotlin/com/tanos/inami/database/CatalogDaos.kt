@@ -101,17 +101,18 @@ interface GenreDao {
 
     @Query(
         """
-        SELECT g.id AS id, g.name AS name,
-               (SELECT COUNT(*) FROM song_genres sg
-                JOIN songs s ON s.id = sg.songId
-                WHERE sg.genreId = g.id AND s.isDeleted = 0) AS trackCount
+        SELECT MIN(g.id) AS id, MIN(g.name) AS name,
+               COUNT(DISTINCT sg.songId) AS trackCount
         FROM genres g
+        JOIN song_genres sg ON sg.genreId = g.id
+        JOIN songs s ON s.id = sg.songId AND s.isDeleted = 0
+        GROUP BY g.name COLLATE NOCASE
         ORDER BY g.name COLLATE NOCASE ASC
         """,
     )
     fun observeAll(): Flow<List<GenreWithCountRow>>
 
-    @Query("SELECT * FROM genres WHERE name = :name")
+    @Query("SELECT * FROM genres WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun getByName(name: String): GenreEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
@@ -128,10 +129,25 @@ interface GenreDao {
 
     @Transaction
     suspend fun tag(songId: Long, name: String): Long {
-        val id = insert(GenreEntity(name = name))
-        val genreId = if (id != -1L) id else getByName(name)?.id ?: error("genre insert/lookup failed: $name")
+        val normalizedName = name.trim()
+        val existingId = getByName(normalizedName)?.id
+        val insertedId = existingId ?: insert(GenreEntity(name = normalizedName))
+        val genreId = if (insertedId != -1L) {
+            insertedId
+        } else {
+            getByName(normalizedName)?.id ?: error("genre insert/lookup failed: $normalizedName")
+        }
         link(SongGenreCrossRef(songId = songId, genreId = genreId))
         return genreId
+    }
+
+    @Transaction
+    suspend fun tagAll(songId: Long, names: List<String>) {
+        names.asSequence()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinctBy(String::lowercase)
+            .forEach { tag(songId, it) }
     }
 
     @Query("DELETE FROM genres")

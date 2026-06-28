@@ -32,6 +32,7 @@ import com.tanos.inami.data.metadata.encodeComments
 import com.tanos.inami.data.metadata.toEntity
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.ProviderCommentsEntity
 import com.tanos.inami.model.Lyrics
@@ -67,6 +68,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val fetcher: MetadataFetcher,
     private val rateLimiter: MusicBrainzRateLimiter,
     private val dao: MetadataCacheDao,
+    private val genreDao: GenreDao,
     private val providerCommentsDao: ProviderCommentsDao,
     private val songDao: com.tanos.inami.database.SongDao,
     private val imageLoader: ImageLoader,
@@ -135,6 +137,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                     lyricsOrigin = if (keepLocalLyrics) "LOCAL" else finalResult.lyrics?.let { "ONLINE" },
                 ),
             )
+            genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
             finalResult to finalResult.diffFrom(input)

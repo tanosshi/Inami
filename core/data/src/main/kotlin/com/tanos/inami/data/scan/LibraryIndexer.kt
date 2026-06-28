@@ -217,8 +217,7 @@ internal class LibraryIndexer @Inject constructor(
     }
 
     suspend fun linkGenres(songId: Long, genres: List<String>) = withContext(ioDispatcher) {
-        genreDao.clearLinksForSong(songId)
-        genres.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { genreDao.tag(songId, it) }
+        genreDao.tagAll(songId, genres)
     }
 
     private fun SongEntity.changedBy(item: RawScanItem): Boolean =
