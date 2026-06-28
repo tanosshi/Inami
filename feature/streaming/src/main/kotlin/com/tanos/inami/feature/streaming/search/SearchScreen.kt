@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.streaming.search
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -36,6 +41,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +76,28 @@ fun SearchScreen(
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
+
+    val downloadTreePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        val pending = pendingDownload
+        pendingDownload = null
+        if (uri != null && pending != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            downloadsViewModel.downloadToFolder(
+                track = pending.track,
+                format = pending.format,
+                folderUri = uri.toString(),
+            )
+        }
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -86,6 +115,24 @@ fun SearchScreen(
 
     if (state.hasEnabledOnlineSearch && !state.disclaimerAccepted) {
         LegalDisclaimerDialog(onAccept = searchViewModel::acceptDisclaimer)
+    }
+
+    pendingDownload?.let {
+        AlertDialog(
+            onDismissRequest = { pendingDownload = null },
+            title = { Text("Choose a download folder") },
+            text = { Text("Select where songs downloaded from online search should be saved.") },
+            confirmButton = {
+                TextButton(onClick = { downloadTreePicker.launch(null) }) {
+                    Text("Choose folder")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDownload = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 
     Scaffold(
@@ -107,13 +154,24 @@ fun SearchScreen(
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
             onEnqueue = searchViewModel::enqueue,
-            onDownload = { track, format -> downloadsViewModel.download(track, format) },
+            onDownload = { track, format ->
+                if (downloadState.downloadTreeUri.isNullOrBlank()) {
+                    pendingDownload = PendingDownload(track, format)
+                } else {
+                    downloadsViewModel.download(track, format)
+                }
+            },
             onOpenArtist = onOpenArtist,
             showBackendBadge = showBackendBadge,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
 }
+
+private data class PendingDownload(
+    val track: RemoteTrack,
+    val format: DownloadFormat,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

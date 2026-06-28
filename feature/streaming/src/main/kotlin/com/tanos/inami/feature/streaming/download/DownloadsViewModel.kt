@@ -106,6 +106,18 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
+    fun downloadToFolder(
+        track: RemoteTrack,
+        format: DownloadFormat,
+        folderUri: String,
+        embedThumbnail: Boolean = true,
+    ) {
+        viewModelScope.launch {
+            settingsRepository.setDownloadTreeUri(folderUri)
+            download(track, format, embedThumbnail)
+        }
+    }
+
     fun cancel(id: String) {
         viewModelScope.launch { downloadRepository.cancel(id) }
     }
