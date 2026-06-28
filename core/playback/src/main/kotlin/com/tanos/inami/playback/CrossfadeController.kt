@@ -23,6 +23,7 @@ class CrossfadeController(
     private val primary: ExoPlayer,
     private val scope: CoroutineScope,
     private val secondaryFactory: () -> ExoPlayer,
+    private val onTargetChanged: (String?) -> Unit = {},
 ) {
     @Volatile private var enabled = false
     @Volatile private var durationMs = DEFAULT_DURATION_MS
@@ -35,6 +36,7 @@ class CrossfadeController(
     private var primedMediaId: String? = null
 
     private var fading = false
+    private var announcedMediaId: String? = null
     private var handoffTransitionRequested = false
     private var fadeStartedAtMs = 0L
     private var activeFadeDurationMs = 0L
@@ -195,6 +197,8 @@ class CrossfadeController(
         fadeStartedAtMs = SystemClock.elapsedRealtime()
         fading = true
         handoffTransitionRequested = false
+        announcedMediaId = primedMediaId
+        onTargetChanged(announcedMediaId)
         overlap.volume = 0f
         overlap.playWhenReady = true
         trace("fade started durationMs=$activeFadeDurationMs target=$primedMediaId")
@@ -323,6 +327,11 @@ class CrossfadeController(
         handoffRampStartedAtMs = 0L
         primedIndex = C.INDEX_UNSET
         primedMediaId = null
+
+        if (announcedMediaId != null) {
+            announcedMediaId = null
+            onTargetChanged(null)
+        }
 
         if (restorePrimaryVolume && wasActive) primary.volume = primaryBaseVolume
     }
