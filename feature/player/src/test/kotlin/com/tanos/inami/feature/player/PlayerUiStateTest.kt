@@ -36,6 +36,13 @@ class PlayerUiStateTest {
     }
 
     @Test
+    fun isPlaying_reflectsPlaybackIntentWhileNewTrackBuffers() {
+        assertTrue(PlayerUiState(playback = PlaybackState(isBuffering = true)).isPlaying)
+        assertTrue(PlayerUiState(playback = PlaybackState(isPlaying = true)).isPlaying)
+        assertFalse(PlayerUiState(playback = PlaybackState()).isPlaying)
+    }
+
+    @Test
     fun hasNextPrevious_respectIndexBounds_whenRepeatOff() {
         val queue = listOf(song(1), song(2), song(3))
         val middle = PlayerUiState(
