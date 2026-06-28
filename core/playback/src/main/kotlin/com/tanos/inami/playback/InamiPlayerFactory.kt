@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.tanos.inami.playback.audio.GainAudioProcessor
@@ -76,6 +77,8 @@ class InamiPlayerFactory @Inject constructor(
             .setWakeMode(C.WAKE_MODE_NETWORK) // network keeps a wifi lock for streaming items too
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items
             .build()
+
+        exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
 
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
