@@ -11,6 +11,7 @@ data class SearchUiState(
     val favoriteSongIds: Set<Long> = emptySet(),
     val resolvingIds: Set<String> = emptySet(),
     val disclaimerAccepted: Boolean = true,
+    val hasEnabledOnlineSearch: Boolean = false,
     val message: String? = null,
     val activityStatus: String? = null,
 )

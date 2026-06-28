@@ -84,7 +84,7 @@ fun SearchScreen(
         }
     }
 
-    if (!state.disclaimerAccepted) {
+    if (state.hasEnabledOnlineSearch && !state.disclaimerAccepted) {
         LegalDisclaimerDialog(onAccept = searchViewModel::acceptDisclaimer)
     }
 
