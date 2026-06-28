@@ -92,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -2127,8 +2128,9 @@ private fun CustomCrossfadeCurveEditor(
 
 @Composable
 internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RgbSliderBox(selected = selected, onSelect = onSelect)
+        RgbSliderBox(selected = selected, isDark = isDark, onSelect = onSelect)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2138,13 +2140,15 @@ internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
                     .size(28.dp)
                     .clip(CircleShape)
                     .background(
-                        selected?.let { Color(it.toInt()) }
+                        selected?.let { resolvedAccentColor(it, isDark) }
                             ?: MaterialTheme.colorScheme.surfaceVariant,
                     )
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
             Text(
-                text = selected?.let { String.format("#%06X", 0xFFFFFF and it.toInt()) }
+                text = selected?.let {
+                    "Theme accent from ${String.format("#%06X", 0xFFFFFF and it.toInt())}"
+                }
                     ?: "No custom accent — using preset colors",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2157,21 +2161,14 @@ internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
     }
 }
 
-private val RainbowColors: List<Color> = listOf(
-    Color.hsv(0f, 1f, 1f),
-    Color.hsv(60f, 1f, 1f),
-    Color.hsv(120f, 1f, 1f),
-    Color.hsv(180f, 1f, 1f),
-    Color.hsv(240f, 1f, 1f),
-    Color.hsv(300f, 1f, 1f),
-    Color.hsv(359.9f, 1f, 1f),
-)
-
 private fun colorAtFraction(fraction: Float): Long {
     val hue = (fraction.coerceIn(0f, 1f) * 359.9f)
     val color = Color.hsv(hue, 1f, 1f)
     return color.toArgb().toLong() and 0xFFFFFFFFL
 }
+
+private fun resolvedAccentColor(seed: Long, isDark: Boolean): Color =
+    ThemePresets.schemeFromSeed(seed, dark = isDark).primary
 
 private fun hueFraction(argb: Long): Float {
     val hsv = FloatArray(3)
@@ -2180,16 +2177,21 @@ private fun hueFraction(argb: Long): Float {
 }
 
 @Composable
-private fun RgbSliderBox(selected: Long?, onSelect: (Long?) -> Unit) {
+private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     var fraction by remember { mutableFloatStateOf(selected?.let(::hueFraction) ?: 0f) }
+    val accentGradient = remember(isDark) {
+        List(13) { index ->
+            resolvedAccentColor(colorAtFraction(index / 12f), isDark)
+        }
+    }
     LaunchedEffect(selected) { selected?.let { fraction = hueFraction(it) } }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .height(40.dp)
             .clip(shape)
-            .background(Brush.horizontalGradient(RainbowColors))
+            .background(Brush.horizontalGradient(accentGradient))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -2212,7 +2214,7 @@ private fun RgbSliderBox(selected: Long?, onSelect: (Long?) -> Unit) {
                 .padding(start = thumbOffset)
                 .size(14.dp)
                 .clip(CircleShape)
-                .background(Color(colorAtFraction(fraction).toInt()))
+                .background(resolvedAccentColor(colorAtFraction(fraction), isDark))
                 .border(3.dp, Color.White, CircleShape),
         )
     }
