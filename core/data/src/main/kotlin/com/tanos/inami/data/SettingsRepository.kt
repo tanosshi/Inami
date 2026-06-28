@@ -93,6 +93,8 @@ interface SettingsRepository {
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
+    suspend fun setNewPipeResolveAmount(amount: Int) = Unit
+    suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
     suspend fun setDeezerArtistSearchEnabled(enabled: Boolean)
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)

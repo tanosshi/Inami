@@ -81,6 +81,8 @@ data class AppSettings(
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
+    val newPipeResolveAmount: Int = 4,
+    val showExtraSearchInformation: Boolean = false,
     val deezerArtistSearchEnabled: Boolean = false,
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,

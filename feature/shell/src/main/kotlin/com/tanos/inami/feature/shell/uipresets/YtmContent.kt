@@ -62,6 +62,8 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.playlist.CreatePlaylistDialog
+import com.tanos.inami.feature.library.playlist.PlaylistImportStateDialog
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 
 @Composable
@@ -644,6 +646,7 @@ fun YtmLibraryContent(
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
+    val importState by playlistViewModel.importState.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -798,46 +801,26 @@ fun YtmLibraryContent(
     }
 
     if (showCreate) {
-        var name by remember { mutableStateOf("") }
-        val focusRequester = remember { FocusRequester() }
-        val keyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(Unit) {
-            focusRequester.requestFocus()
-            keyboard?.show()
-        }
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text("New playlist") },
-            text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Name") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (name.isNotBlank()) {
-                                playlistViewModel.createPlaylist(name) { id -> onOpenPlaylist(id) }
-                                showCreate = false
-                            }
-                        },
-                    ),
-                    modifier = Modifier.focusRequester(focusRequester),
-                )
+        CreatePlaylistDialog(
+            onDismiss = { showCreate = false },
+            onCreate = { name ->
+                showCreate = false
+                playlistViewModel.createPlaylist(name) { id -> onOpenPlaylist(id) }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        playlistViewModel.createPlaylist(name) { id -> onOpenPlaylist(id) }
-                        showCreate = false
-                    },
-                    enabled = name.isNotBlank(),
-                ) { Text("Create") }
+            onImport = { name, sourceName, content ->
+                showCreate = false
+                playlistViewModel.importPlaylist(name, sourceName, content)
             },
-            dismissButton = {
-                TextButton(onClick = { showCreate = false }) { Text("Cancel") }
+            onError = { message ->
+                showCreate = false
+                playlistViewModel.reportImportError(message)
             },
         )
     }
+
+    PlaylistImportStateDialog(
+        state = importState,
+        onDismiss = playlistViewModel::clearImportState,
+        onOpenPlaylist = onOpenPlaylist,
+    )
 }

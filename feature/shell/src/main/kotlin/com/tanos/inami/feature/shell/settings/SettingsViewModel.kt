@@ -272,6 +272,12 @@ class SettingsViewModel @Inject constructor(
     fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }
 
+    fun setNewPipeResolveAmount(amount: Int) =
+        launchUpdate { settingsRepository.setNewPipeResolveAmount(amount) }
+
+    fun setShowExtraSearchInformation(enabled: Boolean) =
+        launchUpdate { settingsRepository.setShowExtraSearchInformation(enabled) }
+
     fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setDeezerArtistSearchEnabled(enabled) }
 

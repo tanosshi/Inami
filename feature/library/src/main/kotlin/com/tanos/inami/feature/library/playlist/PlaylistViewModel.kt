@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -36,12 +37,37 @@ class PlaylistViewModel @Inject constructor(
     private val _detail = MutableStateFlow(PlaylistDetailState())
     val detail: StateFlow<PlaylistDetailState> = _detail.asStateFlow()
 
+    private val _importState = MutableStateFlow<PlaylistImportState>(PlaylistImportState.Idle)
+    val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
+
     fun createPlaylist(name: String, onCreated: (Long) -> Unit = {}) {
         if (name.isBlank()) return
         viewModelScope.launch {
             val id = playlistRepository.createPlaylist(name.trim())
             onCreated(id)
         }
+    }
+
+    fun importPlaylist(name: String, sourceName: String, content: String) {
+        if (name.isBlank()) return
+        _importState.value = PlaylistImportState.Importing
+        viewModelScope.launch {
+            runCatching { playlistRepository.importPlaylist(name.trim(), sourceName, content) }
+                .onSuccess { (playlistId, log) ->
+                    _importState.value = PlaylistImportState.Complete(playlistId, name.trim(), log)
+                }
+                .onFailure { error ->
+                    _importState.value = PlaylistImportState.Error(error.message ?: "Could not import playlist")
+                }
+        }
+    }
+
+    fun reportImportError(message: String) {
+        _importState.value = PlaylistImportState.Error(message)
+    }
+
+    fun clearImportState() {
+        _importState.value = PlaylistImportState.Idle
     }
 
     fun renamePlaylist(playlistId: Long, name: String) {
@@ -105,3 +131,10 @@ data class PlaylistDetailState(
     val loaded: Boolean = false,
     val isReordering: Boolean = false,
 )
+
+sealed interface PlaylistImportState {
+    data object Idle : PlaylistImportState
+    data object Importing : PlaylistImportState
+    data class Complete(val playlistId: Long, val playlistName: String, val log: PlaylistImportLog) : PlaylistImportState
+    data class Error(val message: String) : PlaylistImportState
+}

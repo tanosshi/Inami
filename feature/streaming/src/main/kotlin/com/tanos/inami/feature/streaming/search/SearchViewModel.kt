@@ -64,6 +64,15 @@ class SearchViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
+    private val advancedSearchSettings = settingsRepository.observeSettings()
+        .map { settings ->
+            AdvancedSearchSettings(
+                resolveAmount = settings.newPipeResolveAmount.coerceIn(1, MAX_PRERESOLVE_COUNT),
+                showExtraInformation = settings.showExtraSearchInformation,
+            )
+        }
+        .distinctUntilChanged()
+
     /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
     private val phase: StateFlow<SearchPhase> = query
         .map { it.trim() }
@@ -153,8 +162,11 @@ class SearchViewModel @Inject constructor(
         }
 
     val uiState: StateFlow<SearchUiState> =
-        combine(searchState, message, activityStatus) { state, msg, status ->
-            state.copy(message = msg, activityStatus = status)
+        combine(searchState, message, activityStatus, advancedSearchSettings) { state, msg, status, advanced ->
+            state.copy(
+                message = msg,
+                activityStatus = status.takeIf { advanced.showExtraInformation },
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -187,12 +199,13 @@ class SearchViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            phase.collect { ph ->
-                prefetchJob?.cancel()
-                if (ph is SearchPhase.Results) {
-                    prefetchTopResults(ph.tracks)
+            combine(phase, advancedSearchSettings) { ph, advanced -> ph to advanced.resolveAmount }
+                .collect { (ph, resolveAmount) ->
+                    prefetchJob?.cancel()
+                    if (ph is SearchPhase.Results) {
+                        prefetchTopResults(ph.tracks, resolveAmount)
+                    }
                 }
-            }
         }
     }
 
@@ -201,11 +214,11 @@ class SearchViewModel @Inject constructor(
         val hasEnabledOnlineSearch: Boolean,
     )
 
-    private fun prefetchTopResults(tracks: List<RemoteTrack>) {
+    private fun prefetchTopResults(tracks: List<RemoteTrack>, resolveAmount: Int) {
         val targets = tracks
             .asSequence()
             .filter { it.backend != StreamSource.SOULSEEK }
-            .take(PRERESOLVE_COUNT)
+            .take(resolveAmount)
             .toList()
         if (targets.isEmpty()) return
         prefetchJob = viewModelScope.launch {
@@ -376,7 +389,7 @@ class SearchViewModel @Inject constructor(
         const val IDLE_LIBRARY_RESULTS = 12
         const val ARTIST_RESULT_LIMIT = 3
         const val TRACK_RESULT_LIMIT = 12
-        const val PRERESOLVE_COUNT = 5
+        const val MAX_PRERESOLVE_COUNT = 24
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 45_000L
     }
@@ -385,6 +398,11 @@ class SearchViewModel @Inject constructor(
         val tracksEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
+    )
+
+    private data class AdvancedSearchSettings(
+        val resolveAmount: Int,
+        val showExtraInformation: Boolean,
     )
 
     private data class SearchLibraryState(

@@ -3,6 +3,7 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.database.CommentEntity
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlaylistEntity
+import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.SongEntity
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.ArtistPlayCount
@@ -13,6 +14,8 @@ import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.PlaylistImportItem
+import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongPlayCount
 import com.tanos.inami.model.SongSource
@@ -50,7 +53,11 @@ internal fun Song.toEntity(): SongEntity = SongEntity(
     albumGainDb = albumGainDb,
 )
 
-internal fun PlaylistEntity.toPlaylist(trackCount: Int = 0, artworkUris: List<String> = emptyList()): Playlist =
+internal fun PlaylistEntity.toPlaylist(
+    trackCount: Int = 0,
+    artworkUris: List<String> = emptyList(),
+    importLog: PlaylistImportLog? = null,
+): Playlist =
     Playlist(
         id = id,
         name = name,
@@ -58,7 +65,22 @@ internal fun PlaylistEntity.toPlaylist(trackCount: Int = 0, artworkUris: List<St
         isSmart = isSmart,
         trackCount = trackCount,
         artworkUris = artworkUris,
+        importLog = importLog,
     )
+
+internal fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistImportLog(
+    sourceName = log.sourceName,
+    importedAtSec = log.importedAtSec,
+    items = items.sortedBy { it.position }.map {
+        PlaylistImportItem(
+            sourceEntry = it.sourceEntry,
+            matchedSongId = it.matchedSongId,
+            matchedTitle = it.matchedTitle,
+            matchedArtist = it.matchedArtist,
+            matchScore = it.matchScore,
+        )
+    },
+)
 
 internal fun PlayEvent.toEntity(): PlayEventEntity = PlayEventEntity(
     id = id,

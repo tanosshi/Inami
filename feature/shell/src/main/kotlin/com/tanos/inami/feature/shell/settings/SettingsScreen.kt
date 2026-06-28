@@ -285,6 +285,8 @@ fun SettingsRoute(
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
+            onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
+            onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onUpdateEngine = downloadsViewModel::updateYtDlp,
             onSoulseekLogin = viewModel::loginSoulseek,
@@ -655,6 +657,8 @@ fun SettingsScreen(
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
+    onNewPipeResolveAmountChange: (Int) -> Unit = {},
+    onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
@@ -1242,6 +1246,24 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection("Advanced") {
+            Text(
+                text = "Only continue if you know what you're doing. These options can increase network, battery, and processing use.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            NewPipeResolveAmountControl(
+                value = settings.newPipeResolveAmount,
+                onChange = onNewPipeResolveAmountChange,
+            )
+            SwitchRow(
+                title = "Show extra search information",
+                subtitle = "Show the small playback and resolution status text below the search filter chips, such as what is playing or why playback has not started.",
+                checked = settings.showExtraSearchInformation,
+                onCheckedChange = onShowExtraSearchInformationChange,
+            )
+        }
+
         settingsSection("Diagnostics") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1651,6 +1673,7 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Providers" -> "Online search and streaming services"
     "Downloads" -> "Download source and storage location"
     "Backup & sync" -> "Export or restore your local library data"
+    "Advanced" -> "Only continue if you know what you're doing"
     "Diagnostics" -> "Logs and troubleshooting information"
     else -> "Manage $title settings"
 }
@@ -2050,6 +2073,43 @@ private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NewPipeResolveAmountControl(
+    value: Int,
+    onChange: (Int) -> Unit,
+) {
+    var sliderValue by remember(value) { mutableFloatStateOf(value.coerceIn(1, 24).toFloat()) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "NewPipe resolve amount",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = sliderValue.roundToInt().toString(),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = "Choose how many online search results are resolved in advance for faster playback. Higher values use more network, battery, and processing power.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { sliderValue = it },
+            onValueChangeFinished = { onChange(sliderValue.roundToInt()) },
+            valueRange = 1f..24f,
+            steps = 22,
+        )
     }
 }
 
