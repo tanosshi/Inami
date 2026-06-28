@@ -88,8 +88,9 @@ class MetadataFetcher(
         artist: String,
         title: String,
         sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
     ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
-        commentsFetcher.fetch(artist, title, sourceUrl)
+        commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions)
     }
 
     suspend fun fetchArtistComments(name: String): List<SongComment> =
@@ -104,6 +105,7 @@ class MetadataFetcher(
         knownNormalDurationMs: Long? = null,
         allowItunesDurationLookup: Boolean = false,
         onFirstResult: suspend (String) -> Unit = {},
+        enabledOptions: Set<MetadataEnricherOption>? = null,
     ): OnlineLyricsResult? =
         withContext(Dispatchers.IO) {
             val cleanTitle = title.cleanTitle()
@@ -118,6 +120,7 @@ class MetadataFetcher(
                 playbackDurationMs = playbackDurationMs,
                 normalTrackDurationMs = normalDuration,
                 onFirstResult = onFirstResult,
+                enabledOptions = enabledOptions,
             )?.let { OnlineLyricsResult(it, normalDuration) }
         }
 

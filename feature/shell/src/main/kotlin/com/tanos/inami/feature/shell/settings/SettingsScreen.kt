@@ -1036,6 +1036,25 @@ fun SettingsScreen(
                 selected = settings.lyricsSource,
                 onSelect = onLyricsSourceChange,
             )
+            if (settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
+                settings.lyricsSource == LyricsSource.PREFER_ONLINE
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Lyrics sources", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Choose the built-in and custom providers used to fetch online lyrics.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenEnricherSettings) { Text("Change") }
+                }
+            }
             OutlinedButton(
                 onClick = onExportSyncedLyrics,
                 enabled = lyricsExportState !is LyricsExportUiState.Exporting,
@@ -1735,6 +1754,7 @@ private fun LyricsSourceSelector(
     onSelect: (LyricsSource) -> Unit,
 ) {
     val entries = listOf(
+        LyricsSource.LOCAL_ONLY to "Local only",
         LyricsSource.PREFER_ONLINE to "Prefer online",
         LyricsSource.PREFER_LOCAL to "Prefer local",
         LyricsSource.NONE to "None",

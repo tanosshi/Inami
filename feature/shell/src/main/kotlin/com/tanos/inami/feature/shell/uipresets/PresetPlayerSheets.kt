@@ -96,7 +96,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -589,7 +591,7 @@ fun YtmPlayerSheet(
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
-    val lyricsPositionMs by lyricsViewModel.positionMs.collectAsStateWithLifecycle()
+    val lyricsPositionMs = lyricsViewModel.positionMs.collectAsStateWithLifecycle()
 
     val isLyricsAvailable = rememberLyricsAvailable(lyricsViewModel)
 
@@ -639,7 +641,7 @@ fun YtmPlayerSheetContent(
     findingDownloadSources: Boolean = false,
     commentsState: YtmCommentsUi,
     lyricsUiState: LyricsUiState,
-    lyricsPositionMs: Long,
+    lyricsPositionMs: State<Long>,
     isLyricsAvailable: Boolean,
     tintColor: Color,
     onClose: () -> Unit,
@@ -963,20 +965,14 @@ fun YtmPlayerSheetContent(
                 targetOffsetY = { it },
             ) + fadeOut(animationSpec = tween(160)),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                YoutubeLyricsHeader(
-                    state = lyricsUiState,
-                    onTogglePlayPause = onLyricsTogglePlayPause,
-                    onNavigateUp = { lyricsExpanded = false },
-                )
-                YoutubeLyricsPanel(
-                    state = lyricsUiState,
-                    positionMs = lyricsPositionMs,
-                    onSeek = onLyricsSeek,
-                    onLoad = onLyricsLoad,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            YtmExpandedLyrics(
+                state = lyricsUiState,
+                positionMs = lyricsPositionMs,
+                onTogglePlayPause = onLyricsTogglePlayPause,
+                onNavigateUp = { lyricsExpanded = false },
+                onSeek = onLyricsSeek,
+                onLoad = onLyricsLoad,
+            )
         }
 
         AnimatedVisibility(
@@ -1110,6 +1106,31 @@ fun YtmPlayerSheetContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun YtmExpandedLyrics(
+    state: LyricsUiState,
+    positionMs: State<Long>,
+    onTogglePlayPause: () -> Unit,
+    onNavigateUp: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onLoad: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        YoutubeLyricsHeader(
+            state = state,
+            onTogglePlayPause = onTogglePlayPause,
+            onNavigateUp = onNavigateUp,
+        )
+        YoutubeLyricsPanel(
+            state = state,
+            positionMs = positionMs.value,
+            onSeek = onSeek,
+            onLoad = onLoad,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -1828,7 +1849,7 @@ private fun YtmPlayerSheetPreview() {
             state = sampleState,
             commentsState = sampleComments,
             lyricsUiState = LyricsUiState(),
-            lyricsPositionMs = 0L,
+            lyricsPositionMs = remember { mutableLongStateOf(0L) },
             isLyricsAvailable = true,
             tintColor = Color(0xFFF44336), // Ultra Vibrant Red
             onClose = {},
@@ -1926,7 +1947,7 @@ private fun YtmCommentsSheetPreview() {
             state = sampleState,
             commentsState = sampleComments,
             lyricsUiState = LyricsUiState(),
-            lyricsPositionMs = 0L,
+            lyricsPositionMs = remember { mutableLongStateOf(0L) },
             isLyricsAvailable = true,
             tintColor = Color(0xFF212121),
             onClose = {},

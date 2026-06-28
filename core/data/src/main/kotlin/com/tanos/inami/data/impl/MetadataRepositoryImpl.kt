@@ -162,12 +162,24 @@ internal class MetadataRepositoryImpl @Inject constructor(
         sourceUrl: String?,
     ): List<SongComment> =
         withContext(ioDispatcher) {
-            val cached = songId?.let { providerCommentsDao.getForSong(it) }.orEmpty()
-            preferredProviderComments(cached)?.let { return@withContext it }
-
-            val result = fetcher.fetchSongCommentsResult(artist, title, sourceUrl)
-            val customComments = settingsRepository.observeSettings().first().customMetadataProviders
+            val settings = settingsRepository.observeSettings().first()
+            val commentOptions = settings.metadataEnricherOptions
+                .filterTo(mutableSetOf()) { it.name.startsWith("COMMENTS_") }
+            val customProviders = settings.customMetadataProviders
                 .filter { it.enabled && it.category == CustomProviderCategory.COMMENTS }
+            if (commentOptions.isEmpty() && customProviders.isEmpty()) return@withContext emptyList()
+
+            val cached = songId?.let { providerCommentsDao.getForSong(it) }.orEmpty()
+            preferredProviderComments(
+                rows = cached,
+                enabledOptions = commentOptions,
+                customEnabled = customProviders.isNotEmpty(),
+            )?.let { return@withContext it }
+
+            val result = commentOptions.takeIf { it.isNotEmpty() }?.let {
+                fetcher.fetchSongCommentsResult(artist, title, sourceUrl, it)
+            }
+            val customComments = customProviders
                 .flatMap { provider ->
                     fetcher.testCustomProvider(
                         provider,
@@ -177,16 +189,16 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 .distinctBy { comment ->
                     Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
                 }
-            if (!result.completed && customComments.isEmpty()) {
-                throw CommentsFetchException("YouTube, SoundCloud, and Last.fm returned no comments")
+            if (result?.completed != true && customComments.isEmpty()) {
+                throw CommentsFetchException("The selected comment sources returned no comments")
             }
             val groups = if (customComments.isEmpty()) {
-                result.providerComments
+                result?.providerComments.orEmpty()
             } else {
-                result.providerComments + (CommentProvider.CUSTOM to customComments)
+                result?.providerComments.orEmpty() + (CommentProvider.CUSTOM to customComments)
             }
             if (songId != null) persistProviderComments(songId, groups)
-            (result.comments + customComments).distinctBy { comment ->
+            (result?.comments.orEmpty() + customComments).distinctBy { comment ->
                 Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
             }
         }
@@ -219,9 +231,19 @@ internal class MetadataRepositoryImpl @Inject constructor(
         )
     }
 
-    private fun preferredProviderComments(rows: List<ProviderCommentsEntity>): List<SongComment>? {
+    private fun preferredProviderComments(
+        rows: List<ProviderCommentsEntity>,
+        enabledOptions: Set<MetadataEnricherOption>,
+        customEnabled: Boolean,
+    ): List<SongComment>? {
         val groups = providerCommentGroups(rows)
-        return listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD, CommentProvider.LAST_FM, CommentProvider.CUSTOM)
+        val enabledProviders = buildList {
+            if (MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions) add(CommentProvider.YOUTUBE)
+            if (MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions) add(CommentProvider.SOUNDCLOUD)
+            if (MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions) add(CommentProvider.LAST_FM)
+            if (customEnabled) add(CommentProvider.CUSTOM)
+        }
+        return enabledProviders
             .firstNotNullOfOrNull { provider ->
                 groups[provider]?.takeIf { it.isNotEmpty() }
             }
