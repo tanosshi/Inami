@@ -8,11 +8,16 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -41,18 +46,27 @@ internal class LyricsRepositoryImpl @Inject constructor(
         album: String,
     ): InamiResult<Lyrics> = withContext(ioDispatcher) {
         runCatching {
-            val source = settingsRepository.observeSettings().first().lyricsSource
+            val settings = settingsRepository.observeSettings().first()
+            val source = settings.lyricsSource
+            if (source == LyricsSource.NONE) return@runCatching Lyrics.None
             val existing = dao.get(songId)
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
             val local = localLyricsReader.read(song?.sourceUri)?.takeIf { it.isNotBlank() }
             if (local != null) {
                 persist(songId, existing, title, artist, album, local, LyricsOrigin.LOCAL, null)
                 val parsedLocal = LrcParser.parse(local)
-                if (parsedLocal is Lyrics.Synced || parsedLocal is Lyrics.Instrumental) {
+                if (
+                    source == LyricsSource.LOCAL_ONLY ||
+                    source == LyricsSource.PREFER_LOCAL ||
+                    parsedLocal is Lyrics.Synced ||
+                    parsedLocal is Lyrics.Instrumental
+                ) {
                     return@runCatching parsedLocal
                 }
             }
-            val cached = existing?.lyrics?.takeIf { it.isNotBlank() }
+            val cached = existing?.lyrics?.takeIf {
+                it.isNotBlank() && (source != LyricsSource.LOCAL_ONLY || existing.lyricsOrigin == "LOCAL")
+            }
             val parsedCached = LrcParser.parse(cached)
             if (local == null && (parsedCached is Lyrics.Synced || parsedCached is Lyrics.Instrumental)) {
                 return@runCatching parsedCached
@@ -67,8 +81,10 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     album = album,
                     playbackDurationMs = song?.durationMs,
                     existing = existing,
+                    options = settings.metadataEnricherOptions,
+                    customProviders = settings.customMetadataProviders,
                 )
-                LyricsSource.NONE -> null
+                LyricsSource.LOCAL_ONLY, LyricsSource.NONE -> null
             }
 
             val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
@@ -98,21 +114,37 @@ internal class LyricsRepositoryImpl @Inject constructor(
         album: String,
         playbackDurationMs: Long?,
         existing: MetadataCacheEntity?,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
     ) =
         runCatching {
-            fetcher.fetchLyrics(
-                artist = artist,
-                title = title,
-                playbackDurationMs = playbackDurationMs,
-                knownNormalDurationMs = existing?.normalTrackDurationMs,
-                allowItunesDurationLookup = existing?.enriched != true,
-                onFirstResult = { first ->
-                    persist(
-                        songId, existing, title, artist, album, first,
-                        LyricsOrigin.ONLINE, existing?.normalTrackDurationMs,
-                    )
-                },
-            )
+            val lyricsOptions = options.filterTo(mutableSetOf()) { it.name.startsWith("LYRICS_") }
+            val builtIn = lyricsOptions.takeIf { it.isNotEmpty() }?.let {
+                fetcher.fetchLyrics(
+                    artist = artist,
+                    title = title,
+                    playbackDurationMs = playbackDurationMs,
+                    knownNormalDurationMs = existing?.normalTrackDurationMs,
+                    allowItunesDurationLookup = existing?.enriched != true,
+                    onFirstResult = { first ->
+                        persist(
+                            songId, existing, title, artist, album, first,
+                            LyricsOrigin.ONLINE, existing?.normalTrackDurationMs,
+                        )
+                    },
+                    enabledOptions = lyricsOptions,
+                )
+            }
+            var customLyrics: String? = null
+            for (provider in customProviders) {
+                if (!provider.enabled || provider.category != CustomProviderCategory.LYRICS) continue
+                customLyrics = fetcher.testCustomProvider(
+                    provider,
+                    MetadataInput(title = title, artist = artist, album = album),
+                ).lyrics?.takeIf { it.isNotBlank() }
+                if (customLyrics != null) break
+            }
+            builtIn ?: customLyrics?.let(::OnlineLyricsResult)
         }.getOrNull()
 
     private suspend fun persist(

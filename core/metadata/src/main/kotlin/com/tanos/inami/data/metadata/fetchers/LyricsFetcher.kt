@@ -30,12 +30,14 @@ class LyricsFetcher(private val http: MetadataHttp) {
         playbackDurationMs: Long? = null,
         normalTrackDurationMs: Long? = null,
         onFirstResult: suspend (String) -> Unit = {},
+        enabledOptions: Set<MetadataEnricherOption>? = null,
     ): String? = fetchDetailed(
         artist = artist,
         track = track,
         playbackDurationMs = playbackDurationMs,
         normalTrackDurationMs = normalTrackDurationMs,
         onFirstResult = onFirstResult,
+        enabledOptions = enabledOptions,
     ).lyrics
 
     suspend fun fetchDetailed(

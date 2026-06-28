@@ -57,7 +57,7 @@ data class AppSettings(
     val floatingLyricsOpacity: Int = 100,
     val floatingLyricsNoBackground: Boolean = false,
     val floatingLyricsAutoContrast: Boolean = false,
-    val lyricsSource: LyricsSource = LyricsSource.PREFER_ONLINE,
+    val lyricsSource: LyricsSource = LyricsSource.LOCAL_ONLY,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
     val playerTopShowSleepTimer: Boolean = true,
@@ -162,6 +162,7 @@ enum class StreamLikeDownloadSource {
 
 @Serializable
 enum class LyricsSource {
+    LOCAL_ONLY,
     PREFER_ONLINE,
     PREFER_LOCAL,
     NONE,
