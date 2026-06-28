@@ -6,8 +6,10 @@ import androidx.work.Configuration
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -21,10 +23,10 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var applicationScope: CoroutineScope
 
     @Inject
-    lateinit var playbackTelemetry: PlaybackTelemetry
+    lateinit var playbackTelemetry: Lazy<PlaybackTelemetry>
 
     @Inject
-    lateinit var floatingLyricsController: FloatingLyricsController
+    lateinit var floatingLyricsController: Lazy<FloatingLyricsController>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -34,7 +36,9 @@ class InamiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
 
-        playbackTelemetry.attach(applicationScope)
-        floatingLyricsController.attach(applicationScope)
+        applicationScope.launch {
+            playbackTelemetry.get().attach(applicationScope)
+            floatingLyricsController.get().attach(applicationScope)
+        }
     }
 }
