@@ -12,7 +12,7 @@ data class PlayerUiState(
     val isLiked: Boolean = false,
 ) {
     val currentSong: Song? get() = playback.currentSong
-    val isPlaying: Boolean get() = playback.isPlaying
+    val isPlaying: Boolean get() = playback.isPlaying || playback.isBuffering
     val isBuffering: Boolean get() = playback.isBuffering
     val isStreamingBuffering: Boolean get() = isBuffering && currentSong?.source == SongSource.STREAM
     val positionMs: Long get() = playback.positionMs
