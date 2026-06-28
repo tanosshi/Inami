@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.pow
 
 @UnstableApi
 class CrossfadeController(
@@ -26,6 +27,7 @@ class CrossfadeController(
     @Volatile private var enabled = false
     @Volatile private var durationMs = DEFAULT_DURATION_MS
     @Volatile private var curve = CrossfadeCurve.EQUAL_POWER
+    @Volatile private var customCurveStrength = 1.5f
 
     private var tickerJob: Job? = null
     private var secondary: ExoPlayer? = null
@@ -44,10 +46,11 @@ class CrossfadeController(
     private var handoffRampStartedAtMs = 0L
     private var lastTrace: String? = null
 
-    fun configure(enabled: Boolean, durationMs: Int, curve: CrossfadeCurve) {
+    fun configure(enabled: Boolean, durationMs: Int, curve: CrossfadeCurve, customCurveStrength: Float = 1.5f) {
         this.enabled = enabled
         this.durationMs = durationMs.toLong().coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
         this.curve = curve
+        this.customCurveStrength = customCurveStrength.coerceIn(0.25f, 4f)
         trace("configured enabled=$enabled durationMs=${this.durationMs} curve=$curve")
         if (enabled) {
             startTicker()
@@ -210,8 +213,8 @@ class CrossfadeController(
 
         val elapsedMs = (SystemClock.elapsedRealtime() - fadeStartedAtMs).coerceAtLeast(0L)
         val fraction = CrossfadeTrigger.progress(elapsedMs, activeFadeDurationMs)
-        primary.volume = (primaryBaseVolume * fadeOutVolume(curve, fraction)).coerceIn(0f, 1f)
-        overlap.volume = (primaryBaseVolume * fadeInVolume(curve, fraction)).coerceIn(0f, 1f)
+        primary.volume = (primaryBaseVolume * fadeOutVolume(curve, fraction, customCurveStrength)).coerceIn(0f, 1f)
+        overlap.volume = (primaryBaseVolume * fadeInVolume(curve, fraction, customCurveStrength)).coerceIn(0f, 1f)
 
         // Do not wait indefinitely for the primary player's natural boundary. Once the
         // requested fade duration is complete, make the next item current at the exact
@@ -370,16 +373,18 @@ internal object CrossfadeTrigger {
         (elapsedMs.coerceAtLeast(0L).toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
 
-internal fun fadeOutVolume(curve: CrossfadeCurve, fraction: Float): Float = when (curve) {
+internal fun fadeOutVolume(curve: CrossfadeCurve, fraction: Float, customStrength: Float = 1.5f): Float = when (curve) {
     CrossfadeCurve.LINEAR -> 1f - fraction
     CrossfadeCurve.EQUAL_POWER -> cos(fraction * (Math.PI / 2.0)).toFloat()
     CrossfadeCurve.SMOOTH -> 1f - smoothstep(fraction)
+    CrossfadeCurve.CUSTOM -> (1f - fraction).coerceIn(0f, 1f).pow(customStrength.coerceIn(0.25f, 4f))
 }
 
-internal fun fadeInVolume(curve: CrossfadeCurve, fraction: Float): Float = when (curve) {
+internal fun fadeInVolume(curve: CrossfadeCurve, fraction: Float, customStrength: Float = 1.5f): Float = when (curve) {
     CrossfadeCurve.LINEAR -> fraction
     CrossfadeCurve.EQUAL_POWER -> sin(fraction * (Math.PI / 2.0)).toFloat()
     CrossfadeCurve.SMOOTH -> smoothstep(fraction)
+    CrossfadeCurve.CUSTOM -> fraction.coerceIn(0f, 1f).pow(customStrength.coerceIn(0.25f, 4f))
 }
 
 private fun smoothstep(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)

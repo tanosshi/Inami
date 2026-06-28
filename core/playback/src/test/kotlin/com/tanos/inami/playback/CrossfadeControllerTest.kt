@@ -26,4 +26,10 @@ class CrossfadeControllerTest {
         assertEquals(0.5f, fadeOutVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
         assertEquals(0.5f, fadeInVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
     }
+
+    @Test
+    fun `custom curve uses configured strength`() {
+        assertEquals(0.25f, fadeInVolume(CrossfadeCurve.CUSTOM, 0.5f, 2f), 0.0001f)
+        assertEquals(0.25f, fadeOutVolume(CrossfadeCurve.CUSTOM, 0.5f, 2f), 0.0001f)
+    }
 }

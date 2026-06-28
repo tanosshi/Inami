@@ -95,6 +95,9 @@ internal class SettingsDataStore(
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
+        fun setCustomCrossfadeCurveStrength(strength: Float) {
+            prefs[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH] = strength.coerceIn(0.25f, 4f)
+        }
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
@@ -184,6 +187,7 @@ internal class SettingsDataStore(
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
+        val CUSTOM_CROSSFADE_CURVE_STRENGTH = floatPreferencesKey("custom_crossfade_curve_strength")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
@@ -285,6 +289,8 @@ internal class SettingsDataStore(
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
             crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),
+            customCrossfadeCurveStrength = this[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH]
+                ?: defaults.customCrossfadeCurveStrength,
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
                 ?.mapNotNullTo(mutableSetOf()) { name ->

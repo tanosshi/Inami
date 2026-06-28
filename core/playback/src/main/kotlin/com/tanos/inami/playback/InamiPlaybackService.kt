@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
@@ -151,11 +152,32 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun observeCrossfade() {
         settingsRepository.observeSettings()
-            .map { Triple(it.crossfadeEnabled, it.crossfadeDurationMs, it.crossfadeCurve) }
+            .map {
+                CrossfadeConfig(
+                    enabled = it.crossfadeEnabled,
+                    durationMs = it.crossfadeDurationMs,
+                    curve = it.crossfadeCurve,
+                    customStrength = it.customCrossfadeCurveStrength,
+                )
+            }
             .distinctUntilChanged()
-            .onEach { (enabled, durationMs, curve) -> crossfade?.configure(enabled, durationMs, curve) }
+            .onEach { config ->
+                crossfade?.configure(
+                    config.enabled,
+                    config.durationMs,
+                    config.curve,
+                    config.customStrength,
+                )
+            }
             .launchIn(serviceScope)
     }
+
+    private data class CrossfadeConfig(
+        val enabled: Boolean,
+        val durationMs: Int,
+        val curve: CrossfadeCurve,
+        val customStrength: Float,
+    )
 
     private fun applyGainFor(item: MediaItem?) {
         val processor = gainProcessor ?: return

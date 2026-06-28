@@ -39,6 +39,7 @@ data class AppSettings(
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
+    val customCrossfadeCurveStrength: Float = 1.5f,
 
     val autoEnrichEnabled: Boolean = false,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
@@ -94,6 +95,7 @@ enum class CrossfadeCurve {
     LINEAR,
     EQUAL_POWER,
     SMOOTH,
+    CUSTOM,
 }
 
 @Serializable

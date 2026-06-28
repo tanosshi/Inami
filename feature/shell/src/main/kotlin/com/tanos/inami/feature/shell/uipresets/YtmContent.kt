@@ -83,6 +83,11 @@ fun YtmHomeContent(
     val albums = (albumsState as? UiState.Content)?.data.orEmpty()
     val artists = (artistsState as? UiState.Content)?.data.orEmpty()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
+    val quickPickColumns = remember(tracks) { tracks.take(16).chunked(4) }
+    val listenAgain = remember(tracks) { tracks.drop(6).take(10) }
+    val recommendedAlbums = remember(albums) { albums.take(10) }
+    val recommendedArtists = remember(artists) { artists.take(10) }
+    val recommendedPlaylists = remember(playlists) { playlists.take(10) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -239,7 +244,7 @@ fun YtmHomeContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    items(tracks.take(16).chunked(4), key = { column -> "quick-${column.first().id}" }) { columnSongs ->
+                    items(quickPickColumns, key = { column -> "quick-${column.first().id}" }) { columnSongs ->
                         Column(
                             modifier = Modifier.width(300.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -293,7 +298,7 @@ fun YtmHomeContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(tracks.drop(6).take(10), key = { "again-${it.id}" }) { song ->
+                    items(listenAgain, key = { "again-${it.id}" }) { song ->
                         Column(
                             modifier = Modifier
                                 .width(140.dp)
@@ -333,7 +338,7 @@ fun YtmHomeContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(albums.take(10), key = { "album-${it.id}" }) { album ->
+                    items(recommendedAlbums, key = { "album-${it.id}" }) { album ->
                         Column(
                             modifier = Modifier
                                 .width(120.dp)
@@ -372,7 +377,7 @@ fun YtmHomeContent(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(artists.take(10), key = { "artist-${it.id}" }) { artist ->
+                    items(recommendedArtists, key = { "artist-${it.id}" }) { artist ->
                         Column(
                             modifier = Modifier
                                 .width(104.dp)
@@ -405,7 +410,7 @@ fun YtmHomeContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(playlists.take(10), key = { "pl-${it.id}" }) { playlist ->
+                    items(recommendedPlaylists, key = { "pl-${it.id}" }) { playlist ->
                         Column(
                             modifier = Modifier
                                 .width(120.dp)
@@ -461,6 +466,13 @@ fun YtmExploreContent(
     val albums = (albumsState as? UiState.Content)?.data.orEmpty()
     val genres = (genresState as? UiState.Content)?.data.orEmpty()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val albumRows = remember(albums) { albums.take(6).chunked(2) }
+    val genreRows = remember(genres) {
+        genres.map { it.name }
+            .ifEmpty { listOf("Chill", "Romance", "Sleep", "Energy", "Focus", "Party") }
+            .take(8)
+            .chunked(2)
+    }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
@@ -495,9 +507,8 @@ fun YtmExploreContent(
 
         if (albums.isNotEmpty() || tracks.isNotEmpty()) {
             item { YtmSectionHeader("New albums & singles") }
-            val gridAlbums = albums.take(6)
-            if (gridAlbums.isNotEmpty()) {
-                items(gridAlbums.chunked(2), key = { row -> "explore-${row.first().id}" }) { rowAlbums ->
+            if (albumRows.isNotEmpty()) {
+                items(albumRows, key = { row -> "explore-${row.first().id}" }) { rowAlbums ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -547,11 +558,8 @@ fun YtmExploreContent(
                 Color(0xFF5C6BC0), Color(0xFFEF5350), Color(0xFF8E24AA), Color(0xFF26A69A),
                 Color(0xFFFFA726), Color(0xFF66BB6A), Color(0xFFEC407A), Color(0xFF42A5F5),
             )
-            val labels = genres.map { it.name }.ifEmpty {
-                listOf("Chill", "Romance", "Sleep", "Energy", "Focus", "Party")
-            }
             Column(Modifier.padding(horizontal = 16.dp)) {
-                labels.take(8).chunked(2).forEachIndexed { rowIndex, rowLabels ->
+                genreRows.forEachIndexed { rowIndex, rowLabels ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -638,8 +646,10 @@ fun YtmLibraryContent(
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val localSongs = (tracksState as? UiState.Content)?.data.orEmpty()
-        .filter { it.source == com.tanos.inami.model.SongSource.LOCAL }
+    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
+    val localSongs = remember(tracks) {
+        tracks.filter { it.source == com.tanos.inami.model.SongSource.LOCAL }
+    }
     var showCreate by remember { mutableStateOf(false) }
     var showLocalFiles by rememberSaveable { mutableStateOf(false) }
 

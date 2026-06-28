@@ -2,6 +2,7 @@ package com.tanos.inami.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -60,6 +61,7 @@ class PlayerControllerImpl @Inject constructor(
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
+    private var crossfadeTargetMediaId: String? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
 
     private val scope = appScope + mainDispatcher
@@ -85,7 +87,16 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             _state.value = _state.value.copy(playbackError = null)
+        }
+
+    }
+
+    private val sessionListener = object : MediaController.Listener {
+        override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
+            crossfadeTargetMediaId = extras.getString(CROSSFADE_TARGET_MEDIA_ID)
+            pushState(controller)
         }
     }
 
@@ -116,10 +127,13 @@ class PlayerControllerImpl @Inject constructor(
                 ComponentName(context, InamiPlaybackService::class.java),
             )
             val future: ListenableFuture<MediaController> =
-                MediaController.Builder(context, token).buildAsync()
+                MediaController.Builder(context, token)
+                    .setListener(sessionListener)
+                    .buildAsync()
             val c = future.await()
             controller = c
             c.addListener(listener)
+            crossfadeTargetMediaId = c.sessionExtras.getString(CROSSFADE_TARGET_MEDIA_ID)
             pushState(c)
             pendingControllerActions.toList().also { pendingControllerActions.clear() }
                 .forEach { action -> action(c) }
@@ -290,10 +304,13 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun pushState(player: Player) {
         val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        val displayedIndex = player.displayedMediaItemIndex(crossfadeTargetMediaId)
+        val displayedItem = displayedIndex.takeIf { it in 0 until player.mediaItemCount }
+            ?.let(player::getMediaItemAt)
         _state.value = _state.value.copy(
-            currentSong = player.currentMediaItem?.toSong(),
+            currentSong = displayedItem?.toSong(),
             queue = items,
-            currentIndex = player.currentMediaItemIndex,
+            currentIndex = displayedIndex,
             isPlaying = player.isPlaying,
             isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),
@@ -302,6 +319,13 @@ class PlayerControllerImpl @Inject constructor(
             shuffleEnabled = player.shuffleModeEnabled,
             playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
         )
+    }
+
+    private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
+        if (crossfadeMediaId == null) return currentMediaItemIndex
+        return (0 until mediaItemCount)
+            .firstOrNull { getMediaItemAt(it).mediaId == crossfadeMediaId }
+            ?: currentMediaItemIndex
     }
 
     private fun manageTicker(player: Player) {
