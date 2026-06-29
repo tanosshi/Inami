@@ -3,6 +3,11 @@ package com.tanos.inami.data
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.SyncProvider
+import com.tanos.inami.model.CrossSyncStrategy
+import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.CrossSyncMethod
+import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
@@ -53,6 +58,15 @@ interface SettingsRepository {
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
+    suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
+    suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
+    suspend fun setRecycleBinRetentionDays(days: Int)
+    suspend fun setCrossSyncEnabled(enabled: Boolean)
+    suspend fun setCrossSyncProviders(providers: Set<SyncProvider>)
+    suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy)
+    suspend fun setCrossSyncMainSource(provider: SyncProvider)
+    suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger)
+    suspend fun setCrossSyncMethod(method: CrossSyncMethod)
     suspend fun setCrossfadeDurationMs(ms: Int)
     suspend fun setCrossfadeCurve(curve: CrossfadeCurve)
     suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit

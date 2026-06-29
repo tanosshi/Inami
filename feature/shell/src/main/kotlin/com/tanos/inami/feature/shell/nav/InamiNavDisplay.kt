@@ -46,6 +46,8 @@ import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
+import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
+import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
@@ -192,9 +194,17 @@ fun InamiNavDisplay(
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
+                    onOpenRecyclingBin = { backStack.add(RecyclingBin) },
+                    onOpenCrossSyncing = { backStack.add(CrossSyncing) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                 )
+            }
+            entry<RecyclingBin> {
+                RecyclingBinScreen(onNavigateUp = { backStack.removeLast() })
+            }
+            entry<CrossSyncing> {
+                CrossSyncingScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<PlayerPresets> {
                 PlayerPresetRoute(onApplied = { backStack.removeLast() })

@@ -15,6 +15,7 @@ import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
+import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import dagger.hilt.android.AndroidEntryPoint
@@ -41,6 +42,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
     private var gainProcessor: GainAudioProcessor? = null
+    private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var becomingNoisy: BecomingNoisyReceiver? = null
@@ -54,6 +56,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val built = playerFactory.create()
         val exo = built.exoPlayer.also { player = it }
         gainProcessor = built.gainProcessor
+        volumeNormalizer = built.volumeNormalizer
         loudnessEnhancer.attach(exo)
 
         exo.addListener(playerListener)
@@ -78,6 +81,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         observeSettings(exo)
         observeCrossfade()
+        observeVolumeNormalization()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -107,6 +111,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         session = null
         player = null
         gainProcessor = null
+        volumeNormalizer = null
         super.onDestroy()
     }
 
@@ -145,12 +150,21 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             crossfade?.onPrimaryTransition(mediaItem, reason)
+            volumeNormalizer?.onNewSong()
             applyGainFor(mediaItem)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             crossfade?.onPrimaryPlaybackStateChanged(playbackState)
         }
+    }
+
+    private fun observeVolumeNormalization() {
+        settingsRepository.observeSettings()
+            .map { it.volumeNormalizationEnabled to it.volumeNormalizationStrength }
+            .distinctUntilChanged()
+            .onEach { (enabled, strength) -> volumeNormalizer?.configure(enabled, strength) }
+            .launchIn(serviceScope)
     }
 
     private fun observeCrossfade() {

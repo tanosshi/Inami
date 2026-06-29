@@ -81,6 +81,12 @@ data object MetadataInspector : NavKey
 data object MetadataEnricherSettings : NavKey
 
 @Serializable
+data object RecyclingBin : NavKey
+
+@Serializable
+data object CrossSyncing : NavKey
+
+@Serializable
 data class SmartPlaylistEditor(val id: Long? = null) : NavKey
 
 @Serializable

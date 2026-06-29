@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -40,9 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,7 +52,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
@@ -75,6 +76,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistsScreen(
     onOpenPlaylist: (Long) -> Unit,
@@ -95,9 +97,9 @@ fun PlaylistsScreen(
             playlist = playlist,
             state = youtubeMusicDetail,
             onBack = viewModel::closeYouTubeMusicPlaylist,
-            onVisibleIndex = viewModel::onYouTubeMusicVisibleIndex,
             onPlay = viewModel::playYouTubeMusicTrack,
             onRetry = { viewModel.openYouTubeMusicPlaylist(playlist) },
+            contentPadding = contentPadding,
             modifier = modifier,
         )
         return
@@ -105,6 +107,7 @@ fun PlaylistsScreen(
 
     val remotePlaylists = if (settings.streamingEnabled) {
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+            .filterNot { it.title.contains("Episodes for later", ignoreCase = true) }
     } else {
         emptyList()
     }
@@ -120,59 +123,60 @@ fun PlaylistsScreen(
         },
     ) { innerPadding ->
         val localPlaylists = (state as? UiState.Content)?.data.orEmpty()
-        if (remotePlaylists.isNotEmpty() || localPlaylists.isNotEmpty()) {
-            LazyColumn(
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
-                contentPadding = contentPadding,
-            ) {
-                if (remotePlaylists.isNotEmpty()) {
-                    item("youtube_music_header") {
-                        ListItem(
-                            headlineContent = { Text("YouTube Music") },
-                            supportingContent = { Text("Linked account playlists") },
-                            leadingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                            trailingContent = {
-                                IconButton(onClick = viewModel::refreshYouTubeMusic) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music playlists")
-                                }
+        var refreshing by remember { mutableStateOf(false) }
+        LaunchedEffect(youtubeMusicConnection) {
+            if (youtubeMusicConnection !is YouTubeMusicConnection.Loading) refreshing = false
+        }
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = {
+                refreshing = true
+                viewModel.refreshYouTubeMusic()
+            },
+            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+        ) {
+            if (remotePlaylists.isNotEmpty() || localPlaylists.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                ) {
+                    if (remotePlaylists.isNotEmpty()) {
+                        items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
+                            YouTubeMusicPlaylistRow(
+                                playlist = playlist,
+                                onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
+                            )
+                        }
+                        if (localPlaylists.isNotEmpty()) {
+                            item("local_header") {
+                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                                Text("On this device", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            }
+                        }
+                    }
+                    items(localPlaylists, key = { it.id }) { playlist ->
+                        PlaylistRow(
+                            playlist = playlist,
+                            onClick = {
+                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
                             },
                         )
                     }
-                    items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
-                        YouTubeMusicPlaylistRow(
-                            playlist = playlist,
-                            onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
-                        )
-                    }
-                    if (localPlaylists.isNotEmpty()) {
-                        item("local_header") {
-                            HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                            Text("On this device", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                        }
-                    }
                 }
-                items(localPlaylists, key = { it.id }) { playlist ->
-                    PlaylistRow(
-                        playlist = playlist,
-                        onClick = {
-                            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
-                        },
-                    )
-                }
+            } else {
+                LibraryStateHost(
+                    state = state,
+                    emptyMessage = "No playlists yet",
+                    emptyHint = if (settings.streamingEnabled && youtubeMusicConnection is YouTubeMusicConnection.Loading) {
+                        "Loading your YouTube Music playlists…"
+                    } else {
+                        "Collect songs into playlists to find them faster."
+                    },
+                    emptyActionLabel = "Create new playlist",
+                    onEmptyAction = { showCreate = true },
+                    modifier = Modifier.fillMaxSize(),
+                ) { _ -> }
             }
-        } else {
-            LibraryStateHost(
-                state = state,
-                emptyMessage = "No playlists yet",
-                emptyHint = if (settings.streamingEnabled && youtubeMusicConnection is YouTubeMusicConnection.Loading) {
-                    "Loading your YouTube Music playlists…"
-                } else {
-                    "Collect songs into playlists to find them faster."
-                },
-                emptyActionLabel = "Create new playlist",
-                onEmptyAction = { showCreate = true },
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            ) { _ -> }
         }
     }
 
@@ -236,18 +240,14 @@ fun YouTubeMusicPlaylistContent(
     playlist: YouTubeMusicPlaylist,
     state: YouTubeMusicPlaylistDetailState,
     onBack: () -> Unit,
-    onVisibleIndex: (Int) -> Unit,
     onPlay: (com.tanos.inami.model.RemoteTrack) -> Unit,
     onRetry: () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(listState, state.tracks.size) {
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .collect { onVisibleIndex(it) }
-    }
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.padding(top = contentPadding.calculateTopPadding()),
         topBar = {
             TopAppBar(
                 title = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -256,6 +256,7 @@ fun YouTubeMusicPlaylistContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                windowInsets = WindowInsets(0, 0, 0, 0),
             )
         },
     ) { padding ->
@@ -277,6 +278,7 @@ fun YouTubeMusicPlaylistContent(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.padding(padding).fillMaxSize(),
+                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
                     ListItem(

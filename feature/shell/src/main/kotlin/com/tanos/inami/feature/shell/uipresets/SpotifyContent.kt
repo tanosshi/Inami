@@ -94,7 +94,6 @@ fun SpotifyLibraryScreen(
             playlist = playlist,
             state = youtubeMusicDetail,
             onBack = playlistViewModel::closeYouTubeMusicPlaylist,
-            onVisibleIndex = playlistViewModel::onYouTubeMusicVisibleIndex,
             onPlay = playlistViewModel::playYouTubeMusicTrack,
             onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
             modifier = Modifier.fillMaxSize(),

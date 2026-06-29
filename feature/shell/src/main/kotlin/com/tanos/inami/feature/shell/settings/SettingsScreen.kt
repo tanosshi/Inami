@@ -77,6 +77,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -149,6 +150,7 @@ import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
@@ -173,6 +175,8 @@ fun SettingsRoute(
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
+    onOpenRecyclingBin: () -> Unit = {},
+    onOpenCrossSyncing: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -316,6 +320,8 @@ fun SettingsRoute(
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
             onCustomCrossfadeCurveStrengthChange = viewModel::setCustomCrossfadeCurveStrength,
+            onVolumeNormalizationEnabledChange = viewModel::setVolumeNormalizationEnabled,
+            onVolumeNormalizationStrengthChange = viewModel::setVolumeNormalizationStrength,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
@@ -345,6 +351,9 @@ fun SettingsRoute(
             onSignOutLastFm = profileViewModel::signOut,
             onFloatingLyricsChange = onFloatingLyricsToggle,
             onOpenFloatingLyricsCustomizer = onOpenFloatingLyricsCustomizer,
+            onOpenRecyclingBin = onOpenRecyclingBin,
+            onOpenCrossSyncing = onOpenCrossSyncing,
+            onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
@@ -790,6 +799,8 @@ fun SettingsScreen(
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
     onCustomCrossfadeCurveStrengthChange: (Float) -> Unit = {},
+    onVolumeNormalizationEnabledChange: (Boolean) -> Unit = {},
+    onVolumeNormalizationStrengthChange: (VolumeNormalizationStrength) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
@@ -819,6 +830,9 @@ fun SettingsScreen(
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
+    onOpenRecyclingBin: () -> Unit = {},
+    onOpenCrossSyncing: () -> Unit = {},
+    onRecycleBinRetentionChange: (Int) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
@@ -1004,6 +1018,31 @@ fun SettingsScreen(
                         strength = settings.customCrossfadeCurveStrength,
                         onStrengthChange = onCustomCrossfadeCurveStrengthChange,
                     )
+                }
+            }
+            SwitchRow(
+                title = "Volume normalizing",
+                subtitle = "Stop new songs from starting too loud by lowering the player's level.",
+                checked = settings.volumeNormalizationEnabled,
+                onCheckedChange = onVolumeNormalizationEnabledChange,
+            )
+            if (settings.volumeNormalizationEnabled) {
+                Text("Strength", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VolumeNormalizationStrength.entries.forEach { option ->
+                        FilterChip(
+                            selected = settings.volumeNormalizationStrength == option,
+                            onClick = { onVolumeNormalizationStrengthChange(option) },
+                            label = {
+                                Text(
+                                    when (option) {
+                                        VolumeNormalizationStrength.SOFTLY -> "Softly"
+                                        VolumeNormalizationStrength.ROUGH -> "Rough"
+                                    },
+                                )
+                            },
+                        )
+                    }
                 }
             }
             }
@@ -1495,6 +1534,39 @@ fun SettingsScreen(
             ) {
                 Button(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Export backup") }
                 OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f)) { Text("Import backup") }
+            }
+        }
+
+        settingsSection("Recycling bin") {
+            Text(
+                text = "Deleted songs are kept here before being removed for good.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Keep deleted songs for ${settings.recycleBinRetentionDays} " +
+                    if (settings.recycleBinRetentionDays == 1) "day" else "days",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Slider(
+                value = settings.recycleBinRetentionDays.toFloat().coerceIn(1f, 14f),
+                onValueChange = { onRecycleBinRetentionChange(it.toInt()) },
+                valueRange = 1f..14f,
+                steps = 12,
+            )
+            OutlinedButton(onClick = onOpenRecyclingBin, modifier = Modifier.fillMaxWidth()) {
+                Text("Open recycling bin")
+            }
+        }
+
+        settingsSection("Cross-syncing") {
+            Text(
+                text = "Sync your library with your YouTube Music account playlists.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenCrossSyncing, modifier = Modifier.fillMaxWidth()) {
+                Text("Configure cross-syncing")
             }
         }
 

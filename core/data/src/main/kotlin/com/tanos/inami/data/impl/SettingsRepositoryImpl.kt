@@ -5,6 +5,11 @@ import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.SyncProvider
+import com.tanos.inami.model.CrossSyncStrategy
+import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.CrossSyncMethod
+import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
@@ -69,6 +74,18 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }
     override suspend fun setCustomCrossfadeCurveStrength(strength: Float) =
         store.edit { it.setCustomCrossfadeCurveStrength(strength) }
+    override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) =
+        store.edit { it.setVolumeNormalizationEnabled(enabled) }
+    override suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) =
+        store.edit { it.setVolumeNormalizationStrength(strength) }
+    override suspend fun setRecycleBinRetentionDays(days: Int) =
+        store.edit { it.setRecycleBinRetentionDays(days) }
+    override suspend fun setCrossSyncEnabled(enabled: Boolean) = store.edit { it.setCrossSyncEnabled(enabled) }
+    override suspend fun setCrossSyncProviders(providers: Set<SyncProvider>) = store.edit { it.setCrossSyncProviders(providers) }
+    override suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy) = store.edit { it.setCrossSyncStrategy(strategy) }
+    override suspend fun setCrossSyncMainSource(provider: SyncProvider) = store.edit { it.setCrossSyncMainSource(provider) }
+    override suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger) = store.edit { it.setCrossSyncTrigger(trigger) }
+    override suspend fun setCrossSyncMethod(method: CrossSyncMethod) = store.edit { it.setCrossSyncMethod(method) }
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =

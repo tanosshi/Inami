@@ -15,9 +15,11 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -44,22 +46,28 @@ class AlbumColorViewModel @Inject constructor(
         ) { artworkUri, enabled -> if (enabled) artworkUri else null }
             .distinctUntilChanged()
             .mapLatest { uri -> uri?.let { extractSeed(it) } }
+            .catch { emit(null) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private suspend fun extractSeed(uri: String): Long? = withContext(defaultDispatcher) {
-        val request = ImageRequest.Builder(context)
-            .data(uri)
-            .allowHardware(false)
-            .build()
-        val result = imageLoader.execute(request) as? SuccessResult ?: return@withContext null
-        val bitmap = runCatching { result.image.toBitmap() }.getOrNull() ?: return@withContext null
-        val palette = runCatching { Palette.from(bitmap).generate() }.getOrNull() ?: return@withContext null
-        val rgb = palette.vibrantSwatch?.rgb
-            ?: palette.lightVibrantSwatch?.rgb
-            ?: palette.darkVibrantSwatch?.rgb
-            ?: palette.dominantSwatch?.rgb
-            ?: palette.mutedSwatch?.rgb
-            ?: return@withContext null
-        0xFF000000L or (rgb.toLong() and 0xFFFFFFL)
+        runCatching {
+            val request = ImageRequest.Builder(context)
+                .data(uri)
+                .allowHardware(false)
+                .build()
+            val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching null
+            val bitmap = result.image.toBitmap()
+            val palette = Palette.from(bitmap).generate()
+            val rgb = palette.vibrantSwatch?.rgb
+                ?: palette.lightVibrantSwatch?.rgb
+                ?: palette.darkVibrantSwatch?.rgb
+                ?: palette.dominantSwatch?.rgb
+                ?: palette.mutedSwatch?.rgb
+                ?: return@runCatching null
+            0xFF000000L or (rgb.toLong() and 0xFFFFFFL)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            null
+        }
     }
 }

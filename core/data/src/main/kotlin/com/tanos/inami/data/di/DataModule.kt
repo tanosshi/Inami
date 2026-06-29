@@ -11,6 +11,7 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecommendationRepository
+import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
 import com.tanos.inami.data.SoulseekRepository
@@ -31,6 +32,7 @@ import com.tanos.inami.data.impl.MusicRepositoryImpl
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
 import com.tanos.inami.data.impl.RecommendationRepositoryImpl
+import com.tanos.inami.data.impl.RecyclingBinRepositoryImpl
 import com.tanos.inami.data.impl.SettingsRepositoryImpl
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.SoulseekRepositoryImpl
@@ -54,6 +56,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds @Singleton
+    fun bindRecyclingBinRepository(impl: RecyclingBinRepositoryImpl): RecyclingBinRepository
 
     @Binds @Singleton
     fun bindMusicRepository(impl: MusicRepositoryImpl): MusicRepository
