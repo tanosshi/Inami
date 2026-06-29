@@ -5,6 +5,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.PlaybackTelemetry
+import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -28,6 +29,9 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var floatingLyricsController: Lazy<FloatingLyricsController>
 
+    @Inject
+    lateinit var recyclingBin: Lazy<RecyclingBinRepository>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -39,6 +43,7 @@ class InamiApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             playbackTelemetry.get().attach(applicationScope)
             floatingLyricsController.get().attach(applicationScope)
+            recyclingBin.get().scheduleCleanup()
         }
     }
 }

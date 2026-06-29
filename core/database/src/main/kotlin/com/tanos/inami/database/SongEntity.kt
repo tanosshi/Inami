@@ -54,4 +54,5 @@ data class SongEntity(
     val trackGainDb: Double? = null,
     val albumGainDb: Double? = null,
     val isDeleted: Boolean = false,
+    val dateDeletedSec: Long? = null,
 )

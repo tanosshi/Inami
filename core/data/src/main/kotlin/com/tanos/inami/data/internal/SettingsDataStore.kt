@@ -12,6 +12,11 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.VolumeNormalizationStrength
+import com.tanos.inami.model.SyncProvider
+import com.tanos.inami.model.CrossSyncStrategy
+import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -98,6 +103,15 @@ internal class SettingsDataStore(
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
+        fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
+        fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
+        fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
+        fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
+        fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
+        fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
+        fun setCrossSyncMainSource(provider: SyncProvider) { prefs[Keys.CROSS_SYNC_MAIN_SOURCE] = provider.name }
+        fun setCrossSyncTrigger(trigger: CrossSyncTrigger) { prefs[Keys.CROSS_SYNC_TRIGGER] = trigger.name }
+        fun setCrossSyncMethod(method: CrossSyncMethod) { prefs[Keys.CROSS_SYNC_METHOD] = method.name }
         fun setCustomCrossfadeCurveStrength(strength: Float) {
             prefs[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH] = strength.coerceIn(0.25f, 4f)
         }
@@ -221,6 +235,15 @@ internal class SettingsDataStore(
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
         val CUSTOM_CROSSFADE_CURVE_STRENGTH = floatPreferencesKey("custom_crossfade_curve_strength")
+        val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
+        val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
+        val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
+        val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
+        val CROSS_SYNC_PROVIDERS = stringSetPreferencesKey("cross_sync_providers")
+        val CROSS_SYNC_STRATEGY = stringPreferencesKey("cross_sync_strategy")
+        val CROSS_SYNC_MAIN_SOURCE = stringPreferencesKey("cross_sync_main_source")
+        val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
+        val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
@@ -344,6 +367,17 @@ internal class SettingsDataStore(
             crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),
             customCrossfadeCurveStrength = this[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH]
                 ?: defaults.customCrossfadeCurveStrength,
+            volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
+            volumeNormalizationStrength = enumOrDefault(this[Keys.VOLUME_NORM_STRENGTH], defaults.volumeNormalizationStrength),
+            recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
+            crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,
+            crossSyncProviders = this[Keys.CROSS_SYNC_PROVIDERS]
+                ?.mapNotNullTo(mutableSetOf()) { runCatching { SyncProvider.valueOf(it) }.getOrNull() }
+                ?: defaults.crossSyncProviders,
+            crossSyncStrategy = enumOrDefault(this[Keys.CROSS_SYNC_STRATEGY], defaults.crossSyncStrategy),
+            crossSyncMainSource = enumOrDefault(this[Keys.CROSS_SYNC_MAIN_SOURCE], defaults.crossSyncMainSource),
+            crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
+            crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
                 ?.mapNotNullTo(mutableSetOf()) { name ->

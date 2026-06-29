@@ -40,6 +40,8 @@ data class AppSettings(
     val crossfadeDurationMs: Int = 6000,
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
     val customCrossfadeCurveStrength: Float = 1.5f,
+    val volumeNormalizationEnabled: Boolean = false,
+    val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
 
     val autoEnrichEnabled: Boolean = false,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
@@ -106,7 +108,45 @@ data class AppSettings(
     val scrobblingEnabled: Boolean = false,
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
+    val recycleBinRetentionDays: Int = 3,
+    val crossSyncEnabled: Boolean = false,
+    val crossSyncProviders: Set<SyncProvider> = emptySet(),
+    val crossSyncStrategy: CrossSyncStrategy = CrossSyncStrategy.ADDED_DATE,
+    val crossSyncMainSource: SyncProvider = SyncProvider.YOUTUBE_MUSIC,
+    val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.MANUAL,
+    val crossSyncMethod: CrossSyncMethod = CrossSyncMethod.METHOD_A,
 )
+
+@Serializable
+enum class VolumeNormalizationStrength {
+    SOFTLY,
+    ROUGH,
+}
+
+@Serializable
+enum class SyncProvider {
+    YOUTUBE_MUSIC,
+    SPOTIFY,
+}
+
+@Serializable
+enum class CrossSyncStrategy {
+    ADDED_DATE,
+    MAIN_SOURCE,
+}
+
+@Serializable
+enum class CrossSyncTrigger {
+    MANUAL,
+    ON_LAUNCH,
+    PERIODIC,
+}
+
+@Serializable
+enum class CrossSyncMethod {
+    METHOD_A,
+    METHOD_B,
+}
 
 @Serializable
 enum class CrossfadeCurve {

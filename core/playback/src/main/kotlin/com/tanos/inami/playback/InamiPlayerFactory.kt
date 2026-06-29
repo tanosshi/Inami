@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.tanos.inami.playback.audio.GainAudioProcessor
+import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,6 +28,7 @@ private const val PLAYBACK_TAG = "InamiPlayback"
 class InamiPlayer(
     val exoPlayer: ExoPlayer,
     val gainProcessor: GainAudioProcessor,
+    val volumeNormalizer: VolumeNormalizationProcessor,
 )
 
 @UnstableApi
@@ -41,6 +43,7 @@ class InamiPlayerFactory @Inject constructor(
 
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
+        val volumeNormalizer = VolumeNormalizationProcessor()
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -51,7 +54,7 @@ class InamiPlayerFactory @Inject constructor(
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(gainProcessor))
+                    .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer))
                     .build()
         }.apply {
             // Audio offload is opt-in (default OFF) in DefaultRenderersFactory and we never enable
@@ -112,6 +115,6 @@ class InamiPlayerFactory @Inject constructor(
             }
         })
 
-        return InamiPlayer(exoPlayer, gainProcessor)
+        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer)
     }
 }

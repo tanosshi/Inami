@@ -131,6 +131,21 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE isDeleted = 1")
     suspend fun purgeDeleted()
 
+    @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = :deletedAtSec WHERE id IN (:songIds)")
+    suspend fun recycle(songIds: List<Long>, deletedAtSec: Long)
+
+    @Query("UPDATE songs SET isDeleted = 0, dateDeletedSec = NULL WHERE id IN (:songIds)")
+    suspend fun restore(songIds: List<Long>)
+
+    @Query("SELECT * FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL ORDER BY dateDeletedSec DESC")
+    fun observeRecycled(): Flow<List<SongEntity>>
+
+    @Query("DELETE FROM songs WHERE id IN (:songIds)")
+    suspend fun purgeRecycled(songIds: List<Long>)
+
+    @Query("DELETE FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL AND dateDeletedSec < :cutoffSec")
+    suspend fun purgeExpired(cutoffSec: Long): Int
+
     @Query("DELETE FROM songs")
     suspend fun clear()
 }

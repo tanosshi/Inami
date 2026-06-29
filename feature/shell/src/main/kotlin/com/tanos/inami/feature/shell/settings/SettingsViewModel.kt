@@ -21,6 +21,11 @@ import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.SyncProvider
+import com.tanos.inami.model.CrossSyncStrategy
+import com.tanos.inami.model.CrossSyncTrigger
+import com.tanos.inami.model.CrossSyncMethod
+import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -576,6 +581,33 @@ class SettingsViewModel @Inject constructor(
 
     fun setCustomCrossfadeCurveStrength(strength: Float) =
         launchUpdate { settingsRepository.setCustomCrossfadeCurveStrength(strength) }
+
+    fun setVolumeNormalizationEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
+
+    fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) =
+        launchUpdate { settingsRepository.setVolumeNormalizationStrength(strength) }
+
+    fun setRecycleBinRetentionDays(days: Int) =
+        launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }
+
+    fun setCrossSyncEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setCrossSyncEnabled(enabled) }
+
+    fun setCrossSyncProviders(providers: Set<SyncProvider>) =
+        launchUpdate { settingsRepository.setCrossSyncProviders(providers) }
+
+    fun setCrossSyncStrategy(strategy: CrossSyncStrategy) =
+        launchUpdate { settingsRepository.setCrossSyncStrategy(strategy) }
+
+    fun setCrossSyncMainSource(provider: SyncProvider) =
+        launchUpdate { settingsRepository.setCrossSyncMainSource(provider) }
+
+    fun setCrossSyncTrigger(trigger: CrossSyncTrigger) =
+        launchUpdate { settingsRepository.setCrossSyncTrigger(trigger) }
+
+    fun setCrossSyncMethod(method: CrossSyncMethod) =
+        launchUpdate { settingsRepository.setCrossSyncMethod(method) }
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }

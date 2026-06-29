@@ -159,6 +159,15 @@ class LyricsViewModelTest {
         override suspend fun setCustomSeedColor(color: Long?) = Unit
         override suspend fun setSyncThemeToAlbum(enabled: Boolean) = Unit
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
+        override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
+        override suspend fun setVolumeNormalizationStrength(strength: com.tanos.inami.model.VolumeNormalizationStrength) = Unit
+        override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
+        override suspend fun setCrossSyncEnabled(enabled: Boolean) = Unit
+        override suspend fun setCrossSyncProviders(providers: Set<com.tanos.inami.model.SyncProvider>) = Unit
+        override suspend fun setCrossSyncStrategy(strategy: com.tanos.inami.model.CrossSyncStrategy) = Unit
+        override suspend fun setCrossSyncMainSource(provider: com.tanos.inami.model.SyncProvider) = Unit
+        override suspend fun setCrossSyncTrigger(trigger: com.tanos.inami.model.CrossSyncTrigger) = Unit
+        override suspend fun setCrossSyncMethod(method: com.tanos.inami.model.CrossSyncMethod) = Unit
         override suspend fun setCrossfadeDurationMs(ms: Int) = Unit
         override suspend fun setCrossfadeCurve(curve: com.tanos.inami.model.CrossfadeCurve) = Unit
         override suspend fun setLauncherIcon(iconId: String) = Unit

@@ -76,7 +76,6 @@ class PlaylistViewModel @Inject constructor(
                         loading = false,
                         error = null,
                     )
-                    resolveThrough(9)
                 }
                 .onFailure { error ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -91,23 +90,29 @@ class PlaylistViewModel @Inject constructor(
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState()
     }
 
-    fun onYouTubeMusicVisibleIndex(lastVisibleIndex: Int) {
-        resolveThrough(lastVisibleIndex + 10)
-    }
-
     fun playYouTubeMusicTrack(track: RemoteTrack) {
         viewModelScope.launch {
-            val spec = _youtubeMusicDetail.value.resolved[track.sourceId] ?: when (
+            val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
+            val spec = if (cached != null) {
+                cached
+            } else {
+                _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                    resolvingIds = _youtubeMusicDetail.value.resolvingIds + track.sourceId,
+                )
                 val result = streamingRepository.resolveToSpec(track)
-            ) {
-                is InamiResult.Success -> result.data
-                is InamiResult.Error -> {
-                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        error = result.throwable.message ?: "Could not resolve ${track.title}.",
-                    )
-                    return@launch
+                _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                    resolvingIds = _youtubeMusicDetail.value.resolvingIds - track.sourceId,
+                )
+                when (result) {
+                    is InamiResult.Success -> result.data
+                    is InamiResult.Error -> {
+                        _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                            error = result.throwable.message ?: "Could not resolve ${track.title}.",
+                        )
+                        return@launch
+                    }
+                    InamiResult.Loading -> return@launch
                 }
-                InamiResult.Loading -> return@launch
             }
             val current = _youtubeMusicDetail.value
             if (track.sourceId !in current.resolved) {
@@ -121,25 +126,6 @@ class PlaylistViewModel @Inject constructor(
             val start = resolvedQueue.indexOfFirst { it.id == spec.id }.coerceAtLeast(0)
             playerController.setQueue(resolvedQueue, start)
             playerController.play()
-        }
-    }
-
-    private fun resolveThrough(index: Int) {
-        val state = _youtubeMusicDetail.value
-        val targets = state.tracks.take((index + 1).coerceAtMost(state.tracks.size)).filter {
-            it.sourceId !in state.resolved && it.sourceId !in state.resolvingIds
-        }
-        if (targets.isEmpty()) return
-        _youtubeMusicDetail.value = state.copy(resolvingIds = state.resolvingIds + targets.map { it.sourceId })
-        targets.forEach { track ->
-            viewModelScope.launch {
-                val spec = (streamingRepository.resolveToSpec(track) as? InamiResult.Success)?.data
-                val latest = _youtubeMusicDetail.value
-                _youtubeMusicDetail.value = latest.copy(
-                    resolved = if (spec == null) latest.resolved else latest.resolved + (track.sourceId to spec),
-                    resolvingIds = latest.resolvingIds - track.sourceId,
-                )
-            }
         }
     }
 
