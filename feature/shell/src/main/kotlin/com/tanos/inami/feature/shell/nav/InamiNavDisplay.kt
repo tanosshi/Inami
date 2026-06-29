@@ -48,6 +48,8 @@ import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
+import com.tanos.inami.feature.shell.settings.PlayerLookRoute
+import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 
 @Composable
 fun InamiNavDisplay(
@@ -190,10 +192,18 @@ fun InamiNavDisplay(
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
+                    onOpenPlayerLook = { backStack.add(PlayerLook) },
+                    onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                 )
             }
             entry<PlayerPresets> {
                 PlayerPresetRoute(onApplied = { backStack.removeLast() })
+            }
+            entry<PlayerLook> {
+                PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })
+            }
+            entry<ProgressBarStyles> {
+                ProgressBarStyleRoute()
             }
             entry<MetadataInspector> {
                 MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })

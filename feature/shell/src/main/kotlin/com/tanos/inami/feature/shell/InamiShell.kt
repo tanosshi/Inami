@@ -74,6 +74,7 @@ import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
+import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
@@ -137,7 +138,9 @@ fun InamiShell(
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
+    var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showPlayerPresets by rememberSaveable { mutableStateOf(false) }
+    var showPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
@@ -311,6 +314,20 @@ fun InamiShell(
                         showRepeat = settings.playerShowRepeat,
                         showLike = settings.playerShowLike,
                         autoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
+                        topBarStyle = settings.playerTopBarStyle,
+                        likePosition = settings.playerLikePosition,
+                        sleepTimerPosition = settings.playerSleepTimerPosition,
+                        lyricsPosition = settings.playerLyricsPosition,
+                        queuePosition = settings.playerQueuePosition,
+                        shufflePosition = settings.playerShufflePosition,
+                        repeatPosition = settings.playerRepeatPosition,
+                        commentsPosition = settings.playerCommentsPosition,
+                        artworkTapShowsLyrics = settings.playerArtworkTapShowsLyrics,
+                        alwaysShowLyrics = settings.playerAlwaysShowLyrics,
+                        centerTrackInfo = settings.playerCenterTrackInfo,
+                        playButtonCornerRadiusDp = settings.playerPlayButtonCornerRadiusDp,
+                        showSectionSeparator = settings.playerShowSectionSeparator,
+                        actionOrder = settings.playerActionOrder,
                         modifier = Modifier.fillMaxSize().statusBarsPadding(),
                     )
                     PlayerSheetPill(
@@ -396,8 +413,9 @@ fun InamiShell(
                 onOpenLibrarySources = { showLibrarySources = true },
                 onConnectLastFm = { showLastFmConnect = true },
                 onOpenUiPresets = { showUiPresets = true },
-                onOpenProgressStyles = { showProgressStyles = true },
+                onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                 onOpenPlayerPresets = { showPlayerPresets = true },
+                onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEnrichmentProgress = {
@@ -441,7 +459,11 @@ fun InamiShell(
     }
 
     AnimatedScreen(visible = showProgressStyles) {
-        FullScreenOverlay(title = "Progress bar style", onBack = { showProgressStyles = false }) { padding ->
+        FullScreenOverlay(title = "Progress bar style", onBack = {
+            showProgressStyles = false
+            if (returnToPlayerLook) showPlayerLook = true
+            returnToPlayerLook = false
+        }) { padding ->
             ProgressBarStyleRoute(contentPadding = padding)
         }
     }
@@ -451,6 +473,19 @@ fun InamiShell(
             PlayerPresetRoute(
                 contentPadding = padding,
                 onApplied = { showPlayerPresets = false },
+            )
+        }
+    }
+
+    AnimatedScreen(visible = showPlayerLook) {
+        FullScreenOverlay(title = "Player look", onBack = { showPlayerLook = false }) { padding ->
+            PlayerLookRoute(
+                contentPadding = padding,
+                onOpenProgressStyles = {
+                    showPlayerLook = false
+                    returnToPlayerLook = true
+                    showProgressStyles = true
+                },
             )
         }
     }

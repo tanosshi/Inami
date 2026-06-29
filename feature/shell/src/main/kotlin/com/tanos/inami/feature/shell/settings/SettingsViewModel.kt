@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -8,7 +10,10 @@ import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
@@ -30,12 +35,14 @@ import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -44,11 +51,14 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val settingsRepository: SettingsRepository,
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val metadataRepository: MetadataRepository,
+    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val soulseekDownloadController: SoulseekDownloadController,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -84,13 +94,16 @@ class SettingsViewModel @Inject constructor(
     val showBackupSheet: StateFlow<Boolean> = _showBackupSheet.asStateFlow()
     private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
+    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             _soulseekState.value = _soulseekState.value.copy(
-                connectedUsername = soulseekRepository.get().savedUsername(),
+                connectedUsername = soulseekRepository.get().savedUsername()
+                    ?.takeIf(String::isNotBlank),
             )
         }
+        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
     }
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
@@ -201,6 +214,112 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerShowLyrics(enabled) }
     fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerBottomPrefAutoArtworkFallback(enabled) }
+    fun setPlayerTopBarStyle(style: com.tanos.inami.model.PlayerTopBarStyle) =
+        launchUpdate { settingsRepository.setPlayerTopBarStyle(style) }
+    fun setPlayerLikePosition(position: com.tanos.inami.model.PlayerActionPosition) =
+        launchUpdate { settingsRepository.setPlayerLikePosition(position) }
+    fun setPlayerSleepTimerPosition(position: com.tanos.inami.model.PlayerActionPosition) =
+        launchUpdate { settingsRepository.setPlayerSleepTimerPosition(position) }
+    fun setPlayerActionPosition(
+        action: com.tanos.inami.model.PlayerCustomAction,
+        position: com.tanos.inami.model.PlayerActionPosition,
+    ) = launchUpdate {
+        val visible = position != com.tanos.inami.model.PlayerActionPosition.HIDDEN
+        when (action) {
+            com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerShowLike(visible)
+            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> settingsRepository.setPlayerTopShowSleepTimer(visible)
+            com.tanos.inami.model.PlayerCustomAction.LYRICS -> {
+                settingsRepository.setPlayerTopShowLyrics(visible)
+                settingsRepository.setPlayerShowLyrics(visible)
+            }
+            com.tanos.inami.model.PlayerCustomAction.QUEUE -> settingsRepository.setPlayerTopShowQueue(visible)
+            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShowShuffle(visible)
+            com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerShowRepeat(visible)
+            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(visible)
+        }
+        if (position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START ||
+            position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END
+        ) {
+            val current = settings.value
+            if (current.playerLikePosition == position && action != com.tanos.inami.model.PlayerCustomAction.LIKE) settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerSleepTimerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER) settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerLyricsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.LYRICS) settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerQueuePosition == position && action != com.tanos.inami.model.PlayerCustomAction.QUEUE) settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerShufflePosition == position && action != com.tanos.inami.model.PlayerCustomAction.SHUFFLE) settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerRepeatPosition == position && action != com.tanos.inami.model.PlayerCustomAction.REPEAT) settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.playerCommentsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.COMMENTS) settingsRepository.setPlayerCommentsPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+        }
+        when (action) {
+            com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerLikePosition(position)
+            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> settingsRepository.setPlayerSleepTimerPosition(position)
+            com.tanos.inami.model.PlayerCustomAction.LYRICS -> settingsRepository.setPlayerLyricsPosition(position)
+            com.tanos.inami.model.PlayerCustomAction.QUEUE -> settingsRepository.setPlayerQueuePosition(position)
+            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShufflePosition(position)
+            com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerRepeatPosition(position)
+            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentsPosition(position)
+        }
+    }
+    fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerArtworkTapShowsLyrics(enabled) }
+    fun setPlayerAlwaysShowLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerAlwaysShowLyrics(enabled) }
+    fun setPlayerCenterTrackInfo(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerCenterTrackInfo(enabled) }
+    fun setPlayerPlayButtonCornerRadiusDp(radius: Int) =
+        launchUpdate { settingsRepository.setPlayerPlayButtonCornerRadiusDp(radius) }
+    fun setPlayerShowSectionSeparator(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowSectionSeparator(enabled) }
+    fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {
+        val current = settings.value
+        val order = current.playerActionOrder.toMutableList()
+        val from = order.indexOf(action)
+        if (from < 0) return@launchUpdate
+        fun positionOf(candidate: com.tanos.inami.model.PlayerCustomAction) = when (candidate) {
+            com.tanos.inami.model.PlayerCustomAction.LIKE -> current.playerLikePosition
+            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> current.playerSleepTimerPosition
+            com.tanos.inami.model.PlayerCustomAction.LYRICS -> current.playerLyricsPosition
+            com.tanos.inami.model.PlayerCustomAction.QUEUE -> current.playerQueuePosition
+            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> current.playerShufflePosition
+            com.tanos.inami.model.PlayerCustomAction.REPEAT -> current.playerRepeatPosition
+            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> current.playerCommentsPosition
+        }
+        val targetPosition = positionOf(action)
+        val candidates = order.indices.filter { it != from && positionOf(order[it]) == targetPosition }
+        val to = if (direction < 0) candidates.lastOrNull { it < from } else candidates.firstOrNull { it > from }
+        if (to != null) {
+            val other = order[to]
+            order[to] = action
+            order[from] = other
+            settingsRepository.setPlayerActionOrder(order)
+        }
+    }
+    fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
+        settingsRepository.setDefaultPlayerLayout(snapshot.defaultPlayerLayout)
+        settingsRepository.setPlayerTopBarStyle(snapshot.playerTopBarStyle)
+        settingsRepository.setPlayerTopShowBack(snapshot.playerTopShowBack)
+        settingsRepository.setPlayerTopShowSleepTimer(snapshot.playerTopShowSleepTimer)
+        settingsRepository.setPlayerTopShowLyrics(snapshot.playerTopShowLyrics)
+        settingsRepository.setPlayerTopShowQueue(snapshot.playerTopShowQueue)
+        settingsRepository.setPlayerShowShuffle(snapshot.playerShowShuffle)
+        settingsRepository.setPlayerShowRepeat(snapshot.playerShowRepeat)
+        settingsRepository.setPlayerShowLike(snapshot.playerShowLike)
+        settingsRepository.setPlayerShowLyrics(snapshot.playerShowLyrics)
+        settingsRepository.setPlayerCommentButtonEnabled(snapshot.playerCommentButtonEnabled)
+        settingsRepository.setPlayerBottomPrefAutoArtworkFallback(snapshot.playerBottomPrefAutoArtworkFallback)
+        settingsRepository.setPlayerLikePosition(snapshot.playerLikePosition)
+        settingsRepository.setPlayerSleepTimerPosition(snapshot.playerSleepTimerPosition)
+        settingsRepository.setPlayerLyricsPosition(snapshot.playerLyricsPosition)
+        settingsRepository.setPlayerQueuePosition(snapshot.playerQueuePosition)
+        settingsRepository.setPlayerShufflePosition(snapshot.playerShufflePosition)
+        settingsRepository.setPlayerRepeatPosition(snapshot.playerRepeatPosition)
+        settingsRepository.setPlayerCommentsPosition(snapshot.playerCommentsPosition)
+        settingsRepository.setPlayerArtworkTapShowsLyrics(snapshot.playerArtworkTapShowsLyrics)
+        settingsRepository.setPlayerAlwaysShowLyrics(snapshot.playerAlwaysShowLyrics)
+        settingsRepository.setPlayerCenterTrackInfo(snapshot.playerCenterTrackInfo)
+        settingsRepository.setPlayerPlayButtonCornerRadiusDp(snapshot.playerPlayButtonCornerRadiusDp)
+        settingsRepository.setPlayerShowSectionSeparator(snapshot.playerShowSectionSeparator)
+        settingsRepository.setPlayerActionOrder(snapshot.playerActionOrder)
+    }
     fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
 
@@ -215,16 +334,37 @@ class SettingsViewModel @Inject constructor(
         options: PlayerPreviewOptions,
     ) = launchUpdate {
         settingsRepository.setUiPreset(UiPreset.DEFAULT)
+        settingsRepository.setPlayerActionOrder(com.tanos.inami.model.PlayerCustomAction.entries)
         when (layout) {
             DefaultPlayerLayout.CLASSIC -> {
                 settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.CLASSIC)
                 settingsRepository.setProgressBarStyle(ProgressBarStyle.CAPSULE)
                 settingsRepository.setFluidProgressEnabled(true)
+                settingsRepository.setPlayerTopBarStyle(com.tanos.inami.model.PlayerTopBarStyle.ACTIONS)
+                settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.TRACK_INFO)
+                settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
+                settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
+                settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
+                settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START)
+                settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END)
+                settingsRepository.setPlayerCommentsPosition(if (options.showComments) com.tanos.inami.model.PlayerActionPosition.TRACK_INFO else com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+                settingsRepository.setPlayerCenterTrackInfo(false)
+                settingsRepository.setPlayerPlayButtonCornerRadiusDp(36)
             }
             DefaultPlayerLayout.BOTTOM_PREF -> {
                 settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.BOTTOM_PREF)
                 settingsRepository.setProgressBarStyle(ProgressBarStyle.SPLIT_MARKER)
                 settingsRepository.setFluidProgressEnabled(false)
+                settingsRepository.setPlayerTopBarStyle(com.tanos.inami.model.PlayerTopBarStyle.ACTIONS)
+                settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START)
+                settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
+                settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
+                settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
+                settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
+                settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END)
+                settingsRepository.setPlayerCommentsPosition(if (options.showComments) com.tanos.inami.model.PlayerActionPosition.BOTTOM else com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+                settingsRepository.setPlayerCenterTrackInfo(true)
+                settingsRepository.setPlayerPlayButtonCornerRadiusDp(20)
             }
         }
         settingsRepository.setPlayerTopShowBack(options.showBack)
@@ -272,6 +412,67 @@ class SettingsViewModel @Inject constructor(
     fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }
 
+    fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = launchUpdate {
+        settingsRepository.setYouTubeMusicAutoDownloadPlaylists(enabled)
+        if (enabled) startYouTubeMusicDownloads(playlists = true, liked = false)
+    }
+
+    fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = launchUpdate {
+        settingsRepository.setYouTubeMusicAutoDownloadLiked(enabled)
+        if (enabled) startYouTubeMusicDownloads(playlists = false, liked = true)
+    }
+
+    fun connectYouTubeMusic(cookieText: String) {
+        viewModelScope.launch {
+            youtubeMusicRepository.connect(cookieText)
+                .onSuccess { _userMessage.value = "YouTube Music linked. ${it.playlists.size} playlists loaded." }
+                .onFailure { _userMessage.value = it.readableMessage() }
+        }
+    }
+
+    fun refreshYouTubeMusic() {
+        viewModelScope.launch {
+            youtubeMusicRepository.refreshLibrary()
+                .onSuccess { _userMessage.value = "YouTube Music playlists refreshed." }
+                .onFailure { _userMessage.value = it.readableMessage() }
+        }
+    }
+
+    fun disconnectYouTubeMusic() {
+        viewModelScope.launch {
+            youtubeMusicRepository.disconnect()
+            settingsRepository.setYouTubeMusicAutoDownloadPlaylists(false)
+            settingsRepository.setYouTubeMusicAutoDownloadLiked(false)
+            _userMessage.value = "YouTube Music disconnected."
+        }
+    }
+
+    fun exportYouTubeMusicDiagnostics(documentUri: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val report = youtubeMusicRepository.diagnosticReport()
+                context.contentResolver.openOutputStream(Uri.parse(documentUri), "wt")
+                    ?.bufferedWriter()?.use { it.write(report) }
+                    ?: error("The selected file could not be opened.")
+            }.onSuccess {
+                _userMessage.value = "Safe YouTube Music diagnostics exported. Cookie values were not included."
+            }.onFailure {
+                _userMessage.value = "Could not export diagnostics: ${it.readableMessage()}"
+            }
+        }
+    }
+
+    fun startAllYouTubeMusicDownloads() {
+        viewModelScope.launch {
+            val current = settings.value
+            val selectedAny = current.youtubeMusicAutoDownloadPlaylists || current.youtubeMusicAutoDownloadLiked
+            startYouTubeMusicDownloads(
+                playlists = current.youtubeMusicAutoDownloadPlaylists || !selectedAny,
+                liked = current.youtubeMusicAutoDownloadLiked || !selectedAny,
+            )
+        }
+    }
+
     fun setNewPipeResolveAmount(amount: Int) =
         launchUpdate { settingsRepository.setNewPipeResolveAmount(amount) }
 
@@ -290,11 +491,12 @@ class SettingsViewModel @Inject constructor(
             _soulseekState.value = _soulseekState.value.copy(isLoggingIn = true, status = null)
             runCatching { soulseekRepository.get().login(username, password) }
                 .onSuccess { result ->
-                    settingsRepository.setSoulseekUsername(result.username)
+                    val connectedUsername = result.username.ifBlank { username.trim() }
+                    settingsRepository.setSoulseekUsername(connectedUsername)
                     _soulseekState.value = _soulseekState.value.copy(
                         isLoggingIn = false,
-                        connectedUsername = result.username,
-                        status = "Login succeeded. Credentials are stored encrypted on this device.",
+                        connectedUsername = connectedUsername,
+                        status = null,
                     )
                 }
                 .onFailure { error ->
@@ -303,6 +505,21 @@ class SettingsViewModel @Inject constructor(
                         status = "Login failed: ${error.readableMessage()}",
                     )
                 }
+        }
+    }
+
+    fun logoutSoulseek() {
+        viewModelScope.launch {
+            runCatching {
+                soulseekRepository.get().logout()
+                settingsRepository.setSoulseekUsername("")
+            }.onSuccess {
+                _soulseekState.value = SoulseekSettingsUiState()
+            }.onFailure { error ->
+                _soulseekState.value = _soulseekState.value.copy(
+                    status = "Sign out failed: ${error.readableMessage()}",
+                )
+            }
         }
     }
 
@@ -524,6 +741,33 @@ class SettingsViewModel @Inject constructor(
 
     private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }
+    }
+
+    private suspend fun startYouTubeMusicDownloads(playlists: Boolean, liked: Boolean) {
+        val current = settingsRepository.observeSettings().first()
+        if (current.downloadTreeUri.isNullOrBlank()) {
+            _userMessage.value = "Choose a download folder before starting YouTube Music downloads."
+            return
+        }
+        val library = youtubeMusicRepository.refreshLibrary().getOrElse {
+            _userMessage.value = it.readableMessage()
+            return
+        }
+        val selected = library.playlists.filter {
+            (it.isLikedSongs && liked) || (!it.isLikedSongs && playlists)
+        }
+        _userMessage.value = "Starting downloads with your preferred download source."
+        val tracks = selected.flatMap { playlist ->
+            youtubeMusicRepository.playlistTracks(playlist.id).getOrDefault(emptyList())
+        }.distinctBy { it.sourceId }
+        tracks.forEach { track ->
+            soulseekDownloadController.startDownload(
+                track = track,
+                format = current.defaultDownloadFormat,
+                fallbackToYtDlpIfNoMatch = true,
+            )
+        }
+        _userMessage.value = "Started ${tracks.size} YouTube Music downloads with your preferred source."
     }
 
     private fun Throwable.readableMessage(): String =

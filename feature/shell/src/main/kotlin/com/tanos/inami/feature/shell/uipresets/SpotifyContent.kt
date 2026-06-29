@@ -56,6 +56,8 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
+import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.model.SongSource
 
@@ -83,6 +85,22 @@ fun SpotifyLibraryScreen(
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val artists by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val settings by playlistViewModel.settings.collectAsStateWithLifecycle()
+    val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+
+    youtubeMusicDetail.playlist?.let { playlist ->
+        YouTubeMusicPlaylistContent(
+            playlist = playlist,
+            state = youtubeMusicDetail,
+            onBack = playlistViewModel::closeYouTubeMusicPlaylist,
+            onVisibleIndex = playlistViewModel::onYouTubeMusicVisibleIndex,
+            onPlay = playlistViewModel::playYouTubeMusicTrack,
+            onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
 
     Column(
         Modifier
@@ -152,6 +170,9 @@ fun SpotifyLibraryScreen(
         when (filter) {
             LibraryFilter.PLAYLISTS -> {
                 val data = (playlists as? UiState.Content)?.data.orEmpty()
+                val youtubeMusicPlaylists = if (settings.streamingEnabled) {
+                    (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+                } else emptyList()
                 val localCount = (tracks as? UiState.Content)?.data.orEmpty()
                     .count { it.source == SongSource.LOCAL }
                 val localArt = (tracks as? UiState.Content)?.data.orEmpty()
@@ -163,6 +184,16 @@ fun SpotifyLibraryScreen(
                     circular = false,
                     onClick = { filter = LibraryFilter.LOCAL_FILES },
                 )
+                youtubeMusicPlaylists.forEach { playlist ->
+                    SpotifyRow(
+                        title = playlist.title,
+                        subtitle = playlist.trackCount?.let { "YouTube Music • $it tracks" }
+                            ?: "YouTube Music playlist",
+                        artworkUri = playlist.thumbnailUrl,
+                        circular = false,
+                        onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+                    )
+                }
                 data.forEach { playlist ->
                     SpotifyRow(
                         title = playlist.name,

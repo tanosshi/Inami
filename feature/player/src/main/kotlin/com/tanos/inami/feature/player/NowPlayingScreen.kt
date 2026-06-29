@@ -7,6 +7,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -36,6 +39,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -47,9 +52,12 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.HorizontalDivider
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +90,9 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.Song
 
 @Composable
@@ -163,6 +174,20 @@ fun NowPlayingScreen(
     showRepeat: Boolean = true,
     showLike: Boolean = true,
     autoArtworkFallback: Boolean = true,
+    topBarStyle: PlayerTopBarStyle = PlayerTopBarStyle.ACTIONS,
+    likePosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
+    sleepTimerPosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    lyricsPosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    queuePosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    shufflePosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_START,
+    repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
+    commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
+    artworkTapShowsLyrics: Boolean = false,
+    alwaysShowLyrics: Boolean = false,
+    centerTrackInfo: Boolean = false,
+    playButtonCornerRadiusDp: Int = 36,
+    showSectionSeparator: Boolean = false,
+    actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
 ) {
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
@@ -172,9 +197,12 @@ fun NowPlayingScreen(
         currentSongId,
         lyricsAvailable,
         autoArtworkFallback,
+        alwaysShowLyrics,
     ) {
         mutableStateOf(
-            if (bottomPrefLayout) {
+            if (alwaysShowLyrics) {
+                true
+            } else if (bottomPrefLayout) {
                 if (autoArtworkFallback) {
                     lyricsAvailable
                 } else {
@@ -187,6 +215,38 @@ fun NowPlayingScreen(
     }
     BackHandler(enabled = showLyrics && !bottomPrefLayout) { showLyrics = false }
     val context = LocalContext.current
+    var showTopOverflow by remember { mutableStateOf(false) }
+    var topActionsExpanded by rememberSaveable { mutableStateOf(false) }
+    val configuredActions = buildList {
+        if (showLike) add(PlayerCustomAction.LIKE to likePosition)
+        if (showSleepTimer) add(PlayerCustomAction.SLEEP_TIMER to sleepTimerPosition)
+        if (showLyricsAction) add(PlayerCustomAction.LYRICS to lyricsPosition)
+        if (showQueue) add(PlayerCustomAction.QUEUE to queuePosition)
+        if (showShuffle) add(PlayerCustomAction.SHUFFLE to shufflePosition)
+        if (showRepeat) add(PlayerCustomAction.REPEAT to repeatPosition)
+        if (commentButtonEnabled) add(PlayerCustomAction.COMMENTS to commentsPosition)
+    }.sortedBy { (action, _) -> actionOrder.indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+    val topActions = configuredActions.filter { it.second == PlayerActionPosition.TOP_BAR }.map { it.first }
+    val actionClick: (PlayerCustomAction) -> Unit = { action ->
+        when (action) {
+            PlayerCustomAction.LIKE -> onToggleLike()
+            PlayerCustomAction.SLEEP_TIMER -> onOpenSleepTimer()
+            PlayerCustomAction.LYRICS -> showLyrics = !showLyrics
+            PlayerCustomAction.QUEUE -> onOpenQueue()
+            PlayerCustomAction.SHUFFLE -> onToggleShuffle()
+            PlayerCustomAction.REPEAT -> onCycleRepeat()
+            PlayerCustomAction.COMMENTS -> onOpenComments()
+        }
+    }
+    val actionButton: @Composable (PlayerCustomAction) -> Unit = { action ->
+        PlayerActionButton(
+            action = action,
+            state = state,
+            lyricsShown = showLyrics,
+            enabled = action != PlayerCustomAction.LYRICS || lyricsAvailable || showLyrics,
+            onClick = { actionClick(action) },
+        )
+    }
     LaunchedEffect(findingDownloadSources) {
         if (findingDownloadSources) {
             Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
@@ -206,41 +266,38 @@ fun NowPlayingScreen(
                 },
                 actions = {
                     val sleepLabel = state.sleepTimer.remainingLabel()
-                    if (showSleepTimer && !bottomPrefLayout) {
-                        IconButton(onClick = onOpenSleepTimer) {
-                            Icon(
-                                imageVector = Icons.Filled.Bedtime,
-                                contentDescription = "Sleep timer",
-                                tint = if (state.sleepTimerActive) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
+                    if (topBarStyle == PlayerTopBarStyle.OVERFLOW && topActions.isNotEmpty()) {
+                        Box {
+                            IconButton(onClick = { showTopOverflow = true }) {
+                                Icon(Icons.Filled.MoreHoriz, contentDescription = "More player actions")
+                            }
+                            DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
+                                topActions.forEach { action ->
+                                    DropdownMenuItem(
+                                        text = { Text(action.displayLabel(state, showLyrics)) },
+                                        leadingIcon = { Icon(action.icon(state), null) },
+                                        onClick = { showTopOverflow = false; actionClick(action) },
+                                    )
+                                }
+                            }
                         }
                     }
-                    if (showLyricsAction && !bottomPrefLayout) {
-                        IconButton(
-                            onClick = { showLyrics = !showLyrics },
-                            enabled = lyricsAvailable || showLyrics,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lyrics,
-                                contentDescription = if (showLyrics) "Hide lyrics" else "Show lyrics",
-                                tint = if (showLyrics) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                    if (showQueue && !bottomPrefLayout) {
-                        IconButton(onClick = onOpenQueue) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = "Open queue",
-                            )
+                    if (topBarStyle == PlayerTopBarStyle.ACTIONS) topActions.forEach { actionButton(it) }
+                    if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = topActionsExpanded,
+                                enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
+                                exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                            ) {
+                                Row { topActions.forEach { actionButton(it) } }
+                            }
+                            IconButton(onClick = { topActionsExpanded = !topActionsExpanded }) {
+                                Icon(
+                                    if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+                                    contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
+                                )
+                            }
                         }
                     }
                     if (sleepLabel != null && state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running) {
@@ -311,11 +368,17 @@ fun NowPlayingScreen(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
+                            .forEach { actionButton(it.first) }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
+                        ) {
                             Text(
                                 text = song.title,
                                 style = MaterialTheme.typography.headlineSmall,
                                 maxLines = 2,
+                                textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
@@ -323,23 +386,14 @@ fun NowPlayingScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
+                                textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (showLike) {
-                            IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
-                                if (findingDownloadSources) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                } else {
-                                    MorphingLikeIcon(isLiked = state.isLiked, modifier = Modifier.size(24.dp))
-                                }
-                            }
-                        }
+                        configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
+                            .forEach { actionButton(it.first) }
                     }
+                    if (showSectionSeparator) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Spacer(Modifier.height(16.dp))
                     SeekBar(
                         progressFraction = state.progressFraction,
@@ -368,6 +422,11 @@ fun NowPlayingScreen(
                         isLiked = state.isLiked,
                         onToggleLike = onToggleLike,
                         isBottomPref = false,
+                        playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                        startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
+                            ?.first?.let { action -> { actionButton(action) } },
+                        endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
+                            ?.first?.let { action -> { actionButton(action) } },
                     )
                 }
             }
@@ -409,7 +468,8 @@ fun NowPlayingScreen(
                             modifier = Modifier
                                 .widthIn(max = 420.dp)
                                 .fillMaxWidth()
-                                .aspectRatio(1f),
+                                .aspectRatio(1f)
+                                .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                             shape = RoundedCornerShape(24.dp),
                         )
                     }
@@ -448,15 +508,17 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
+                    .forEach { actionButton(it.first) }
                 Column(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = if (bottomPrefLayout) Alignment.CenterHorizontally else Alignment.Start,
+                    horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 2,
-                        textAlign = if (bottomPrefLayout) TextAlign.Center else TextAlign.Start,
+                        textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -464,35 +526,19 @@ fun NowPlayingScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
-                        textAlign = if (bottomPrefLayout) TextAlign.Center else TextAlign.Start,
+                        textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (commentButtonEnabled && !bottomPrefLayout) {
-                    IconButton(onClick = onOpenComments) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Comment,
-                            contentDescription = "Comments",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                if (showLike && !bottomPrefLayout) {
-                    IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
-                        if (findingDownloadSources) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else {
-                            MorphingLikeIcon(
-                                isLiked = state.isLiked,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
-                }
+                configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
+                    .forEach { actionButton(it.first) }
+            }
+
+            if (showSectionSeparator) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = 10.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
             }
 
             Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
@@ -526,33 +572,22 @@ fun NowPlayingScreen(
                 isLiked = state.isLiked,
                 onToggleLike = onToggleLike,
                 isBottomPref = bottomPrefLayout,
+                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
+                    ?.first?.let { action -> { actionButton(action) } },
+                endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
+                    ?.first?.let { action -> { actionButton(action) } },
             )
 
-            if (bottomPrefLayout) {
+            val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }
+            if (bottomActions.isNotEmpty()) {
                 Spacer(Modifier.height(22.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (showShuffle) IconButton(onClick = onToggleShuffle) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
-                    }
-                    if (showLyricsAction) IconButton(
-                        onClick = { if (lyricsAvailable) showLyrics = true },
-                        enabled = lyricsAvailable,
-                    ) {
-                        Icon(Icons.Filled.Lyrics, contentDescription = "Lyrics")
-                    }
-                    if (showSleepTimer) IconButton(onClick = onOpenSleepTimer) {
-                        Icon(Icons.Filled.Bedtime, contentDescription = "Sleep timer")
-                    }
-                    if (showQueue) IconButton(onClick = onOpenQueue) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Queue")
-                    }
-                    if (commentButtonEnabled) IconButton(onClick = onOpenComments) {
-                        Icon(Icons.AutoMirrored.Filled.Comment, contentDescription = "Comments")
-                    }
+                    bottomActions.forEach { actionButton(it) }
                     IconButton(onClick = {}) {
                         Icon(Icons.Filled.MoreHoriz, contentDescription = "More")
                     }
@@ -636,27 +671,19 @@ private fun TransportControls(
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
     isBottomPref: Boolean = false,
+    playButtonCornerRadiusDp: Int = 36,
+    startActionContent: (@Composable () -> Unit)? = null,
+    endActionContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val playButtonSize = if (isBottomPref) 66.dp else 72.dp
+    val playButtonRadius = (playButtonCornerRadiusDp.coerceIn(0, 36) / 36f) * (playButtonSize.value / 2f)
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (isBottomPref && showLike) {
-            IconButton(onClick = onToggleLike) {
-                MorphingLikeIcon(isLiked = isLiked, modifier = Modifier.size(24.dp))
-            }
-        } else if (showShuffle) {
-            ToggleIcon(
-                icon = Icons.Filled.Shuffle,
-                contentDescription = "Shuffle",
-                active = shuffleEnabled,
-                onClick = onToggleShuffle,
-            )
-        } else {
-            Spacer(Modifier.size(48.dp))
-        }
+        if (startActionContent != null) startActionContent() else Spacer(Modifier.size(48.dp))
 
         IconButton(onClick = onSkipPrevious, enabled = hasPrevious) {
             Icon(
@@ -668,8 +695,8 @@ private fun TransportControls(
 
         FilledIconButton(
             onClick = onPlayPause,
-            modifier = Modifier.size(if (isBottomPref) 66.dp else 72.dp),
-            shape = if (isBottomPref) RoundedCornerShape(20.dp) else androidx.compose.foundation.shape.CircleShape,
+            modifier = Modifier.size(playButtonSize),
+            shape = RoundedCornerShape(playButtonRadius.dp),
             colors = if (isBottomPref) {
                 IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -701,21 +728,7 @@ private fun TransportControls(
             )
         }
 
-        if (showRepeat) {
-            val (repeatIcon, repeatActive) = when (repeatMode) {
-                RepeatMode.OFF -> Icons.Filled.Repeat to false
-                RepeatMode.ALL -> Icons.Filled.Repeat to true
-                RepeatMode.ONE -> Icons.Filled.RepeatOne to true
-            }
-            ToggleIcon(
-                icon = repeatIcon,
-                contentDescription = "Repeat mode: ${repeatMode.name.lowercase()}",
-                active = repeatActive,
-                onClick = onCycleRepeat,
-            )
-        } else {
-            Spacer(Modifier.size(48.dp))
-        }
+        if (endActionContent != null) endActionContent() else Spacer(Modifier.size(48.dp))
     }
 }
 
@@ -748,6 +761,51 @@ private fun MorphingLikeIcon(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
+        )
+    }
+}
+
+private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (this) {
+    PlayerCustomAction.LIKE -> if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+    PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
+    PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
+    PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
+    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
+    PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
+    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+}
+
+private fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: Boolean): String = when (this) {
+    PlayerCustomAction.LIKE -> if (state.isLiked) "Unlike" else "Like"
+    PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
+    PlayerCustomAction.LYRICS -> if (lyricsShown) "Hide lyrics" else "Show lyrics"
+    PlayerCustomAction.QUEUE -> "Queue"
+    PlayerCustomAction.SHUFFLE -> "Shuffle"
+    PlayerCustomAction.REPEAT -> "Repeat"
+    PlayerCustomAction.COMMENTS -> "Comments"
+}
+
+@Composable
+private fun PlayerActionButton(
+    action: PlayerCustomAction,
+    state: PlayerUiState,
+    lyricsShown: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val active = when (action) {
+        PlayerCustomAction.LIKE -> state.isLiked
+        PlayerCustomAction.SLEEP_TIMER -> state.sleepTimerActive
+        PlayerCustomAction.LYRICS -> lyricsShown
+        PlayerCustomAction.SHUFFLE -> state.shuffleEnabled
+        PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
+        else -> false
+    }
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(
+            imageVector = action.icon(state),
+            contentDescription = action.displayLabel(state, lyricsShown),
+            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

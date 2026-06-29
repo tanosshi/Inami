@@ -1,0 +1,587 @@
+package com.tanos.inami.data.impl
+
+import android.content.Context
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicLibrary
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.network.YtDlpResult
+
+@Singleton
+internal class YouTubeMusicRepositoryImpl @Inject constructor(
+    @ApplicationContext context: Context,
+    okHttpClient: OkHttpClient,
+    private val ytDlpEngine: YtDlpEngine,
+    @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+) : YouTubeMusicRepository {
+    private val client = okHttpClient.newBuilder()
+        .followRedirects(true)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .build()
+    private val preferences = EncryptedSharedPreferences.create(
+        context,
+        PREFERENCES_NAME,
+        MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build(),
+        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+    )
+    private val _connection = MutableStateFlow<YouTubeMusicConnection>(
+        if (savedCookies().isNullOrBlank()) YouTubeMusicConnection.Disconnected
+        else YouTubeMusicConnection.Loading,
+    )
+    override val connection: StateFlow<YouTubeMusicConnection> = _connection.asStateFlow()
+    @Volatile private var lastDiagnostics: List<RequestDiagnostic> = emptyList()
+
+    init {
+        if (!savedCookies().isNullOrBlank()) {
+            // The owning view models call refreshLibrary; keeping construction side-effect free
+            // makes this repository deterministic in tests and background workers.
+        }
+    }
+
+    override suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary> = withContext(ioDispatcher) {
+        runCatching {
+            val normalized = normalizeCookies(cookieText)
+            require(normalized.isNotBlank()) { "No YouTube Music cookies were found in that file." }
+            require(authCookieValue(normalized) != null) {
+                "The file is missing __Secure-3PAPISID. Export all cookies for music.youtube.com while signed in."
+            }
+            preferences.edit().putString(COOKIES_KEY, normalized).apply()
+            preferences.edit().putString(AUTH_USER_KEY, extractAuthUser(cookieText)).apply()
+            _connection.value = YouTubeMusicConnection.Loading
+            fetchLibrary(normalized).also { library ->
+                _connection.value = YouTubeMusicConnection.Connected(library)
+            }
+        }.onFailure { error ->
+            _connection.value = YouTubeMusicConnection.Error(error.message ?: "Could not link YouTube Music")
+        }
+    }
+
+    override suspend fun refreshLibrary(): Result<YouTubeMusicLibrary> = withContext(ioDispatcher) {
+        val cookies = savedCookies()
+            ?: return@withContext Result.failure(IllegalStateException("YouTube Music is not linked."))
+        _connection.value = YouTubeMusicConnection.Loading
+        runCatching { fetchLibrary(cookies) }
+            .onSuccess { _connection.value = YouTubeMusicConnection.Connected(it) }
+            .onFailure {
+                _connection.value = YouTubeMusicConnection.Error(
+                    it.message ?: "Could not refresh YouTube Music playlists",
+                )
+            }
+    }
+
+    override suspend fun playlistTracks(playlistId: String): Result<List<RemoteTrack>> =
+        withContext(ioDispatcher) {
+            val cookies = savedCookies()
+                ?: return@withContext Result.failure(IllegalStateException("YouTube Music is not linked."))
+            runCatching {
+                val id = playlistId.removePrefix("VL")
+                when (
+                    val flat = ytDlpEngine.getFlatPlaylist(
+                        sourceUrl = "$BASE_URL/playlist?list=$id",
+                        cookieHeader = cookies,
+                    )
+                ) {
+                    is YtDlpResult.Ok -> {
+                        val tracks = flat.value.map { entry ->
+                            RemoteTrack(
+                                sourceId = entry.id,
+                                sourceUrl = "$BASE_URL/watch?v=${entry.id}",
+                                title = entry.title,
+                                artist = entry.artist,
+                                durationMs = entry.durationSec?.times(1_000L) ?: 0L,
+                                thumbnailUrl = entry.thumbnailUrl,
+                                backend = StreamSource.NEWPIPE,
+                            )
+                        }.distinctBy { it.sourceId }
+                        if (tracks.isNotEmpty()) return@runCatching tracks
+                    }
+                    is YtDlpResult.Err -> Unit
+                }
+                val apiAttempt = runCatching {
+                    parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
+                }
+                apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@runCatching it }
+
+                val htmlAttempt = runCatching {
+                    val html = get("$BASE_URL/playlist?list=$id", cookies)
+                    val data = extractInitialData(html)
+                        ?: error("playlist HTML did not contain ytInitialData")
+                    parseTracks(data)
+                }
+                htmlAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@runCatching it }
+
+                error(
+                    "Could not load playlist tracks. " +
+                        "API: ${apiAttempt.exceptionOrNull()?.message ?: "no tracks returned"}. " +
+                        "HTML fallback: ${htmlAttempt.exceptionOrNull()?.message ?: "no tracks returned"}.",
+                )
+            }
+        }
+
+    override suspend fun disconnect() = withContext(ioDispatcher) {
+        preferences.edit().remove(COOKIES_KEY).remove(AUTH_USER_KEY).apply()
+        _connection.value = YouTubeMusicConnection.Disconnected
+    }
+
+    override suspend fun diagnosticReport(): String = withContext(ioDispatcher) {
+        val cookies = savedCookies().orEmpty()
+        val names = cookiePairs(cookies).map { it.first }.distinct().sorted()
+        buildJsonObject {
+            put("generatedAt", Instant.now().toString())
+            put("safeToShare", true)
+            put("notice", "Cookie values and authorization hashes are intentionally omitted.")
+            put("linked", cookies.isNotBlank())
+            put("authUser", savedAuthUser())
+            put("hasRequiredAuthCookie", authCookieValue(cookies) != null)
+            put("cookieNames", buildJsonArray { names.forEach { add(JsonPrimitive(it)) } })
+            put("requestAttempts", buildJsonArray {
+                lastDiagnostics.forEach { diagnostic ->
+                    add(buildJsonObject {
+                        put("transport", diagnostic.transport)
+                        put("requestUrl", diagnostic.requestUrl)
+                        put("statusCode", diagnostic.statusCode)
+                        put("responseUrl", diagnostic.responseUrl)
+                        put("contentType", diagnostic.contentType)
+                        put("responseBytes", diagnostic.responseBytes)
+                        put("jsonFound", diagnostic.jsonFound)
+                        put("playlistRenderers", diagnostic.playlistRenderers)
+                        put(
+                            "topLevelKeys",
+                            buildJsonArray { diagnostic.topLevelKeys.forEach { add(JsonPrimitive(it)) } },
+                        )
+                        put("error", diagnostic.error)
+                    })
+                }
+            })
+        }.toString()
+    }
+
+    private fun fetchLibrary(cookies: String): YouTubeMusicLibrary {
+        lastDiagnostics = emptyList()
+        val apiResult = runCatching { fetchLibraryBrowse(cookies) }
+        val data = apiResult.getOrElse { apiError ->
+            val htmlResult = runCatching { fetchLibraryHtml(cookies) }
+            htmlResult.getOrElse { htmlError ->
+                error(
+                    "Could not load the YouTube Music account library. " +
+                        "API: ${apiError.message}. HTML fallback: ${htmlError.message}",
+                )
+            }
+        }
+        val remote = parsePlaylists(data)
+        val liked = YouTubeMusicPlaylist(
+            id = LIKED_PLAYLIST_ID,
+            title = "Liked songs",
+            isLikedSongs = true,
+        )
+        return YouTubeMusicLibrary(
+            playlists = (listOf(liked) + remote)
+                .distinctBy { it.id }
+                .filterNot { it.id == "" },
+        )
+    }
+
+    private fun fetchLibraryBrowse(cookies: String): JsonElement {
+        return fetchBrowse(cookies, "FEmusic_liked_playlists", "innertube_browse")
+    }
+
+    private fun fetchBrowse(
+        cookies: String,
+        browseId: String,
+        transport: String,
+    ): JsonElement {
+        val authCookie = authCookieValue(cookies)
+            ?: error("Required __Secure-3PAPISID cookie is missing")
+        val authorization = buildSapisidAuthorization(authCookie)
+        val body = buildJsonObject {
+            put("browseId", browseId)
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", webRemixVersion())
+                    put("hl", "en")
+                })
+                put("user", buildJsonObject {})
+            })
+        }.toString().toRequestBody(JSON_MEDIA_TYPE)
+        val url = "$BASE_URL/youtubei/v1/browse?alt=json&key=$INNERTUBE_API_KEY"
+        val request = Request.Builder()
+            .url(url)
+            .post(body)
+            .header("Cookie", cookies)
+            .header("Authorization", authorization)
+            .header("Origin", BASE_URL)
+            .header("X-Origin", BASE_URL)
+            .header("X-Goog-AuthUser", savedAuthUser())
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Content-Type", "application/json")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            val responseText = response.body?.string().orEmpty()
+            val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
+            val diagnostic = RequestDiagnostic(
+                transport = transport,
+                requestUrl = url.substringBefore("&key=") + "&key=<redacted>",
+                statusCode = response.code,
+                responseUrl = response.request.url.toString().replace(INNERTUBE_API_KEY, "<redacted>"),
+                contentType = response.header("Content-Type").orEmpty(),
+                responseBytes = responseText.toByteArray().size,
+                jsonFound = parsed != null,
+                playlistRenderers = parsed?.countObjects("musicTwoRowItemRenderer") ?: 0,
+                topLevelKeys = (parsed as? JsonObject)?.keys?.sorted().orEmpty(),
+                error = if (response.isSuccessful) null else parsed?.findFirstString("message")
+                    ?: "HTTP ${response.code}",
+            )
+            recordDiagnostic(diagnostic)
+            if (!response.isSuccessful) error(diagnostic.error ?: "YouTube Music returned HTTP ${response.code}")
+            parsed ?: error("YouTube Music returned non-JSON account data")
+        }
+    }
+
+    private fun fetchLibraryHtml(cookies: String): JsonElement {
+        val url = "$BASE_URL/library/playlists"
+        val request = Request.Builder()
+            .url(url)
+            .header("Cookie", cookies)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            val html = response.body?.string().orEmpty()
+            val parsed = extractInitialData(html)
+            val diagnostic = RequestDiagnostic(
+                transport = "html_fallback",
+                requestUrl = url,
+                statusCode = response.code,
+                responseUrl = response.request.url.toString(),
+                contentType = response.header("Content-Type").orEmpty(),
+                responseBytes = html.toByteArray().size,
+                jsonFound = parsed != null,
+                playlistRenderers = parsed?.countObjects("musicTwoRowItemRenderer") ?: 0,
+                topLevelKeys = (parsed as? JsonObject)?.keys?.sorted().orEmpty(),
+                error = when {
+                    !response.isSuccessful -> "HTTP ${response.code}"
+                    parsed == null -> "ytInitialData was not embedded in the HTML response"
+                    else -> null
+                },
+            )
+            recordDiagnostic(diagnostic)
+            if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}")
+            parsed ?: error("ytInitialData was not embedded in the HTML response")
+        }
+    }
+
+    private fun get(url: String, cookies: String): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("Cookie", cookies)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}.")
+            response.body?.string() ?: error("YouTube Music returned an empty response.")
+        }
+    }
+
+    private fun savedCookies(): String? = preferences.getString(COOKIES_KEY, null)
+    private fun savedAuthUser(): String = preferences.getString(AUTH_USER_KEY, "0") ?: "0"
+
+    @Synchronized
+    private fun recordDiagnostic(diagnostic: RequestDiagnostic) {
+        lastDiagnostics = lastDiagnostics + diagnostic
+    }
+
+    private companion object {
+        const val BASE_URL = "https://music.youtube.com"
+        const val LIKED_PLAYLIST_ID = "LM"
+        const val PREFERENCES_NAME = "youtube_music_account"
+        const val COOKIES_KEY = "cookies"
+        const val AUTH_USER_KEY = "auth_user"
+        const val INNERTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+        const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}
+
+private data class RequestDiagnostic(
+    val transport: String = "none",
+    val requestUrl: String = "",
+    val statusCode: Int = 0,
+    val responseUrl: String = "",
+    val contentType: String = "",
+    val responseBytes: Int = 0,
+    val jsonFound: Boolean = false,
+    val playlistRenderers: Int = 0,
+    val topLevelKeys: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+internal fun normalizeCookies(input: String): String {
+    val trimmed = input.trim()
+    if (trimmed.isBlank()) return ""
+    val withoutPrefix = trimmed.removePrefix("Cookie:").trim()
+    if ('\t' !in withoutPrefix && '=' in withoutPrefix && '\n' !in withoutPrefix) {
+        return withoutPrefix.trimEnd(';')
+    }
+    if (withoutPrefix.startsWith("[") || withoutPrefix.startsWith("{")) {
+        val root = runCatching { ytmJson.parseToJsonElement(withoutPrefix) }.getOrNull()
+        if (root != null) {
+            (root as? JsonObject)?.entries?.firstOrNull { it.key.equals("cookie", ignoreCase = true) }
+                ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it.trimEnd(';') }
+            val cookies = mutableListOf<Pair<String, String>>()
+            root.walkObjects { obj ->
+                val name = obj["name"]?.stringValue()
+                val value = obj["value"]?.stringValue()
+                val domain = obj["domain"]?.stringValue().orEmpty()
+                if (name != null && value != null && (domain.isBlank() || "youtube.com" in domain)) {
+                    cookies += name to value
+                }
+            }
+            if (cookies.isNotEmpty()) return cookies.distinctBy { it.first }.joinToString("; ") { "${it.first}=${it.second}" }
+        }
+    }
+    return withoutPrefix.lineSequence()
+        .map(String::trim)
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .mapNotNull { line ->
+            val columns = line.split('\t')
+            if (columns.size >= 7 && "youtube.com" in columns[0]) {
+                columns[5] to columns[6]
+            } else {
+                line.takeIf { '=' in it }?.substringBefore(';')?.let { cookie ->
+                    cookie.substringBefore('=').trim() to cookie.substringAfter('=').trim()
+                }
+            }
+        }
+        .distinctBy { it.first }
+        .joinToString("; ") { "${it.first}=${it.second}" }
+}
+
+internal fun extractAuthUser(input: String): String {
+    val trimmed = input.trim()
+    if (trimmed.startsWith("{")) {
+        val root = runCatching { ytmJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+        root?.entries?.firstOrNull { it.key.equals("x-goog-authuser", ignoreCase = true) }
+            ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it }
+    }
+    return trimmed.lineSequence()
+        .map(String::trim)
+        .firstOrNull { it.startsWith("x-goog-authuser:", ignoreCase = true) }
+        ?.substringAfter(':')?.trim()?.takeIf(String::isNotBlank)
+        ?: "0"
+}
+
+internal fun buildSapisidAuthorization(
+    sapisid: String,
+    nowEpochSec: Long = System.currentTimeMillis() / 1_000L,
+): String {
+    val input = "$nowEpochSec $sapisid https://music.youtube.com"
+    val digest = MessageDigest.getInstance("SHA-1").digest(input.toByteArray())
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    return "SAPISIDHASH ${nowEpochSec}_$digest"
+}
+
+private fun cookiePairs(header: String): List<Pair<String, String>> =
+    header.split(';').mapNotNull { part ->
+        val name = part.substringBefore('=', "").trim()
+        val value = part.substringAfter('=', "").trim()
+        if (name.isBlank() || value.isBlank()) null else name to value
+    }
+
+private fun authCookieValue(header: String): String? {
+    val cookies = cookiePairs(header).associate { it.first to it.second }
+    return cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"]
+}
+
+private fun webRemixVersion(): String =
+    "1.${LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE)}.01.00"
+
+internal fun extractInitialData(html: String): JsonElement? {
+    val markers = listOf("var ytInitialData =", "window[\"ytInitialData\"] =", "ytInitialData =")
+    for (marker in markers) {
+        val markerIndex = html.indexOf(marker)
+        if (markerIndex < 0) continue
+        val start = html.indexOf('{', markerIndex + marker.length)
+        val json = extractBalancedObject(html, start) ?: continue
+        runCatching { ytmJson.parseToJsonElement(json) }.getOrNull()?.let { return it }
+    }
+    return null
+}
+
+private fun extractBalancedObject(text: String, start: Int): String? {
+    if (start !in text.indices || text[start] != '{') return null
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (index in start until text.length) {
+        val char = text[index]
+        if (quoted) {
+            if (escaped) escaped = false
+            else if (char == '\\') escaped = true
+            else if (char == '"') quoted = false
+        } else {
+            when (char) {
+                '"' -> quoted = true
+                '{' -> depth++
+                '}' -> if (--depth == 0) return text.substring(start, index + 1)
+            }
+        }
+    }
+    return null
+}
+
+internal fun parsePlaylists(root: JsonElement): List<YouTubeMusicPlaylist> {
+    val result = mutableListOf<YouTubeMusicPlaylist>()
+    root.walkObjects { objectNode ->
+        val renderer = objectNode["musicTwoRowItemRenderer"] as? JsonObject ?: return@walkObjects
+        val browseId = renderer.findFirstString("browseId") ?: return@walkObjects
+        if (!browseId.startsWith("VL") && !browseId.startsWith("PL")) return@walkObjects
+        val id = browseId.removePrefix("VL")
+        val title = renderer["title"]?.allRunTexts()?.firstOrNull()
+            ?: renderer.findFirstString("text")
+            ?: return@walkObjects
+        val subtitle = renderer["subtitle"]?.allRunTexts().orEmpty().joinToString(" ")
+        result += YouTubeMusicPlaylist(
+            id = id,
+            title = title,
+            trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
+                ?.replace(",", "")?.toIntOrNull(),
+            thumbnailUrl = renderer.findThumbnail(),
+        )
+    }
+    return result.distinctBy { it.id }
+}
+
+internal fun parseTracks(root: JsonElement): List<RemoteTrack> {
+    val tracks = mutableListOf<RemoteTrack>()
+    root.walkObjects { objectNode ->
+        val responsive = objectNode["musicResponsiveListItemRenderer"] as? JsonObject
+        val panel = objectNode["playlistPanelVideoRenderer"] as? JsonObject
+        val renderer = responsive ?: panel ?: return@walkObjects
+        val videoId = renderer.findFirstString("videoId") ?: return@walkObjects
+        val columns = (renderer["flexColumns"] as? JsonArray)
+            ?.map { it.allRunTexts() }
+            .orEmpty()
+        val title = if (responsive != null) columns.getOrNull(0)?.firstOrNull() else renderer["title"]?.allRunTexts()?.firstOrNull()
+        if (title.isNullOrBlank()) return@walkObjects
+        val artist = if (responsive != null) {
+            columns.getOrNull(1)?.firstOrNull { it.isMeaningfulMetadata() }
+        } else {
+            renderer["shortBylineText"]?.allRunTexts()?.firstOrNull { it.isMeaningfulMetadata() }
+        }
+        val durationText = renderer.findStrings("text").firstOrNull { DURATION.matches(it) }
+        tracks += RemoteTrack(
+            sourceId = videoId,
+            sourceUrl = "https://music.youtube.com/watch?v=$videoId",
+            title = title,
+            artist = artist,
+            durationMs = durationText.toDurationMs(),
+            thumbnailUrl = renderer.findThumbnail(),
+            backend = StreamSource.NEWPIPE,
+        )
+    }
+    return tracks.distinctBy { it.sourceId }
+}
+
+private fun JsonElement.walkObjects(block: (JsonObject) -> Unit) {
+    when (this) {
+        is JsonObject -> {
+            block(this)
+            values.forEach { it.walkObjects(block) }
+        }
+        is JsonArray -> forEach { it.walkObjects(block) }
+        else -> Unit
+    }
+}
+
+private fun JsonElement.countObjects(key: String): Int {
+    var count = 0
+    walkObjects { if (key in it) count++ }
+    return count
+}
+
+private fun JsonElement.findFirstString(key: String): String? {
+    if (this is JsonObject) {
+        this[key]?.stringValue()?.let { return it }
+        for (child in values) child.findFirstString(key)?.let { return it }
+    } else if (this is JsonArray) {
+        for (child in this) child.findFirstString(key)?.let { return it }
+    }
+    return null
+}
+
+private fun JsonElement.findStrings(key: String): List<String> = buildList {
+    fun visit(element: JsonElement) {
+        when (element) {
+            is JsonObject -> {
+                element[key]?.stringValue()?.let(::add)
+                element.values.forEach(::visit)
+            }
+            is JsonArray -> element.forEach(::visit)
+            else -> Unit
+        }
+    }
+    visit(this@findStrings)
+}
+
+private fun JsonElement.findThumbnail(): String? =
+    findStrings("url").firstOrNull { "ytimg.com" in it || "googleusercontent.com" in it }
+
+private fun JsonElement.allRunTexts(): List<String> =
+    findStrings("text").map(String::trim).filter(String::isNotBlank)
+
+private fun JsonElement?.stringValue(): String? =
+    (this as? JsonPrimitive)?.contentOrNull
+
+private fun String?.toDurationMs(): Long {
+    val parts = this?.split(':')?.mapNotNull(String::toLongOrNull) ?: return 0L
+    if (parts.size !in 2..3) return 0L
+    return parts.fold(0L) { seconds, value -> seconds * 60 + value } * 1_000L
+}
+
+private fun String.isMeaningfulMetadata(): Boolean =
+    isNotBlank() && this != " • " && this != "·" && !DURATION.matches(this)
+
+private val ytmJson = Json { ignoreUnknownKeys = true }
+private val TRACK_COUNT = Regex("(\\d[\\d,]*)\\s+songs?", RegexOption.IGNORE_CASE)
+private val DURATION = Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")

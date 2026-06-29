@@ -7,6 +7,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
+import com.tanos.inami.network.YtDlpPlaylistEntry
 import com.tanos.inami.network.YtDlpResult
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
@@ -19,6 +20,12 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 
 @Singleton
 class RealYtDlpEngine @Inject constructor(
@@ -90,6 +97,37 @@ class RealYtDlpEngine @Inject constructor(
             }
             result
         }
+
+    override suspend fun getFlatPlaylist(
+        sourceUrl: String,
+        cookieHeader: String?,
+    ): YtDlpResult<List<YtDlpPlaylistEntry>> = withContext(ioDispatcher) {
+        ensureYoutubeDl()?.let { return@withContext it }
+        runCatchingEngine("getFlatPlaylist") {
+            val request = YoutubeDLRequest(sourceUrl).apply {
+                addOption("--flat-playlist")
+                addOption("--dump-single-json")
+                addOption("--ignore-errors")
+                if (!cookieHeader.isNullOrBlank()) addOption("--add-header", "Cookie:$cookieHeader")
+            }
+            val output = YoutubeDL.getInstance().execute(request).out.orEmpty()
+            val root = playlistJson.parseToJsonElement(output) as? JsonObject
+                ?: error("yt-dlp returned invalid playlist data")
+            (root["entries"] as? JsonArray).orEmpty().mapNotNull { element ->
+                val entry = element as? JsonObject ?: return@mapNotNull null
+                val id = entry.string("id") ?: entry.string("url") ?: return@mapNotNull null
+                val title = entry.string("title") ?: return@mapNotNull null
+                YtDlpPlaylistEntry(
+                    id = id,
+                    title = title,
+                    artist = entry.string("artist") ?: entry.string("channel") ?: entry.string("uploader"),
+                    durationSec = (entry["duration"] as? JsonPrimitive)?.longOrNull,
+                    thumbnailUrl = entry.string("thumbnail")
+                        ?: ((entry["thumbnails"] as? JsonArray)?.lastOrNull() as? JsonObject)?.string("url"),
+                )
+            }
+        }
+    }
 
     override suspend fun download(
         sourceUrl: String,
@@ -202,3 +240,8 @@ class RealYtDlpEngine @Inject constructor(
         const val TAG = "RealYtDlpEngine"
     }
 }
+
+private fun JsonObject.string(key: String): String? =
+    (this[key] as? JsonPrimitive)?.contentOrNull
+
+private val playlistJson = Json { ignoreUnknownKeys = true }

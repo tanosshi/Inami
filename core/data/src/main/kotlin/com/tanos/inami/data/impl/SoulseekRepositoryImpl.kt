@@ -50,6 +50,10 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         return result
     }
 
+    override suspend fun logout() {
+        credentialStore.clear()
+    }
+
     override suspend fun demoSearch(query: String, limit: Int): SoulseekSearchResult {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before running a demo search")

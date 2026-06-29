@@ -128,7 +128,12 @@ class SoulseekDownloadController @Inject constructor(
     private fun java.io.File.toUri(): String = android.net.Uri.fromFile(this).toString()
 
 
-    suspend fun startDownload(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
+    suspend fun startDownload(
+        track: RemoteTrack,
+        format: DownloadFormat,
+        embedThumbnail: Boolean = true,
+        fallbackToYtDlpIfNoMatch: Boolean = false,
+    ) {
         val current = settings.observeSettings().first()
         if (track.backend == StreamSource.SOULSEEK) {
             val item = track.soulseekItem
@@ -164,6 +169,10 @@ class SoulseekDownloadController @Inject constructor(
         val best = ranked.best
         if (best != null) {
             downloadSoulseekItem(track.title, best, current.downloadTreeUri)
+            return
+        }
+        if (fallbackToYtDlpIfNoMatch) {
+            enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
             return
         }
         if (ranked.items.isEmpty()) {

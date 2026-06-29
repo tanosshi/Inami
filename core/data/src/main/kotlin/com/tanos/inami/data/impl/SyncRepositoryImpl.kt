@@ -325,6 +325,20 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerShowDownload(s.playerShowDownload)
                 settingsRepository.setPlayerShowLyrics(s.playerShowLyrics)
                 settingsRepository.setPlayerBottomPrefAutoArtworkFallback(s.playerBottomPrefAutoArtworkFallback)
+                settingsRepository.setPlayerTopBarStyle(s.playerTopBarStyle)
+                settingsRepository.setPlayerLikePosition(s.playerLikePosition)
+                settingsRepository.setPlayerSleepTimerPosition(s.playerSleepTimerPosition)
+                settingsRepository.setPlayerLyricsPosition(s.playerLyricsPosition)
+                settingsRepository.setPlayerQueuePosition(s.playerQueuePosition)
+                settingsRepository.setPlayerShufflePosition(s.playerShufflePosition)
+                settingsRepository.setPlayerRepeatPosition(s.playerRepeatPosition)
+                settingsRepository.setPlayerCommentsPosition(s.playerCommentsPosition)
+                settingsRepository.setPlayerArtworkTapShowsLyrics(s.playerArtworkTapShowsLyrics)
+                settingsRepository.setPlayerAlwaysShowLyrics(s.playerAlwaysShowLyrics)
+                settingsRepository.setPlayerCenterTrackInfo(s.playerCenterTrackInfo)
+                settingsRepository.setPlayerPlayButtonCornerRadiusDp(s.playerPlayButtonCornerRadiusDp)
+                settingsRepository.setPlayerShowSectionSeparator(s.playerShowSectionSeparator)
+                settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setSamsungShrinkCoverOnPause(s.samsungShrinkCoverOnPause)
             }
             BackupSettingsGroup.METADATA_AND_LYRICS -> {
@@ -384,6 +398,12 @@ internal class SyncRepositoryImpl @Inject constructor(
             "playerTopShowBack", "playerTopShowSleepTimer", "playerTopShowLyrics", "playerTopShowQueue",
             "playerShowShuffle", "playerShowRepeat", "playerShowLike", "playerShowShare",
             "playerShowDownload", "playerShowLyrics", "playerBottomPrefAutoArtworkFallback",
+            "playerTopBarStyle", "playerLikePosition", "playerSleepTimerPosition",
+            "playerLyricsPosition", "playerQueuePosition", "playerShufflePosition",
+            "playerRepeatPosition", "playerCommentsPosition",
+            "playerArtworkTapShowsLyrics", "playerAlwaysShowLyrics",
+            "playerCenterTrackInfo", "playerPlayButtonCornerRadiusDp", "playerShowSectionSeparator",
+            "playerActionOrder",
             "samsungShrinkCoverOnPause",
         )
         BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
