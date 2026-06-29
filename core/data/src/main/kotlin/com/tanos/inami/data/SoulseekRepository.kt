@@ -11,6 +11,8 @@ interface SoulseekRepository {
 
     suspend fun login(username: String, password: String): SoulseekLoginResult
 
+    suspend fun logout() = Unit
+
     suspend fun demoSearch(query: String, limit: Int = 20): SoulseekSearchResult
 
     suspend fun download(item: SoulseekSearchItem, destTreeUri: String? = null): SoulseekDownloadResult

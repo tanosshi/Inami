@@ -15,6 +15,9 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -83,6 +86,20 @@ interface SettingsRepository {
     suspend fun setPlayerShowDownload(enabled: Boolean)
     suspend fun setPlayerShowLyrics(enabled: Boolean)
     suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean)
+    suspend fun setPlayerTopBarStyle(style: PlayerTopBarStyle)
+    suspend fun setPlayerLikePosition(position: PlayerActionPosition)
+    suspend fun setPlayerSleepTimerPosition(position: PlayerActionPosition)
+    suspend fun setPlayerLyricsPosition(position: PlayerActionPosition)
+    suspend fun setPlayerQueuePosition(position: PlayerActionPosition)
+    suspend fun setPlayerShufflePosition(position: PlayerActionPosition)
+    suspend fun setPlayerRepeatPosition(position: PlayerActionPosition)
+    suspend fun setPlayerCommentsPosition(position: PlayerActionPosition)
+    suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean)
+    suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean)
+    suspend fun setPlayerCenterTrackInfo(enabled: Boolean)
+    suspend fun setPlayerPlayButtonCornerRadiusDp(radius: Int)
+    suspend fun setPlayerShowSectionSeparator(enabled: Boolean)
+    suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)
@@ -93,6 +110,8 @@ interface SettingsRepository {
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
+    suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
+    suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit
     suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
     suspend fun setDeezerArtistSearchEnabled(enabled: Boolean)

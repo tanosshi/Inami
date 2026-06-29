@@ -17,6 +17,9 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -99,6 +102,34 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setPlayerShowLyrics(enabled: Boolean) = store.edit { it.setPlayerShowLyrics(enabled) }
     override suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) =
         store.edit { it.setPlayerBottomPrefAutoArtworkFallback(enabled) }
+    override suspend fun setPlayerTopBarStyle(style: PlayerTopBarStyle) =
+        store.edit { it.setPlayerTopBarStyle(style) }
+    override suspend fun setPlayerLikePosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerLikePosition(position) }
+    override suspend fun setPlayerSleepTimerPosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerSleepTimerPosition(position) }
+    override suspend fun setPlayerLyricsPosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerLyricsPosition(position) }
+    override suspend fun setPlayerQueuePosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerQueuePosition(position) }
+    override suspend fun setPlayerShufflePosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerShufflePosition(position) }
+    override suspend fun setPlayerRepeatPosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerRepeatPosition(position) }
+    override suspend fun setPlayerCommentsPosition(position: PlayerActionPosition) =
+        store.edit { it.setPlayerCommentsPosition(position) }
+    override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) =
+        store.edit { it.setPlayerArtworkTapShowsLyrics(enabled) }
+    override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) =
+        store.edit { it.setPlayerAlwaysShowLyrics(enabled) }
+    override suspend fun setPlayerCenterTrackInfo(enabled: Boolean) =
+        store.edit { it.setPlayerCenterTrackInfo(enabled) }
+    override suspend fun setPlayerPlayButtonCornerRadiusDp(radius: Int) =
+        store.edit { it.setPlayerPlayButtonCornerRadiusDp(radius) }
+    override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) =
+        store.edit { it.setPlayerShowSectionSeparator(enabled) }
+    override suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>) =
+        store.edit { it.setPlayerActionOrder(order) }
     override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         store.edit { it.setSamsungShrinkCoverOnPause(enabled) }
 
@@ -112,6 +143,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
     override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         store.edit { it.setStrictYouTubeSearchEnabled(enabled) }
+    override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) =
+        store.edit { it.setYouTubeMusicAutoDownloadPlaylists(enabled) }
+    override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =
+        store.edit { it.setYouTubeMusicAutoDownloadLiked(enabled) }
     override suspend fun setNewPipeResolveAmount(amount: Int) =
         store.edit { it.setNewPipeResolveAmount(amount) }
     override suspend fun setShowExtraSearchInformation(enabled: Boolean) =

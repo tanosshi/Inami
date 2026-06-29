@@ -12,6 +12,13 @@ interface YtDlpEngine {
 
     suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo>
 
+    /** Loads playlist metadata without resolving or downloading each entry. */
+    suspend fun getFlatPlaylist(
+        sourceUrl: String,
+        cookieHeader: String? = null,
+    ): YtDlpResult<List<YtDlpPlaylistEntry>> =
+        YtDlpResult.Err("Playlist metadata is not supported by this engine")
+
     suspend fun download(
         sourceUrl: String,
         outputDir: String,
@@ -32,6 +39,14 @@ data class YtDlpInfo(
     val audioBitrateKbps: Int?,
     val audioCodec: String?,
     val thumbnailUrl: String?,
+)
+
+data class YtDlpPlaylistEntry(
+    val id: String,
+    val title: String,
+    val artist: String? = null,
+    val durationSec: Long? = null,
+    val thumbnailUrl: String? = null,
 )
 
 sealed interface YtDlpResult<out T> {

@@ -1,9 +1,25 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -47,6 +63,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -67,7 +85,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -86,6 +103,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +116,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
@@ -111,6 +130,7 @@ import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupSettingsGroup
+import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
@@ -133,6 +153,9 @@ import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
 import kotlin.math.pow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsRoute(
@@ -143,6 +166,7 @@ fun SettingsRoute(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenPlayerPresets: () -> Unit = {},
+    onOpenPlayerLook: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
@@ -161,13 +185,17 @@ fun SettingsRoute(
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
+    val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var showSleepSheet by remember { mutableStateOf(false) }
+    var showYouTubeMusicBrowser by remember { mutableStateOf(false) }
+    var showDownloadFolderPrompt by remember { mutableStateOf(false) }
 
     val downloadTreePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -195,6 +223,26 @@ fun SettingsRoute(
             }
             viewModel.exportSyncedLyrics(uri.toString())
         }
+    }
+
+    val youtubeMusicCookiePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("The selected cookies file could not be read.")
+                }
+            }.onSuccess(viewModel::connectYouTubeMusic)
+                .onFailure { viewModel.notify(it.message ?: "The selected cookies file could not be read.") }
+        }
+    }
+
+    val youtubeMusicDiagnosticsExporter = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri: Uri? ->
+        if (uri != null) viewModel.exportYouTubeMusicDiagnostics(uri.toString())
     }
 
     var backupOptions by remember { mutableStateOf(BackupExportSelection()) }
@@ -251,6 +299,7 @@ fun SettingsRoute(
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
             lyricsExportState = lyricsExportState,
+            youtubeMusicConnection = youtubeMusicConnection,
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() +
                     contentPadding.calculateTopPadding(),
@@ -277,6 +326,7 @@ fun SettingsRoute(
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenPlayerPresets = onOpenPlayerPresets,
+            onOpenPlayerLook = onOpenPlayerLook,
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenLibrarySources = onOpenLibrarySources,
@@ -290,6 +340,7 @@ fun SettingsRoute(
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onUpdateEngine = downloadsViewModel::updateYtDlp,
             onSoulseekLogin = viewModel::loginSoulseek,
+            onSoulseekSignOut = viewModel::logoutSoulseek,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = profileViewModel::signOut,
             onFloatingLyricsChange = onFloatingLyricsToggle,
@@ -313,6 +364,17 @@ fun SettingsRoute(
             onExportSyncedLyrics = { lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
+            onYouTubeMusicBrowserLogin = { showYouTubeMusicBrowser = true },
+            onYouTubeMusicCookieFile = { youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
+            onYouTubeMusicRefresh = viewModel::refreshYouTubeMusic,
+            onYouTubeMusicDisconnect = viewModel::disconnectYouTubeMusic,
+            onYouTubeMusicExportDiagnostics = {
+                youtubeMusicDiagnosticsExporter.launch("inami-youtube-music-diagnostics.json")
+            },
+            onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
+            onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
+            onYouTubeMusicStartDownloads = viewModel::startAllYouTubeMusicDownloads,
+            onNeedDownloadFolder = { showDownloadFolderPrompt = true },
             onExportBackup = viewModel::openBackupSheet,
             onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
         )
@@ -377,6 +439,94 @@ fun SettingsRoute(
             onExport = { selection -> backupOptions = selection; backupExporter.launch("inami-backup.json") },
             onImport = viewModel::importBackup,
         )
+    }
+
+    if (showYouTubeMusicBrowser) {
+        YouTubeMusicLoginSheet(
+            onDismiss = { showYouTubeMusicBrowser = false },
+            onUseLogin = { cookies ->
+                showYouTubeMusicBrowser = false
+                viewModel.connectYouTubeMusic(cookies)
+            },
+        )
+    }
+
+    if (showDownloadFolderPrompt) {
+        ModalBottomSheet(onDismissRequest = { showDownloadFolderPrompt = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Choose a downloads folder", style = MaterialTheme.typography.headlineSmall)
+                Text("Automatic YouTube Music downloads remain off until a writable folder is selected.")
+                Button(
+                    onClick = {
+                        showDownloadFolderPrompt = false
+                        downloadTreePicker.launch(null)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Add downloads folder") }
+                TextButton(
+                    onClick = { showDownloadFolderPrompt = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Not now") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeMusicLoginSheet(
+    onDismiss: () -> Unit,
+    onUseLogin: (String) -> Unit,
+) {
+    var currentUrl by remember { mutableStateOf("https://music.youtube.com") }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Log in to YouTube Music", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Complete sign-in below, open YouTube Music, then tap Use this login. Cookies are encrypted on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(520.dp),
+                factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.userAgentString =
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                        webChromeClient = WebChromeClient()
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                currentUrl = url.orEmpty()
+                            }
+                        }
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        loadUrl(currentUrl)
+                    }
+                },
+            )
+            Button(
+                onClick = {
+                    CookieManager.getInstance().flush()
+                    val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
+                    onUseLogin(cookies)
+                },
+                enabled = currentUrl.contains("music.youtube.com"),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Use this login") }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+        }
     }
 }
 
@@ -628,6 +778,7 @@ fun SettingsScreen(
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     isStreamingEngineUpdating: Boolean = false,
     lyricsExportState: LyricsExportUiState = LyricsExportUiState.Idle,
+    youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
     contentPadding: PaddingValues = PaddingValues(),
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
@@ -648,6 +799,7 @@ fun SettingsScreen(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenPlayerPresets: () -> Unit = {},
+    onOpenPlayerLook: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
@@ -662,6 +814,7 @@ fun SettingsScreen(
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
+    onSoulseekSignOut: () -> Unit = {},
     onConnectLastFm: () -> Unit = {},
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
@@ -685,6 +838,15 @@ fun SettingsScreen(
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
+    onYouTubeMusicBrowserLogin: () -> Unit = {},
+    onYouTubeMusicCookieFile: () -> Unit = {},
+    onYouTubeMusicRefresh: () -> Unit = {},
+    onYouTubeMusicDisconnect: () -> Unit = {},
+    onYouTubeMusicExportDiagnostics: () -> Unit = {},
+    onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
+    onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
+    onYouTubeMusicStartDownloads: () -> Unit = {},
+    onNeedDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
 ) {
@@ -695,8 +857,15 @@ fun SettingsScreen(
         mutableStateOf(settings.soulseekUsername)
     }
     var soulseekPassword by remember { mutableStateOf("") }
+    var showSoulseekLogin by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(soulseekState.connectedUsername) {
-        if (soulseekState.connectedUsername != null) soulseekPassword = ""
+        if (soulseekState.connectedUsername != null) {
+            soulseekPassword = ""
+            showSoulseekLogin = false
+        }
+    }
+    LaunchedEffect(settings.soulseekSearchEnabled) {
+        if (!settings.soulseekSearchEnabled) showSoulseekLogin = false
     }
     CompositionLocalProvider(
         LocalSettingsSectionStyle provides settings.uiPreset,
@@ -812,23 +981,25 @@ fun SettingsScreen(
                 Text("Curve", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
-                        FilterChip(
+                        AnimatedSettingsChip(
                             selected = settings.crossfadeCurve == option,
                             onClick = { onCrossfadeCurveChange(option) },
-                            label = {
-                                Text(
-                                    when (option) {
-                                        CrossfadeCurve.LINEAR -> "Linear"
-                                        CrossfadeCurve.EQUAL_POWER -> "Equal power"
-                                        CrossfadeCurve.SMOOTH -> "Smooth"
-                                        CrossfadeCurve.CUSTOM -> "Custom"
-                                    },
-                                )
+                            label = when (option) {
+                                CrossfadeCurve.LINEAR -> "Linear"
+                                CrossfadeCurve.EQUAL_POWER -> "Equal power"
+                                CrossfadeCurve.SMOOTH -> "Smooth"
+                                CrossfadeCurve.CUSTOM -> "Custom"
                             },
                         )
                     }
                 }
-                if (settings.crossfadeCurve == CrossfadeCurve.CUSTOM) {
+                AnimatedVisibility(
+                    visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
+                    enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                        expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                    exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                        shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                ) {
                     CustomCrossfadeCurveEditor(
                         strength = settings.customCrossfadeCurveStrength,
                         onStrengthChange = onCustomCrossfadeCurveStrengthChange,
@@ -839,106 +1010,22 @@ fun SettingsScreen(
         }
 
         settingsSection("Player") {
-            val preset = settings.uiPreset
-
-            Button(
-                onClick = onOpenPlayerPresets,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Presets")
+                Column(Modifier.weight(1f)) {
+                    Text("Player look", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Arrange player sections, actions and lyrics behavior with a live preview.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onOpenPlayerLook) { Text("Change") }
             }
-            OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
-                Text("Progress bar style")
-            }
-
-            if (preset == UiPreset.SAMSUNG_MUSIC) {
-                SwitchRow(
-                    title = "Make cover smaller on pause",
-                    subtitle = "Smoothly shrink and reposition the cover when playback is paused.",
-                    checked = settings.samsungShrinkCoverOnPause,
-                    onCheckedChange = onSamsungShrinkCoverOnPauseChange,
-                )
-            }
-            
-            if (preset == UiPreset.YOUTUBE_MUSIC || preset == UiPreset.DEFAULT) {
-                SwitchRow(
-                    title = "Comment button on player",
-                    subtitle = "Show a comment button next to the favorite icon.",
-                    checked = settings.playerCommentButtonEnabled,
-                    onCheckedChange = onPlayerCommentButtonChange,
-                )
-            }
-            if (preset == UiPreset.DEFAULT) {
-                SwitchRow(
-                    title = "Show back button",
-                    subtitle = "Show the back button in the player top bar.",
-                    checked = settings.playerTopShowBack,
-                    onCheckedChange = onPlayerTopShowBackChange,
-                )
-            }
-            if (preset == UiPreset.DEFAULT || preset == UiPreset.SPOTIFY) {
-                SwitchRow(
-                    title = "Show sleep timer",
-                    subtitle = "Show the sleep timer action in the player.",
-                    checked = settings.playerTopShowSleepTimer,
-                    onCheckedChange = onPlayerTopShowSleepTimerChange,
-                )
-            }
-            SwitchRow(
-                title = "Show lyrics button",
-                subtitle = "Show the lyrics action in the player.",
-                checked = settings.playerTopShowLyrics && settings.playerShowLyrics,
-                onCheckedChange = {
-                    onPlayerTopShowLyricsChange(it)
-                    onPlayerShowLyricsChange(it)
-                },
-            )
-            if (preset != UiPreset.SPOTIFY) {
-                SwitchRow(
-                    title = "Show queue button",
-                    subtitle = "Show the queue action in the player.",
-                    checked = settings.playerTopShowQueue,
-                    onCheckedChange = onPlayerTopShowQueueChange,
-                )
-            }
-
-            // Core playback controls customizability
-            SwitchRow(
-                title = "Show shuffle button",
-                subtitle = "Toggle the visibility of the shuffle action.",
-                checked = settings.playerShowShuffle,
-                onCheckedChange = onPlayerShowShuffleChange,
-            )
-            if (preset != UiPreset.SPOTIFY) {
-                SwitchRow(
-                    title = "Show repeat button",
-                    subtitle = "Toggle the visibility of the repeat mode action.",
-                    checked = settings.playerShowRepeat,
-                    onCheckedChange = onPlayerShowRepeatChange,
-                )
-            }
-            SwitchRow(
-                title = "Show like button",
-                subtitle = "Toggle the visibility of the favorite/like action.",
-                checked = settings.playerShowLike,
-                onCheckedChange = onPlayerShowLikeChange,
-            )
-            if (preset == UiPreset.SPOTIFY || preset == UiPreset.YOUTUBE_MUSIC) {
-                SwitchRow(
-                    title = "Show share button",
-                    subtitle = "Toggle the visibility of the share action.",
-                    checked = settings.playerShowShare,
-                    onCheckedChange = onPlayerShowShareChange,
-                )
-            }
-            if (preset == UiPreset.YOUTUBE_MUSIC) {
-                SwitchRow(
-                    title = "Show download button",
-                    subtitle = "Toggle the visibility of the download action.",
-                    checked = settings.playerShowDownload,
-                    onCheckedChange = onPlayerShowDownloadChange,
-                )
-            }
+            TextButton(onClick = onOpenPlayerPresets) { Text("Start from a preset") }
         }
 
         settingsSection("Library") {
@@ -1041,8 +1128,13 @@ fun SettingsScreen(
                 selected = settings.lyricsSource,
                 onSelect = onLyricsSourceChange,
             )
-            if (settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
-                settings.lyricsSource == LyricsSource.PREFER_ONLINE
+            AnimatedVisibility(
+                visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
+                    settings.lyricsSource == LyricsSource.PREFER_ONLINE,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1140,45 +1232,99 @@ fun SettingsScreen(
                 checked = settings.soulseekSearchEnabled,
                 onCheckedChange = onSoulseekSearchEnabledChange,
             )
-            if (settings.soulseekSearchEnabled) {
-                Text(
-                    text = soulseekState.connectedUsername?.let { "Signed in as $it" }
-                        ?: "Log in before Soulseek results can be included.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = soulseekUsername,
-                    onValueChange = { soulseekUsername = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Soulseek username") },
-                    singleLine = true,
-                    enabled = !soulseekState.isLoggingIn,
-                )
-                OutlinedTextField(
-                    value = soulseekPassword,
-                    onValueChange = { soulseekPassword = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Soulseek password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    enabled = !soulseekState.isLoggingIn,
-                )
-                Button(
-                    onClick = { onSoulseekLogin(soulseekUsername, soulseekPassword) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = soulseekUsername.isNotBlank() &&
-                        soulseekPassword.isNotEmpty() &&
-                        !soulseekState.isLoggingIn,
-                ) {
-                    Text(if (soulseekState.isLoggingIn) "Logging in..." else "Log in")
-                }
-                soulseekState.status?.let { status ->
-                    Text(
-                        text = status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            AnimatedVisibility(
+                visible = settings.soulseekSearchEnabled,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AnimatedContent(
+                        targetState = soulseekState.connectedUsername,
+                        transitionSpec = { fadeThroughTransition() },
+                        contentKey = { it ?: "logged-out" },
+                        label = "Soulseek account state",
+                    ) { connectedUsername ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = connectedUsername?.let { "Signed in as $it" } ?: "Logged out",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = if (connectedUsername == null) "Log in" else "Sign out",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable {
+                                    if (connectedUsername == null) {
+                                        showSoulseekLogin = true
+                                    } else {
+                                        showSoulseekLogin = false
+                                        onSoulseekSignOut()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = showSoulseekLogin && soulseekState.connectedUsername == null,
+                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top) +
+                            slideInVertically(tween(FADE_THROUGH_ENTER_MS)) { it / 10 },
+                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top) +
+                            slideOutVertically(tween(FADE_THROUGH_EXIT_MS)) { -it / 12 },
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = soulseekUsername,
+                                onValueChange = { soulseekUsername = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Soulseek username") },
+                                singleLine = true,
+                                enabled = !soulseekState.isLoggingIn,
+                            )
+                            OutlinedTextField(
+                                value = soulseekPassword,
+                                onValueChange = { soulseekPassword = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Soulseek password") },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                enabled = !soulseekState.isLoggingIn,
+                            )
+                            Button(
+                                onClick = { onSoulseekLogin(soulseekUsername, soulseekPassword) },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = soulseekUsername.isNotBlank() &&
+                                    soulseekPassword.isNotEmpty() &&
+                                    !soulseekState.isLoggingIn,
+                            ) {
+                                AnimatedContent(
+                                    targetState = soulseekState.isLoggingIn,
+                                    transitionSpec = { fadeThroughTransition() },
+                                    label = "Soulseek login progress",
+                                ) { loggingIn ->
+                                    Text(if (loggingIn) "Logging in..." else "Log in")
+                                }
+                            }
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = soulseekState.status != null,
+                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS)),
+                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)),
+                    ) {
+                        Text(
+                            text = soulseekState.status.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             SwitchRow(
@@ -1227,6 +1373,112 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = onPickDownloadFolder) { Text("Choose folder") }
+            }
+        }
+
+        if (settings.streamingEnabled) {
+            settingsSection("YouTube Music") {
+                Text(
+                    "Manage everything related to YouTube Music.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                when (val connection = youtubeMusicConnection) {
+                    YouTubeMusicConnection.Disconnected -> {
+                        Text("Link your account to show its playlists in the Playlists tab.")
+                        Button(
+                            onClick = onYouTubeMusicBrowserLogin,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Log in with browser")
+                        }
+                        OutlinedButton(
+                            onClick = onYouTubeMusicCookieFile,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Choose cookies file") }
+                    }
+                    YouTubeMusicConnection.Loading -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Loading your YouTube Music library…")
+                    }
+                    is YouTubeMusicConnection.Error -> {
+                        Text(connection.message, color = MaterialTheme.colorScheme.error)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onYouTubeMusicRefresh) { Text("Retry") }
+                            TextButton(onClick = onYouTubeMusicDisconnect) { Text("Disconnect") }
+                        }
+                    }
+                    is YouTubeMusicConnection.Connected -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Account linked", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "${connection.library.playlists.size} playlists available",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = onYouTubeMusicRefresh) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
+                            }
+                            TextButton(onClick = onYouTubeMusicDisconnect) { Text("Disconnect") }
+                        }
+                    }
+                }
+                SwitchRow(
+                    title = "Download all playlist songs",
+                    subtitle = "Automatically queue every song in your YouTube Music playlists.",
+                    checked = settings.youtubeMusicAutoDownloadPlaylists,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                    onCheckedChange = { enabled ->
+                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                        else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
+                    },
+                )
+                SwitchRow(
+                    title = "Download all liked songs",
+                    subtitle = "Treat Liked songs as a playlist and download it too.",
+                    checked = settings.youtubeMusicAutoDownloadLiked,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                    onCheckedChange = { enabled ->
+                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                        else onYouTubeMusicAutoDownloadLikedChange(enabled)
+                    },
+                )
+                Text(
+                    "Downloads are started with your preferred download source.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (youtubeMusicConnection !is YouTubeMusicConnection.Disconnected) {
+                    OutlinedButton(
+                        onClick = onYouTubeMusicExportDiagnostics,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Export redacted diagnostics") }
+                    Text(
+                        "Safe to share: includes cookie names and response details, never cookie values or authorization hashes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Button(
+                    onClick = onYouTubeMusicStartDownloads,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
+                        !settings.downloadTreeUri.isNullOrBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Start all downloads now")
+                }
             }
         }
 
@@ -1657,6 +1909,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Last.fm" -> Icons.Filled.Person
     "Providers" -> Icons.Filled.Cloud
     "Downloads" -> Icons.Filled.Download
+    "YouTube Music" -> Icons.Filled.PlayCircle
     "Backup & sync" -> Icons.Filled.Backup
     "Diagnostics" -> Icons.Filled.BugReport
     else -> Icons.Filled.Settings
@@ -1672,6 +1925,7 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Last.fm" -> "Account and scrobbling preferences"
     "Providers" -> "Online search and streaming services"
     "Downloads" -> "Download source and storage location"
+    "YouTube Music" -> "Manage everything related to YouTube Music"
     "Backup & sync" -> "Export or restore your local library data"
     "Advanced" -> "Only continue if you know what you're doing"
     "Diagnostics" -> "Logs and troubleshooting information"
@@ -1893,14 +2147,29 @@ private fun SegmentRow(
     leading: (@Composable () -> Unit)? = null,
     label: String,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = if (isSelected) {
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        label = "Segment background",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        label = "Segment content",
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
         onClick = onClick,
     ) {
         Row(
@@ -1915,23 +2184,77 @@ private fun SegmentRow(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
-                color = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                color = contentColor,
             )
-            if (isSelected) {
+            AnimatedVisibility(
+                visible = isSelected,
+                enter = fadeIn(tween(SELECTOR_COLOR_MOTION_MS)) + scaleIn(tween(SELECTOR_COLOR_MOTION_MS)),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) + scaleOut(tween(FADE_THROUGH_EXIT_MS)),
+            ) {
                 Icon(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = contentColor,
                     modifier = Modifier.size(20.dp),
                 )
             }
         }
     }
 }
+
+@Composable
+private fun AnimatedSettingsChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        label = "$label chip background",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        label = "$label chip content",
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+    }
+}
+
+private fun fadeThroughTransition(): ContentTransform =
+    (fadeIn(
+        animationSpec = tween(
+            durationMillis = FADE_THROUGH_ENTER_MS,
+            delayMillis = FADE_THROUGH_DELAY_MS,
+        ),
+    ) + slideInVertically(tween(FADE_THROUGH_ENTER_MS)) { it / 10 }) togetherWith
+        (fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+            slideOutVertically(tween(FADE_THROUGH_EXIT_MS)) { -it / 12 })
+
+private const val FADE_THROUGH_ENTER_MS = 420
+private const val FADE_THROUGH_EXIT_MS = 260
+private const val FADE_THROUGH_DELAY_MS = 60
+private const val SELECTOR_COLOR_MOTION_MS = 300
 
 @Composable
 private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {

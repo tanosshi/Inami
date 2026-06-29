@@ -25,12 +25,6 @@ internal class SoulseekCredentialStore(context: Context) {
     @Volatile
     private var inMemoryCredentials: Credentials? = read()
 
-    init {
-        if (inMemoryCredentials == null) {
-            save(SoulseekDefaults.DEFAULT_USERNAME, SoulseekDefaults.DEFAULT_PASSWORD)
-        }
-    }
-
     fun save(username: String, password: String) {
         inMemoryCredentials = Credentials(username, password)
         prefs?.edit {
@@ -39,7 +33,17 @@ internal class SoulseekCredentialStore(context: Context) {
         }
     }
 
-    fun get(): Credentials? = inMemoryCredentials
+    fun get(): Credentials? = inMemoryCredentials?.takeIf { credentials ->
+        credentials.username.isNotBlank() && credentials.password.isNotEmpty()
+    }
+
+    fun clear() {
+        inMemoryCredentials = null
+        prefs?.edit {
+            remove(KEY_USERNAME)
+            remove(KEY_PASSWORD)
+        }
+    }
 
     private fun read(): Credentials? {
         val username = prefs?.getString(KEY_USERNAME, null) ?: return null
@@ -53,9 +57,4 @@ internal class SoulseekCredentialStore(context: Context) {
         const val KEY_USERNAME = "username"
         const val KEY_PASSWORD = "password"
     }
-}
-
-internal object SoulseekDefaults {
-    const val DEFAULT_USERNAME = ""
-    const val DEFAULT_PASSWORD = ""
 }

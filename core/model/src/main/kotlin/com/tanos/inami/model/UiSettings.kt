@@ -28,7 +28,7 @@ enum class LibraryTab {
     ;
 
     companion object {
-        val DEFAULT_ENABLED: List<LibraryTab> = listOf(TRACKS, ALBUMS, ARTISTS, PLAYLISTS, GENRES)
+        val DEFAULT_ENABLED: List<LibraryTab> = listOf(TRACKS, ALBUMS, ARTISTS, PLAYLISTS)
     }
 }
 

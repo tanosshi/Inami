@@ -4,11 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.common.InamiResult
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,10 +32,16 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
-    playerController: PlayerController,
+    private val playerController: PlayerController,
+    settingsRepository: SettingsRepository,
+    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val streamingRepository: StreamingRepository,
 ) : ViewModel() {
 
     val playbackState = playerController.state
+    val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
 
     val playlists: StateFlow<UiState<List<Playlist>>> =
         playlistRepository.observePlaylists()
@@ -39,6 +54,94 @@ class PlaylistViewModel @Inject constructor(
 
     private val _importState = MutableStateFlow<PlaylistImportState>(PlaylistImportState.Idle)
     val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
+
+    private val _youtubeMusicDetail = MutableStateFlow(YouTubeMusicPlaylistDetailState())
+    val youtubeMusicDetail: StateFlow<YouTubeMusicPlaylistDetailState> = _youtubeMusicDetail.asStateFlow()
+
+    init {
+        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+    }
+
+    fun refreshYouTubeMusic() {
+        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+    }
+
+    fun openYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
+        _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)
+        viewModelScope.launch {
+            youtubeMusicRepository.playlistTracks(playlist.id)
+                .onSuccess { tracks ->
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        tracks = tracks,
+                        loading = false,
+                        error = null,
+                    )
+                    resolveThrough(9)
+                }
+                .onFailure { error ->
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        loading = false,
+                        error = error.message ?: "Could not load this YouTube Music playlist.",
+                    )
+                }
+        }
+    }
+
+    fun closeYouTubeMusicPlaylist() {
+        _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState()
+    }
+
+    fun onYouTubeMusicVisibleIndex(lastVisibleIndex: Int) {
+        resolveThrough(lastVisibleIndex + 10)
+    }
+
+    fun playYouTubeMusicTrack(track: RemoteTrack) {
+        viewModelScope.launch {
+            val spec = _youtubeMusicDetail.value.resolved[track.sourceId] ?: when (
+                val result = streamingRepository.resolveToSpec(track)
+            ) {
+                is InamiResult.Success -> result.data
+                is InamiResult.Error -> {
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        error = result.throwable.message ?: "Could not resolve ${track.title}.",
+                    )
+                    return@launch
+                }
+                InamiResult.Loading -> return@launch
+            }
+            val current = _youtubeMusicDetail.value
+            if (track.sourceId !in current.resolved) {
+                _youtubeMusicDetail.value = current.copy(
+                    resolved = current.resolved + (track.sourceId to spec),
+                )
+            }
+            val state = _youtubeMusicDetail.value
+            val resolvedQueue = state.tracks.mapNotNull { state.resolved[it.sourceId] }.toMutableList()
+            if (resolvedQueue.none { it.id == spec.id }) resolvedQueue += spec
+            val start = resolvedQueue.indexOfFirst { it.id == spec.id }.coerceAtLeast(0)
+            playerController.setQueue(resolvedQueue, start)
+            playerController.play()
+        }
+    }
+
+    private fun resolveThrough(index: Int) {
+        val state = _youtubeMusicDetail.value
+        val targets = state.tracks.take((index + 1).coerceAtMost(state.tracks.size)).filter {
+            it.sourceId !in state.resolved && it.sourceId !in state.resolvingIds
+        }
+        if (targets.isEmpty()) return
+        _youtubeMusicDetail.value = state.copy(resolvingIds = state.resolvingIds + targets.map { it.sourceId })
+        targets.forEach { track ->
+            viewModelScope.launch {
+                val spec = (streamingRepository.resolveToSpec(track) as? InamiResult.Success)?.data
+                val latest = _youtubeMusicDetail.value
+                _youtubeMusicDetail.value = latest.copy(
+                    resolved = if (spec == null) latest.resolved else latest.resolved + (track.sourceId to spec),
+                    resolvingIds = latest.resolvingIds - track.sourceId,
+                )
+            }
+        }
+    }
 
     fun createPlaylist(name: String, onCreated: (Long) -> Unit = {}) {
         if (name.isBlank()) return
@@ -130,6 +233,15 @@ data class PlaylistDetailState(
     val tracks: List<Song> = emptyList(),
     val loaded: Boolean = false,
     val isReordering: Boolean = false,
+)
+
+data class YouTubeMusicPlaylistDetailState(
+    val playlist: YouTubeMusicPlaylist? = null,
+    val tracks: List<RemoteTrack> = emptyList(),
+    val resolved: Map<String, MediaItemSpec> = emptyMap(),
+    val resolvingIds: Set<String> = emptySet(),
+    val loading: Boolean = false,
+    val error: String? = null,
 )
 
 sealed interface PlaylistImportState {

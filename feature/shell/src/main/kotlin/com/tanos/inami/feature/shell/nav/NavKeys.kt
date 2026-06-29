@@ -38,6 +38,12 @@ data object Settings : NavKey
 data object PlayerPresets : NavKey
 
 @Serializable
+data object PlayerLook : NavKey
+
+@Serializable
+data object ProgressBarStyles : NavKey
+
+@Serializable
 data object Search : NavKey
 
 @Serializable

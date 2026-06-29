@@ -68,6 +68,8 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
+import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
@@ -163,6 +165,24 @@ fun SamsungPlaylistsContent(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
+    val settings by playlistViewModel.settings.collectAsStateWithLifecycle()
+    val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    youtubeMusicDetail.playlist?.let { playlist ->
+        YouTubeMusicPlaylistContent(
+            playlist = playlist,
+            state = youtubeMusicDetail,
+            onBack = playlistViewModel::closeYouTubeMusicPlaylist,
+            onVisibleIndex = playlistViewModel::onYouTubeMusicVisibleIndex,
+            onPlay = playlistViewModel::playYouTubeMusicTrack,
+            onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val youtubeMusicPlaylists = if (settings.streamingEnabled) {
+        (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+    } else emptyList()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -221,6 +241,14 @@ fun SamsungPlaylistsContent(
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
+            items(youtubeMusicPlaylists, key = { "ytm-${it.id}" }) { playlist ->
+                SamsungPlaylistRow(
+                    title = playlist.title,
+                    trackCount = playlist.trackCount ?: 0,
+                    artworkUris = listOfNotNull(playlist.thumbnailUrl),
+                    onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+                )
+            }
             items(playlists, key = { it.id }) { playlist ->
                 SamsungPlaylistRow(
                     title = playlist.name,
@@ -235,7 +263,7 @@ fun SamsungPlaylistsContent(
                     },
                 )
             }
-            if (playlists.isEmpty()) {
+            if (playlists.isEmpty() && youtubeMusicPlaylists.isEmpty()) {
                 item {
                     Text(
                         text = "No playlists yet.",

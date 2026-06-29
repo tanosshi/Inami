@@ -22,6 +22,9 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -138,6 +141,24 @@ internal class SettingsDataStore(
         fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) {
             prefs[Keys.PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK] = enabled
         }
+        fun setPlayerTopBarStyle(style: PlayerTopBarStyle) { prefs[Keys.PLAYER_TOP_BAR_STYLE] = style.name }
+        fun setPlayerLikePosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_LIKE_POSITION] = position.name }
+        fun setPlayerSleepTimerPosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_SLEEP_POSITION] = position.name }
+        fun setPlayerLyricsPosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_LYRICS_POSITION] = position.name }
+        fun setPlayerQueuePosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_QUEUE_POSITION] = position.name }
+        fun setPlayerShufflePosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_SHUFFLE_POSITION] = position.name }
+        fun setPlayerRepeatPosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_REPEAT_POSITION] = position.name }
+        fun setPlayerCommentsPosition(position: PlayerActionPosition) { prefs[Keys.PLAYER_COMMENTS_POSITION] = position.name }
+        fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) { prefs[Keys.PLAYER_ARTWORK_TAP_LYRICS] = enabled }
+        fun setPlayerAlwaysShowLyrics(enabled: Boolean) { prefs[Keys.PLAYER_ALWAYS_SHOW_LYRICS] = enabled }
+        fun setPlayerCenterTrackInfo(enabled: Boolean) { prefs[Keys.PLAYER_CENTER_TRACK_INFO] = enabled }
+        fun setPlayerPlayButtonCornerRadiusDp(radius: Int) {
+            prefs[Keys.PLAYER_PLAY_CORNER_RADIUS] = radius.coerceIn(0, 36)
+        }
+        fun setPlayerShowSectionSeparator(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SEPARATOR] = enabled }
+        fun setPlayerActionOrder(order: List<PlayerCustomAction>) {
+            prefs[Keys.PLAYER_ACTION_ORDER] = order.distinct().joinToString(",") { it.name }
+        }
         fun setSamsungShrinkCoverOnPause(enabled: Boolean) {
             prefs[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE] = enabled
         }
@@ -154,6 +175,12 @@ internal class SettingsDataStore(
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
+        fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) {
+            prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS] = enabled
+        }
+        fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) {
+            prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED] = enabled
+        }
         fun setNewPipeResolveAmount(amount: Int) {
             prefs[Keys.NEWPIPE_RESOLVE_AMOUNT] = amount.coerceIn(1, 24)
         }
@@ -223,6 +250,20 @@ internal class SettingsDataStore(
         val PLAYER_SHOW_DOWNLOAD = booleanPreferencesKey("player_show_download")
         val PLAYER_SHOW_LYRICS = booleanPreferencesKey("player_show_lyrics")
         val PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK = booleanPreferencesKey("player_bottom_pref_auto_artwork_fallback")
+        val PLAYER_TOP_BAR_STYLE = stringPreferencesKey("player_top_bar_style")
+        val PLAYER_LIKE_POSITION = stringPreferencesKey("player_like_position")
+        val PLAYER_SLEEP_POSITION = stringPreferencesKey("player_sleep_position")
+        val PLAYER_LYRICS_POSITION = stringPreferencesKey("player_lyrics_position")
+        val PLAYER_QUEUE_POSITION = stringPreferencesKey("player_queue_position")
+        val PLAYER_SHUFFLE_POSITION = stringPreferencesKey("player_shuffle_position")
+        val PLAYER_REPEAT_POSITION = stringPreferencesKey("player_repeat_position")
+        val PLAYER_COMMENTS_POSITION = stringPreferencesKey("player_comments_position")
+        val PLAYER_ARTWORK_TAP_LYRICS = booleanPreferencesKey("player_artwork_tap_lyrics")
+        val PLAYER_ALWAYS_SHOW_LYRICS = booleanPreferencesKey("player_always_show_lyrics")
+        val PLAYER_CENTER_TRACK_INFO = booleanPreferencesKey("player_center_track_info")
+        val PLAYER_PLAY_CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("player_play_corner_radius")
+        val PLAYER_SHOW_SEPARATOR = booleanPreferencesKey("player_show_separator")
+        val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
@@ -231,6 +272,10 @@ internal class SettingsDataStore(
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
+        val YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS =
+            booleanPreferencesKey("youtube_music_auto_download_playlists")
+        val YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED =
+            booleanPreferencesKey("youtube_music_auto_download_liked")
         val NEWPIPE_RESOLVE_AMOUNT = androidx.datastore.preferences.core.intPreferencesKey("newpipe_resolve_amount")
         val SHOW_EXTRA_SEARCH_INFORMATION = booleanPreferencesKey("show_extra_search_information")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
@@ -339,6 +384,31 @@ internal class SettingsDataStore(
             playerShowLyrics = this[Keys.PLAYER_SHOW_LYRICS] ?: defaults.playerShowLyrics,
             playerBottomPrefAutoArtworkFallback = this[Keys.PLAYER_BOTTOM_PREF_AUTO_ARTWORK_FALLBACK]
                 ?: defaults.playerBottomPrefAutoArtworkFallback,
+            playerTopBarStyle = enumOrDefault(this[Keys.PLAYER_TOP_BAR_STYLE], defaults.playerTopBarStyle),
+            playerLikePosition = enumOrDefault(this[Keys.PLAYER_LIKE_POSITION], defaults.playerLikePosition),
+            playerSleepTimerPosition = enumOrDefault(
+                this[Keys.PLAYER_SLEEP_POSITION],
+                defaults.playerSleepTimerPosition,
+            ),
+            playerLyricsPosition = enumOrDefault(this[Keys.PLAYER_LYRICS_POSITION], defaults.playerLyricsPosition),
+            playerQueuePosition = enumOrDefault(this[Keys.PLAYER_QUEUE_POSITION], defaults.playerQueuePosition),
+            playerShufflePosition = enumOrDefault(this[Keys.PLAYER_SHUFFLE_POSITION], defaults.playerShufflePosition),
+            playerRepeatPosition = enumOrDefault(this[Keys.PLAYER_REPEAT_POSITION], defaults.playerRepeatPosition),
+            playerCommentsPosition = enumOrDefault(this[Keys.PLAYER_COMMENTS_POSITION], defaults.playerCommentsPosition),
+            playerArtworkTapShowsLyrics = this[Keys.PLAYER_ARTWORK_TAP_LYRICS]
+                ?: defaults.playerArtworkTapShowsLyrics,
+            playerAlwaysShowLyrics = this[Keys.PLAYER_ALWAYS_SHOW_LYRICS]
+                ?: defaults.playerAlwaysShowLyrics,
+            playerCenterTrackInfo = this[Keys.PLAYER_CENTER_TRACK_INFO] ?: defaults.playerCenterTrackInfo,
+            playerPlayButtonCornerRadiusDp = this[Keys.PLAYER_PLAY_CORNER_RADIUS]
+                ?: defaults.playerPlayButtonCornerRadiusDp,
+            playerShowSectionSeparator = this[Keys.PLAYER_SHOW_SEPARATOR]
+                ?: defaults.playerShowSectionSeparator,
+            playerActionOrder = this[Keys.PLAYER_ACTION_ORDER]
+                ?.split(",")
+                ?.mapNotNull { name -> runCatching { PlayerCustomAction.valueOf(name) }.getOrNull() }
+                ?.let { saved -> saved + PlayerCustomAction.entries.filterNot(saved::contains) }
+                ?: defaults.playerActionOrder,
             samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]
                 ?: defaults.samsungShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
@@ -352,6 +422,10 @@ internal class SettingsDataStore(
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
+            youtubeMusicAutoDownloadPlaylists = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS]
+                ?: defaults.youtubeMusicAutoDownloadPlaylists,
+            youtubeMusicAutoDownloadLiked = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED]
+                ?: defaults.youtubeMusicAutoDownloadLiked,
             newPipeResolveAmount = (this[Keys.NEWPIPE_RESOLVE_AMOUNT]
                 ?: defaults.newPipeResolveAmount).coerceIn(1, 24),
             showExtraSearchInformation = this[Keys.SHOW_EXTRA_SEARCH_INFORMATION]

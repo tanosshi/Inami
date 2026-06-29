@@ -19,6 +19,7 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.ThemeRepository
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
@@ -38,6 +39,7 @@ import com.tanos.inami.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.data.impl.SyncRepositoryImpl
 import com.tanos.inami.data.impl.TagEditRepositoryImpl
 import com.tanos.inami.data.impl.ThemeRepositoryImpl
+import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
 import com.tanos.inami.data.internal.JAudioTaggerTagWriter
 import com.tanos.inami.data.internal.TagWriter
 import dagger.Binds
@@ -109,4 +111,7 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindSoulseekRepository(impl: SoulseekRepositoryImpl): SoulseekRepository
+
+    @Binds @Singleton
+    fun bindYouTubeMusicRepository(impl: YouTubeMusicRepositoryImpl): YouTubeMusicRepository
 }

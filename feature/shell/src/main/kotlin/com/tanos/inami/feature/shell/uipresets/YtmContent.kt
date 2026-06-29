@@ -64,6 +64,9 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.library.playlist.CreatePlaylistDialog
 import com.tanos.inami.feature.library.playlist.PlaylistImportStateDialog
+import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
+import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistRow
+import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 
 @Composable
@@ -647,7 +650,25 @@ fun YtmLibraryContent(
 ) {
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val importState by playlistViewModel.importState.collectAsStateWithLifecycle()
+    val settings by playlistViewModel.settings.collectAsStateWithLifecycle()
+    val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
+    youtubeMusicDetail.playlist?.let { playlist ->
+        YouTubeMusicPlaylistContent(
+            playlist = playlist,
+            state = youtubeMusicDetail,
+            onBack = playlistViewModel::closeYouTubeMusicPlaylist,
+            onVisibleIndex = playlistViewModel::onYouTubeMusicVisibleIndex,
+            onPlay = playlistViewModel::playYouTubeMusicTrack,
+            onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        return
+    }
+    val youtubeMusicPlaylists = if (settings.streamingEnabled) {
+        (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+    } else emptyList()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val localSongs = remember(tracks) {
@@ -755,6 +776,12 @@ fun YtmLibraryContent(
                         Icon(Icons.Filled.Folder, contentDescription = null)
                     }
                 },
+            )
+        }
+        items(youtubeMusicPlaylists, key = { "ytm-${it.id}" }) { playlist ->
+            YouTubeMusicPlaylistRow(
+                playlist = playlist,
+                onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
             )
         }
         items(playlists, key = { it.id }) { playlist ->

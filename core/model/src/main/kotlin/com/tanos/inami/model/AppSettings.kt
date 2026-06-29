@@ -70,6 +70,20 @@ data class AppSettings(
     val playerShowDownload: Boolean = true,
     val playerShowLyrics: Boolean = true,
     val playerBottomPrefAutoArtworkFallback: Boolean = true,
+    val playerTopBarStyle: PlayerTopBarStyle = PlayerTopBarStyle.ACTIONS,
+    val playerLikePosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
+    val playerSleepTimerPosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    val playerLyricsPosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    val playerQueuePosition: PlayerActionPosition = PlayerActionPosition.TOP_BAR,
+    val playerShufflePosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_START,
+    val playerRepeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
+    val playerCommentsPosition: PlayerActionPosition = PlayerActionPosition.HIDDEN,
+    val playerArtworkTapShowsLyrics: Boolean = false,
+    val playerAlwaysShowLyrics: Boolean = false,
+    val playerCenterTrackInfo: Boolean = false,
+    val playerPlayButtonCornerRadiusDp: Int = 36,
+    val playerShowSectionSeparator: Boolean = false,
+    val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     val samsungShrinkCoverOnPause: Boolean = true,
 
     val downloadTreeUri: String? = null,
@@ -81,6 +95,8 @@ data class AppSettings(
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
+    val youtubeMusicAutoDownloadPlaylists: Boolean = false,
+    val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
     val showExtraSearchInformation: Boolean = false,
     val deezerArtistSearchEnabled: Boolean = false,
@@ -154,6 +170,35 @@ enum class ProgressBarStyle {
 enum class DefaultPlayerLayout {
     CLASSIC,
     BOTTOM_PREF,
+}
+
+@Serializable
+enum class PlayerTopBarStyle {
+    ACTIONS,
+    OVERFLOW,
+    COLLAPSIBLE,
+}
+
+@Serializable
+enum class PlayerActionPosition {
+    HIDDEN,
+    TOP_BAR,
+    TRACK_INFO_START,
+    TRACK_INFO,
+    TRANSPORT_START,
+    TRANSPORT_END,
+    BOTTOM,
+}
+
+@Serializable
+enum class PlayerCustomAction {
+    LIKE,
+    SLEEP_TIMER,
+    LYRICS,
+    QUEUE,
+    SHUFFLE,
+    REPEAT,
+    COMMENTS,
 }
 
 @Serializable
