@@ -43,7 +43,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,7 +86,6 @@ fun PlaylistsScreen(
 ) {
     val state by viewModel.playlists.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val youtubeMusicDetail by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
@@ -105,12 +103,9 @@ fun PlaylistsScreen(
         return
     }
 
-    val remotePlaylists = if (settings.streamingEnabled) {
+    val remotePlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
             .filterNot { it.title.contains("Episodes for later", ignoreCase = true) }
-    } else {
-        emptyList()
-    }
 
     Scaffold(
         modifier = modifier,
@@ -123,59 +118,68 @@ fun PlaylistsScreen(
         },
     ) { innerPadding ->
         val localPlaylists = (state as? UiState.Content)?.data.orEmpty()
+        val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         var refreshing by remember { mutableStateOf(false) }
         LaunchedEffect(youtubeMusicConnection) {
             if (youtubeMusicConnection !is YouTubeMusicConnection.Loading) refreshing = false
         }
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = {
-                refreshing = true
-                viewModel.refreshYouTubeMusic()
-            },
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+        LaunchedEffect(Unit) {
+            if (youtubeMusicConnection !is YouTubeMusicConnection.Disconnected) viewModel.refreshYouTubeMusic()
+        }
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .padding(top = contentPadding.calculateTopPadding())
+                .fillMaxSize(),
         ) {
-            if (remotePlaylists.isNotEmpty() || localPlaylists.isNotEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = contentPadding,
-                ) {
-                    if (remotePlaylists.isNotEmpty()) {
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                onRefresh = {
+                    refreshing = true
+                    viewModel.refreshYouTubeMusic()
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                if (localPlaylists.isNotEmpty() || remotePlaylists.isNotEmpty()) {
+                    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
+                        items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
+                            PlaylistRow(
+                                playlist = playlist,
+                                onClick = {
+                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
+                                    else onOpenPlaylist(playlist.id)
+                                },
+                            )
+                        }
                         items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
                             YouTubeMusicPlaylistRow(
                                 playlist = playlist,
-                                onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
+                                onClick = {
+                                    viewModel.openYouTubeMusicPlaylistAsLocalDetail(
+                                        playlist = playlist,
+                                        onOpenPlaylist = onOpenPlaylist,
+                                    )
+                                },
                             )
                         }
-                        if (localPlaylists.isNotEmpty()) {
-                            item("local_header") {
-                                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                                Text("On this device", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                            }
+                    }
+                } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Loading playlists…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp))
                         }
                     }
-                    items(localPlaylists, key = { it.id }) { playlist ->
-                        PlaylistRow(
-                            playlist = playlist,
-                            onClick = {
-                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
-                            },
-                        )
-                    }
+                } else {
+                    LibraryStateHost(
+                        state = state,
+                        emptyMessage = "No playlists yet",
+                        emptyHint = "Collect songs into playlists to find them faster.",
+                        emptyActionLabel = "Create new playlist",
+                        onEmptyAction = { showCreate = true },
+                        modifier = Modifier.fillMaxSize(),
+                    ) { _ -> }
                 }
-            } else {
-                LibraryStateHost(
-                    state = state,
-                    emptyMessage = "No playlists yet",
-                    emptyHint = if (settings.streamingEnabled && youtubeMusicConnection is YouTubeMusicConnection.Loading) {
-                        "Loading your YouTube Music playlists…"
-                    } else {
-                        "Collect songs into playlists to find them faster."
-                    },
-                    emptyActionLabel = "Create new playlist",
-                    onEmptyAction = { showCreate = true },
-                    modifier = Modifier.fillMaxSize(),
-                ) { _ -> }
             }
         }
     }

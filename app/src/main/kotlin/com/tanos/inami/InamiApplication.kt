@@ -1,6 +1,7 @@
 package com.tanos.inami
 
 import android.app.Application
+import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.tanos.inami.common.ApplicationScope
@@ -41,9 +42,16 @@ class InamiApplication : Application(), Configuration.Provider {
         super.onCreate()
 
         applicationScope.launch {
-            playbackTelemetry.get().attach(applicationScope)
-            floatingLyricsController.get().attach(applicationScope)
-            recyclingBin.get().scheduleCleanup()
+            runCatching { playbackTelemetry.get().attach(applicationScope) }
+                .onFailure { Log.w(TAG, "Playback telemetry startup failed", it) }
+            runCatching { floatingLyricsController.get().attach(applicationScope) }
+                .onFailure { Log.w(TAG, "Floating lyrics startup failed", it) }
+            runCatching { recyclingBin.get().scheduleCleanup() }
+                .onFailure { Log.w(TAG, "Recycling bin cleanup startup failed", it) }
         }
+    }
+
+    private companion object {
+        const val TAG = "InamiApplication"
     }
 }

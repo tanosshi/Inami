@@ -134,6 +134,7 @@ class LyricsViewModelTest {
         override val state: StateFlow<PlaybackState> = _state
         var lastSeekMs: Long = -1L
         override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) = Unit
+        override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) = Unit
         override fun play() = Unit
         override fun pause() = Unit
         override fun seekTo(positionMs: Long) { lastSeekMs = positionMs }
@@ -186,6 +187,14 @@ class LyricsViewModelTest {
         override suspend fun setNormalizationMode(mode: com.tanos.inami.model.NormalizationMode) = Unit
         override suspend fun setPreAmpDb(db: Float) = Unit
         override suspend fun setSkipSilence(enabled: Boolean) = Unit
+        override suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean) = Unit
+        override suspend fun setAutomaticSleepTimerSchedule(
+            schedule: com.tanos.inami.model.AutomaticSleepTimerSchedule,
+        ) = Unit
+        override suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) = Unit
+        override suspend fun setAutomaticSleepTimerInactivityChecks(
+            checks: Set<com.tanos.inami.model.AutomaticSleepTimerInactivityCheck>,
+        ) = Unit
         override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsBgColor(color: Long?) = Unit

@@ -62,6 +62,7 @@ class PlayerControllerImpl @Inject constructor(
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
     private var crossfadeTargetMediaId: String? = null
+    private var pendingStreamMediaId: String? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
 
     private val scope = appScope + mainDispatcher
@@ -141,12 +142,34 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        pendingStreamMediaId = null
         ensureConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
             val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
             c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
             c.prepare()
             c.play()
+        }
+    }
+
+    override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        val queue = items.map { it.toPendingSong() }
+        val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
+        pendingStreamMediaId = items.getOrNull(safeIndex)?.id
+        _state.value = _state.value.copy(
+            currentSong = queue.getOrNull(safeIndex),
+            queue = queue,
+            currentIndex = safeIndex,
+            isPlaying = false,
+            isBuffering = true,
+            positionMs = 0L,
+            durationMs = 0L,
+            playbackError = null,
+        )
+        ensureConnected { c ->
+            val mediaItems = items.map(MediaItemMapper::fromSpec)
+            c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
+            c.playWhenReady = true
         }
     }
 
@@ -255,8 +278,12 @@ class PlayerControllerImpl @Inject constructor(
     override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec) {
         ensureConnected { c ->
             val index = c.currentMediaItemIndex
-            val current = c.currentMediaItem ?: return@ensureConnected
+                .takeIf { it in 0 until c.mediaItemCount }
+                ?: _state.value.currentIndex.takeIf { it in 0 until c.mediaItemCount }
+                ?: return@ensureConnected
+            val current = c.currentMediaItem ?: c.getMediaItemAt(index)
             if (current.mediaId != mediaId) return@ensureConnected
+            pendingStreamMediaId = null
             val positionMs = c.currentPosition.coerceAtLeast(0L)
             val wasPlaying = c.playWhenReady
             val newItem = MediaItemMapper.fromSpec(spec)
@@ -307,6 +334,21 @@ class PlayerControllerImpl @Inject constructor(
         val displayedIndex = player.displayedMediaItemIndex(crossfadeTargetMediaId)
         val displayedItem = displayedIndex.takeIf { it in 0 until player.mediaItemCount }
             ?.let(player::getMediaItemAt)
+        val pendingId = pendingStreamMediaId
+        if (pendingId != null && displayedItem?.mediaId == pendingId && player.playbackState == Player.STATE_IDLE) {
+            val queue = if (items.isNotEmpty()) items else _state.value.queue
+            _state.value = _state.value.copy(
+                currentSong = displayedItem.toSong(),
+                queue = queue,
+                currentIndex = displayedIndex,
+                isPlaying = false,
+                isBuffering = true,
+                positionMs = 0L,
+                durationMs = 0L,
+                playbackError = null,
+            )
+            return
+        }
         _state.value = _state.value.copy(
             currentSong = displayedItem?.toSong(),
             queue = items,
@@ -365,6 +407,23 @@ class PlayerControllerImpl @Inject constructor(
                 ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() },
         )
     }
+
+    private fun MediaItemSpec.toPendingSong(): Song =
+        Song(
+            id = id.toLongOrNull() ?: id.hashCode().toLong(),
+            title = title,
+            artist = artist,
+            album = "",
+            durationMs = 0L,
+            trackNumber = 0,
+            year = 0,
+            artworkUri = artworkUri,
+            sourceUri = uri,
+            source = source,
+            streamSourceUrl = sourceUrl,
+            streamSourceBackend = sourceBackend
+                ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() },
+        )
 
     private fun Int.toDomainRepeat(): RepeatMode = when (this) {
         Player.REPEAT_MODE_ONE -> RepeatMode.ONE

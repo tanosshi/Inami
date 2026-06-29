@@ -77,6 +77,7 @@ import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.RemoteTrack
 import kotlin.math.roundToInt
 
 @Composable
@@ -89,7 +90,12 @@ fun PlaylistBuilderScreen(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(playlistId) { viewModel.observeDetail(playlistId) }
-    val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val collectedDetail by viewModel.detail.collectAsStateWithLifecycle()
+    val detail = if (collectedDetail.playlistId == playlistId) {
+        collectedDetail
+    } else {
+        PlaylistDetailState(playlistId = playlistId)
+    }
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
 
@@ -106,6 +112,7 @@ fun PlaylistBuilderScreen(
             viewModel.deletePlaylist(playlistId)
             onNavigateUp()
         },
+        onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
         playingSongId = playbackState.currentSong?.id,
         isPlaying = playbackState.isPlaying,
         modifier = modifier,
@@ -123,6 +130,7 @@ private fun PlaylistBuilderContent(
     onRemoveFromPlaylist: (Long) -> Unit,
     onAddToPlaylist: (List<Long>) -> Unit,
     onDeletePlaylist: () -> Unit,
+    onOnlineTrackClick: (RemoteTrack) -> Unit,
     playingSongId: Long? = null,
     isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
@@ -158,8 +166,15 @@ private fun PlaylistBuilderContent(
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
                 tracks = detail.tracks,
-                onPlay = { detail.tracks.firstOrNull()?.let { onSongClick(it.id) } },
-                onShuffle = { detail.tracks.randomOrNull()?.let { onSongClick(it.id) } },
+                onlineTracks = detail.onlineTracks,
+                onPlay = {
+                    detail.tracks.firstOrNull()?.let { onSongClick(it.id) }
+                        ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
+                },
+                onShuffle = {
+                    detail.tracks.randomOrNull()?.let { onSongClick(it.id) }
+                        ?: detail.onlineTracks.randomOrNull()?.let(onOnlineTrackClick)
+                },
                 onAddMusic = { showAddMusic = true },
                 onDelete = { showDeleteConfirmation = true },
                 onShowImportLog = { showImportLog = true },
@@ -167,6 +182,7 @@ private fun PlaylistBuilderContent(
                 onDrop = onCommitReorder,
                 onRemove = onRemoveFromPlaylist,
                 onSongClick = onSongClick,
+                onOnlineTrackClick = onOnlineTrackClick,
                 playingSongId = playingSongId,
                 isPlaying = isPlaying,
                 modifier = content,
@@ -239,6 +255,7 @@ private fun PlaylistBuilderContent(
 private fun PlaylistTrackList(
     playlist: Playlist,
     tracks: List<Song>,
+    onlineTracks: List<RemoteTrack>,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -248,6 +265,7 @@ private fun PlaylistTrackList(
     onDrop: () -> Unit,
     onRemove: (Long) -> Unit,
     onSongClick: (Long) -> Unit,
+    onOnlineTrackClick: (RemoteTrack) -> Unit,
     playingSongId: Long?,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
@@ -258,6 +276,8 @@ private fun PlaylistTrackList(
             PlaylistHeader(
                 playlist = playlist,
                 tracks = tracks,
+                onlineTracks = onlineTracks,
+                onlineTrackCount = onlineTracks.size,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -265,7 +285,7 @@ private fun PlaylistTrackList(
                 onShowImportLog = onShowImportLog,
             )
         }
-        if (tracks.isEmpty()) {
+        if (tracks.isEmpty() && onlineTracks.isEmpty()) {
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(32.dp),
@@ -296,6 +316,24 @@ private fun PlaylistTrackList(
                     .testTag("playlist_track_$index"),
             )
         }
+        if (onlineTracks.isNotEmpty()) {
+            itemsIndexed(onlineTracks, key = { _, track -> "online_${track.sourceId}" }) { _, track ->
+                ListItem(
+                    modifier = Modifier.clickable { onOnlineTrackClick(track) },
+                    headlineContent = { Text(track.title, maxLines = 1) },
+                    supportingContent = { Text(track.artist ?: "YouTube Music", maxLines = 1) },
+                    leadingContent = {
+                        ArtworkImage(
+                            model = track.thumbnailUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                    },
+                    trailingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") },
+                )
+            }
+        }
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
@@ -304,6 +342,8 @@ private fun PlaylistTrackList(
 private fun PlaylistHeader(
     playlist: Playlist,
     tracks: List<Song>,
+    onlineTracks: List<RemoteTrack>,
+    onlineTrackCount: Int,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -312,6 +352,7 @@ private fun PlaylistHeader(
 ) {
     var liked by remember { mutableStateOf(false) }
     var optionsExpanded by remember { mutableStateOf(false) }
+    val totalTracks = tracks.size + onlineTrackCount
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -319,7 +360,9 @@ private fun PlaylistHeader(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             ArtworkImage(
-                model = playlist.artworkUris.firstOrNull() ?: tracks.firstOrNull()?.artworkUri,
+                model = playlist.artworkUris.firstOrNull()
+                    ?: tracks.firstOrNull()?.artworkUri
+                    ?: onlineTracks.firstOrNull()?.thumbnailUrl,
                 contentDescription = "${playlist.name} artwork",
                 modifier = Modifier.size(160.dp),
                 shape = RoundedCornerShape(6.dp),
@@ -334,7 +377,7 @@ private fun PlaylistHeader(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "${tracks.size} ${if (tracks.size == 1) "song" else "songs"}",
+                    text = "$totalTracks ${if (totalTracks == 1) "song" else "songs"}",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -381,7 +424,7 @@ private fun PlaylistHeader(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onPlay,
-                enabled = tracks.isNotEmpty(),
+                enabled = totalTracks > 0,
                 modifier = Modifier.weight(1f).height(42.dp),
                 shape = RoundedCornerShape(21.dp),
             ) {
@@ -391,7 +434,7 @@ private fun PlaylistHeader(
             }
             OutlinedButton(
                 onClick = onShuffle,
-                enabled = tracks.isNotEmpty(),
+                enabled = totalTracks > 0,
                 modifier = Modifier.weight(1f).height(42.dp),
                 shape = RoundedCornerShape(21.dp),
                 colors = ButtonDefaults.outlinedButtonColors(),
@@ -529,6 +572,7 @@ private fun PlaylistBuilderContentPreview() {
             onRemoveFromPlaylist = {},
             onAddToPlaylist = {},
             onDeletePlaylist = {},
+            onOnlineTrackClick = {},
             playingSongId = 1,
             isPlaying = true,
         )

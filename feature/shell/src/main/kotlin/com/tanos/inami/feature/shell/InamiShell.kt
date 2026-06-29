@@ -80,6 +80,8 @@ import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.DebugRoute
+import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
+import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.shells.TopNavShell
@@ -149,6 +151,8 @@ fun InamiShell(
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
+    var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
+    var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
 
     RuntimePermissionOnboarding(
         playbackActive = miniPlayerActive,
@@ -425,7 +429,23 @@ fun InamiShell(
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
+                onOpenCrossSyncing = { showCrossSyncing = true },
+                onOpenRecyclingBin = { showRecyclingBin = true },
             )
+        }
+    }
+
+    AnimatedScreen(visible = showRecyclingBin) {
+        BackHandler { showRecyclingBin = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
+        }
+    }
+
+    AnimatedScreen(visible = showCrossSyncing) {
+        BackHandler { showCrossSyncing = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            CrossSyncingScreen(onNavigateUp = { showCrossSyncing = false })
         }
     }
 

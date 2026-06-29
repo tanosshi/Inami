@@ -27,6 +27,23 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `normalizes HttpOnly Netscape cookies instead of treating them as comments`() {
+        val cookies = normalizeCookies(
+            """
+            # Netscape HTTP Cookie File
+            #HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t0\t__Secure-3PSID\tsession-secret
+            .youtube.com\tTRUE\t/\tTRUE\t0\t__Secure-3PAPISID\tapi-secret
+            #HttpOnly_.example.com\tTRUE\t/\tTRUE\t0\tSID\tignored
+            """.trimIndent().replace("\\t", "\t"),
+        )
+
+        assertEquals(
+            "__Secure-3PSID=session-secret; __Secure-3PAPISID=api-secret",
+            cookies,
+        )
+    }
+
+    @Test
     fun `normalizes copied browser headers and keeps auth user`() {
         val headers = """
             {
@@ -84,4 +101,5 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals("Artist", track.artist)
         assertEquals(222_000L, track.durationMs)
     }
+
 }

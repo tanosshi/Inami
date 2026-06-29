@@ -89,6 +89,59 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     }
 }
 
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE playlist_songs ADD COLUMN addedAtSec INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cross_sync_playlist_links (
+                localPlaylistId INTEGER NOT NULL,
+                provider TEXT NOT NULL,
+                remotePlaylistId TEXT NOT NULL,
+                createdAtSec INTEGER NOT NULL,
+                lastSyncedAtSec INTEGER,
+                primarySource TEXT NOT NULL,
+                missingTrackPolicy TEXT NOT NULL,
+                PRIMARY KEY(localPlaylistId, provider),
+                FOREIGN KEY(localPlaylistId) REFERENCES playlists(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_cross_sync_playlist_links_provider_remotePlaylistId " +
+                "ON cross_sync_playlist_links(provider, remotePlaylistId)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cross_sync_remote_items (
+                provider TEXT NOT NULL,
+                remotePlaylistId TEXT NOT NULL,
+                remoteTrackId TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                addedAtSec INTEGER NOT NULL,
+                sourceUrl TEXT NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT,
+                durationMs INTEGER NOT NULL,
+                thumbnailUrl TEXT,
+                PRIMARY KEY(provider, remotePlaylistId, remoteTrackId)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_cross_sync_remote_items_provider_remotePlaylistId_position " +
+                "ON cross_sync_remote_items(provider, remotePlaylistId, position)",
+        )
+    }
+}
+
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        migrateCrossSyncPlaylistLinks(db)
+        migrateCrossSyncRemoteItems(db)
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -96,4 +149,185 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_4_5,
     MIGRATION_5_6,
     MIGRATION_6_7,
+    MIGRATION_7_8,
+    MIGRATION_8_9,
 )
+
+private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
+    val columns = db.tableColumns("cross_sync_playlist_links")
+    if (columns.isEmpty()) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cross_sync_playlist_links (
+                localPlaylistId INTEGER NOT NULL,
+                provider TEXT NOT NULL,
+                remotePlaylistId TEXT NOT NULL,
+                createdAtSec INTEGER NOT NULL,
+                lastSyncedAtSec INTEGER,
+                primarySource TEXT NOT NULL,
+                missingTrackPolicy TEXT NOT NULL,
+                PRIMARY KEY(localPlaylistId, provider),
+                FOREIGN KEY(localPlaylistId) REFERENCES playlists(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_cross_sync_playlist_links_provider_remotePlaylistId " +
+                "ON cross_sync_playlist_links(provider, remotePlaylistId)",
+        )
+        return
+    }
+
+    db.execSQL("DROP INDEX IF EXISTS index_cross_sync_playlist_links_provider_remotePlaylistId")
+    db.execSQL("ALTER TABLE cross_sync_playlist_links RENAME TO cross_sync_playlist_links_old")
+    db.execSQL(
+        """
+        CREATE TABLE cross_sync_playlist_links (
+            localPlaylistId INTEGER NOT NULL,
+            provider TEXT NOT NULL,
+            remotePlaylistId TEXT NOT NULL,
+            createdAtSec INTEGER NOT NULL,
+            lastSyncedAtSec INTEGER,
+            primarySource TEXT NOT NULL,
+            missingTrackPolicy TEXT NOT NULL,
+            PRIMARY KEY(localPlaylistId, provider),
+            FOREIGN KEY(localPlaylistId) REFERENCES playlists(id) ON DELETE CASCADE
+        )
+        """.trimIndent(),
+    )
+    val primarySource = if ("primarySource" in columns) {
+        "COALESCE(primarySource, 'YOUTUBE_MUSIC')"
+    } else {
+        "'YOUTUBE_MUSIC'"
+    }
+    val missingTrackPolicy = if ("missingTrackPolicy" in columns) {
+        "COALESCE(missingTrackPolicy, 'SHOW_ONLINE')"
+    } else {
+        "'SHOW_ONLINE'"
+    }
+    db.execSQL(
+        """
+        INSERT OR IGNORE INTO cross_sync_playlist_links (
+            localPlaylistId,
+            provider,
+            remotePlaylistId,
+            createdAtSec,
+            lastSyncedAtSec,
+            primarySource,
+            missingTrackPolicy
+        )
+        SELECT
+            localPlaylistId,
+            provider,
+            remotePlaylistId,
+            createdAtSec,
+            lastSyncedAtSec,
+            $primarySource,
+            $missingTrackPolicy
+        FROM cross_sync_playlist_links_old
+        """.trimIndent(),
+    )
+    db.execSQL("DROP TABLE cross_sync_playlist_links_old")
+    db.execSQL(
+        "CREATE UNIQUE INDEX IF NOT EXISTS index_cross_sync_playlist_links_provider_remotePlaylistId " +
+            "ON cross_sync_playlist_links(provider, remotePlaylistId)",
+    )
+}
+
+private fun migrateCrossSyncRemoteItems(db: SupportSQLiteDatabase) {
+    val columns = db.tableColumns("cross_sync_remote_items")
+    if (columns.isEmpty()) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cross_sync_remote_items (
+                provider TEXT NOT NULL,
+                remotePlaylistId TEXT NOT NULL,
+                remoteTrackId TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                addedAtSec INTEGER NOT NULL,
+                sourceUrl TEXT NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT,
+                durationMs INTEGER NOT NULL,
+                thumbnailUrl TEXT,
+                PRIMARY KEY(provider, remotePlaylistId, remoteTrackId)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_cross_sync_remote_items_provider_remotePlaylistId_position " +
+                "ON cross_sync_remote_items(provider, remotePlaylistId, position)",
+        )
+        return
+    }
+
+    db.execSQL("DROP INDEX IF EXISTS index_cross_sync_remote_items_provider_remotePlaylistId_position")
+    db.execSQL("ALTER TABLE cross_sync_remote_items RENAME TO cross_sync_remote_items_old")
+    db.execSQL(
+        """
+        CREATE TABLE cross_sync_remote_items (
+            provider TEXT NOT NULL,
+            remotePlaylistId TEXT NOT NULL,
+            remoteTrackId TEXT NOT NULL,
+            position INTEGER NOT NULL,
+            addedAtSec INTEGER NOT NULL,
+            sourceUrl TEXT NOT NULL,
+            title TEXT NOT NULL,
+            artist TEXT,
+            durationMs INTEGER NOT NULL,
+            thumbnailUrl TEXT,
+            PRIMARY KEY(provider, remotePlaylistId, remoteTrackId)
+        )
+        """.trimIndent(),
+    )
+    val sourceUrl = if ("sourceUrl" in columns) "COALESCE(sourceUrl, '')" else "''"
+    val title = if ("title" in columns) "COALESCE(title, '')" else "''"
+    val artist = if ("artist" in columns) "artist" else "NULL"
+    val durationMs = if ("durationMs" in columns) "COALESCE(durationMs, 0)" else "0"
+    val thumbnailUrl = if ("thumbnailUrl" in columns) "thumbnailUrl" else "NULL"
+    db.execSQL(
+        """
+        INSERT OR IGNORE INTO cross_sync_remote_items (
+            provider,
+            remotePlaylistId,
+            remoteTrackId,
+            position,
+            addedAtSec,
+            sourceUrl,
+            title,
+            artist,
+            durationMs,
+            thumbnailUrl
+        )
+        SELECT
+            provider,
+            remotePlaylistId,
+            remoteTrackId,
+            position,
+            addedAtSec,
+            $sourceUrl,
+            $title,
+            $artist,
+            $durationMs,
+            $thumbnailUrl
+        FROM cross_sync_remote_items_old
+        """.trimIndent(),
+    )
+    db.execSQL("DROP TABLE cross_sync_remote_items_old")
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS index_cross_sync_remote_items_provider_remotePlaylistId_position " +
+            "ON cross_sync_remote_items(provider, remotePlaylistId, position)",
+    )
+}
+
+private fun SupportSQLiteDatabase.tableColumns(tableName: String): Set<String> {
+    val cursor = query("PRAGMA table_info(`$tableName`)")
+    return cursor.use {
+        buildSet {
+            val nameIndex = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                add(cursor.getString(nameIndex))
+            }
+        }
+    }
+}

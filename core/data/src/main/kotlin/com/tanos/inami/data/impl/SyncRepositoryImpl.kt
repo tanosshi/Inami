@@ -313,6 +313,10 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setNormalizationMode(s.normalizationMode)
                 settingsRepository.setPreAmpDb(s.preAmpDb)
                 settingsRepository.setSkipSilence(s.skipSilence)
+                settingsRepository.setAutomaticSleepTimerEnabled(s.automaticSleepTimerEnabled)
+                settingsRepository.setAutomaticSleepTimerSchedule(s.automaticSleepTimerSchedule)
+                settingsRepository.setAutomaticSleepTimerBedtimeMinutes(s.automaticSleepTimerBedtimeMinutes)
+                settingsRepository.setAutomaticSleepTimerInactivityChecks(s.automaticSleepTimerInactivityChecks)
                 settingsRepository.setPlayerCommentButtonEnabled(s.playerCommentButtonEnabled)
                 settingsRepository.setPlayerTopShowBack(s.playerTopShowBack)
                 settingsRepository.setPlayerTopShowSleepTimer(s.playerTopShowSleepTimer)
@@ -394,7 +398,9 @@ internal class SyncRepositoryImpl @Inject constructor(
         )
         BackupSettingsGroup.PLAYER -> setOf(
             "progressBarStyle", "defaultPlayerLayout", "fluidProgressEnabled", "normalizationMode",
-            "preAmpDb", "skipSilence", "playerCommentButtonEnabled",
+            "preAmpDb", "skipSilence", "automaticSleepTimerEnabled",
+            "automaticSleepTimerSchedule", "automaticSleepTimerBedtimeMinutes",
+            "automaticSleepTimerInactivityChecks", "playerCommentButtonEnabled",
             "playerTopShowBack", "playerTopShowSleepTimer", "playerTopShowLyrics", "playerTopShowQueue",
             "playerShowShuffle", "playerShowRepeat", "playerShowLike", "playerShowShare",
             "playerShowDownload", "playerShowLyrics", "playerBottomPrefAutoArtworkFallback",

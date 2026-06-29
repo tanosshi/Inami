@@ -27,9 +27,79 @@ interface PlaylistDao {
     )
     fun observePlaylistTracks(playlistId: Long): Flow<List<SongEntity>>
 
+    @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
+    suspend fun playlistSongIds(playlistId: Long): List<Long>
+
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
+    suspend fun playlistMembers(playlistId: Long): List<PlaylistSongEntity>
+
+    @Query("SELECT * FROM cross_sync_playlist_links WHERE provider = 'YOUTUBE_MUSIC' ORDER BY createdAtSec ASC")
+    fun observeYouTubeMusicLinks(): Flow<List<CrossSyncPlaylistLinkEntity>>
+
+    @Query("SELECT * FROM cross_sync_playlist_links WHERE provider = 'YOUTUBE_MUSIC' ORDER BY createdAtSec ASC")
+    suspend fun youtubeMusicLinks(): List<CrossSyncPlaylistLinkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCrossSyncLink(link: CrossSyncPlaylistLinkEntity)
+
+    @Query("DELETE FROM cross_sync_playlist_links WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'")
+    suspend fun deleteYouTubeMusicLink(localPlaylistId: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET lastSyncedAtSec = :syncedAtSec " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun markYouTubeMusicLinkSynced(localPlaylistId: Long, syncedAtSec: Long)
+
+    @Query(
+        "SELECT * FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
+            "AND remotePlaylistId = :remotePlaylistId ORDER BY position ASC",
+    )
+    suspend fun youtubeMusicRemoteItems(remotePlaylistId: String): List<CrossSyncRemoteItemEntity>
+
+    @Query(
+        "SELECT items.* FROM cross_sync_remote_items items " +
+            "JOIN cross_sync_playlist_links links ON links.provider = items.provider " +
+            "AND links.remotePlaylistId = items.remotePlaylistId " +
+            "WHERE links.localPlaylistId = :localPlaylistId AND links.provider = 'YOUTUBE_MUSIC' " +
+            "ORDER BY items.position ASC",
+    )
+    fun observeYouTubeMusicRemoteItems(localPlaylistId: Long): Flow<List<CrossSyncRemoteItemEntity>>
+
+    @Query(
+        "DELETE FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
+            "AND remotePlaylistId = :remotePlaylistId",
+    )
+    suspend fun deleteYouTubeMusicRemoteItems(remotePlaylistId: String)
+
+    @Insert
+    suspend fun insertRemoteItems(items: List<CrossSyncRemoteItemEntity>)
+
+    @Transaction
+    suspend fun recordYouTubeMusicRemoteItems(
+        remotePlaylistId: String,
+        incoming: List<CrossSyncRemoteItemEntity>,
+        firstLoad: Boolean,
+        loadedAtSec: Long,
+    ) {
+        val existing = youtubeMusicRemoteItems(remotePlaylistId)
+        deleteYouTubeMusicRemoteItems(remotePlaylistId)
+        insertRemoteItems(planRemotePlaylistItems(
+            remotePlaylistId = remotePlaylistId,
+            existing = existing,
+            incoming = incoming,
+            firstLoad = firstLoad,
+            loadedAtSec = loadedAtSec,
+        ))
+    }
+
     @Transaction
     @Query("SELECT * FROM playlist_import_logs WHERE playlistId = :playlistId LIMIT 1")
     fun observeImportLog(playlistId: Long): Flow<PlaylistImportLogWithItems?>
+
+    @Transaction
+    @Query("SELECT * FROM playlist_import_logs WHERE sourceName = :sourceName LIMIT 1")
+    suspend fun importLogBySource(sourceName: String): PlaylistImportLogWithItems?
 
     @Insert
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
@@ -49,6 +119,15 @@ interface PlaylistDao {
     @Insert
     suspend fun insertImportItems(items: List<PlaylistImportItemEntity>)
 
+    @Update
+    suspend fun updateImportLog(log: PlaylistImportLogEntity)
+
+    @Query("DELETE FROM playlist_import_items WHERE importLogId = :importLogId")
+    suspend fun deleteImportItems(importLogId: Long)
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String)
+
     @Transaction
     suspend fun insertImportedPlaylist(
         playlist: PlaylistEntity,
@@ -59,7 +138,7 @@ interface PlaylistDao {
     ): Long {
         val playlistId = insertPlaylist(playlist)
         insertMembers(songIds.distinct().mapIndexed { index, songId ->
-            PlaylistSongEntity(playlistId, songId, index)
+            PlaylistSongEntity(playlistId, songId, index, importedAtSec)
         })
         val logId = insertImportLog(PlaylistImportLogEntity(
             playlistId = playlistId,
@@ -68,6 +147,44 @@ interface PlaylistDao {
         ))
         insertImportItems(items.map { it.copy(importLogId = logId) })
         return playlistId
+    }
+
+    @Transaction
+    suspend fun replaceImportedPlaylist(
+        playlistId: Long,
+        name: String,
+        songIds: List<Long>,
+        log: PlaylistImportLogEntity,
+        items: List<PlaylistImportItemEntity>,
+    ) {
+        renamePlaylist(playlistId, name)
+        clearMembers(playlistId)
+        insertMembers(songIds.distinct().mapIndexed { index, songId ->
+            PlaylistSongEntity(playlistId, songId, index, log.importedAtSec)
+        })
+        updateImportLog(log)
+        deleteImportItems(log.id)
+        insertImportItems(items.map { it.copy(importLogId = log.id) })
+    }
+
+    @Transaction
+    suspend fun syncLinkedPlaylistMembers(
+        playlistId: Long,
+        matchedSongIds: List<Long>,
+        replaceExisting: Boolean,
+        firstSync: Boolean,
+        syncedAtSec: Long,
+    ) {
+        val existing = playlistMembers(playlistId)
+        clearMembers(playlistId)
+        insertMembers(planLinkedPlaylistMembers(
+            playlistId = playlistId,
+            existing = existing,
+            matchedSongIds = matchedSongIds,
+            replaceExisting = replaceExisting,
+            firstSync = firstSync,
+            syncedAtSec = syncedAtSec,
+        ))
     }
 
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
@@ -82,10 +199,67 @@ interface PlaylistDao {
     @Transaction
     suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) {
         // never observed mid-rewrite.
+        val existing = playlistMembers(playlistId).associateBy { it.songId }
+        val now = java.time.Instant.now().epochSecond
         clearMembers(playlistId)
         insertMembers(
             orderedSongIds.mapIndexed { index, songId ->
-                PlaylistSongEntity(playlistId = playlistId, songId = songId, position = index)
+                PlaylistSongEntity(
+                    playlistId = playlistId,
+                    songId = songId,
+                    position = index,
+                    addedAtSec = existing[songId]?.addedAtSec?.takeIf { it > 0 } ?: now,
+                )
+            },
+        )
+    }
+}
+
+internal fun planLinkedPlaylistMembers(
+    playlistId: Long,
+    existing: List<PlaylistSongEntity>,
+    matchedSongIds: List<Long>,
+    replaceExisting: Boolean,
+    firstSync: Boolean,
+    syncedAtSec: Long,
+): List<PlaylistSongEntity> {
+    val existingBySong = existing.associateBy { it.songId }
+    val orderedIds = if (replaceExisting) {
+        matchedSongIds.distinct()
+    } else {
+        (existing.map { it.songId } + matchedSongIds).distinct()
+    }
+    return orderedIds.mapIndexed { index, songId ->
+        PlaylistSongEntity(
+            playlistId = playlistId,
+            songId = songId,
+            position = index,
+            addedAtSec = if (firstSync) {
+                syncedAtSec
+            } else {
+                existingBySong[songId]?.addedAtSec?.takeIf { it > 0 } ?: syncedAtSec
+            },
+        )
+    }
+}
+
+internal fun planRemotePlaylistItems(
+    remotePlaylistId: String,
+    existing: List<CrossSyncRemoteItemEntity>,
+    incoming: List<CrossSyncRemoteItemEntity>,
+    firstLoad: Boolean,
+    loadedAtSec: Long,
+): List<CrossSyncRemoteItemEntity> {
+    val existingByTrack = existing.associateBy { it.remoteTrackId }
+    return incoming.distinctBy { it.remoteTrackId }.mapIndexed { index, item ->
+        item.copy(
+            provider = "YOUTUBE_MUSIC",
+            remotePlaylistId = remotePlaylistId,
+            position = index,
+            addedAtSec = if (firstLoad) {
+                loadedAtSec
+            } else {
+                existingByTrack[item.remoteTrackId]?.addedAtSec ?: loadedAtSec
             },
         )
     }

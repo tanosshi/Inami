@@ -165,9 +165,9 @@ fun SamsungPlaylistsContent(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
-    val settings by playlistViewModel.settings.collectAsStateWithLifecycle()
     val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playlistViewModel.refreshYouTubeMusic() }
     youtubeMusicDetail.playlist?.let { playlist ->
         YouTubeMusicPlaylistContent(
             playlist = playlist,
@@ -179,9 +179,8 @@ fun SamsungPlaylistsContent(
         )
         return
     }
-    val youtubeMusicPlaylists = if (settings.streamingEnabled) {
+    val youtubeMusicPlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-    } else emptyList()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -245,7 +244,12 @@ fun SamsungPlaylistsContent(
                     title = playlist.title,
                     trackCount = playlist.trackCount ?: 0,
                     artworkUris = listOfNotNull(playlist.thumbnailUrl),
-                    onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+                    onClick = {
+                        playlistViewModel.openYouTubeMusicPlaylistAsLocalDetail(
+                            playlist = playlist,
+                            onOpenPlaylist = onOpenPlaylist,
+                        )
+                    },
                 )
             }
             items(playlists, key = { it.id }) { playlist ->
