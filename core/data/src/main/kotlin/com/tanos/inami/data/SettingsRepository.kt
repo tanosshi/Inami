@@ -2,6 +2,8 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
+import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
@@ -57,6 +59,10 @@ interface SettingsRepository {
     suspend fun setNormalizationMode(mode: NormalizationMode)
     suspend fun setPreAmpDb(db: Float)
     suspend fun setSkipSilence(enabled: Boolean)
+    suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean)
+    suspend fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule)
+    suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int)
+    suspend fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
@@ -124,6 +130,7 @@ interface SettingsRepository {
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
+    suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit

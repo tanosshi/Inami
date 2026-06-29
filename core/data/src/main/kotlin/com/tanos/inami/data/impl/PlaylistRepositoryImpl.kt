@@ -3,18 +3,25 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.internal.toPlaylist
-import com.tanos.inami.data.internal.toModel
-import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.data.CrossSyncPrimary
+import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
+import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.PlaylistSongEntity
+import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
+import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongEntity
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.SongSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -68,6 +75,84 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     override fun observePlaylistTracks(playlistId: Long): Flow<List<Song>> =
         playlistDao.observePlaylistTracks(playlistId).map { rows -> rows.map { it.toSong() } }
 
+    override fun observeCrossSyncLinks(): Flow<List<CrossSyncPlaylistLink>> =
+        playlistDao.observeYouTubeMusicLinks().map { links -> links.map { it.toModel() } }
+
+    override fun observeCrossSyncOnlineTracks(localPlaylistId: Long): Flow<List<RemoteTrack>> =
+        playlistDao.observeYouTubeMusicRemoteItems(localPlaylistId).map { items ->
+            items.map { it.toRemoteTrack() }
+        }
+
+    override suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink> = withContext(ioDispatcher) {
+        playlistDao.youtubeMusicLinks().map { it.toModel() }
+    }
+
+    override suspend fun linkYouTubeMusicPlaylist(
+        localPlaylistId: Long,
+        remotePlaylistId: String,
+        primary: CrossSyncPrimary,
+        missingTrackPolicy: CrossSyncMissingTrackPolicy,
+    ) = withContext(ioDispatcher) {
+        val previousRemoteId = playlistDao.youtubeMusicLinks()
+            .firstOrNull { it.localPlaylistId == localPlaylistId }
+            ?.remotePlaylistId
+        playlistDao.upsertCrossSyncLink(
+            CrossSyncPlaylistLinkEntity(
+                localPlaylistId = localPlaylistId,
+                provider = "YOUTUBE_MUSIC",
+                remotePlaylistId = remotePlaylistId,
+                createdAtSec = Instant.now().epochSecond,
+                primarySource = primary.name,
+                missingTrackPolicy = missingTrackPolicy.name,
+            ),
+        )
+        if (previousRemoteId != null && previousRemoteId != remotePlaylistId) {
+            playlistDao.deleteYouTubeMusicRemoteItems(previousRemoteId)
+        }
+    }
+
+    override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = withContext(ioDispatcher) {
+        val remotePlaylistId = playlistDao.youtubeMusicLinks()
+            .firstOrNull { it.localPlaylistId == localPlaylistId }
+            ?.remotePlaylistId
+        playlistDao.deleteYouTubeMusicLink(localPlaylistId)
+        if (remotePlaylistId != null) playlistDao.deleteYouTubeMusicRemoteItems(remotePlaylistId)
+    }
+
+    override suspend fun markYouTubeMusicPlaylistSynced(
+        localPlaylistId: Long,
+        syncedAtSec: Long,
+    ) = withContext(ioDispatcher) {
+        playlistDao.markYouTubeMusicLinkSynced(localPlaylistId, syncedAtSec)
+    }
+
+    override suspend fun recordYouTubeMusicRemoteItems(
+        remotePlaylistId: String,
+        tracks: List<RemoteTrack>,
+        firstLoad: Boolean,
+        loadedAtSec: Long,
+    ) = withContext(ioDispatcher) {
+        playlistDao.recordYouTubeMusicRemoteItems(
+            remotePlaylistId = remotePlaylistId,
+            incoming = tracks.mapIndexed { index, track ->
+                CrossSyncRemoteItemEntity(
+                    provider = "YOUTUBE_MUSIC",
+                    remotePlaylistId = remotePlaylistId,
+                    remoteTrackId = track.sourceId,
+                    position = index,
+                    addedAtSec = loadedAtSec,
+                    sourceUrl = track.sourceUrl,
+                    title = track.title,
+                    artist = track.artist,
+                    durationMs = track.durationMs,
+                    thumbnailUrl = track.thumbnailUrl,
+                )
+            },
+            firstLoad = firstLoad,
+            loadedAtSec = loadedAtSec,
+        )
+    }
+
     override suspend fun createPlaylist(name: String): Long = withContext(ioDispatcher) {
         playlistDao.insertPlaylist(
             PlaylistEntity(name = name, createdAtSec = Instant.now().epochSecond, isSmart = false),
@@ -115,6 +200,95 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun syncImportedPlaylist(
+        name: String,
+        sourceName: String,
+        m3uContent: String,
+        replaceExisting: Boolean,
+    ): Pair<Long, PlaylistImportLog> = withContext(ioDispatcher) {
+        val importedAt = Instant.now().epochSecond
+        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        val items = matches.mapIndexed { index, match ->
+            PlaylistImportItemEntity(
+                importLogId = 0,
+                sourceEntry = match.sourceEntry,
+                matchedSongId = match.song?.id,
+                matchedTitle = match.song?.title,
+                matchedArtist = match.song?.artist,
+                matchScore = match.score,
+                position = index,
+            )
+        }
+        val existing = playlistDao.importLogBySource(sourceName)
+        val playlistId = if (existing == null) {
+            playlistDao.insertImportedPlaylist(
+                playlist = PlaylistEntity(name = name, createdAtSec = importedAt, isSmart = false),
+                songIds = matches.mapNotNull { it.song?.id },
+                sourceName = sourceName,
+                importedAtSec = importedAt,
+                items = items,
+            )
+        } else {
+            val matchedSongIds = matches.mapNotNull { it.song?.id }
+            val songIds = if (replaceExisting) {
+                matchedSongIds
+            } else {
+                playlistDao.playlistSongIds(existing.log.playlistId) + matchedSongIds
+            }
+            playlistDao.replaceImportedPlaylist(
+                playlistId = existing.log.playlistId,
+                name = name,
+                songIds = songIds,
+                log = existing.log.copy(importedAtSec = importedAt),
+                items = items,
+            )
+            existing.log.playlistId
+        }
+        playlistId to PlaylistImportLog(
+            sourceName = sourceName,
+            importedAtSec = importedAt,
+            items = items.map {
+                PlaylistImportItem(
+                    sourceEntry = it.sourceEntry,
+                    matchedSongId = it.matchedSongId,
+                    matchedTitle = it.matchedTitle,
+                    matchedArtist = it.matchedArtist,
+                    matchScore = it.matchScore,
+                )
+            },
+        )
+    }
+
+    override suspend fun syncLinkedPlaylist(
+        playlistId: Long,
+        m3uContent: String,
+        replaceExisting: Boolean,
+        firstSync: Boolean,
+        syncedAtSec: Long,
+    ): PlaylistImportLog = withContext(ioDispatcher) {
+        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        playlistDao.syncLinkedPlaylistMembers(
+            playlistId = playlistId,
+            matchedSongIds = matches.mapNotNull { it.song?.id },
+            replaceExisting = replaceExisting,
+            firstSync = firstSync,
+            syncedAtSec = syncedAtSec,
+        )
+        PlaylistImportLog(
+            sourceName = "YouTube Music",
+            importedAtSec = syncedAtSec,
+            items = matches.map { match ->
+                PlaylistImportItem(
+                    sourceEntry = match.sourceEntry,
+                    matchedSongId = match.song?.id,
+                    matchedTitle = match.song?.title,
+                    matchedArtist = match.song?.artist,
+                    matchScore = match.score,
+                )
+            },
+        )
+    }
+
     override suspend fun renamePlaylist(playlistId: Long, name: String) = withContext(ioDispatcher) {
         val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
         playlistDao.updatePlaylist(existing.copy(name = name))
@@ -130,7 +304,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         val start = playlistDao.maxPosition(playlistId) + 1
         playlistDao.insertMembers(
             songIds.mapIndexed { offset, songId ->
-                PlaylistSongEntity(playlistId = playlistId, songId = songId, position = start + offset)
+                PlaylistSongEntity(
+                    playlistId = playlistId,
+                    songId = songId,
+                    position = start + offset,
+                    addedAtSec = Instant.now().epochSecond,
+                )
             },
         )
     }
@@ -142,4 +321,78 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     override suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) = withContext(ioDispatcher) {
         playlistDao.reorder(playlistId, orderedSongIds)
     }
+}
+
+private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
+    localPlaylistId = localPlaylistId,
+    remotePlaylistId = remotePlaylistId,
+    createdAtSec = createdAtSec,
+    lastSyncedAtSec = lastSyncedAtSec,
+    primary = runCatching { CrossSyncPrimary.valueOf(primarySource) }
+        .getOrDefault(CrossSyncPrimary.YOUTUBE_MUSIC),
+    missingTrackPolicy = runCatching { CrossSyncMissingTrackPolicy.valueOf(missingTrackPolicy) }
+        .getOrDefault(CrossSyncMissingTrackPolicy.SHOW_ONLINE),
+)
+
+private fun PlaylistEntity.toPlaylist(
+    trackCount: Int = 0,
+    artworkUris: List<String> = emptyList(),
+    importLog: PlaylistImportLog? = null,
+): Playlist = Playlist(
+    id = id,
+    name = name,
+    createdAtSec = createdAtSec,
+    isSmart = isSmart,
+    trackCount = trackCount,
+    artworkUris = artworkUris,
+    importLog = importLog,
+)
+
+private fun SongEntity.toSong(): Song = Song(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber ?: 0,
+    year = year ?: 0,
+    artworkUri = artworkUri,
+    sourceUri = mediaUri,
+    source = SongSource.LOCAL,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+)
+
+private fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistImportLog(
+    sourceName = log.sourceName,
+    importedAtSec = log.importedAtSec,
+    items = items.sortedBy { it.position }.map {
+        PlaylistImportItem(
+            sourceEntry = it.sourceEntry,
+            matchedSongId = it.matchedSongId,
+            matchedTitle = it.matchedTitle,
+            matchedArtist = it.matchedArtist,
+            matchScore = it.matchScore,
+        )
+    },
+)
+
+private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
+    val safeSourceId = remoteTrackId.ifBlank {
+        sourceUrl.substringAfter("watch?v=", missingDelimiterValue = "")
+            .substringBefore("&")
+            .ifBlank { sourceUrl.substringAfterLast('/').substringBefore('?') }
+    }
+    val safeSourceUrl = sourceUrl.ifBlank {
+        if (safeSourceId.isNotBlank()) "https://music.youtube.com/watch?v=$safeSourceId" else ""
+    }
+    return RemoteTrack(
+        sourceId = safeSourceId,
+        sourceUrl = safeSourceUrl,
+        title = title.ifBlank { "YouTube Music track" },
+        artist = artist.orEmpty().ifBlank { "Online entry" },
+        durationMs = durationMs,
+        thumbnailUrl = thumbnailUrl,
+        backend = StreamSource.NEWPIPE,
+    )
 }

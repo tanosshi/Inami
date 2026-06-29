@@ -1,6 +1,8 @@
 package com.tanos.inami.data.di
 
 import com.tanos.inami.data.CommentsRepository
+import com.tanos.inami.data.CrossSyncRepository
+import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
@@ -22,6 +24,8 @@ import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.ThemeRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
+import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
+import com.tanos.inami.data.impl.CrossSyncTrackDownloaderImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
 import com.tanos.inami.data.impl.LastFmRepositoryImpl
@@ -113,6 +117,12 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
+
+    @Binds @Singleton
+    fun bindCrossSyncRepository(impl: CrossSyncRepositoryImpl): CrossSyncRepository
+
+    @Binds @Singleton
+    fun bindCrossSyncTrackDownloader(impl: CrossSyncTrackDownloaderImpl): CrossSyncTrackDownloader
 
     @Binds @Singleton
     fun bindSoulseekRepository(impl: SoulseekRepositoryImpl): SoulseekRepository

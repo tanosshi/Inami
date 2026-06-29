@@ -36,6 +36,11 @@ data class AppSettings(
     val preAmpDb: Float = 0f,
     val skipSilence: Boolean = false,
     val sleepTimerFadeOut: Boolean = true,
+    val automaticSleepTimerEnabled: Boolean = false,
+    val automaticSleepTimerSchedule: AutomaticSleepTimerSchedule = AutomaticSleepTimerSchedule.MIDNIGHT,
+    val automaticSleepTimerBedtimeMinutes: Int = 120,
+    val automaticSleepTimerInactivityChecks: Set<AutomaticSleepTimerInactivityCheck> =
+        AutomaticSleepTimerInactivityCheck.DEFAULTS,
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
@@ -97,6 +102,7 @@ data class AppSettings(
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
+    val youtubeMusicLightMetadata: Boolean = false,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
@@ -116,6 +122,34 @@ data class AppSettings(
     val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.MANUAL,
     val crossSyncMethod: CrossSyncMethod = CrossSyncMethod.METHOD_A,
 )
+
+@Serializable
+enum class AutomaticSleepTimerSchedule {
+    MIDNIGHT,
+    PHONE_INACTIVITY,
+}
+
+@Serializable
+enum class AutomaticSleepTimerInactivityCheck {
+    WIFI_DISABLED,
+    PHONE_LOCKED_5_MIN,
+    NO_MANUAL_TRACK_CHANGE_3_SONGS,
+    SCREEN_OFF_10_MIN,
+    NO_TOUCH_INPUT_15_MIN,
+    LOW_MOTION,
+    DO_NOT_DISTURB_ON,
+    NOT_CHARGING,
+    HEADPHONES_DISCONNECTED,
+    ;
+
+    companion object {
+        val DEFAULTS = setOf(
+            PHONE_LOCKED_5_MIN,
+            NO_MANUAL_TRACK_CHANGE_3_SONGS,
+            SCREEN_OFF_10_MIN,
+        )
+    }
+}
 
 @Serializable
 enum class VolumeNormalizationStrength {

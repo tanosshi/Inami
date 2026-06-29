@@ -142,6 +142,8 @@ import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
+import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.ProfileUiState
@@ -316,6 +318,10 @@ fun SettingsRoute(
             onAmoledDarkChange = viewModel::setAmoledDark,
             onCustomSeedChange = viewModel::setCustomSeedColor,
             onSyncThemeToAlbumChange = viewModel::setSyncThemeToAlbum,
+            onAutomaticSleepTimerEnabledChange = viewModel::setAutomaticSleepTimerEnabled,
+            onAutomaticSleepTimerScheduleChange = viewModel::setAutomaticSleepTimerSchedule,
+            onAutomaticSleepTimerBedtimeMinutesChange = viewModel::setAutomaticSleepTimerBedtimeMinutes,
+            onAutomaticSleepTimerInactivityChecksChange = viewModel::setAutomaticSleepTimerInactivityChecks,
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
@@ -380,6 +386,7 @@ fun SettingsRoute(
             onYouTubeMusicExportDiagnostics = {
                 youtubeMusicDiagnosticsExporter.launch("inami-youtube-music-diagnostics.json")
             },
+            onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
             onYouTubeMusicStartDownloads = viewModel::startAllYouTubeMusicDownloads,
@@ -795,6 +802,10 @@ fun SettingsScreen(
     onAmoledDarkChange: (Boolean) -> Unit = {},
     onCustomSeedChange: (Long?) -> Unit = {},
     onSyncThemeToAlbumChange: (Boolean) -> Unit = {},
+    onAutomaticSleepTimerEnabledChange: (Boolean) -> Unit = {},
+    onAutomaticSleepTimerScheduleChange: (AutomaticSleepTimerSchedule) -> Unit = {},
+    onAutomaticSleepTimerBedtimeMinutesChange: (Int) -> Unit = {},
+    onAutomaticSleepTimerInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit = {},
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
@@ -857,6 +868,7 @@ fun SettingsScreen(
     onYouTubeMusicRefresh: () -> Unit = {},
     onYouTubeMusicDisconnect: () -> Unit = {},
     onYouTubeMusicExportDiagnostics: () -> Unit = {},
+    onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
     onYouTubeMusicStartDownloads: () -> Unit = {},
@@ -975,6 +987,13 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = onOpenSleepTimer) { Text("Set timer") }
             }
+            AutomaticSleepTimerSettings(
+                settings = settings,
+                onEnabledChange = onAutomaticSleepTimerEnabledChange,
+                onScheduleChange = onAutomaticSleepTimerScheduleChange,
+                onBedtimeMinutesChange = onAutomaticSleepTimerBedtimeMinutesChange,
+                onInactivityChecksChange = onAutomaticSleepTimerInactivityChecksChange,
+            )
             SwitchRow(
                 title = "Crossfade",
                 subtitle = "Overlap tracks: the ending song fades out as the next fades in.",
@@ -1472,6 +1491,13 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SwitchRow(
+                    title = "Lightly enrich metadata",
+                    subtitle = "All lyric and covers sources will be toggled for online streams only. Your custom enricher settings stay unchanged.",
+                    checked = settings.youtubeMusicLightMetadata,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                    onCheckedChange = onYouTubeMusicLightMetadataChange,
+                )
                 SwitchRow(
                     title = "Download all playlist songs",
                     subtitle = "Automatically queue every song in your YouTube Music playlists.",
@@ -2002,6 +2028,131 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Advanced" -> "Only continue if you know what you're doing"
     "Diagnostics" -> "Logs and troubleshooting information"
     else -> "Manage $title settings"
+}
+
+@Composable
+private fun AutomaticSleepTimerSettings(
+    settings: AppSettings,
+    onEnabledChange: (Boolean) -> Unit,
+    onScheduleChange: (AutomaticSleepTimerSchedule) -> Unit,
+    onBedtimeMinutesChange: (Int) -> Unit,
+    onInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit,
+) {
+    SwitchRow(
+        title = "Automatic sleep timer",
+        subtitle = "Schedule the sleep timer to turn itself on again.",
+        checked = settings.automaticSleepTimerEnabled,
+        onCheckedChange = onEnabledChange,
+    )
+    AnimatedVisibility(
+        visible = settings.automaticSleepTimerEnabled,
+        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "The sleep timer will be toggled back on every day.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text("Activate from", style = MaterialTheme.typography.titleSmall)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                AutomaticSleepTimerSchedule.entries.forEachIndexed { index, schedule ->
+                    SegmentRow(
+                        shape = segmentShape(index, AutomaticSleepTimerSchedule.entries.lastIndex),
+                        isSelected = settings.automaticSleepTimerSchedule == schedule,
+                        onClick = { onScheduleChange(schedule) },
+                        label = when (schedule) {
+                            AutomaticSleepTimerSchedule.MIDNIGHT -> "Midnight"
+                            AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> "Phone inactivity"
+                        },
+                    )
+                }
+            }
+            when (settings.automaticSleepTimerSchedule) {
+                AutomaticSleepTimerSchedule.MIDNIGHT -> {
+                    val bedtime = settings.automaticSleepTimerBedtimeMinutes.coerceIn(0, 23 * 60 + 59)
+                    Text(
+                        text = "Everyday bedtime: ${formatSleepTimerClockTime(bedtime)}",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Slider(
+                        value = bedtime.toFloat(),
+                        onValueChange = { raw ->
+                            val rounded = ((raw / 15f).roundToInt() * 15).coerceIn(0, 23 * 60 + 59)
+                            onBedtimeMinutesChange(rounded)
+                        },
+                        valueRange = 0f..(23 * 60 + 59).toFloat(),
+                        steps = 95,
+                    )
+                }
+                AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> {
+                    Text("Inactive when", style = MaterialTheme.typography.titleSmall)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        AutomaticSleepTimerInactivityCheck.entries.forEach { check ->
+                            CheckboxSettingRow(
+                                checked = check in settings.automaticSleepTimerInactivityChecks,
+                                onCheckedChange = {
+                                    onInactivityChecksChange(
+                                        settings.automaticSleepTimerInactivityChecks.toggle(check),
+                                    )
+                                },
+                                title = automaticSleepTimerCheckLabel(check),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckboxSettingRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    title: String,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+private fun automaticSleepTimerCheckLabel(check: AutomaticSleepTimerInactivityCheck): String = when (check) {
+    AutomaticSleepTimerInactivityCheck.WIFI_DISABLED -> "Wi-Fi disabled"
+    AutomaticSleepTimerInactivityCheck.PHONE_LOCKED_5_MIN -> "Phone locked for more than 5 minutes"
+    AutomaticSleepTimerInactivityCheck.NO_MANUAL_TRACK_CHANGE_3_SONGS ->
+        "Song not manually changed for 3 songs"
+    AutomaticSleepTimerInactivityCheck.SCREEN_OFF_10_MIN -> "Screen off for more than 10 minutes"
+    AutomaticSleepTimerInactivityCheck.NO_TOUCH_INPUT_15_MIN -> "No touch input for 15 minutes"
+    AutomaticSleepTimerInactivityCheck.LOW_MOTION -> "Device has stayed still"
+    AutomaticSleepTimerInactivityCheck.DO_NOT_DISTURB_ON -> "Do Not Disturb enabled"
+    AutomaticSleepTimerInactivityCheck.NOT_CHARGING -> "Phone is not charging"
+    AutomaticSleepTimerInactivityCheck.HEADPHONES_DISCONNECTED -> "Headphones disconnected"
+}
+
+private fun formatSleepTimerClockTime(minutesOfDay: Int): String {
+    val minutes = minutesOfDay.coerceIn(0, 23 * 60 + 59)
+    val hour = minutes / 60
+    val minute = minutes % 60
+    val displayHour = (hour % 12).takeIf { it != 0 } ?: 12
+    val period = if (hour < 12) "AM" else "PM"
+    return "$displayHour:${minute.toString().padStart(2, '0')} $period"
 }
 
 @Composable

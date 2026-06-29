@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,9 +86,9 @@ fun SpotifyLibraryScreen(
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val artists by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val settings by playlistViewModel.settings.collectAsStateWithLifecycle()
     val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { playlistViewModel.refreshYouTubeMusic() }
 
     youtubeMusicDetail.playlist?.let { playlist ->
         YouTubeMusicPlaylistContent(
@@ -169,9 +170,8 @@ fun SpotifyLibraryScreen(
         when (filter) {
             LibraryFilter.PLAYLISTS -> {
                 val data = (playlists as? UiState.Content)?.data.orEmpty()
-                val youtubeMusicPlaylists = if (settings.streamingEnabled) {
+                val youtubeMusicPlaylists =
                     (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-                } else emptyList()
                 val localCount = (tracks as? UiState.Content)?.data.orEmpty()
                     .count { it.source == SongSource.LOCAL }
                 val localArt = (tracks as? UiState.Content)?.data.orEmpty()
@@ -190,7 +190,12 @@ fun SpotifyLibraryScreen(
                             ?: "YouTube Music playlist",
                         artworkUri = playlist.thumbnailUrl,
                         circular = false,
-                        onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+                        onClick = {
+                            playlistViewModel.openYouTubeMusicPlaylistAsLocalDetail(
+                                playlist = playlist,
+                                onOpenPlaylist = onOpenPlaylist,
+                            )
+                        },
                     )
                 }
                 data.forEach { playlist ->

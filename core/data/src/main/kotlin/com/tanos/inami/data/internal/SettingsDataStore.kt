@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
+import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.VolumeNormalizationStrength
@@ -100,6 +102,18 @@ internal class SettingsDataStore(
         fun setNormalizationMode(mode: NormalizationMode) { prefs[Keys.NORMALIZATION] = mode.name }
         fun setPreAmpDb(db: Float) { prefs[Keys.PRE_AMP_DB] = db }
         fun setSkipSilence(enabled: Boolean) { prefs[Keys.SKIP_SILENCE] = enabled }
+        fun setAutomaticSleepTimerEnabled(enabled: Boolean) {
+            prefs[Keys.AUTO_SLEEP_TIMER_ENABLED] = enabled
+        }
+        fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule) {
+            prefs[Keys.AUTO_SLEEP_TIMER_SCHEDULE] = schedule.name
+        }
+        fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) {
+            prefs[Keys.AUTO_SLEEP_TIMER_BEDTIME_MINUTES] = minutes.coerceIn(0, 23 * 60 + 59)
+        }
+        fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>) {
+            prefs[Keys.AUTO_SLEEP_TIMER_INACTIVITY_CHECKS] = checks.mapTo(mutableSetOf()) { it.name }
+        }
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
@@ -189,6 +203,9 @@ internal class SettingsDataStore(
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
+        fun setYouTubeMusicLightMetadata(enabled: Boolean) {
+            prefs[Keys.YOUTUBE_MUSIC_LIGHT_METADATA] = enabled
+        }
         fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) {
             prefs[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS] = enabled
         }
@@ -231,6 +248,12 @@ internal class SettingsDataStore(
         val NORMALIZATION = stringPreferencesKey("normalization_mode")
         val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val AUTO_SLEEP_TIMER_ENABLED = booleanPreferencesKey("auto_sleep_timer_enabled")
+        val AUTO_SLEEP_TIMER_SCHEDULE = stringPreferencesKey("auto_sleep_timer_schedule")
+        val AUTO_SLEEP_TIMER_BEDTIME_MINUTES =
+            androidx.datastore.preferences.core.intPreferencesKey("auto_sleep_timer_bedtime_minutes")
+        val AUTO_SLEEP_TIMER_INACTIVITY_CHECKS =
+            stringSetPreferencesKey("auto_sleep_timer_inactivity_checks")
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
@@ -295,6 +318,7 @@ internal class SettingsDataStore(
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
+        val YOUTUBE_MUSIC_LIGHT_METADATA = booleanPreferencesKey("youtube_music_light_metadata")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS =
             booleanPreferencesKey("youtube_music_auto_download_playlists")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED =
@@ -362,6 +386,19 @@ internal class SettingsDataStore(
             normalizationMode = enumOrDefault(this[Keys.NORMALIZATION], defaults.normalizationMode),
             preAmpDb = this[Keys.PRE_AMP_DB] ?: defaults.preAmpDb,
             skipSilence = this[Keys.SKIP_SILENCE] ?: defaults.skipSilence,
+            automaticSleepTimerEnabled = this[Keys.AUTO_SLEEP_TIMER_ENABLED]
+                ?: defaults.automaticSleepTimerEnabled,
+            automaticSleepTimerSchedule = enumOrDefault(
+                this[Keys.AUTO_SLEEP_TIMER_SCHEDULE],
+                defaults.automaticSleepTimerSchedule,
+            ),
+            automaticSleepTimerBedtimeMinutes = (this[Keys.AUTO_SLEEP_TIMER_BEDTIME_MINUTES]
+                ?: defaults.automaticSleepTimerBedtimeMinutes).coerceIn(0, 23 * 60 + 59),
+            automaticSleepTimerInactivityChecks = this[Keys.AUTO_SLEEP_TIMER_INACTIVITY_CHECKS]
+                ?.mapNotNullTo(mutableSetOf()) { name ->
+                    runCatching { AutomaticSleepTimerInactivityCheck.valueOf(name) }.getOrNull()
+                }
+                ?: defaults.automaticSleepTimerInactivityChecks,
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
             crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),
@@ -456,6 +493,8 @@ internal class SettingsDataStore(
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
+            youtubeMusicLightMetadata = this[Keys.YOUTUBE_MUSIC_LIGHT_METADATA]
+                ?: defaults.youtubeMusicLightMetadata,
             youtubeMusicAutoDownloadPlaylists = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS]
                 ?: defaults.youtubeMusicAutoDownloadPlaylists,
             youtubeMusicAutoDownloadLiked = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED]

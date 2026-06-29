@@ -14,6 +14,8 @@ import androidx.room.TypeConverters
         SongGenreCrossRef::class,
         PlaylistEntity::class,
         PlaylistSongEntity::class,
+        CrossSyncPlaylistLinkEntity::class,
+        CrossSyncRemoteItemEntity::class,
         PlaylistImportLogEntity::class,
         PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
@@ -22,7 +24,7 @@ import androidx.room.TypeConverters
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
     ],
-    version = 7,
+    version = 9,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)

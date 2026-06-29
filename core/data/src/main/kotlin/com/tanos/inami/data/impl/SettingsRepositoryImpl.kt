@@ -4,6 +4,8 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
+import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
@@ -69,6 +71,15 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }
     override suspend fun setPreAmpDb(db: Float) = store.edit { it.setPreAmpDb(db) }
     override suspend fun setSkipSilence(enabled: Boolean) = store.edit { it.setSkipSilence(enabled) }
+    override suspend fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
+        store.edit { it.setAutomaticSleepTimerEnabled(enabled) }
+    override suspend fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule) =
+        store.edit { it.setAutomaticSleepTimerSchedule(schedule) }
+    override suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) =
+        store.edit { it.setAutomaticSleepTimerBedtimeMinutes(minutes) }
+    override suspend fun setAutomaticSleepTimerInactivityChecks(
+        checks: Set<AutomaticSleepTimerInactivityCheck>,
+    ) = store.edit { it.setAutomaticSleepTimerInactivityChecks(checks) }
     override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }
@@ -160,6 +171,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
     override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         store.edit { it.setStrictYouTubeSearchEnabled(enabled) }
+    override suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) =
+        store.edit { it.setYouTubeMusicLightMetadata(enabled) }
     override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) =
         store.edit { it.setYouTubeMusicAutoDownloadPlaylists(enabled) }
     override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =

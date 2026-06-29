@@ -18,8 +18,16 @@ import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
+import com.tanos.inami.data.CrossSyncReport
+import com.tanos.inami.data.CrossSyncRepository
+import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.data.CrossSyncPrimary
+import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
+import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
@@ -30,6 +38,7 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomMetadataProvider
@@ -63,6 +72,8 @@ class SettingsViewModel @Inject constructor(
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val metadataRepository: MetadataRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val crossSyncRepository: CrossSyncRepository,
+    private val playlistRepository: PlaylistRepository,
     private val soulseekDownloadController: SoulseekDownloadController,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
@@ -100,6 +111,13 @@ class SettingsViewModel @Inject constructor(
     private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
+    private val _crossSyncState = MutableStateFlow<CrossSyncUiState>(CrossSyncUiState.Idle)
+    val crossSyncState: StateFlow<CrossSyncUiState> = _crossSyncState.asStateFlow()
+    val localPlaylists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
+        playlistRepository.observeCrossSyncLinks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -417,6 +435,9 @@ class SettingsViewModel @Inject constructor(
     fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }
 
+    fun setYouTubeMusicLightMetadata(enabled: Boolean) =
+        launchUpdate { settingsRepository.setYouTubeMusicLightMetadata(enabled) }
+
     fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = launchUpdate {
         settingsRepository.setYouTubeMusicAutoDownloadPlaylists(enabled)
         if (enabled) startYouTubeMusicDownloads(playlists = true, liked = false)
@@ -570,6 +591,23 @@ class SettingsViewModel @Inject constructor(
     fun setSyncThemeToAlbum(enabled: Boolean) =
         launchUpdate { settingsRepository.setSyncThemeToAlbum(enabled) }
 
+    fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
+        launchUpdate {
+            settingsRepository.setAutomaticSleepTimerEnabled(enabled)
+            if (enabled) {
+                _userMessage.value = "The sleep timer will be toggled back on every day."
+            }
+        }
+
+    fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule) =
+        launchUpdate { settingsRepository.setAutomaticSleepTimerSchedule(schedule) }
+
+    fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int) =
+        launchUpdate { settingsRepository.setAutomaticSleepTimerBedtimeMinutes(minutes) }
+
+    fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>) =
+        launchUpdate { settingsRepository.setAutomaticSleepTimerInactivityChecks(checks) }
+
     fun setCrossfadeEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setCrossfadeEnabled(enabled) }
 
@@ -591,8 +629,12 @@ class SettingsViewModel @Inject constructor(
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }
 
-    fun setCrossSyncEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setCrossSyncEnabled(enabled) }
+    fun setCrossSyncEnabled(enabled: Boolean) = launchUpdate {
+        settingsRepository.setCrossSyncEnabled(enabled)
+        if (enabled && settings.value.crossSyncProviders.isEmpty()) {
+            settingsRepository.setCrossSyncProviders(setOf(SyncProvider.YOUTUBE_MUSIC))
+        }
+    }
 
     fun setCrossSyncProviders(providers: Set<SyncProvider>) =
         launchUpdate { settingsRepository.setCrossSyncProviders(providers) }
@@ -608,6 +650,50 @@ class SettingsViewModel @Inject constructor(
 
     fun setCrossSyncMethod(method: CrossSyncMethod) =
         launchUpdate { settingsRepository.setCrossSyncMethod(method) }
+
+    fun syncNow() {
+        if (_crossSyncState.value is CrossSyncUiState.Running) return
+        viewModelScope.launch {
+            _crossSyncState.value = CrossSyncUiState.Running
+            crossSyncRepository.syncYouTubeMusic(settings.value.crossSyncStrategy)
+                .onSuccess { _crossSyncState.value = CrossSyncUiState.Complete(it) }
+                .onFailure { error ->
+                    _crossSyncState.value = CrossSyncUiState.Error(
+                        error.message ?: "Cross-sync failed.",
+                    )
+                }
+        }
+    }
+
+    fun linkPlaylists(
+        localPlaylistId: Long,
+        remotePlaylistId: String,
+        primary: CrossSyncPrimary,
+        missingTrackPolicy: CrossSyncMissingTrackPolicy,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                playlistRepository.linkYouTubeMusicPlaylist(
+                    localPlaylistId,
+                    remotePlaylistId,
+                    primary,
+                    missingTrackPolicy,
+                )
+            }.onSuccess {
+                syncNow()
+            }.onFailure { error ->
+                _crossSyncState.value = CrossSyncUiState.Error(
+                    error.message ?: "Could not link those playlists.",
+                )
+            }
+        }
+    }
+
+    fun unlinkPlaylist(localPlaylistId: Long) {
+        viewModelScope.launch {
+            playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
+        }
+    }
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }
@@ -819,6 +905,13 @@ sealed interface BackupUiState {
     data object LoadingImport : BackupUiState
     data class Export(val catalog: BackupCatalog) : BackupUiState
     data class Import(val uri: String, val preview: BackupPreview) : BackupUiState
+}
+
+sealed interface CrossSyncUiState {
+    data object Idle : CrossSyncUiState
+    data object Running : CrossSyncUiState
+    data class Complete(val report: CrossSyncReport) : CrossSyncUiState
+    data class Error(val message: String) : CrossSyncUiState
 }
 
 data class SoulseekSettingsUiState(

@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.Flow
 
 interface PlaylistRepository {
@@ -12,9 +13,49 @@ interface PlaylistRepository {
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Song>>
 
+    fun observeCrossSyncLinks(): Flow<List<CrossSyncPlaylistLink>>
+
+    fun observeCrossSyncOnlineTracks(localPlaylistId: Long): Flow<List<RemoteTrack>>
+
+    suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink>
+
+    suspend fun linkYouTubeMusicPlaylist(
+        localPlaylistId: Long,
+        remotePlaylistId: String,
+        primary: CrossSyncPrimary,
+        missingTrackPolicy: CrossSyncMissingTrackPolicy,
+    )
+
+    suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long)
+
+    suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long)
+
+    suspend fun recordYouTubeMusicRemoteItems(
+        remotePlaylistId: String,
+        tracks: List<RemoteTrack>,
+        firstLoad: Boolean,
+        loadedAtSec: Long,
+    )
+
     suspend fun createPlaylist(name: String): Long
 
     suspend fun importPlaylist(name: String, sourceName: String, m3uContent: String): Pair<Long, PlaylistImportLog>
+
+    /** Creates or replaces the playlist previously imported from [sourceName]. */
+    suspend fun syncImportedPlaylist(
+        name: String,
+        sourceName: String,
+        m3uContent: String,
+        replaceExisting: Boolean = true,
+    ): Pair<Long, PlaylistImportLog>
+
+    suspend fun syncLinkedPlaylist(
+        playlistId: Long,
+        m3uContent: String,
+        replaceExisting: Boolean,
+        firstSync: Boolean,
+        syncedAtSec: Long,
+    ): PlaylistImportLog
 
     suspend fun renamePlaylist(playlistId: Long, name: String)
 

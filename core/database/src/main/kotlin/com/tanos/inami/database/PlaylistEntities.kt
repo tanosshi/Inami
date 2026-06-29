@@ -1,6 +1,7 @@
 package com.tanos.inami.database
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -38,6 +39,48 @@ data class PlaylistSongEntity(
     val playlistId: Long,
     val songId: Long,
     val position: Int,
+    @ColumnInfo(defaultValue = "0") val addedAtSec: Long = 0,
+)
+
+@Entity(
+    tableName = "cross_sync_playlist_links",
+    primaryKeys = ["localPlaylistId", "provider"],
+    indices = [Index(value = ["provider", "remotePlaylistId"], unique = true)],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["localPlaylistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CrossSyncPlaylistLinkEntity(
+    val localPlaylistId: Long,
+    val provider: String,
+    val remotePlaylistId: String,
+    val createdAtSec: Long,
+    val lastSyncedAtSec: Long? = null,
+    val primarySource: String,
+    val missingTrackPolicy: String,
+)
+
+@Entity(
+    tableName = "cross_sync_remote_items",
+    primaryKeys = ["provider", "remotePlaylistId", "remoteTrackId"],
+    indices = [Index(value = ["provider", "remotePlaylistId", "position"])],
+)
+data class CrossSyncRemoteItemEntity(
+    val provider: String,
+    val remotePlaylistId: String,
+    val remoteTrackId: String,
+    val position: Int,
+    val addedAtSec: Long,
+    val sourceUrl: String,
+    val title: String,
+    val artist: String?,
+    val durationMs: Long,
+    val thumbnailUrl: String?,
 )
 
 @Entity(
