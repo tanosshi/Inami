@@ -19,6 +19,7 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncPrimary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
@@ -274,54 +275,76 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.removeFromPlaylist(playlistId, songId) }
     }
 
+    private val completedInitialSyncs = MutableStateFlow<Set<Long>>(emptySet())
+
     fun observeDetail(playlistId: Long) {
         clearDetailObservers()
         _detail.value = PlaylistDetailState(playlistId = playlistId)
+
+        data class DetailStateUpdate(
+            val playlist: Playlist?,
+            val tracks: List<Song>,
+            val onlineTracks: List<RemoteTrack>,
+            val loaded: Boolean,
+            val link: CrossSyncPlaylistLink?
+        )
+
         detailPlaylistJob = viewModelScope.launch {
-            playlistRepository.observePlaylist(playlistId)
-                .catch { error ->
-                    updateDetailIfCurrent(playlistId) {
-                        it.copy(error = error.message ?: "Could not load playlist")
-                    }
-                }
-                .collect { pl ->
-                    updateDetailIfCurrent(playlistId) { it.copy(playlist = pl) }
-                }
-        }
-        detailTracksJob = viewModelScope.launch {
-            playlistRepository.observePlaylistTracks(playlistId)
-                .catch { error ->
-                    updateDetailIfCurrent(playlistId) {
-                        it.copy(error = error.message ?: "Could not load playlist tracks")
-                    }
-                }
-                .collect { tracks ->
-                    updateDetailIfCurrent(playlistId) { state ->
-                        if (state.isReordering) state else state.copy(tracks = tracks, loaded = true)
-                    }
-                }
-        }
-        detailOnlineJob = viewModelScope.launch {
             combine(
+                playlistRepository.observePlaylist(playlistId),
+                playlistRepository.observePlaylistTracks(playlistId),
                 playlistRepository.observeCrossSyncLinks(),
                 playlistRepository.observeCrossSyncOnlineTracks(playlistId),
-            ) { links, onlineTracks ->
+                completedInitialSyncs
+            ) { playlist, tracks, links, onlineTracks, completedSyncs ->
                 val link = links.firstOrNull { it.localPlaylistId == playlistId }
-                link to if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
+                val activeOnlineTracks = if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
                     onlineTracks
                 } else {
                     emptyList()
                 }
+
+                val isLinked = link != null
+                val hasSynced = link?.lastSyncedAtSec != null
+                val needsInitialSync = isLinked && !hasSynced
+                val initialSyncPending = needsInitialSync && !completedSyncs.contains(playlistId)
+
+                val loaded = !initialSyncPending
+
+                DetailStateUpdate(
+                    playlist = playlist,
+                    tracks = tracks,
+                    onlineTracks = activeOnlineTracks,
+                    loaded = loaded,
+                    link = link
+                )
             }
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {
-                        it.copy(error = error.message ?: "Could not load online entries")
+                        it.copy(error = error.message ?: "Could not load playlist details")
                     }
                 }
-                .collect { (link, onlineTracks) ->
-                    updateDetailIfCurrent(playlistId) { it.copy(onlineTracks = onlineTracks) }
-                    prefetchStreamingTracks(onlineTracks)
-                    if (link != null) refreshLinkedOnlineTracksIfNeeded(playlistId)
+                .collect { update ->
+                    updateDetailIfCurrent(playlistId) { state ->
+                        if (state.isReordering) {
+                            state.copy(
+                                playlist = update.playlist,
+                                onlineTracks = update.onlineTracks
+                            )
+                        } else {
+                            state.copy(
+                                playlist = update.playlist,
+                                tracks = update.tracks,
+                                onlineTracks = update.onlineTracks,
+                                loaded = update.loaded,
+                                error = null
+                            )
+                        }
+                    }
+                    prefetchStreamingTracks(update.onlineTracks)
+                    if (update.link != null) {
+                        refreshLinkedOnlineTracksIfNeeded(playlistId)
+                    }
                 }
         }
     }
@@ -398,10 +421,12 @@ class PlaylistViewModel @Inject constructor(
             )
             playlistRepository.markYouTubeMusicPlaylistSynced(playlistId, syncedAtSec)
             prefetchStreamingTracks(tracks)
+            completedInitialSyncs.value = completedInitialSyncs.value + playlistId
             Result.success(Unit)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            completedInitialSyncs.value = completedInitialSyncs.value + playlistId
             Result.failure(error)
         }
     }
