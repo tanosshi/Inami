@@ -122,6 +122,8 @@ class LyricsViewModelTest {
         private val loadResult: InamiResult<Lyrics> = InamiResult.Success(Lyrics.None),
     ) : LyricsRepository {
         var loadCount: Int = 0
+        override val lastSourceReport =
+            kotlinx.coroutines.flow.MutableStateFlow<com.tanos.inami.model.LyricsSourceReport?>(null)
         override fun observeLyrics(songId: Long): Flow<Lyrics> = flow
         override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> {
             loadCount++

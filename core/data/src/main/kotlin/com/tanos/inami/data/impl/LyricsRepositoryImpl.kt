@@ -7,6 +7,10 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
+import com.tanos.inami.model.LyricsSourceReport
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
@@ -36,6 +40,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
     private val localLyricsReader: LocalLyricsReader,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LyricsRepository {
+
+    private val _lastSourceReport = MutableStateFlow<LyricsSourceReport?>(null)
+    override val lastSourceReport: StateFlow<LyricsSourceReport?> = _lastSourceReport.asStateFlow()
 
     override fun observeLyrics(songId: Long): Flow<Lyrics> =
         combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
@@ -90,6 +97,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 LyricsSource.LOCAL_ONLY, LyricsSource.NONE -> null
             }
 
+            online?.attempts?.takeIf { it.isNotEmpty() }?.let { attempts ->
+                _lastSourceReport.value = LyricsSourceReport(
+                    attempts = attempts.map { it.copy(matched = it.matched && it.accuracyPercent > 60) },
+                    chosen = attempts.firstOrNull { it.matched && it.accuracyPercent > 60 }?.source,
+                )
+            }
             val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
             val selectedRaw = when {
                 onlineIsSynced -> online?.lyrics

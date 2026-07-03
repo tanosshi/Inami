@@ -114,14 +114,15 @@ class MetadataFetcher(
             } else {
                 null
             }
-            lyricsFetcher.fetch(
+            val detailed = lyricsFetcher.fetchDetailed(
                 artist = artist.trim(),
                 track = cleanTitle,
                 playbackDurationMs = playbackDurationMs,
                 normalTrackDurationMs = normalDuration,
                 onFirstResult = onFirstResult,
                 enabledOptions = enabledOptions,
-            )?.let { OnlineLyricsResult(it, normalDuration) }
+            )
+            detailed.lyrics?.let { OnlineLyricsResult(it, normalDuration, detailed.attempts) }
         }
 
     suspend fun fetch(
