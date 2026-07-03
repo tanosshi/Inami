@@ -895,7 +895,11 @@ private fun PlayerActionButton(
         Icon(
             imageVector = action.icon(state),
             contentDescription = action.displayLabel(state, lyricsShown),
-            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = when {
+                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                active -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
     }
 }
