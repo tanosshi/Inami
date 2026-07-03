@@ -29,6 +29,7 @@ data class AlbumMissingUiState(
 class AlbumMissingViewModel @Inject constructor(
     private val streamingRepository: StreamingRepository,
     private val playerController: PlayerController,
+    private val settingsRepository: com.tanos.inami.data.SettingsRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AlbumMissingUiState())
     val state: StateFlow<AlbumMissingUiState> = _state.asStateFlow()
@@ -41,6 +42,11 @@ class AlbumMissingViewModel @Inject constructor(
         loadJob?.cancel()
         loadedKey = key
         loadJob = viewModelScope.launch {
+            if (!settingsRepository.observeSettings().first().findMissingAlbumSongs) {
+                loadedKey = null
+                _state.value = AlbumMissingUiState()
+                return@launch
+            }
             _state.value = AlbumMissingUiState(isLoading = true)
             val owned = ownedTitles.mapTo(hashSetOf()) { it.catalogKey() }
             val catalogTracks = try {

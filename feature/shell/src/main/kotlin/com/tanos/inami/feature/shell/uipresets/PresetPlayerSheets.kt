@@ -124,6 +124,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.LyricsUiState
 import com.tanos.inami.feature.lyrics.LyricsViewModel
@@ -296,11 +297,16 @@ fun SpotifyPlayerSheetContent(
                     )
                 }
                 var menuOpen by remember { mutableStateOf(false) }
+                var songOptionsOpen by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Song options") },
+                            onClick = { menuOpen = false; songOptionsOpen = true },
+                        )
                         if (showLyrics) {
                             DropdownMenuItem(
                                 text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
@@ -322,6 +328,17 @@ fun SpotifyPlayerSheetContent(
                                         onStartSleepTimerEndOfTrack()
                                     }
                                 },
+                            )
+                        }
+                    }
+                    state.currentSong?.let { song ->
+                        if (songOptionsOpen) {
+                            SongActionsSheet(
+                                song = song,
+                                onDismiss = { songOptionsOpen = false },
+                                onOpenArtist = {},
+                                onOpenAlbum = {},
+                                onOpenProperties = {},
                             )
                         }
                     }

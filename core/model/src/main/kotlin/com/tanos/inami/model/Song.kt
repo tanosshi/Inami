@@ -16,6 +16,11 @@ data class Song(
     val albumGainDb: Double? = null,
     val streamSourceUrl: String? = null,
     val streamSourceBackend: StreamSource? = null,
+    val mimeType: String? = null,
+    val sizeBytes: Long = 0L,
+    val bitrate: Int? = null,
+    val sampleRate: Int? = null,
+    val discNumber: Int = 0,
 )
 
 enum class SongSource {

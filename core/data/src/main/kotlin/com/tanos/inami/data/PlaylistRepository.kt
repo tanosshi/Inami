@@ -24,6 +24,7 @@ interface PlaylistRepository {
         remotePlaylistId: String,
         primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
+        autoLinked: Boolean = false,
     )
 
     suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long)
@@ -55,9 +56,12 @@ interface PlaylistRepository {
         replaceExisting: Boolean,
         firstSync: Boolean,
         syncedAtSec: Long,
+        softDeleteRemovals: Boolean = false,
     ): PlaylistImportLog
 
     suspend fun renamePlaylist(playlistId: Long, name: String)
+
+    suspend fun setPlaylistCover(playlistId: Long, uri: String?)
 
     suspend fun deletePlaylist(playlistId: Long)
 

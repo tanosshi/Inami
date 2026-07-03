@@ -9,7 +9,14 @@ interface YouTubeMusicRepository {
 
     suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary>
     suspend fun refreshLibrary(): Result<YouTubeMusicLibrary>
-    suspend fun playlistTracks(playlistId: String): Result<List<RemoteTrack>>
+    suspend fun playlistTracks(playlistId: String, preferCache: Boolean = true): Result<List<RemoteTrack>>
+    suspend fun warmPlaylistTracksCache()
+
+    /** Tracks how long the streaming engine has been off; purges cached playlists after 12h. */
+    suspend fun onStreamingEngineState(enabled: Boolean)
+    suspend fun searchTrack(query: String): Result<RemoteTrack?>
+    suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>>
+    suspend fun removeFromPlaylist(remotePlaylistId: String, setVideoIdByVideoId: Map<String, String>): Result<Int>
     suspend fun diagnosticReport(): String
     suspend fun disconnect()
 }

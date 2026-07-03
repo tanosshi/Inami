@@ -91,6 +91,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setVolumeNormalizationStrength(strength) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
+
+    override suspend fun setPlaylistShowCovers(enabled: Boolean) =
+        store.edit { it.setPlaylistShowCovers(enabled) }
     override suspend fun setCrossSyncEnabled(enabled: Boolean) = store.edit { it.setCrossSyncEnabled(enabled) }
     override suspend fun setCrossSyncProviders(providers: Set<SyncProvider>) = store.edit { it.setCrossSyncProviders(providers) }
     override suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy) = store.edit { it.setCrossSyncStrategy(strategy) }
@@ -183,6 +186,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setShowExtraSearchInformation(enabled) }
     override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         store.edit { it.setDeezerArtistSearchEnabled(enabled) }
+
+    override suspend fun setFindMissingAlbumSongs(enabled: Boolean) =
+        store.edit { it.setFindMissingAlbumSongs(enabled) }
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
         store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }

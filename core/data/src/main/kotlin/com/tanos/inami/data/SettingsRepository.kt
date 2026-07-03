@@ -67,6 +67,8 @@ interface SettingsRepository {
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
     suspend fun setRecycleBinRetentionDays(days: Int)
+
+    suspend fun setPlaylistShowCovers(enabled: Boolean)
     suspend fun setCrossSyncEnabled(enabled: Boolean)
     suspend fun setCrossSyncProviders(providers: Set<SyncProvider>)
     suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy)
@@ -136,6 +138,8 @@ interface SettingsRepository {
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit
     suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
     suspend fun setDeezerArtistSearchEnabled(enabled: Boolean)
+
+    suspend fun setFindMissingAlbumSongs(enabled: Boolean)
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)

@@ -73,7 +73,14 @@ class ItunesLookup @Inject constructor(
         tracks.sortedWith(compareBy<CatalogTrack> { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }.thenBy { it.title })
     }
 
-    suspend fun verify(artist: String, title: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+    data class VerifiedTrack(
+        val artist: String,
+        val title: String,
+        val albumName: String? = null,
+        val artworkUrl: String? = null,
+    )
+
+    suspend fun verify(artist: String, title: String): VerifiedTrack? = withContext(Dispatchers.IO) {
         val cleanArtist = artist.trim()
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) return@withContext null
@@ -94,7 +101,15 @@ class ItunesLookup @Inject constructor(
         if (itunesTitle.isBlank() || itunesArtist.isBlank()) return@withContext null
 
         if (!sharesSignificantTokens(cleanTitle, itunesTitle)) return@withContext null
-        itunesArtist to itunesTitle
+        val artwork = first.optString("artworkUrl100").trim()
+            .takeIf { it.isNotBlank() }
+            ?.replace("100x100", "600x600")
+        VerifiedTrack(
+            artist = itunesArtist,
+            title = itunesTitle,
+            albumName = first.optString("collectionName").trim().takeIf { it.isNotBlank() },
+            artworkUrl = artwork,
+        )
     }
 
     private fun requestJson(url: String): JSONObject? {

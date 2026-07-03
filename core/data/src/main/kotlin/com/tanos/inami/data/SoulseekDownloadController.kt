@@ -154,8 +154,8 @@ class SoulseekDownloadController @Inject constructor(
         )
         Log.i(TAG, "Normalized \"${track.artist.orEmpty()}\" / \"${track.title}\" -> \"$normalizedArtist\" / \"$normalizedTitle\"")
         val verified = runCatching { itunesLookup.verify(normalizedArtist, normalizedTitle) }.getOrNull()
-        val searchArtist = verified?.first ?: normalizedArtist
-        val searchTitle = verified?.second ?: normalizedTitle
+        val searchArtist = verified?.artist ?: normalizedArtist
+        val searchTitle = verified?.title ?: normalizedTitle
         if (verified != null) {
             Log.i(TAG, "iTunes verified -> \"$searchArtist\" / \"$searchTitle\"")
         }

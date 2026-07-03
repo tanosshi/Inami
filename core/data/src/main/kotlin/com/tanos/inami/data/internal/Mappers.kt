@@ -36,6 +36,11 @@ internal fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     source = SongSource.LOCAL,
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,
+    mimeType = mimeType.takeIf { it.isNotBlank() },
+    sizeBytes = sizeBytes,
+    bitrate = bitrate,
+    sampleRate = sampleRate,
+    discNumber = discNumber ?: 0,
 )
 
 internal fun Song.toEntity(): SongEntity = SongEntity(

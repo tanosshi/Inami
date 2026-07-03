@@ -54,6 +54,30 @@ class LinkedPlaylistMembersTest {
         assertEquals(listOf(100L, 100L, 200L), later.map { it.addedAtSec })
     }
 
+    @Test
+    fun `later replace surfaces songs dropped from the remote playlist`() {
+        val removed = removedLinkedMembers(
+            existing = listOf(1L, 2L, 3L),
+            matchedSongIds = listOf(1L, 3L),
+            replaceExisting = true,
+            firstSync = false,
+        )
+
+        assertEquals(listOf(2L), removed)
+    }
+
+    @Test
+    fun `first sync and non-replacing sync never surface removals`() {
+        assertEquals(
+            emptyList<Long>(),
+            removedLinkedMembers(listOf(1L, 2L), listOf(1L), replaceExisting = true, firstSync = true),
+        )
+        assertEquals(
+            emptyList<Long>(),
+            removedLinkedMembers(listOf(1L, 2L), listOf(1L), replaceExisting = false, firstSync = false),
+        )
+    }
+
     private fun remoteItem(id: String) = CrossSyncRemoteItemEntity(
         provider = "YOUTUBE_MUSIC",
         remotePlaylistId = "PL1",

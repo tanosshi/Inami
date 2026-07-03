@@ -24,6 +24,19 @@ internal object SoulseekMatching {
     private val MULTISPACE = Regex("\\s+")
     private val TITLE_SPLIT = Regex("\\s*[|\\-–—]\\s*")
     private val TRAILING_MUSIC = Regex("\\s+music$", RegexOption.IGNORE_CASE)
+    private val ARTIST_CHANNEL_NOISE = Regex(
+        "(\\s*-\\s*Topic|\\s+VEVO|\\s+Official(\\s+Channel)?)\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TITLE_NOISE_BRACKET = Regex(
+        "[\\(\\[\\{][^)\\]\\}]*(official|video|audio|lyric|lyrics|m/?v|visualizer|color\\s*coded|hd|4k)" +
+            "[^)\\]\\}]*[\\)\\]\\}]",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TITLE_NOISE_BARE = Regex(
+        "\\s+(M/V|MV|Official\\s+(Music\\s+)?Video|Official\\s+Audio)\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun cleanForMatch(text: String): String {
         if (text.isBlank()) return ""
@@ -39,8 +52,12 @@ internal object SoulseekMatching {
     }
 
     fun normalizeArtistTitle(artist: String, title: String): Pair<String, String> {
-        var resolvedArtist = artist.trim()
+        var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
         var resolvedTitle = title.trim()
+            .let { TITLE_NOISE_BRACKET.replace(it, " ") }
+            .let { TITLE_NOISE_BARE.replace(it, " ") }
+            .let { MULTISPACE.replace(it, " ") }
+            .trim()
         val firstSeparator = TITLE_SPLIT.find(resolvedTitle)
         if (firstSeparator != null && firstSeparator.range.first > 0) {
             val before = resolvedTitle.substring(0, firstSeparator.range.first).trim()
@@ -48,6 +65,20 @@ internal object SoulseekMatching {
             if (before.isNotBlank() && after.isNotBlank()) {
                 resolvedArtist = before
                 resolvedTitle = after
+            }
+        }
+        if (resolvedArtist.isNotBlank()) {
+            val escaped = Regex.escape(resolvedArtist)
+            val withoutArtistPrefix = resolvedTitle
+                .replace(Regex("^\\s*$escaped\\s*[\\-–—|:]\\s*", RegexOption.IGNORE_CASE), "")
+                .trim()
+            if (withoutArtistPrefix.isNotBlank()) resolvedTitle = withoutArtistPrefix
+            if (
+                resolvedTitle.length > resolvedArtist.length &&
+                resolvedTitle.startsWith("$resolvedArtist ", ignoreCase = true)
+            ) {
+                val remainder = resolvedTitle.substring(resolvedArtist.length).trim()
+                if (remainder.length >= 3) resolvedTitle = remainder
             }
         }
         if (TRAILING_MUSIC.containsMatchIn(resolvedArtist)) {
@@ -59,6 +90,17 @@ internal object SoulseekMatching {
             }
         }
         return resolvedArtist to resolvedTitle
+    }
+
+    /** First artist of a multi-artist credit ("A & B", "A, B", "A feat. B"), or null when already single. */
+    fun primaryArtist(artist: String): String? {
+        val primary = artist
+            .split('&', ',', ';', '+')
+            .first()
+            .split(Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s+", RegexOption.IGNORE_CASE))
+            .first()
+            .trim()
+        return primary.takeIf { it.isNotBlank() && !it.equals(artist.trim(), ignoreCase = true) }
     }
 
     fun buildQuery(artist: String, title: String): String {

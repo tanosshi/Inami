@@ -7,6 +7,7 @@ data class Playlist(
     val isSmart: Boolean = false,
     val trackCount: Int = 0,
     val artworkUris: List<String> = emptyList(),
+    val customArtworkUri: String? = null,
     val importLog: PlaylistImportLog? = null,
 )
 

@@ -35,6 +35,7 @@ import com.tanos.inami.feature.shell.screens.DetailPlaceholder
 import com.tanos.inami.feature.shell.screens.FavouritesScreen
 import com.tanos.inami.feature.shell.screens.FoldersScreen
 import com.tanos.inami.feature.shell.screens.GenreDetailScreen
+import com.tanos.inami.feature.shell.screens.SongPropertiesScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
@@ -105,6 +106,9 @@ fun InamiNavDisplay(
                 TracksScreen(
                     contentPadding = contentPadding,
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
+                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                 )
             }
             entry<Playlists> {
@@ -128,6 +132,23 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                 )
             }
+            entry<SongProperties> { key ->
+                SongPropertiesScreen(
+                    songId = key.songId,
+                    onNavigateUp = { backStack.removeLast() },
+                )
+            }
+            entry<OnlineSongProperties> { key ->
+                SongPropertiesScreen(
+                    songId = null,
+                    onlineTitle = key.title,
+                    onlineArtist = key.artist,
+                    onlineArtworkUrl = key.artworkUrl,
+                    onlineSourceUrl = key.sourceUrl,
+                    onlineDurationMs = key.durationMs,
+                    onNavigateUp = { backStack.removeLast() },
+                )
+            }
             entry<Favourites> { FavouritesScreen(contentPadding = contentPadding) }
 
             entry<Albums> {
@@ -142,6 +163,8 @@ fun InamiNavDisplay(
                     key = key,
                     contentPadding = contentPadding,
                     onNavigateUp = { backStack.removeLast() },
+                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                 )
             }
 
@@ -158,6 +181,8 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onNavigateUp = { backStack.removeLast() },
                     onOpenOnlineSongs = backStack::add,
+                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                 )
             }
             entry<ArtistOnlineSongs> { key ->
@@ -169,7 +194,25 @@ fun InamiNavDisplay(
             }
 
             entry<PlaylistDetail> { key ->
-                PlaylistDetailScreen(key, onNavigateUp = { backStack.removeLast() })
+                PlaylistDetailScreen(
+                    key = key,
+                    onNavigateUp = { backStack.removeLast() },
+                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                    onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
+                    onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
+                    onOpenOnlineSongProperties = { track ->
+                        backStack.add(
+                            OnlineSongProperties(
+                                title = track.title,
+                                artist = track.artist,
+                                artworkUrl = track.thumbnailUrl,
+                                sourceUrl = track.sourceUrl,
+                                durationMs = track.durationMs,
+                            ),
+                        )
+                    },
+                )
             }
             entry<TagEditor> { key ->
                 TagEditorScreen(key, onNavigateUp = { backStack.removeLast() })

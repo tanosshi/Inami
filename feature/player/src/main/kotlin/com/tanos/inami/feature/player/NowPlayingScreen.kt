@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -493,9 +494,21 @@ fun NowPlayingScreen(
                         },
                         label = "bottomPrefLyric",
                     ) { lyric ->
+                        // Long one-liners shrink a little so they stay readable, easing
+                        // smoothly between sizes as the line changes.
+                        val lyricScale by animateFloatAsState(
+                            targetValue = if (lyric.length > 40) {
+                                (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
+                            } else {
+                                1f
+                            },
+                            animationSpec = tween(durationMillis = 220),
+                            label = "bottomPrefLyricScale",
+                        )
                         Text(
                             text = lyric,
                             style = MaterialTheme.typography.titleMedium,
+                            fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }

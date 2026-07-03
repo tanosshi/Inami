@@ -90,6 +90,21 @@ class PlayerControllerImpl @Inject constructor(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             _state.value = _state.value.copy(playbackError = null)
+            if (mediaItem != null && MediaItemMapper.isPendingStream(mediaItem)) {
+                // Skipped onto a not-yet-resolved online track: never let the player
+                // parse the placeholder watch-page URI — stop, resolve, then swap it in.
+                controller?.let { c ->
+                    pendingStreamMediaId = mediaItem.mediaId
+                    c.stop()
+                    c.playWhenReady = true
+                    resolveStreamItem(
+                        index = c.currentMediaItemIndex,
+                        item = mediaItem,
+                        positionMs = 0L,
+                        playAfter = true,
+                    )
+                }
+            }
         }
 
     }
@@ -152,6 +167,20 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun playNext(spec: MediaItemSpec) {
+        ensureConnected { c ->
+            val item = MediaItemMapper.fromSpec(spec)
+            if (c.mediaItemCount == 0) {
+                c.setMediaItems(listOf(item), 0, 0L)
+                c.prepare()
+                c.play()
+            } else {
+                val insertAt = (c.currentMediaItemIndex + 1).coerceIn(0, c.mediaItemCount)
+                c.addMediaItem(insertAt, item)
+            }
+        }
+    }
+
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
         val queue = items.map { it.toPendingSong() }
         val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
@@ -167,6 +196,10 @@ class PlayerControllerImpl @Inject constructor(
             playbackError = null,
         )
         ensureConnected { c ->
+            // Stop first: on a prepared player, setMediaItems immediately starts
+            // loading the placeholder watch-page URI, which is not parseable media.
+            // In IDLE nothing loads until the resolved URL replaces the item.
+            c.stop()
             val mediaItems = items.map(MediaItemMapper::fromSpec)
             c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
             c.playWhenReady = true
@@ -231,12 +264,27 @@ class PlayerControllerImpl @Inject constructor(
             val index = c.currentMediaItemIndex
             val item = c.currentMediaItem ?: return@ensureConnected
             if (MediaItemMapper.sourceOf(item) != SongSource.STREAM) return@ensureConnected
-            val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return@ensureConnected
+            resolveStreamItem(
+                index = index,
+                item = item,
+                positionMs = c.currentPosition.coerceAtLeast(0L),
+                playAfter = c.playWhenReady,
+            )
+        }
+    }
+
+    private fun resolveStreamItem(
+        index: Int,
+        item: MediaItem,
+        positionMs: Long,
+        playAfter: Boolean,
+    ) {
+        if (reResolvingStream) return
+        run {
+            val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return
             val backend = MediaItemMapper.streamBackendOf(item)
                 ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() }
-                ?: return@ensureConnected
-            val positionMs = c.currentPosition.coerceAtLeast(0L)
-            val wasPlaying = c.playWhenReady
+                ?: return
             reResolvingStream = true
             scope.launch {
                 try {
@@ -252,11 +300,15 @@ class PlayerControllerImpl @Inject constructor(
                     if (resolved is InamiResult.Success) {
                         val newItem = MediaItemMapper.fromSpec(resolved.data)
                         controller?.let { ctrl ->
-                            if (index in 0 until ctrl.mediaItemCount) {
+                            if (
+                                index in 0 until ctrl.mediaItemCount &&
+                                ctrl.getMediaItemAt(index).mediaId == item.mediaId
+                            ) {
+                                if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
                                 ctrl.replaceMediaItem(index, newItem)
                                 ctrl.seekTo(index, positionMs)
                                 ctrl.prepare()
-                                if (wasPlaying) ctrl.play()
+                                if (playAfter) ctrl.play()
                             }
                         }
                     } else if (resolved is InamiResult.Error) {
@@ -335,12 +387,16 @@ class PlayerControllerImpl @Inject constructor(
         val displayedItem = displayedIndex.takeIf { it in 0 until player.mediaItemCount }
             ?.let(player::getMediaItemAt)
         val pendingId = pendingStreamMediaId
-        if (pendingId != null && displayedItem?.mediaId == pendingId && player.playbackState == Player.STATE_IDLE) {
+        if (pendingId != null && player.playbackState == Player.STATE_IDLE) {
+            // Keep the optimistic buffering state while the stream URL resolves,
+            // even if the controller hasn't applied the pending timeline yet.
+            val pendingSong = displayedItem?.takeIf { it.mediaId == pendingId }?.toSong()
+                ?: _state.value.currentSong
             val queue = if (items.isNotEmpty()) items else _state.value.queue
             _state.value = _state.value.copy(
-                currentSong = displayedItem.toSong(),
+                currentSong = pendingSong,
                 queue = queue,
-                currentIndex = displayedIndex,
+                currentIndex = if (displayedItem?.mediaId == pendingId) displayedIndex else _state.value.currentIndex,
                 isPlaying = false,
                 isBuffering = true,
                 positionMs = 0L,

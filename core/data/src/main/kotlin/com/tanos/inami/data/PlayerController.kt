@@ -9,6 +9,7 @@ interface PlayerController {
     val state: StateFlow<PlaybackState>
 
     fun setQueue(items: List<MediaItemSpec>, startIndex: Int)
+    fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun play()
     fun pause()
