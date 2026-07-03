@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
@@ -100,6 +103,8 @@ fun PlaylistsScreen(
             state = youtubeMusicDetail,
             onBack = viewModel::closeYouTubeMusicPlaylist,
             onPlay = viewModel::playYouTubeMusicTrack,
+            onPlayAll = viewModel::playYouTubeMusicAll,
+            onShuffle = viewModel::playYouTubeMusicShuffled,
             onRetry = { viewModel.openYouTubeMusicPlaylist(playlist) },
             playingVideoId = playingVideoId,
             isPlaying = playbackState.isPlaying,
@@ -150,19 +155,23 @@ fun PlaylistsScreen(
                 if (localPlaylists.isNotEmpty() || remotePlaylists.isNotEmpty()) {
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
                         items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
-                            PlaylistRow(
-                                playlist = playlist,
-                                onClick = {
-                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
-                                    else onOpenPlaylist(playlist.id)
-                                },
-                            )
+                            Box(Modifier.animateItem()) {
+                                PlaylistRow(
+                                    playlist = playlist,
+                                    onClick = {
+                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
+                                        else onOpenPlaylist(playlist.id)
+                                    },
+                                )
+                            }
                         }
                         items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
-                            YouTubeMusicPlaylistRow(
-                                playlist = playlist,
-                                onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
-                            )
+                            Box(Modifier.animateItem()) {
+                                YouTubeMusicPlaylistRow(
+                                    playlist = playlist,
+                                    onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
+                                )
+                            }
                         }
                     }
                 } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
@@ -247,6 +256,8 @@ fun YouTubeMusicPlaylistContent(
     state: YouTubeMusicPlaylistDetailState,
     onBack: () -> Unit,
     onPlay: (com.tanos.inami.model.RemoteTrack) -> Unit,
+    onPlayAll: () -> Unit = {},
+    onShuffle: () -> Unit = {},
     onRetry: () -> Unit = {},
     playingVideoId: String? = null,
     isPlaying: Boolean = false,
@@ -288,6 +299,49 @@ fun YouTubeMusicPlaylistContent(
                 modifier = Modifier.padding(padding).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
+                item("header") {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            ArtworkImage(
+                                model = playlist.thumbnailUrl,
+                                contentDescription = null,
+                                modifier = Modifier.size(96.dp),
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    playlist.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "${state.tracks.size} tracks",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (state.tracks.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.padding(top = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Button(onClick = onPlayAll) {
+                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                    Text("Play", modifier = Modifier.padding(start = 6.dp))
+                                }
+                                OutlinedButton(onClick = onShuffle) {
+                                    Icon(Icons.Filled.Shuffle, contentDescription = null)
+                                    Text("Shuffle", modifier = Modifier.padding(start = 6.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
                     ListItem(
                         modifier = Modifier.clickable { onPlay(track) },

@@ -174,6 +174,8 @@ fun SamsungPlaylistsContent(
             state = youtubeMusicDetail,
             onBack = playlistViewModel::closeYouTubeMusicPlaylist,
             onPlay = playlistViewModel::playYouTubeMusicTrack,
+            onPlayAll = playlistViewModel::playYouTubeMusicAll,
+            onShuffle = playlistViewModel::playYouTubeMusicShuffled,
             onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
             modifier = Modifier.fillMaxSize(),
         )

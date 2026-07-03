@@ -121,7 +121,6 @@ fun PlayerLookRoute(
         onPlayAnimateRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonAnimateRadius(it) },
         onPlayPlayingRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonPlayingRadiusDp(it) },
         onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
-        onFloatingCardChange = { rememberUndo(); settingsViewModel.setPlayerFloatingCard(it) },
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
         onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
@@ -150,7 +149,6 @@ private fun PlayerLookScreen(
     onPlayAnimateRadiusChange: (Boolean) -> Unit,
     onPlayPlayingRadiusChange: (Int) -> Unit,
     onOneLineLyricChange: (Boolean) -> Unit,
-    onFloatingCardChange: (Boolean) -> Unit,
     onShowSeparatorChange: (Boolean) -> Unit,
     onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onBackChange: (Boolean) -> Unit,
@@ -304,7 +302,6 @@ private fun PlayerLookScreen(
                                 valueRange = 0f..36f,
                                 steps = 35,
                             )
-                            LookSwitch("Floating draggable card", settings.playerFloatingCard, onFloatingCardChange)
                             LookSwitch("Wide play button", settings.playerPlayButtonWide, onPlayWideChange)
                             LookSwitch("Animate radius when playing", settings.playerPlayButtonAnimateRadius, onPlayAnimateRadiusChange)
                             if (settings.playerPlayButtonAnimateRadius) {

@@ -1100,6 +1100,37 @@ fun SettingsScreen(
                     }
                 }
             }
+            SwitchRow(
+                title = "Floating lyrics",
+                subtitle = "Show synced lyrics in an overlay window.",
+                checked = settings.floatingLyricsEnabled,
+                onCheckedChange = onFloatingLyricsChange,
+            )
+            if (settings.floatingLyricsEnabled) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenFloatingLyricsCustomizer() }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Customize floating lyric", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Background, font, colors, size, radius, padding, lock, line count",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             }
         }
 
@@ -1213,37 +1244,6 @@ fun SettingsScreen(
                         settings.customMetadataProviders.any { it.enabled },
                 ) {
                     Text("View")
-                }
-            }
-            SwitchRow(
-                title = "Floating lyrics",
-                subtitle = "Show synced lyrics in an overlay window.",
-                checked = settings.floatingLyricsEnabled,
-                onCheckedChange = onFloatingLyricsChange,
-            )
-            if (settings.floatingLyricsEnabled) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenFloatingLyricsCustomizer() }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Customize floating lyric", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Background, font, colors, size, radius, padding, lock, line count",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
             Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
