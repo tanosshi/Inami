@@ -88,15 +88,21 @@ fun PlaylistsScreen(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val youtubeMusicDetail by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
 
     youtubeMusicDetail.playlist?.let { playlist ->
+        val current = playbackState.currentSong
+        val playingVideoId = current?.streamSourceUrl?.substringAfter("watch?v=", "")?.substringBefore('&')
+            ?.takeIf { it.isNotBlank() }
         YouTubeMusicPlaylistContent(
             playlist = playlist,
             state = youtubeMusicDetail,
             onBack = viewModel::closeYouTubeMusicPlaylist,
             onPlay = viewModel::playYouTubeMusicTrack,
             onRetry = { viewModel.openYouTubeMusicPlaylist(playlist) },
+            playingVideoId = playingVideoId,
+            isPlaying = playbackState.isPlaying,
             contentPadding = contentPadding,
             modifier = modifier,
         )
@@ -242,12 +248,14 @@ fun YouTubeMusicPlaylistContent(
     onBack: () -> Unit,
     onPlay: (com.tanos.inami.model.RemoteTrack) -> Unit,
     onRetry: () -> Unit = {},
+    playingVideoId: String? = null,
+    isPlaying: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     Scaffold(
-        modifier = modifier.padding(top = contentPadding.calculateTopPadding()),
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -296,10 +304,12 @@ fun YouTubeMusicPlaylistContent(
                             } else Text("${index + 1}")
                         },
                         trailingContent = {
-                            if (track.sourceId in state.resolvingIds) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                            when {
+                                track.sourceId in state.resolvingIds ->
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                track.sourceId == playingVideoId ->
+                                    PlayingVisualizer(isPlaying = isPlaying)
+                                else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
                             }
                         },
                     )
