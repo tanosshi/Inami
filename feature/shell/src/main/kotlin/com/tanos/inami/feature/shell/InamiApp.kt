@@ -66,10 +66,11 @@ fun InamiAppContent(
 
     InamiTheme(settings = themedSettings) {
         SmoothThemeTransition(
-            transitionKey = Triple(
+            transitionKey = listOf(
                 themedSettings.themeMode,
                 themedSettings.amoledDark,
-                themedSettings.customSeedColor,
+                themedSettings.themePresetId,
+                themedSettings.useDynamicColor,
             ),
         ) {
             InamiShell(
@@ -90,38 +91,46 @@ private fun SmoothThemeTransition(
 ) {
     val currentSurface = androidx.compose.material3.MaterialTheme.colorScheme.surface
     var previousSurface by remember { mutableStateOf(currentSurface) }
+    var previousKey by remember { mutableStateOf(transitionKey) }
     var overlayColor by remember { mutableStateOf(Color.Transparent) }
     var initialized by remember { mutableStateOf(false) }
     val overlayAlpha = remember { Animatable(0f) }
-    val themeChangedThisFrame = initialized && previousSurface != currentSurface
+    // Only a discrete theme switch (mode / amoled / preset / dynamic colour) crossfades.
+    // Album-cover sync drifts the surface on every song, which must never flash.
+    val discreteChange = initialized && previousKey != transitionKey
+    val themeChangedThisFrame = discreteChange && previousSurface != currentSurface
     val visibleOverlayColor = if (themeChangedThisFrame) previousSurface else overlayColor
 
     LaunchedEffect(transitionKey, currentSurface) {
         if (!initialized) {
             initialized = true
             previousSurface = currentSurface
+            previousKey = transitionKey
             return@LaunchedEffect
         }
-        if (previousSurface == currentSurface) return@LaunchedEffect
-
-        overlayColor = previousSurface
+        if (previousKey != transitionKey && previousSurface != currentSurface) {
+            overlayColor = previousSurface
+            overlayAlpha.snapTo(0.86f)
+            overlayAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            )
+        }
         previousSurface = currentSurface
-        overlayAlpha.snapTo(0.86f)
-        overlayAlpha.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
-        )
+        previousKey = transitionKey
     }
 
     Box(Modifier.fillMaxSize()) {
         content()
-        Box(
-            Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    alpha = if (themeChangedThisFrame) 0.86f else overlayAlpha.value
-                }
-                .background(visibleOverlayColor),
-        )
+        if (themeChangedThisFrame || overlayAlpha.value > 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = if (themeChangedThisFrame) 0.86f else overlayAlpha.value
+                    }
+                    .background(visibleOverlayColor),
+            )
+        }
     }
 }
