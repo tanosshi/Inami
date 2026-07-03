@@ -7,6 +7,7 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
+import kotlinx.coroutines.flow.combine
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
@@ -37,7 +38,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
 ) : LyricsRepository {
 
     override fun observeLyrics(songId: Long): Flow<Lyrics> =
-        dao.observe(songId).map { LrcParser.parse(it?.lyrics) }
+        combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
+            LrcParser.parse(entity?.lyrics, process = settings.processLyrics)
+        }
 
     override suspend fun load(
         songId: Long,

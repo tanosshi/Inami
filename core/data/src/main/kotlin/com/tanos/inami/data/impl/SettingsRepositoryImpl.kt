@@ -189,6 +189,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setFindMissingAlbumSongs(enabled: Boolean) =
         store.edit { it.setFindMissingAlbumSongs(enabled) }
+
+    override suspend fun setProcessLyrics(enabled: Boolean) =
+        store.edit { it.setProcessLyrics(enabled) }
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
         store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }
