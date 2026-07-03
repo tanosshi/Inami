@@ -780,10 +780,7 @@ fun YtmLibraryContent(
             YouTubeMusicPlaylistRow(
                 playlist = playlist,
                 onClick = {
-                    playlistViewModel.openYouTubeMusicPlaylistAsLocalDetail(
-                        playlist = playlist,
-                        onOpenPlaylist = onOpenPlaylist,
-                    )
+                    playlistViewModel.openYouTubeMusicPlaylist(playlist)
                 },
             )
         }

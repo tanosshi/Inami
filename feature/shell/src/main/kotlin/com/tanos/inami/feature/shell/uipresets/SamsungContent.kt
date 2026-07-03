@@ -245,10 +245,7 @@ fun SamsungPlaylistsContent(
                     trackCount = playlist.trackCount ?: 0,
                     artworkUris = listOfNotNull(playlist.thumbnailUrl),
                     onClick = {
-                        playlistViewModel.openYouTubeMusicPlaylistAsLocalDetail(
-                            playlist = playlist,
-                            onOpenPlaylist = onOpenPlaylist,
-                        )
+                        playlistViewModel.openYouTubeMusicPlaylist(playlist)
                     },
                 )
             }
