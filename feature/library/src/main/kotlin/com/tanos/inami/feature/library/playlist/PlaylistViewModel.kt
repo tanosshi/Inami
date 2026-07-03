@@ -158,6 +158,18 @@ class PlaylistViewModel @Inject constructor(
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState()
     }
 
+    fun playYouTubeMusicAll() {
+        val first = _youtubeMusicDetail.value.tracks.firstOrNull() ?: return
+        playerController.setShuffleEnabled(false)
+        playYouTubeMusicTrack(first)
+    }
+
+    fun playYouTubeMusicShuffled() {
+        val first = _youtubeMusicDetail.value.tracks.randomOrNull() ?: return
+        playerController.setShuffleEnabled(true)
+        playYouTubeMusicTrack(first)
+    }
+
     fun playYouTubeMusicTrack(track: RemoteTrack) {
         if (track.sourceId in _youtubeMusicDetail.value.resolvingIds) return
         viewModelScope.launch {

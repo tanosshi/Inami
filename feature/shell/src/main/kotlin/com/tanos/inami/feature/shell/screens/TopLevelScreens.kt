@@ -932,7 +932,10 @@ private fun ArtistHero(
     val librarySongs = remember(songs, favoriteSongIds) {
         songs.filter { it.id in favoriteSongIds }
     }
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+    ) {
         item {
             Box(modifier = Modifier.fillMaxWidth().height(360.dp)) {
                 ArtworkImage(
@@ -960,7 +963,7 @@ private fun ArtistHero(
                 if (onNavigateUp != null) {
                     IconButton(
                         onClick = onNavigateUp,
-                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
