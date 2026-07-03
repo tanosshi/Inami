@@ -122,6 +122,13 @@ fun keyId(key: NavKey): String = when (key) {
     is ArtistDetail -> "artist:${key.artistId}"
     is ArtistOnlineSongs -> "artistOnline:${android.net.Uri.encode(key.artistName)}"
     is PlaylistDetail -> "playlist:${key.id}"
+    is OnlinePlaylistDetail -> "ytmPlaylist:${android.net.Uri.encode(key.playlistId)}|" +
+        "${android.net.Uri.encode(key.title)}|${android.net.Uri.encode(key.thumbnailUrl ?: "")}|${key.trackCount ?: ""}"
+    is SongProperties -> "songProps:${key.songId}"
+    is GenreDetail -> "genre:${key.genreId}:${android.net.Uri.encode(key.genreName)}"
+    PlayerPresets -> "playerPresets"
+    PlayerLook -> "playerLook"
+    ProgressBarStyles -> "progressStyles"
     is TagEditor -> "tagEditor:${key.songId}"
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
     MostPlayed -> "mostPlayed"
@@ -148,6 +155,34 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("artist:") -> ArtistDetail(id.removePrefix("artist:"))
     id.startsWith("artistOnline:") -> ArtistOnlineSongs(android.net.Uri.decode(id.removePrefix("artistOnline:")))
     id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
+    id.startsWith("ytmPlaylist:") -> {
+        val parts = id.removePrefix("ytmPlaylist:").split("|")
+        if (parts.size >= 2) {
+            OnlinePlaylistDetail(
+                playlistId = android.net.Uri.decode(parts[0]),
+                title = android.net.Uri.decode(parts[1]),
+                thumbnailUrl = parts.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let(android.net.Uri::decode),
+                trackCount = parts.getOrNull(3)?.toIntOrNull(),
+            )
+        } else {
+            null
+        }
+    }
+    id.startsWith("songProps:") -> id.removePrefix("songProps:").toLongOrNull()?.let(::SongProperties)
+    id.startsWith("genre:") -> {
+        val rest = id.removePrefix("genre:")
+        val sep = rest.indexOf(':')
+        if (sep > 0) {
+            rest.substring(0, sep).toLongOrNull()?.let { gid ->
+                GenreDetail(gid, android.net.Uri.decode(rest.substring(sep + 1)))
+            }
+        } else {
+            null
+        }
+    }
+    id == "playerPresets" -> PlayerPresets
+    id == "playerLook" -> PlayerLook
+    id == "progressStyles" -> ProgressBarStyles
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id.startsWith("smartEditor:") ->
         SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())

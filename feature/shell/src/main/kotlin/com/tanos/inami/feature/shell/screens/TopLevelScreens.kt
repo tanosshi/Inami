@@ -94,6 +94,8 @@ import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.nav.AlbumDetail
+import com.tanos.inami.feature.shell.nav.SongProperties
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
@@ -250,12 +252,18 @@ fun TabPageContent(
             contentPadding = contentPadding,
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             miniPlayerActive = miniPlayerActive,
+            onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+            onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+            onOpenProperties = { id -> backStack.add(SongProperties(id)) },
         )
         Albums -> AlbumsScreen(onOpen = backStack::add, contentPadding = contentPadding)
         Artists -> ArtistsScreen(onOpen = backStack::add, contentPadding = contentPadding)
         Playlists -> PlaylistsScreen(
             onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
             onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+            onOpenOnlinePlaylist = { pl ->
+                backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
+            },
             contentPadding = contentPadding,
         )
         Folders -> FoldersScreen(contentPadding = contentPadding)
@@ -274,12 +282,14 @@ fun PlaylistsScreen(
     onOpenSmartPlaylist: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
 ) {
     LibraryPlaylistsScreen(
         onOpenPlaylist = onOpenPlaylist,
         onOpenSmartPlaylist = onOpenSmartPlaylist,
         modifier = modifier,
         contentPadding = contentPadding,
+        onOpenOnlinePlaylist = onOpenOnlinePlaylist,
     )
 }
 

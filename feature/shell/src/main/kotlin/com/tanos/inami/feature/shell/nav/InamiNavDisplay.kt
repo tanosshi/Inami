@@ -19,6 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.entry
 import androidx.navigation3.runtime.entryProvider
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
@@ -115,6 +118,38 @@ fun InamiNavDisplay(
                 PlaylistsScreen(
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                    onOpenOnlinePlaylist = { pl ->
+                        backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
+                    },
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<OnlinePlaylistDetail> { key ->
+                val playlistVm: com.tanos.inami.feature.library.playlist.PlaylistViewModel = hiltViewModel()
+                val detail by playlistVm.youtubeMusicDetail.collectAsStateWithLifecycle()
+                val playback by playlistVm.playbackState.collectAsStateWithLifecycle()
+                LaunchedEffect(key.playlistId) {
+                    playlistVm.openYouTubeMusicPlaylistById(key.playlistId, key.title, key.thumbnailUrl, key.trackCount)
+                }
+                val playingVideoId = playback.currentSong?.streamSourceUrl
+                    ?.substringAfter("watch?v=", "")?.substringBefore('&')?.takeIf { it.isNotBlank() }
+                com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent(
+                    playlist = detail.playlist ?: com.tanos.inami.model.YouTubeMusicPlaylist(
+                        id = key.playlistId,
+                        title = key.title,
+                        thumbnailUrl = key.thumbnailUrl,
+                        trackCount = key.trackCount,
+                    ),
+                    state = detail,
+                    onBack = { backStack.removeLast() },
+                    onPlay = playlistVm::playYouTubeMusicTrack,
+                    onPlayAll = playlistVm::playYouTubeMusicAll,
+                    onShuffle = playlistVm::playYouTubeMusicShuffled,
+                    onRetry = {
+                        playlistVm.openYouTubeMusicPlaylistById(key.playlistId, key.title, key.thumbnailUrl, key.trackCount)
+                    },
+                    playingVideoId = playingVideoId,
+                    isPlaying = playback.isPlaying,
                     contentPadding = contentPadding,
                 )
             }

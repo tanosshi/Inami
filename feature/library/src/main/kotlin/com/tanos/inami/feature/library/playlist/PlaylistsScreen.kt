@@ -85,6 +85,7 @@ fun PlaylistsScreen(
     onOpenSmartPlaylist: (Long) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.playlists.collectAsStateWithLifecycle()
@@ -169,7 +170,7 @@ fun PlaylistsScreen(
                             Box(Modifier.animateItem()) {
                                 YouTubeMusicPlaylistRow(
                                     playlist = playlist,
-                                    onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
+                                    onClick = { onOpenOnlinePlaylist(playlist) },
                                 )
                             }
                         }
