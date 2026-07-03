@@ -11,6 +11,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
@@ -57,6 +58,7 @@ fun PlayerScreen(
     playButtonAnimateRadius: Boolean = false,
     playButtonPlayingRadiusDp: Int = 12,
     showOneLineLyric: Boolean = true,
+    lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     viewModel: PlayerViewModel = hiltViewModel(),
@@ -94,6 +96,7 @@ fun PlayerScreen(
         playButtonAnimateRadius = playButtonAnimateRadius,
         playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
         showOneLineLyric = showOneLineLyric,
+        lyricsLook = lyricsLook,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
         onPlayPause = viewModel::playPause,
@@ -168,6 +171,7 @@ internal fun PlayerScreenContent(
     playButtonAnimateRadius: Boolean = false,
     playButtonPlayingRadiusDp: Int = 12,
     showOneLineLyric: Boolean = true,
+    lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
@@ -216,6 +220,7 @@ internal fun PlayerScreenContent(
         playButtonAnimateRadius = playButtonAnimateRadius,
         playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
         showOneLineLyric = showOneLineLyric,
+        lyricsLook = lyricsLook,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
         lyricsAvailable = lyricsAvailable,

@@ -315,6 +315,7 @@ fun InamiShell(
                 playButtonAnimateRadius = settings.playerPlayButtonAnimateRadius,
                 playButtonPlayingRadiusDp = settings.playerPlayButtonPlayingRadiusDp,
                 showOneLineLyric = settings.playerShowOneLineLyric,
+                lyricsLook = settings.lyricsLook,
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),

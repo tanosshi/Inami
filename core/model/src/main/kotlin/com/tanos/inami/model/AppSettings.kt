@@ -93,6 +93,7 @@ data class AppSettings(
     val playerPlayButtonAnimateRadius: Boolean = false,
     val playerPlayButtonPlayingRadiusDp: Int = 12,
     val playerShowOneLineLyric: Boolean = true,
+    val lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
@@ -252,6 +253,14 @@ enum class ProgressBarStyle {
 enum class DefaultPlayerLayout {
     CLASSIC,
     BOTTOM_PREF,
+}
+
+@Serializable
+enum class LyricsLook(val label: String) {
+    DEFAULT("Default"),
+    FADED("Faded"),
+    FULLSCREEN("Fullscreen"),
+    CIRCLE("Circle"),
 }
 
 @Serializable

@@ -19,6 +19,7 @@ import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
@@ -120,6 +121,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setFloatingLyricsNoBackground(value: Boolean) = store.edit { it.setFloatingLyricsNoBackground(value) }
     override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = store.edit { it.setFloatingLyricsAutoContrast(value) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
+    override suspend fun setLyricsLook(look: LyricsLook) = store.edit { it.setLyricsLook(look) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }
     override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = store.edit { it.setPlayerTopSleep(enabled) }

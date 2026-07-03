@@ -25,7 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,6 +40,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsLook
+import kotlin.math.abs
 
 
 @Composable
@@ -47,11 +54,13 @@ fun EmbeddedLyricsContent(
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     accentColor: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+    look: LyricsLook = LyricsLook.DEFAULT,
 ) {
+    val bleed = look == LyricsLook.FADED || look == LyricsLook.FULLSCREEN
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
+        shape = RoundedCornerShape(if (bleed) 0.dp else 16.dp),
+        color = if (bleed) Color.Transparent else containerColor,
     ) {
         when (val lyrics = state.lyrics) {
             is Lyrics.Synced -> SyncedPanel(
@@ -60,6 +69,7 @@ fun EmbeddedLyricsContent(
                 textColor = textColor,
                 accentColor = accentColor,
                 onSeek = onSeek,
+                look = look,
             )
 
             is Lyrics.Plain -> Column(
@@ -121,6 +131,24 @@ fun rememberLyricsAvailable(
     }
 }
 
+private fun Modifier.verticalFade(fade: androidx.compose.ui.unit.Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fpx = fade.toPx()
+        drawRect(
+            brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fpx),
+            blendMode = BlendMode.DstIn,
+        )
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to Color.Black, 1f to Color.Transparent,
+                startY = size.height - fpx, endY = size.height,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
 @Composable
 private fun SyncedPanel(
     lines: List<Pair<Long, String>>,
@@ -128,6 +156,7 @@ private fun SyncedPanel(
     textColor: Color,
     accentColor: Color,
     onSeek: (Long) -> Unit,
+    look: LyricsLook = LyricsLook.DEFAULT,
 ) {
     val listState = rememberLazyListState()
     val activeIndex = remember(lines, positionMs) {
@@ -136,21 +165,39 @@ private fun SyncedPanel(
     LaunchedEffect(activeIndex) {
         listState.animateScrollToItem(activeIndex.coerceAtLeast(0), scrollOffset = -240)
     }
+    val bleed = look == LyricsLook.FADED || look == LyricsLook.FULLSCREEN
+    val listModifier = Modifier
+        .fillMaxSize()
+        .then(if (bleed) Modifier.verticalFade(96.dp) else Modifier)
+        .padding(horizontal = 20.dp)
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = listModifier,
+        contentPadding = PaddingValues(top = if (bleed) 0.dp else 24.dp, bottom = if (bleed) 140.dp else 24.dp),
+        verticalArrangement = Arrangement.spacedBy(if (look == LyricsLook.CIRCLE) 14.dp else 10.dp),
     ) {
         itemsIndexed(lines) { index, (startMs, text) ->
             val isActive = index == activeIndex
+            val lineModifier = when (look) {
+                LyricsLook.CIRCLE -> {
+                    val dist = (index - activeIndex).toFloat()
+                    Modifier.graphicsLayer {
+                        rotationX = (dist * 9f).coerceIn(-40f, 40f)
+                        cameraDistance = 14f * density
+                        alpha = (1f - abs(dist) * 0.14f).coerceIn(0.3f, 1f)
+                    }
+                }
+                else -> Modifier
+            }
             Text(
                 text = text.ifBlank { "♪" },
-                style = MaterialTheme.typography.headlineSmall,
+                style = if (bleed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                 color = if (isActive) textColor else textColor.copy(alpha = 0.45f),
+                textAlign = if (bleed) TextAlign.Center else TextAlign.Start,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(lineModifier)
                     .clickable { onSeek(startMs) }
                     .padding(vertical = 6.dp),
             )
