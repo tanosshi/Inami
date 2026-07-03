@@ -891,7 +891,6 @@ fun SettingsScreen(
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
 ) {
-    var showAnimationMenu by remember { mutableStateOf(false) }
     var showLayoutMenu by remember { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
     var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
@@ -987,9 +986,6 @@ fun SettingsScreen(
 
         settingsSection("Appearance") {
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
-            OutlinedButton(onClick = { showAnimationMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Animation speeds")
-            }
             OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
                 Text("Progress bar style")
             }
@@ -1116,7 +1112,36 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = onOpenPlayerLook) { Text("Change") }
             }
-            TextButton(onClick = onOpenPlayerPresets) { Text("Start from a preset") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Select preset", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Start from a ready-made player layout and tweak it from there.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onOpenPlayerPresets) { Text("Presets") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Customize how lyrics appear in the player and the floating overlay.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = {}) { Text("Change") }
+            }
         }
 
         settingsSection("Library") {
@@ -1697,21 +1722,6 @@ fun SettingsScreen(
             }
         }
     }
-        if (showAnimationMenu) {
-            AlertDialog(
-                onDismissRequest = { showAnimationMenu = false },
-                title = { Text("Animation speeds") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Default and Samsung Music", style = MaterialTheme.typography.titleSmall)
-                        AnimationSpeedSelector(settings.animationSpeed, onAnimationSpeedChange)
-                        Text("Spotify and YouTube Music", style = MaterialTheme.typography.titleSmall)
-                        AnimationSpeedSelector(settings.vendorAnimationSpeed, onVendorAnimationSpeedChange)
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showAnimationMenu = false }) { Text("Done") } },
-            )
-        }
         if (showLayoutMenu) {
             AlertDialog(
                 onDismissRequest = { showLayoutMenu = false },
