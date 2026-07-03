@@ -81,6 +81,10 @@ class PlayerViewModel @Inject constructor(
 
     fun playQueueIndex(index: Int) = playerController.seekToIndex(index)
 
+    fun moveQueueItem(from: Int, to: Int) = playerController.moveQueueItem(from, to)
+
+    fun removeQueueItem(index: Int) = playerController.removeQueueItem(index)
+
 
     fun cycleRepeatMode() {
         val next = when (playerController.state.value.repeatMode) {

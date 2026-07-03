@@ -65,6 +65,7 @@ fun PlayerScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
 
     PlayerScreenContent(
         uiState = uiState,
@@ -111,7 +112,7 @@ fun PlayerScreen(
         onExtend = viewModel::extendSleepTimer,
         onCancelSleepTimer = viewModel::cancelSleepTimer,
         onNavigateUp = onNavigateUp,
-        onOpenQueue = onOpenQueue,
+        onOpenQueue = { showQueueSheet = true },
         onOpenLyrics = onOpenLyrics,
         onOpenSongOptions = onOpenSongOptions,
         progressBarStyle = progressBarStyle,
@@ -119,6 +120,16 @@ fun PlayerScreen(
         fluidProgressEnabled = fluidProgressEnabled,
         modifier = modifier,
     )
+
+    if (showQueueSheet) {
+        QueueSheet(
+            state = uiState,
+            onDismiss = { showQueueSheet = false },
+            onPlayIndex = viewModel::playQueueIndex,
+            onMove = viewModel::moveQueueItem,
+            onRemove = viewModel::removeQueueItem,
+        )
+    }
 }
 
 @Composable

@@ -15,6 +15,8 @@ interface PlayerController {
     fun pause()
     fun seekTo(positionMs: Long)
     fun seekToIndex(index: Int)
+    fun moveQueueItem(from: Int, to: Int)
+    fun removeQueueItem(index: Int)
     fun skipToNext()
     fun skipToPrevious()
 
