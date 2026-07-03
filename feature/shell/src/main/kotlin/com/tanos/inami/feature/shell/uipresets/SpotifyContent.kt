@@ -191,10 +191,7 @@ fun SpotifyLibraryScreen(
                         artworkUri = playlist.thumbnailUrl,
                         circular = false,
                         onClick = {
-                            playlistViewModel.openYouTubeMusicPlaylistAsLocalDetail(
-                                playlist = playlist,
-                                onOpenPlaylist = onOpenPlaylist,
-                            )
+                            playlistViewModel.openYouTubeMusicPlaylist(playlist)
                         },
                     )
                 }
