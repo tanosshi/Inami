@@ -96,6 +96,13 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
     }
 
+    fun openYouTubeMusicPlaylistById(id: String, title: String, thumbnailUrl: String?, trackCount: Int?) {
+        if (_youtubeMusicDetail.value.playlist?.id == id && _youtubeMusicDetail.value.tracks.isNotEmpty()) return
+        openYouTubeMusicPlaylist(
+            YouTubeMusicPlaylist(id = id, title = title, trackCount = trackCount, thumbnailUrl = thumbnailUrl),
+        )
+    }
+
     fun openYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
         cancelPrefetches()
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)

@@ -69,6 +69,14 @@ data class ArtistOnlineSongs(
 data class PlaylistDetail(val id: Long) : NavKey
 
 @Serializable
+data class OnlinePlaylistDetail(
+    val playlistId: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val trackCount: Int? = null,
+) : NavKey
+
+@Serializable
 data class GenreDetail(val genreId: Long, val genreName: String) : NavKey
 
 @Serializable
