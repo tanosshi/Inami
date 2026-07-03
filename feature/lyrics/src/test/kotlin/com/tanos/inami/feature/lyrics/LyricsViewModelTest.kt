@@ -181,6 +181,7 @@ class LyricsViewModelTest {
         override suspend fun setPlayerPlayButtonAnimateRadius(enabled: Boolean) = Unit
         override suspend fun setPlayerPlayButtonPlayingRadiusDp(radius: Int) = Unit
         override suspend fun setPlayerShowOneLineLyric(enabled: Boolean) = Unit
+        override suspend fun setPlayerFloatingCard(enabled: Boolean) = Unit
         override suspend fun setPlayerQueuePosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
         override suspend fun setPlayerRepeatPosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
         override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) = Unit

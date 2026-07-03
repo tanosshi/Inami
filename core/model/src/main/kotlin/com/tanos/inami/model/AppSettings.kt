@@ -93,6 +93,7 @@ data class AppSettings(
     val playerPlayButtonAnimateRadius: Boolean = false,
     val playerPlayButtonPlayingRadiusDp: Int = 12,
     val playerShowOneLineLyric: Boolean = true,
+    val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     val samsungShrinkCoverOnPause: Boolean = true,

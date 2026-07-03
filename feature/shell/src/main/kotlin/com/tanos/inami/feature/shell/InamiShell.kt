@@ -139,6 +139,7 @@ fun InamiShell(
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var showPlayerSongOptions by remember { mutableStateOf(false) }
+    var playerCardHidden by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
@@ -280,7 +281,67 @@ fun InamiShell(
         }
     }
 
-    if (showFullPlayer) {
+    val defaultPlayerContent: @Composable (onBack: () -> Unit) -> Unit = { onBack ->
+        Box(Modifier.fillMaxSize()) {
+            PlayerScreen(
+                onNavigateUp = onBack,
+                progressBarStyle = settings.progressBarStyle,
+                defaultPlayerLayout = settings.defaultPlayerLayout,
+                fluidProgressEnabled = settings.fluidProgressEnabled,
+                commentButtonEnabled = settings.playerCommentButtonEnabled,
+                onOpenComments = { showDefaultComments = true },
+                onOpenSongOptions = { showPlayerSongOptions = true },
+                showBack = settings.playerTopShowBack,
+                showSleepTimer = settings.playerTopShowSleepTimer,
+                showLyrics = settings.playerTopShowLyrics,
+                showQueue = settings.playerTopShowQueue,
+                showShuffle = settings.playerShowShuffle,
+                showRepeat = settings.playerShowRepeat,
+                showLike = settings.playerShowLike,
+                autoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
+                topBarStyle = settings.playerTopBarStyle,
+                likePosition = settings.playerLikePosition,
+                sleepTimerPosition = settings.playerSleepTimerPosition,
+                lyricsPosition = settings.playerLyricsPosition,
+                queuePosition = settings.playerQueuePosition,
+                shufflePosition = settings.playerShufflePosition,
+                repeatPosition = settings.playerRepeatPosition,
+                commentsPosition = settings.playerCommentsPosition,
+                artworkTapShowsLyrics = settings.playerArtworkTapShowsLyrics,
+                alwaysShowLyrics = settings.playerAlwaysShowLyrics,
+                centerTrackInfo = settings.playerCenterTrackInfo,
+                playButtonCornerRadiusDp = settings.playerPlayButtonCornerRadiusDp,
+                playButtonWide = settings.playerPlayButtonWide,
+                playButtonAnimateRadius = settings.playerPlayButtonAnimateRadius,
+                playButtonPlayingRadiusDp = settings.playerPlayButtonPlayingRadiusDp,
+                showOneLineLyric = settings.playerShowOneLineLyric,
+                showSectionSeparator = settings.playerShowSectionSeparator,
+                actionOrder = settings.playerActionOrder,
+                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            )
+            val playback by playerBarViewModel.state.collectAsStateWithLifecycle()
+            playback.currentSong?.takeIf { showPlayerSongOptions }?.let { song ->
+                com.tanos.inami.feature.library.browse.SongActionsSheet(
+                    song = song,
+                    onDismiss = { showPlayerSongOptions = false },
+                    onOpenArtist = { id -> onBack(); backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> onBack(); backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> onBack(); backStack.add(SongProperties(id)) },
+                )
+            }
+        }
+    }
+
+    if (showFullPlayer && settings.uiPreset == UiPreset.DEFAULT && settings.playerFloatingCard) {
+        FloatingPlayerCard(
+            hidden = playerCardHidden,
+            onHidden = { playerCardHidden = true },
+            onReopenAfterHidden = { playerCardHidden = false },
+            expandedContent = { defaultPlayerContent { showFullPlayer = false; playerCardHidden = false } },
+            miniContent = { ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) {} },
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        )
+    } else if (showFullPlayer) {
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val playerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val sheetScope = rememberCoroutineScope()
@@ -306,56 +367,11 @@ fun InamiShell(
         ) {
             when (settings.uiPreset) {
                 UiPreset.DEFAULT -> Box(Modifier.fillMaxSize()) {
-                    PlayerScreen(
-                        onNavigateUp = closePlayer,
-                        progressBarStyle = settings.progressBarStyle,
-                        defaultPlayerLayout = settings.defaultPlayerLayout,
-                        fluidProgressEnabled = settings.fluidProgressEnabled,
-                        commentButtonEnabled = settings.playerCommentButtonEnabled,
-                        onOpenComments = { showDefaultComments = true },
-                        onOpenSongOptions = { showPlayerSongOptions = true },
-                        showBack = settings.playerTopShowBack,
-                        showSleepTimer = settings.playerTopShowSleepTimer,
-                        showLyrics = settings.playerTopShowLyrics,
-                        showQueue = settings.playerTopShowQueue,
-                        showShuffle = settings.playerShowShuffle,
-                        showRepeat = settings.playerShowRepeat,
-                        showLike = settings.playerShowLike,
-                        autoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
-                        topBarStyle = settings.playerTopBarStyle,
-                        likePosition = settings.playerLikePosition,
-                        sleepTimerPosition = settings.playerSleepTimerPosition,
-                        lyricsPosition = settings.playerLyricsPosition,
-                        queuePosition = settings.playerQueuePosition,
-                        shufflePosition = settings.playerShufflePosition,
-                        repeatPosition = settings.playerRepeatPosition,
-                        commentsPosition = settings.playerCommentsPosition,
-                        artworkTapShowsLyrics = settings.playerArtworkTapShowsLyrics,
-                        alwaysShowLyrics = settings.playerAlwaysShowLyrics,
-                        centerTrackInfo = settings.playerCenterTrackInfo,
-                        playButtonCornerRadiusDp = settings.playerPlayButtonCornerRadiusDp,
-                        playButtonWide = settings.playerPlayButtonWide,
-                        playButtonAnimateRadius = settings.playerPlayButtonAnimateRadius,
-                        playButtonPlayingRadiusDp = settings.playerPlayButtonPlayingRadiusDp,
-                        showOneLineLyric = settings.playerShowOneLineLyric,
-                        showSectionSeparator = settings.playerShowSectionSeparator,
-                        actionOrder = settings.playerActionOrder,
-                        modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                    )
+                    defaultPlayerContent(closePlayer)
                     PlayerSheetPill(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
-                    val playback by playerBarViewModel.state.collectAsStateWithLifecycle()
-                    playback.currentSong?.takeIf { showPlayerSongOptions }?.let { song ->
-                        com.tanos.inami.feature.library.browse.SongActionsSheet(
-                            song = song,
-                            onDismiss = { showPlayerSongOptions = false },
-                            onOpenArtist = { id -> closePlayer(); backStack.add(ArtistDetail(id.toString())) },
-                            onOpenAlbum = { id -> closePlayer(); backStack.add(AlbumDetail(id.toString())) },
-                            onOpenProperties = { id -> closePlayer(); backStack.add(SongProperties(id)) },
-                        )
-                    }
                 }
                 UiPreset.SPOTIFY -> SpotifyPlayerSheet(
                     onClose = closePlayer,

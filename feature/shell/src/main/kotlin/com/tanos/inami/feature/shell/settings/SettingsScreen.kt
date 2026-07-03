@@ -989,8 +989,15 @@ fun SettingsScreen(
             OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
                 Text("Progress bar style")
             }
+            Text("Corner radius", style = MaterialTheme.typography.titleSmall)
+            CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
+            Text("Tab indicator", style = MaterialTheme.typography.titleSmall)
+            TabIndicatorStyleSelector(
+                selected = settings.tabIndicatorStyle,
+                onSelect = onTabIndicatorStyleChange,
+            )
             OutlinedButton(onClick = { showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Corner radius and manage tabs")
+                Text("Manage tabs")
             }
         }
 
@@ -1725,20 +1732,12 @@ fun SettingsScreen(
         if (showLayoutMenu) {
             AlertDialog(
                 onDismissRequest = { showLayoutMenu = false },
-                title = { Text("Layout") },
+                title = { Text("Manage tabs") },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Corner radius", style = MaterialTheme.typography.titleSmall)
-                        CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
-                        Text("Tab indicator", style = MaterialTheme.typography.titleSmall)
-                        TabIndicatorStyleSelector(
-                            selected = settings.tabIndicatorStyle,
-                            onSelect = onTabIndicatorStyleChange,
-                        )
-                        Text("Manage tabs", style = MaterialTheme.typography.titleSmall)
                         ManageTabs(settings.enabledTabs, onEnabledTabsChange)
                     }
                 },
