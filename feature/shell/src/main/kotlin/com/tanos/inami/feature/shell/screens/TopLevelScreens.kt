@@ -570,38 +570,31 @@ fun ArtistOnlineSongsScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
             item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (state.imageUrl != null) {
-                        ArtworkImage(
-                            model = state.imageUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(140.dp),
-                            shape = CircleShape,
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(140.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(72.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+                val background = MaterialTheme.colorScheme.background
+                Box(modifier = Modifier.fillMaxWidth().height(360.dp)) {
+                    ArtworkImage(
+                        model = state.imageUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().height(360.dp),
+                        shape = RoundedCornerShape(0.dp),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to background.copy(alpha = 0.15f),
+                                    0.55f to background.copy(alpha = 0.55f),
+                                    1.0f to background,
+                                ),
+                            ),
+                        ),
+                    )
                     Text(
                         text = state.displayName ?: key.artistName,
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
                     )
                 }
             }
