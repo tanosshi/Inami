@@ -66,6 +66,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
             replaceExisting = false,
             firstSync = false,
             syncedAtSec = now,
+            softDeleteRemovals = false,
         )
     }
 }

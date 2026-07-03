@@ -17,7 +17,8 @@ internal class EmbeddedTagReader @Inject constructor(
         val needsTags = item.artist == UNKNOWN_ARTIST ||
             item.album == UNKNOWN_ALBUM ||
             item.durationMs <= 0L ||
-            item.artworkUri == null
+            item.artworkUri == null ||
+            item.bitrate == null
         if (!needsTags) return item
 
         val retriever = MediaMetadataRetriever()
@@ -35,6 +36,13 @@ internal class EmbeddedTagReader @Inject constructor(
                 ?: retriever.string(MediaMetadataRetriever.METADATA_KEY_DATE)
                     ?.take(4)?.toIntOrNull() ?: 0
             val genre = retriever.string(MediaMetadataRetriever.METADATA_KEY_GENRE)
+            val bitrate = retriever.string(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull()
+            val mimeType = retriever.string(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+            val sampleRate = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                retriever.string(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull()
+            } else {
+                null
+            }
             item.copy(
                 title = title ?: item.title,
                 artist = artist ?: item.artist,
@@ -44,6 +52,9 @@ internal class EmbeddedTagReader @Inject constructor(
                 year = if (item.year > 0) item.year else year,
                 genre = genre ?: item.genre,
                 artworkUri = item.artworkUri ?: extractEmbeddedArt(retriever, item.sourceUri),
+                bitrate = bitrate ?: item.bitrate,
+                sampleRate = sampleRate ?: item.sampleRate,
+                mimeType = mimeType ?: item.mimeType,
             )
         } catch (_: Exception) {
             item

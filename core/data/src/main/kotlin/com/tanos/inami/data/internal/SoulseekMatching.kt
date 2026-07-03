@@ -22,7 +22,7 @@ internal object SoulseekMatching {
     private val SEPARATORS = Regex("[\\-–—|:/]")
     private val NON_ALNUM = Regex("[^a-z0-9 ]+")
     private val MULTISPACE = Regex("\\s+")
-    private val TITLE_SPLIT = Regex("\\s*[|\\-–—]\\s*")
+    private val TITLE_SPLIT = Regex("\\s+[|\\-–—]\\s+")
     private val TRAILING_MUSIC = Regex("\\s+music$", RegexOption.IGNORE_CASE)
     private val ARTIST_CHANNEL_NOISE = Regex(
         "(\\s*-\\s*Topic|\\s+VEVO|\\s+Official(\\s+Channel)?)\\s*$",
