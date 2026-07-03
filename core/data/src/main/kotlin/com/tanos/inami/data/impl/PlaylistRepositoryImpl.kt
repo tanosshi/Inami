@@ -44,7 +44,13 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 ) : PlaylistRepository {
 
     override fun observePlaylists(): Flow<List<Playlist>> =
-        playlistDao.observePlaylists().flatMapLatest { entities ->
+        combine(
+            playlistDao.observePlaylists(),
+            playlistDao.observeYouTubeMusicLinks(),
+        ) { entities, links ->
+            val hidden = links.filter { it.autoLinked }.mapTo(hashSetOf()) { it.localPlaylistId }
+            entities.filterNot { it.id in hidden }
+        }.flatMapLatest { entities ->
             if (entities.isEmpty()) {
                 flowOf(emptyList())
             } else {
