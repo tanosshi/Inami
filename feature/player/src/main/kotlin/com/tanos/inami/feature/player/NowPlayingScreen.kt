@@ -82,6 +82,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
@@ -379,12 +380,10 @@ fun NowPlayingScreen(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
                         ) {
-                            Text(
-                                text = song.title,
+                            TaggedTitle(
+                                title = song.title,
                                 style = MaterialTheme.typography.headlineSmall,
                                 maxLines = 2,
-                                textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = song.artist,
@@ -534,12 +533,10 @@ fun NowPlayingScreen(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
                 ) {
-                    Text(
-                        text = song.title,
+                    TaggedTitle(
+                        title = song.title,
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 2,
-                        textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = song.artist,
