@@ -2,8 +2,13 @@ package com.tanos.inami.feature.library.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -20,6 +25,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
+import kotlinx.coroutines.flow.first
 import com.tanos.inami.data.CrossSyncPrimary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
@@ -45,12 +51,18 @@ class PlaylistViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val streamingRepository: StreamingRepository,
+    private val musicRepository: MusicRepository,
+    private val recyclingBinRepository: RecyclingBinRepository,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
 
     val playbackState = playerController.state
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
-    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
+    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> =
+        combine(youtubeMusicRepository.connection, settings) { connection, current ->
+            if (current.streamingEnabled) connection else YouTubeMusicConnection.Disconnected
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), YouTubeMusicConnection.Disconnected)
 
     val playlists: StateFlow<UiState<List<Playlist>>> =
         playlistRepository.observePlaylists()
@@ -72,6 +84,8 @@ class PlaylistViewModel @Inject constructor(
     private var detailTracksJob: Job? = null
     private var detailOnlineJob: Job? = null
     private val streamPrefetches = mutableSetOf<String>()
+    private val newPipeOnlyResolves = mutableSetOf<String>()
+    private val prefetchJobs = mutableListOf<Job>()
     private val activeResolves = mutableMapOf<String, Deferred<InamiResult<MediaItemSpec>>>()
 
     init {
@@ -83,6 +97,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun openYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
+        cancelPrefetches()
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)
         viewModelScope.launch {
             youtubeMusicRepository.playlistTracks(playlist.id)
@@ -119,6 +134,7 @@ class PlaylistViewModel @Inject constructor(
                         remotePlaylistId = playlist.id,
                         primary = CrossSyncPrimary.LOCAL,
                         missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                        autoLinked = true,
                     )
                 }
                 playlistId to firstLoad
@@ -138,23 +154,27 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun closeYouTubeMusicPlaylist() {
+        cancelPrefetches()
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState()
     }
 
     fun playYouTubeMusicTrack(track: RemoteTrack) {
+        if (track.sourceId in _youtubeMusicDetail.value.resolvingIds) return
         viewModelScope.launch {
-            val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
-            if (cached != null) {
-                playerController.setQueue(listOf(cached), 0)
-                return@launch
-            }
-
             val queueTracks = currentStreamingQueueFor(track)
             val start = queueTracks.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
             playerController.setPendingStreamQueue(
                 items = queueTracks.map { it.toPendingStreamSpec() },
                 startIndex = start,
             )
+
+            val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
+            if (cached != null) {
+                // Already resolved: swap the real URL in right away, keeping the full
+                // queue so next/previous stay available.
+                playerController.replaceCurrentIfStream(track.sourceId, cached)
+                return@launch
+            }
 
             _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                 resolvingIds = _youtubeMusicDetail.value.resolvingIds + track.sourceId,
@@ -166,7 +186,10 @@ class PlaylistViewModel @Inject constructor(
             // launchResolve deduplicates: if a prefetch is already in-flight, reuse it.
             val resolveDeferred = launchResolve(track)
 
-            val cleanedTrack = if (settings.value.youtubeMusicLightMetadata) {
+            val enricherWantsStreamData = settings.value.metadataEnricherOptions.any { option ->
+                option.name.startsWith("COVERS_") || option.name.startsWith("TAGS_")
+            }
+            val cleanedTrack = if (enricherWantsStreamData || settings.value.youtubeMusicLightMetadata) {
                 runCatching { streamingRepository.cleanTrackMetadata(track) }
                     .getOrDefault(track)
                     .let { cleaned ->
@@ -180,7 +203,11 @@ class PlaylistViewModel @Inject constructor(
                 track
             }
 
-            when (val result = resolveDeferred.await()) {
+            var awaited = resolveDeferred.await()
+            if (awaited is InamiResult.Error && newPipeOnlyResolves.remove(track.sourceId)) {
+                awaited = launchResolve(track).await()
+            }
+            when (val result = awaited) {
                 is InamiResult.Success -> {
                     // Merge cleaned metadata into the resolved spec
                     val spec = result.data.copy(
@@ -206,6 +233,80 @@ class PlaylistViewModel @Inject constructor(
             }
         }
     }
+
+    fun playSongNext(song: Song) {
+        playerController.playNext(song.toSpec())
+    }
+
+    fun playOnlineTrackNext(track: RemoteTrack) {
+        viewModelScope.launch {
+            val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
+            val spec = cached ?: (launchResolve(track).await() as? InamiResult.Success)?.data
+            if (spec != null) playerController.playNext(spec)
+        }
+    }
+
+    fun setPlaylistCover(playlistId: Long, uri: String?) {
+        viewModelScope.launch { playlistRepository.setPlaylistCover(playlistId, uri) }
+    }
+
+    fun recycleSong(songId: Long) {
+        viewModelScope.launch { recyclingBinRepository.recycle(listOf(songId)) }
+    }
+
+    fun downloadOnlineTrack(track: RemoteTrack, format: DownloadFormat) {
+        viewModelScope.launch {
+            val treeUri = settings.value.downloadTreeUri?.takeIf { it.isNotBlank() } ?: run {
+                _importState.value = PlaylistImportState.Error(
+                    "Pick a downloads folder in Settings > Downloads first.",
+                )
+                return@launch
+            }
+            runCatching {
+                downloadRepository.enqueue(
+                    DownloadRequest(
+                        track = track,
+                        format = format,
+                        destTreeUri = treeUri,
+                    ),
+                )
+            }.onFailure { error ->
+                _importState.value = PlaylistImportState.Error(
+                    error.message ?: "Could not start the download.",
+                )
+            }
+        }
+    }
+
+    fun openArtistFor(song: Song, onFound: (Long) -> Unit) {
+        viewModelScope.launch {
+            musicRepository.observeArtists().first()
+                .firstOrNull { it.name.equals(song.artist, ignoreCase = true) }
+                ?.let { onFound(it.id) }
+        }
+    }
+
+    fun openAlbumFor(song: Song, onFound: (Long) -> Unit) {
+        viewModelScope.launch {
+            musicRepository.observeAlbums().first()
+                .firstOrNull { album ->
+                    album.name.equals(song.album, ignoreCase = true) &&
+                        (album.artistName.equals(song.artist, ignoreCase = true) || song.artist.isBlank())
+                }
+                ?.let { onFound(it.id) }
+        }
+    }
+
+    private fun Song.toSpec() = MediaItemSpec(
+        id = id.toString(),
+        uri = sourceUri,
+        title = title,
+        artist = artist,
+        artworkUri = artworkUri,
+        source = source,
+        sourceUrl = streamSourceUrl,
+        sourceBackend = streamSourceBackend?.name,
+    )
 
     private fun currentStreamingQueueFor(track: RemoteTrack): List<RemoteTrack> {
         val youtubeDetailTracks = _youtubeMusicDetail.value.tracks
@@ -298,7 +399,10 @@ class PlaylistViewModel @Inject constructor(
                 completedInitialSyncs
             ) { playlist, tracks, links, onlineTracks, completedSyncs ->
                 val link = links.firstOrNull { it.localPlaylistId == playlistId }
-                val activeOnlineTracks = if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
+                val activeOnlineTracks = if (
+                    settings.value.streamingEnabled &&
+                    link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE
+                ) {
                     onlineTracks
                 } else {
                     emptyList()
@@ -410,6 +514,7 @@ class PlaylistViewModel @Inject constructor(
         remotePlaylistId: String,
         firstLoad: Boolean,
     ): Result<Unit> {
+        updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = true) }
         return try {
             val syncedAtSec = Instant.now().epochSecond
             val tracks = youtubeMusicRepository.playlistTracks(remotePlaylistId).getOrThrow()
@@ -428,6 +533,8 @@ class PlaylistViewModel @Inject constructor(
         } catch (error: Throwable) {
             completedInitialSyncs.value = completedInitialSyncs.value + playlistId
             Result.failure(error)
+        } finally {
+            updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = false) }
         }
     }
 
@@ -450,22 +557,22 @@ class PlaylistViewModel @Inject constructor(
     }
 
     private fun prefetchStreamingTracks(tracks: List<RemoteTrack>) {
-        val resolveAmount = settings.value.newPipeResolveAmount.coerceIn(1, MAX_STREAM_PREFETCH_COUNT)
+        val window = settings.value.newPipeResolveAmount.coerceIn(1, MAX_STREAM_PREFETCH_COUNT)
+        // Only ever consider the head of the playlist. Taking the window BEFORE
+        // filtering means repeated invocations can never roll through the whole
+        // playlist one batch at a time.
         val targets = tracks
-            .asSequence()
+            .take(window)
             .filterNot { track -> track.sourceId in _youtubeMusicDetail.value.resolved }
             .filter { track -> streamPrefetches.add(track.sourceId) }
-            .take(resolveAmount)
-            .toList()
         if (targets.isEmpty()) return
 
-        // Launch each prefetch independently so that re-invocations don't cancel
-        // in-progress resolves. The streamPrefetches set already prevents duplicates.
-        // launchResolve deduplicates: if the user taps a track mid-prefetch, it awaits
-        // the same Deferred instead of launching a competing request.
-        targets.forEach { track ->
-            viewModelScope.launch {
-                runCatching { launchResolve(track).await() }
+        // Resolve sequentially with the NewPipe-only path: parallel resolves and
+        // yt-dlp's Python processes saturate the CPU right as the playlist screen
+        // renders. A user tap still bypasses this queue with the full resolver set.
+        prefetchJobs += viewModelScope.launch {
+            targets.forEach { track ->
+                runCatching { launchResolve(track, newPipeOnly = true).await() }
                     .onSuccess { result ->
                         if (result is InamiResult.Success) {
                             val current = _youtubeMusicDetail.value
@@ -481,21 +588,30 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    private fun cancelPrefetches() {
+        prefetchJobs.forEach { it.cancel() }
+        prefetchJobs.clear()
+    }
+
     /**
      * Returns (or reuses) a [Deferred] that resolves the stream URL for [track].
      * If a resolve is already in-flight for this sourceId (e.g. from a prefetch),
      * the existing Deferred is returned so callers share the same network request.
      */
-    private fun launchResolve(track: RemoteTrack): Deferred<InamiResult<MediaItemSpec>> {
-        return activeResolves.getOrPut(track.sourceId) {
-            viewModelScope.async {
-                try {
+    private fun launchResolve(track: RemoteTrack, newPipeOnly: Boolean = false): Deferred<InamiResult<MediaItemSpec>> {
+        activeResolves[track.sourceId]?.let { return it }
+        if (newPipeOnly) newPipeOnlyResolves.add(track.sourceId) else newPipeOnlyResolves.remove(track.sourceId)
+        return viewModelScope.async {
+            try {
+                if (newPipeOnly) {
+                    streamingRepository.prefetchToSpec(track)
+                } else {
                     streamingRepository.resolveToSpec(track)
-                } finally {
-                    activeResolves.remove(track.sourceId)
                 }
+            } finally {
+                activeResolves.remove(track.sourceId)
             }
-        }
+        }.also { activeResolves[track.sourceId] = it }
     }
 
     private companion object {
@@ -510,6 +626,7 @@ data class PlaylistDetailState(
     val loaded: Boolean = false,
     val isReordering: Boolean = false,
     val onlineTracks: List<RemoteTrack> = emptyList(),
+    val onlineLoading: Boolean = false,
     val error: String? = null,
 )
 

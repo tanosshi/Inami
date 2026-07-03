@@ -11,6 +11,7 @@ import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
 import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.PlaylistSongEntity
+import com.tanos.inami.database.removedLinkedMembers
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.SongDao
@@ -92,6 +93,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         remotePlaylistId: String,
         primary: CrossSyncPrimary,
         missingTrackPolicy: CrossSyncMissingTrackPolicy,
+        autoLinked: Boolean,
     ) = withContext(ioDispatcher) {
         val previousRemoteId = playlistDao.youtubeMusicLinks()
             .firstOrNull { it.localPlaylistId == localPlaylistId }
@@ -104,6 +106,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 createdAtSec = Instant.now().epochSecond,
                 primarySource = primary.name,
                 missingTrackPolicy = missingTrackPolicy.name,
+                autoLinked = autoLinked,
             ),
         )
         if (previousRemoteId != null && previousRemoteId != remotePlaylistId) {
@@ -265,15 +268,30 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         replaceExisting: Boolean,
         firstSync: Boolean,
         syncedAtSec: Long,
+        softDeleteRemovals: Boolean,
     ): PlaylistImportLog = withContext(ioDispatcher) {
         val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        val matchedSongIds = matches.mapNotNull { it.song?.id }
+        val existingSongIds = if (softDeleteRemovals) {
+            playlistDao.playlistMembers(playlistId).map { it.songId }
+        } else {
+            emptyList()
+        }
         playlistDao.syncLinkedPlaylistMembers(
             playlistId = playlistId,
-            matchedSongIds = matches.mapNotNull { it.song?.id },
+            matchedSongIds = matchedSongIds,
             replaceExisting = replaceExisting,
             firstSync = firstSync,
             syncedAtSec = syncedAtSec,
         )
+        if (softDeleteRemovals) {
+            val removed = removedLinkedMembers(existingSongIds, matchedSongIds, replaceExisting, firstSync)
+            if (removed.isNotEmpty()) {
+                val stillReferenced = playlistDao.songIdsAlsoInOtherPlaylists(removed, playlistId).toHashSet()
+                val toRecycle = removed.filter { it !in stillReferenced }
+                if (toRecycle.isNotEmpty()) songDao.recycle(toRecycle, syncedAtSec)
+            }
+        }
         PlaylistImportLog(
             sourceName = "YouTube Music",
             importedAtSec = syncedAtSec,
@@ -287,6 +305,10 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 )
             },
         )
+    }
+
+    override suspend fun setPlaylistCover(playlistId: Long, uri: String?) = withContext(ioDispatcher) {
+        playlistDao.setCustomArtwork(playlistId, uri)
     }
 
     override suspend fun renamePlaylist(playlistId: Long, name: String) = withContext(ioDispatcher) {
@@ -332,6 +354,7 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
         .getOrDefault(CrossSyncPrimary.YOUTUBE_MUSIC),
     missingTrackPolicy = runCatching { CrossSyncMissingTrackPolicy.valueOf(missingTrackPolicy) }
         .getOrDefault(CrossSyncMissingTrackPolicy.SHOW_ONLINE),
+    autoLinked = autoLinked,
 )
 
 private fun PlaylistEntity.toPlaylist(
@@ -345,6 +368,7 @@ private fun PlaylistEntity.toPlaylist(
     isSmart = isSmart,
     trackCount = trackCount,
     artworkUris = artworkUris,
+    customArtworkUri = customArtworkUri,
     importLog = importLog,
 )
 
@@ -361,6 +385,11 @@ private fun SongEntity.toSong(): Song = Song(
     source = SongSource.LOCAL,
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,
+    mimeType = mimeType.takeIf { it.isNotBlank() },
+    sizeBytes = sizeBytes,
+    bitrate = bitrate,
+    sampleRate = sampleRate,
+    discNumber = discNumber ?: 0,
 )
 
 private fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistImportLog(

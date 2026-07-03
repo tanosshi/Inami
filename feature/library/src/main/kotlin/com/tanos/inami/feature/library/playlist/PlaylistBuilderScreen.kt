@@ -34,8 +34,30 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.platform.LocalContext
+import com.tanos.inami.model.DownloadFormat
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +108,11 @@ fun PlaylistBuilderScreen(
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenOnlineArtist: (String) -> Unit = {},
+    onOpenSongProperties: (Long) -> Unit = {},
+    onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -98,9 +125,11 @@ fun PlaylistBuilderScreen(
     }
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val appSettings by viewModel.settings.collectAsStateWithLifecycle()
 
     PlaylistBuilderContent(
         detail = detail,
+        showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,
         onNavigateUp = onNavigateUp,
         onSongClick = onSongClick,
@@ -113,15 +142,44 @@ fun PlaylistBuilderScreen(
             onNavigateUp()
         },
         onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
+        onRenamePlaylist = { name -> viewModel.renamePlaylist(playlistId, name) },
+        onSetCover = { uri -> viewModel.setPlaylistCover(playlistId, uri) },
+        songActions = SongSheetActions(
+            onPlaySongNext = viewModel::playSongNext,
+            onPlayOnlineNext = viewModel::playOnlineTrackNext,
+            onRecycleSong = viewModel::recycleSong,
+            onDownload = viewModel::downloadOnlineTrack,
+            onGoToArtist = { song -> viewModel.openArtistFor(song, onOpenArtist) },
+            onGoToAlbum = { song -> viewModel.openAlbumFor(song, onOpenAlbum) },
+            onGoToOnlineArtist = onOpenOnlineArtist,
+            onSongProperties = onOpenSongProperties,
+            onOnlineProperties = onOpenOnlineSongProperties,
+        ),
         playingSongId = playbackState.currentSong?.id,
         isPlaying = playbackState.isPlaying,
         modifier = modifier,
     )
 }
 
+internal data class SongSheetActions(
+    val onPlaySongNext: (Song) -> Unit,
+    val onPlayOnlineNext: (RemoteTrack) -> Unit,
+    val onRecycleSong: (Long) -> Unit,
+    val onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    val onGoToArtist: (Song) -> Unit,
+    val onGoToAlbum: (Song) -> Unit,
+    val onGoToOnlineArtist: (String) -> Unit,
+    val onSongProperties: (Long) -> Unit,
+    val onOnlineProperties: (RemoteTrack) -> Unit,
+)
+
 @Composable
 private fun PlaylistBuilderContent(
     detail: PlaylistDetailState,
+    showCovers: Boolean,
+    songActions: SongSheetActions,
+    onRenamePlaylist: (String) -> Unit,
+    onSetCover: (String?) -> Unit,
     libraryTracks: UiState<List<Song>>,
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
@@ -138,6 +196,37 @@ private fun PlaylistBuilderContent(
     var showAddMusic by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showImportLog by remember { mutableStateOf(false) }
+    var songOptions by remember { mutableStateOf<Song?>(null) }
+    var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
+    var downloadTrack by remember { mutableStateOf<RemoteTrack?>(null) }
+    var showRename by remember { mutableStateOf(false) }
+    var showCoverPicker by remember { mutableStateOf(false) }
+    var showShareOptions by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            onSetCover(uri.toString())
+        }
+        showCoverPicker = false
+    }
+    val m3uExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(buildM3u(detail.tracks, detail.onlineTracks).toByteArray())
+                }
+            }
+        }
+        showShareOptions = false
+    }
 
     Scaffold(
         modifier = modifier,
@@ -166,7 +255,9 @@ private fun PlaylistBuilderContent(
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
                 tracks = detail.tracks,
+                showCovers = showCovers,
                 onlineTracks = detail.onlineTracks,
+                onlineLoading = detail.onlineLoading,
                 onPlay = {
                     detail.tracks.firstOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
@@ -183,11 +274,177 @@ private fun PlaylistBuilderContent(
                 onRemove = onRemoveFromPlaylist,
                 onSongClick = onSongClick,
                 onOnlineTrackClick = onOnlineTrackClick,
+                onSongOptions = { songOptions = it },
+                onOnlineOptions = { onlineOptions = it },
+                onChangeCover = { showCoverPicker = true },
+                onRename = { showRename = true },
+                onShare = { showShareOptions = true },
                 playingSongId = playingSongId,
                 isPlaying = isPlaying,
                 modifier = content,
             )
         }
+    }
+
+    songOptions?.let { song ->
+        SongOptionsSheet(
+            title = song.title,
+            subtitle = song.artist.takeIf { it.isNotBlank() },
+            tertiary = song.album.takeIf { it.isNotBlank() },
+            artworkModel = song.artworkUri,
+            options = listOf(
+                SheetOption("Play", Icons.Filled.PlayArrow) { onSongClick(song.id) },
+                SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
+                SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) },
+                SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
+                SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
+                SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) },
+                SheetOption("Delete", Icons.Filled.DeleteOutline) { songActions.onRecycleSong(song.id) },
+                SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) },
+            ),
+            onDismiss = { songOptions = null },
+        )
+    }
+
+    onlineOptions?.let { track ->
+        SongOptionsSheet(
+            title = track.title,
+            subtitle = track.artist ?: "YouTube Music",
+            tertiary = null,
+            artworkModel = track.thumbnailUrl,
+            options = buildList {
+                add(SheetOption("Play", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
+                add(SheetOption("Download", Icons.Filled.Download) { downloadTrack = track })
+                add(SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
+                track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
+                }
+                add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
+                add(SheetOption("Share", Icons.Filled.Share) { shareOnlineTrack(context, track) })
+            },
+            onDismiss = { onlineOptions = null },
+        )
+    }
+
+    downloadTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { downloadTrack = null },
+            title = { Text("Download \"${track.title}\"") },
+            text = { Text("Pick the format for this download.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    songActions.onDownload(track, DownloadFormat.FLAC)
+                    downloadTrack = null
+                }) { Text("FLAC") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    songActions.onDownload(track, DownloadFormat.MP3)
+                    downloadTrack = null
+                }) { Text("MP3") }
+            },
+        )
+    }
+
+    if (showRename && detail.playlist != null) {
+        var newName by remember(detail.playlist.name) { mutableStateOf(detail.playlist.name) }
+        AlertDialog(
+            onDismissRequest = { showRename = false },
+            title = { Text("Rename playlist") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        onRenamePlaylist(newName)
+                        showRename = false
+                    },
+                ) { Text("Rename") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRename = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showCoverPicker) {
+        val coverChoices = (
+            detail.tracks.mapNotNull { it.artworkUri } +
+                detail.onlineTracks.mapNotNull { it.thumbnailUrl }
+            ).distinct().take(12)
+        AlertDialog(
+            onDismissRequest = { showCoverPicker = false },
+            title = { Text("Change cover") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (coverChoices.isNotEmpty()) {
+                        Text("Pick a song cover", style = MaterialTheme.typography.labelLarge)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(coverChoices, key = { it }) { uri ->
+                                ArtworkImage(
+                                    model = uri,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(64.dp)
+                                        .clickable {
+                                            onSetCover(uri)
+                                            showCoverPicker = false
+                                        },
+                                    shape = RoundedCornerShape(8.dp),
+                                )
+                            }
+                        }
+                    }
+                    TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                        Text("Pick an image from this device")
+                    }
+                    if (detail.playlist?.customArtworkUri != null) {
+                        TextButton(onClick = {
+                            onSetCover(null)
+                            showCoverPicker = false
+                        }) { Text("Remove custom cover") }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showCoverPicker = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showShareOptions && detail.playlist != null) {
+        AlertDialog(
+            onDismissRequest = { showShareOptions = false },
+            title = { Text("Share playlist") },
+            text = { Text("Export the playlist as an M3U file or copy every song name to the clipboard.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    m3uExporter.launch("${detail.playlist.name}.m3u")
+                }) { Text("Export M3U") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val names = (
+                        detail.tracks.map { "${it.artist} - ${it.title}" } +
+                            detail.onlineTracks.map { "${it.artist ?: "YouTube Music"} - ${it.title}" }
+                        ).joinToString("\n")
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(
+                        android.content.ClipData.newPlainText(detail.playlist.name, names),
+                    )
+                    showShareOptions = false
+                }) { Text("Copy song names") }
+            },
+        )
     }
 
     if (showAddMusic) {
@@ -255,7 +512,9 @@ private fun PlaylistBuilderContent(
 private fun PlaylistTrackList(
     playlist: Playlist,
     tracks: List<Song>,
+    showCovers: Boolean,
     onlineTracks: List<RemoteTrack>,
+    onlineLoading: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -266,6 +525,11 @@ private fun PlaylistTrackList(
     onRemove: (Long) -> Unit,
     onSongClick: (Long) -> Unit,
     onOnlineTrackClick: (RemoteTrack) -> Unit,
+    onSongOptions: (Song) -> Unit,
+    onOnlineOptions: (RemoteTrack) -> Unit,
+    onChangeCover: () -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
     playingSongId: Long?,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
@@ -283,19 +547,28 @@ private fun PlaylistTrackList(
                 onAddMusic = onAddMusic,
                 onDelete = onDelete,
                 onShowImportLog = onShowImportLog,
+                onChangeCover = onChangeCover,
+                onRename = onRename,
+                onShare = onShare,
             )
         }
         if (tracks.isEmpty() && onlineTracks.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text("This playlist is empty", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Add tracks from your library to start listening.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (onlineLoading) {
+                items(8, key = { "online_skeleton_$it" }) { index ->
+                    OnlineTrackSkeletonRow(index = index)
+                }
+            } else {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("This playlist is empty", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Add tracks from your library to start listening.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -304,11 +577,12 @@ private fun PlaylistTrackList(
             PlaylistTrackRow(
                 index = index,
                 song = song,
+                showCover = showCovers,
                 dragging = dragging,
                 isCurrent = song.id == playingSongId,
                 isPlaying = isPlaying,
                 onClick = { onSongClick(song.id) },
-                onRemove = { onRemove(song.id) },
+                onOptions = { onSongOptions(song) },
                 reorderModifier = Modifier.reorderHandle(reorderState, index),
                 modifier = Modifier
                     .offset { IntOffset(0, reorderState.offsetFor(index).roundToInt()) }
@@ -317,20 +591,13 @@ private fun PlaylistTrackList(
             )
         }
         if (onlineTracks.isNotEmpty()) {
-            itemsIndexed(onlineTracks, key = { _, track -> "online_${track.sourceId}" }) { _, track ->
-                ListItem(
-                    modifier = Modifier.clickable { onOnlineTrackClick(track) },
-                    headlineContent = { Text(track.title, maxLines = 1) },
-                    supportingContent = { Text(track.artist ?: "YouTube Music", maxLines = 1) },
-                    leadingContent = {
-                        ArtworkImage(
-                            model = track.thumbnailUrl,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(4.dp),
-                        )
-                    },
-                    trailingContent = { Icon(Icons.Filled.PlayArrow, contentDescription = "Play") },
+            itemsIndexed(onlineTracks, key = { _, track -> "online_${track.sourceId}" }) { index, track ->
+                OnlineTrackRow(
+                    index = tracks.size + index,
+                    track = track,
+                    showCover = showCovers,
+                    onClick = { onOnlineTrackClick(track) },
+                    onOptions = { onOnlineOptions(track) },
                 )
             }
         }
@@ -349,6 +616,9 @@ private fun PlaylistHeader(
     onAddMusic: () -> Unit,
     onDelete: () -> Unit,
     onShowImportLog: () -> Unit,
+    onChangeCover: () -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
 ) {
     var liked by remember { mutableStateOf(false) }
     var optionsExpanded by remember { mutableStateOf(false) }
@@ -360,7 +630,8 @@ private fun PlaylistHeader(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             ArtworkImage(
-                model = playlist.artworkUris.firstOrNull()
+                model = playlist.customArtworkUri
+                    ?: playlist.artworkUris.firstOrNull()
                     ?: tracks.firstOrNull()?.artworkUri
                     ?: onlineTracks.firstOrNull()?.thumbnailUrl,
                 contentDescription = "${playlist.name} artwork",
@@ -397,6 +668,38 @@ private fun PlaylistHeader(
                             Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
                         }
                         DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Play") },
+                                leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                                onClick = {
+                                    optionsExpanded = false
+                                    onPlay()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Change cover") },
+                                leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                onClick = {
+                                    optionsExpanded = false
+                                    onChangeCover()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = {
+                                    optionsExpanded = false
+                                    onRename()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Share") },
+                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                                onClick = {
+                                    optionsExpanded = false
+                                    onShare()
+                                },
+                            )
                             if (playlist.importLog != null) {
                                 DropdownMenuItem(
                                     text = { Text("Import logs") },
@@ -452,28 +755,40 @@ private fun PlaylistHeader(
 private fun PlaylistTrackRow(
     index: Int,
     song: Song,
+    showCover: Boolean,
     dragging: Boolean,
     isCurrent: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
-    onRemove: () -> Unit,
+    onOptions: () -> Unit,
     reorderModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(Color.Transparent)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onOptions)
             .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-            if (isCurrent) {
-                PlayingVisualizer(isPlaying = isPlaying)
-            } else {
-                Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.width(if (showCover && !isCurrent) 62.dp else 44.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            when {
+                isCurrent -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                    PlayingVisualizer(isPlaying = isPlaying)
+                }
+                showCover -> ArtworkImage(
+                    model = song.artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.size(50.dp).padding(end = 0.dp),
+                    shape = RoundedCornerShape(8.dp),
+                )
+                else -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                    Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         Column(Modifier.weight(1f)) {
@@ -494,20 +809,235 @@ private fun PlaylistTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Box {
-            IconButton(onClick = { expanded = true }, modifier = reorderModifier) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(
-                    text = { Text("Remove from playlist") },
-                    leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
-                    onClick = {
-                        expanded = false
-                        onRemove()
-                    },
+        IconButton(onClick = onOptions, modifier = reorderModifier) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+        }
+    }
+}
+
+private data class SheetOption(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val action: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongOptionsSheet(
+    title: String,
+    subtitle: String?,
+    tertiary: String?,
+    artworkModel: Any?,
+    options: List<SheetOption>,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArtworkImage(
+                    model = artworkModel,
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                    shape = RoundedCornerShape(10.dp),
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    subtitle?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    tertiary?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            options.forEach { option ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            option.action()
+                            onDismiss()
+                        }
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        option.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+private fun buildM3u(tracks: List<Song>, onlineTracks: List<RemoteTrack>): String = buildString {
+    appendLine("#EXTM3U")
+    tracks.forEach { song ->
+        appendLine("#EXTINF:${song.durationMs / 1_000},${song.artist} - ${song.title}")
+        appendLine(song.sourceUri)
+    }
+    onlineTracks.forEach { track ->
+        appendLine("#EXTINF:${track.durationMs / 1_000},${track.artist ?: ""} - ${track.title}")
+        appendLine(track.sourceUrl)
+    }
+}
+
+private fun shareSongFile(context: android.content.Context, song: Song) {
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "audio/*"
+            putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(song.sourceUri))
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, song.title))
+    }
+}
+
+private fun shareOnlineTrack(context: android.content.Context, track: RemoteTrack) {
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, "${track.title} — ${track.sourceUrl}")
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, track.title))
+    }
+}
+
+@Composable
+private fun OnlineTrackSkeletonRow(
+    index: Int,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "online skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 640, delayMillis = index * 60),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeleton alpha",
+    )
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .background(color, RoundedCornerShape(4.dp)),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier
+                    .fillMaxWidth(0.55f)
+                    .height(14.dp)
+                    .background(color, RoundedCornerShape(7.dp)),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth(0.35f)
+                    .height(11.dp)
+                    .background(color.copy(alpha = alpha * 0.7f), RoundedCornerShape(6.dp)),
+            )
+        }
+        Box(Modifier.padding(12.dp).size(20.dp).background(color, RoundedCornerShape(10.dp)))
+    }
+}
+
+@Composable
+private fun OnlineTrackRow(
+    index: Int,
+    track: RemoteTrack,
+    showCover: Boolean,
+    onClick: () -> Unit,
+    onOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onOptions)
+            .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(if (showCover) 62.dp else 44.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (showCover) {
+                ArtworkImage(
+                    model = track.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(50.dp),
+                    shape = RoundedCornerShape(8.dp),
+                )
+            } else {
+                Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                    Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = buildString {
+                    append(track.artist ?: "YouTube Music")
+                    if (track.durationMs > 0L) append(" · ${formatDuration(track.durationMs)}")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onOptions) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
         }
     }
 }
@@ -565,6 +1095,19 @@ private fun PlaylistBuilderContentPreview() {
                 tracks = sampleSongs,
             ),
             libraryTracks = UiState.Content(sampleSongs),
+            onRenamePlaylist = {},
+            onSetCover = {},
+            songActions = SongSheetActions(
+                onPlaySongNext = {},
+                onPlayOnlineNext = {},
+                onRecycleSong = {},
+                onDownload = { _, _ -> },
+                onGoToArtist = {},
+                onGoToAlbum = {},
+                onGoToOnlineArtist = {},
+                onSongProperties = {},
+                onOnlineProperties = {},
+            ),
             onNavigateUp = {},
             onSongClick = {},
             onMoveTrack = { _, _ -> },
@@ -573,6 +1116,7 @@ private fun PlaylistBuilderContentPreview() {
             onAddToPlaylist = {},
             onDeletePlaylist = {},
             onOnlineTrackClick = {},
+            showCovers = false,
             playingSongId = 1,
             isPlaying = true,
         )

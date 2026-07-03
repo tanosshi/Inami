@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +112,7 @@ fun <T> LibraryStateHost(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     title: String,
@@ -118,6 +121,7 @@ fun SongRow(
     artworkUri: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val subtitle = remember(artist, album) {
@@ -127,8 +131,13 @@ fun SongRow(
             else -> "$artist • $album"
         }
     }
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     ListItem(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier.then(clickModifier),
         headlineContent = {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },

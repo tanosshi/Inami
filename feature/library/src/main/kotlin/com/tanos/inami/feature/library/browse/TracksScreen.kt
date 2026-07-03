@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -30,24 +35,39 @@ fun TracksScreen(
     onOpenFolderPicker: () -> Unit = {},
     onShuffle: () -> Unit = {},
     miniPlayerActive: Boolean = false,
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.tracks.collectAsStateWithLifecycle()
+    var sheetSong by remember { mutableStateOf<Song?>(null) }
     TracksContent(
         state = state,
         onSongClick = onSongClick,
+        onSongOptions = { sheetSong = it },
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
         onShuffle = onShuffle,
         miniPlayerActive = miniPlayerActive,
     )
+    sheetSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { sheetSong = null },
+            onOpenArtist = onOpenArtist,
+            onOpenAlbum = onOpenAlbum,
+            onOpenProperties = onOpenProperties,
+        )
+    }
 }
 
 @Composable
 private fun TracksContent(
     state: UiState<List<Song>>,
     onSongClick: (Long) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
@@ -75,6 +95,12 @@ private fun TracksContent(
                         album = song.album,
                         artworkUri = song.artworkUri,
                         onClick = { onSongClick(song.id) },
+                        onLongClick = { onSongOptions(song) },
+                        trailing = {
+                            IconButton(onClick = { onSongOptions(song) }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Song options")
+                            }
+                        },
                     )
                 }
             }

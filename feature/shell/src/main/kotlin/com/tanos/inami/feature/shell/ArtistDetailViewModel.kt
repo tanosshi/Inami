@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -30,6 +31,7 @@ data class ArtistOnlineUiState(
     val artistScreensEnabled: Boolean = false,
     val onlineSongsEnabled: Boolean = false,
     val displayName: String? = null,
+    val imageUrl: String? = null,
     val isLoading: Boolean = false,
     val songs: List<RemoteTrack> = emptyList(),
     val resolvingIds: Set<String> = emptySet(),
@@ -47,6 +49,7 @@ class ArtistDetailViewModel @Inject constructor(
     val state: StateFlow<ArtistOnlineUiState> = _state.asStateFlow()
     private var searchJob: Job? = null
     private var canonicalNameJob: Job? = null
+    private var artistImageJob: Job? = null
     private var metadataJob: Job? = null
     private var prefetchJob: Job? = null
     private var queueJob: Job? = null
@@ -82,13 +85,25 @@ class ArtistDetailViewModel @Inject constructor(
         loadedArtist = name
         requestedLimit = normalizedLimit
         if (artistChanged) {
-            _state.update { it.copy(displayName = null, songs = emptyList()) }
+            _state.update { it.copy(displayName = null, imageUrl = null, songs = emptyList()) }
             canonicalNameJob?.cancel()
             canonicalNameJob = viewModelScope.launch {
                 val canonical = runCatching { streamingRepository.canonicalizeArtistName(name) }.getOrNull()
                 if (loadedArtist == name && !canonical.isNullOrBlank()) {
                     _state.update { it.copy(displayName = canonical) }
                 }
+            }
+            artistImageJob?.cancel()
+            artistImageJob = viewModelScope.launch {
+                runCatching {
+                    streamingRepository.searchArtists(name, limit = 3).first { it !is InamiResult.Loading }
+                }.getOrNull()
+                    ?.let { it as? InamiResult.Success }
+                    ?.data
+                    ?.firstOrNull { it.name.equals(name, ignoreCase = true) && !it.imageUrl.isNullOrBlank() }
+                    ?.let { artist ->
+                        if (loadedArtist == name) _state.update { it.copy(imageUrl = artist.imageUrl) }
+                    }
             }
         }
         searchJob?.cancel()

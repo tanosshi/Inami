@@ -22,4 +22,7 @@ interface StreamingRepository {
     suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult>
 
     suspend fun resolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec>
+
+    /** Cheap background resolve: NewPipe only, never spawns a yt-dlp process. */
+    suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec>
 }

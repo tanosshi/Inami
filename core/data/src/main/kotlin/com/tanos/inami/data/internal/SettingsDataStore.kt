@@ -120,6 +120,7 @@ internal class SettingsDataStore(
         fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
         fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
         fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
+        fun setPlaylistShowCovers(enabled: Boolean) { prefs[Keys.PLAYLIST_SHOW_COVERS] = enabled }
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
         fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
         fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
@@ -221,6 +222,9 @@ internal class SettingsDataStore(
         fun setDeezerArtistSearchEnabled(enabled: Boolean) {
             prefs[Keys.DEEZER_ARTIST_SEARCH_ENABLED] = enabled
         }
+        fun setFindMissingAlbumSongs(enabled: Boolean) {
+            prefs[Keys.FIND_MISSING_ALBUM_SONGS] = enabled
+        }
         fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
             if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
             if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
@@ -261,6 +265,7 @@ internal class SettingsDataStore(
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
         val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
+        val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
         val CROSS_SYNC_PROVIDERS = stringSetPreferencesKey("cross_sync_providers")
         val CROSS_SYNC_STRATEGY = stringPreferencesKey("cross_sync_strategy")
@@ -326,6 +331,7 @@ internal class SettingsDataStore(
         val NEWPIPE_RESOLVE_AMOUNT = androidx.datastore.preferences.core.intPreferencesKey("newpipe_resolve_amount")
         val SHOW_EXTRA_SEARCH_INFORMATION = booleanPreferencesKey("show_extra_search_information")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
+        val FIND_MISSING_ALBUM_SONGS = booleanPreferencesKey("find_missing_album_songs")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
@@ -407,6 +413,7 @@ internal class SettingsDataStore(
             volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
             volumeNormalizationStrength = enumOrDefault(this[Keys.VOLUME_NORM_STRENGTH], defaults.volumeNormalizationStrength),
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
+            playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,
             crossSyncProviders = this[Keys.CROSS_SYNC_PROVIDERS]
                 ?.mapNotNullTo(mutableSetOf()) { runCatching { SyncProvider.valueOf(it) }.getOrNull() }
@@ -505,6 +512,7 @@ internal class SettingsDataStore(
                 ?: defaults.showExtraSearchInformation,
             deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]
                 ?: defaults.deezerArtistSearchEnabled,
+            findMissingAlbumSongs = this[Keys.FIND_MISSING_ALBUM_SONGS] ?: defaults.findMissingAlbumSongs,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,

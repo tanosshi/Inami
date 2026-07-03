@@ -22,10 +22,12 @@ import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -123,13 +125,31 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             }
     }
 
-    override suspend fun playlistTracks(playlistId: String): Result<List<RemoteTrack>> =
+    override suspend fun playlistTracks(
+        playlistId: String,
+        preferCache: Boolean,
+    ): Result<List<RemoteTrack>> =
         withContext(ioDispatcher) {
             val cookies = savedCookies()
                 ?: return@withContext Result.failure(IllegalStateException("YouTube Music is not linked."))
+            val id = playlistId.removePrefix("VL")
+            if (preferCache) {
+                cachedPlaylistTracks(id)?.let { cached ->
+                    Log.d(TAG, "playlistTracks: cache hit ${cached.size} tracks for playlist=$playlistId")
+                    return@withContext Result.success(cached)
+                }
+            }
             Log.d(TAG, "playlistTracks: fetching playlist=$playlistId")
             runCatching {
-                val id = playlistId.removePrefix("VL")
+                val apiAttempt = runCatching {
+                    parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
+                }
+                apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
+                    Log.d(TAG, "playlistTracks: innertube loaded ${it.size} tracks for playlist=$playlistId")
+                    cachePlaylistTracks(id, it)
+                    return@runCatching it
+                }
+
                 when (
                     val flat = ytDlpEngine.getFlatPlaylist(
                         sourceUrl = "$BASE_URL/playlist?list=$id",
@@ -150,17 +170,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         }.distinctBy { it.sourceId }
                         if (tracks.isNotEmpty()) {
                             Log.d(TAG, "playlistTracks: yt-dlp loaded ${tracks.size} tracks for playlist=$playlistId")
+                            cachePlaylistTracks(id, tracks)
                             return@runCatching tracks
                         }
                     }
                     is YtDlpResult.Err -> Unit
-                }
-                val apiAttempt = runCatching {
-                    parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
-                }
-                apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
-                    Log.d(TAG, "playlistTracks: innertube loaded ${it.size} tracks for playlist=$playlistId")
-                    return@runCatching it
                 }
 
                 val htmlAttempt = runCatching {
@@ -171,6 +185,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 }
                 htmlAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: html loaded ${it.size} tracks for playlist=$playlistId")
+                    cachePlaylistTracks(id, it)
                     return@runCatching it
                 }
 
@@ -181,6 +196,182 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 )
             }
         }
+
+    override suspend fun warmPlaylistTracksCache() = withContext(ioDispatcher) {
+        if (savedCookies() == null) return@withContext
+        val playlists = cachedLibrary()?.playlists ?: return@withContext
+        playlists.forEach { playlist ->
+            val id = playlist.id.removePrefix("VL")
+            if (cachedPlaylistTracks(id) != null) return@forEach
+            runCatching { playlistTracks(playlist.id, preferCache = false) }
+            delay(WARM_CACHE_DELAY_MS)
+        }
+    }
+
+    override suspend fun onStreamingEngineState(enabled: Boolean) = withContext(ioDispatcher) {
+        if (enabled) {
+            preferences.edit().remove(STREAMING_DISABLED_SINCE_KEY).apply()
+            return@withContext
+        }
+        val nowSec = System.currentTimeMillis() / 1_000L
+        val disabledSince = preferences.getLong(STREAMING_DISABLED_SINCE_KEY, 0L)
+        if (disabledSince == 0L) {
+            preferences.edit().putLong(STREAMING_DISABLED_SINCE_KEY, nowSec).apply()
+            return@withContext
+        }
+        if (nowSec - disabledSince < STREAMING_DISABLED_PURGE_SEC) return@withContext
+        val editor = preferences.edit()
+        preferences.all.keys
+            .filter { it.startsWith(TRACKS_CACHE_KEY_PREFIX) }
+            .forEach { editor.remove(it) }
+        editor.remove(LIBRARY_CACHE_KEY).apply()
+        Log.d(TAG, "onStreamingEngineState: purged playlist caches after ${nowSec - disabledSince}s disabled")
+    }
+
+    private fun cachedPlaylistTracks(id: String): List<RemoteTrack>? {
+        val encoded = preferences.getString(TRACKS_CACHE_KEY_PREFIX + id, null) ?: return null
+        val cached = runCatching {
+            ytmJson.decodeFromString(CachedPlaylistTracks.serializer(), encoded)
+        }.getOrNull() ?: return null
+        val ageSec = System.currentTimeMillis() / 1_000L - cached.savedAtSec
+        if (ageSec > TRACKS_CACHE_TTL_SEC || cached.tracks.isEmpty()) return null
+        return cached.tracks.map { track ->
+            RemoteTrack(
+                sourceId = track.id,
+                sourceUrl = "$BASE_URL/watch?v=${track.id}",
+                title = track.title,
+                artist = track.artist,
+                durationMs = track.durationMs,
+                thumbnailUrl = upscaleThumbnailUrl(track.thumbnailUrl),
+                backend = StreamSource.NEWPIPE,
+            )
+        }
+    }
+
+    private fun cachePlaylistTracks(id: String, tracks: List<RemoteTrack>) {
+        runCatching {
+            val cached = CachedPlaylistTracks(
+                savedAtSec = System.currentTimeMillis() / 1_000L,
+                tracks = tracks.map { track ->
+                    CachedPlaylistTrack(
+                        id = track.sourceId,
+                        title = track.title,
+                        artist = track.artist,
+                        durationMs = track.durationMs,
+                        thumbnailUrl = track.thumbnailUrl,
+                    )
+                },
+            )
+            preferences.edit()
+                .putString(
+                    TRACKS_CACHE_KEY_PREFIX + id,
+                    ytmJson.encodeToString(CachedPlaylistTracks.serializer(), cached),
+                )
+                .apply()
+        }
+    }
+
+    override suspend fun searchTrack(query: String): Result<RemoteTrack?> = withContext(ioDispatcher) {
+        runCatching {
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            val root = postInnertube(cookies, "search", buildSearchBody(query), "innertube_search")
+            parseTracks(root).firstOrNull()
+        }
+    }
+
+    override suspend fun addToPlaylist(
+        remotePlaylistId: String,
+        videoIds: List<String>,
+    ): Result<Map<String, String>> = withContext(ioDispatcher) {
+        runCatching {
+            if (videoIds.isEmpty()) return@runCatching emptyMap()
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            val playlistId = remotePlaylistId.removePrefix("VL")
+            val root = postInnertube(
+                cookies,
+                "browse/edit_playlist",
+                buildEditPlaylistAddBody(playlistId, videoIds.distinct()),
+                "innertube_playlist_add",
+            )
+            parseSetVideoIds(root)
+        }
+    }
+
+    override suspend fun removeFromPlaylist(
+        remotePlaylistId: String,
+        setVideoIdByVideoId: Map<String, String>,
+    ): Result<Int> = withContext(ioDispatcher) {
+        runCatching {
+            if (setVideoIdByVideoId.isEmpty()) return@runCatching 0
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            val playlistId = remotePlaylistId.removePrefix("VL")
+            postInnertube(
+                cookies,
+                "browse/edit_playlist",
+                buildEditPlaylistRemoveBody(playlistId, setVideoIdByVideoId),
+                "innertube_playlist_remove",
+            )
+            setVideoIdByVideoId.size
+        }
+    }
+
+    private fun postInnertube(
+        cookies: String,
+        endpoint: String,
+        payload: JsonObject,
+        transport: String,
+    ): JsonElement {
+        val authCookie = authCookieValue(cookies)
+            ?: error("Required __Secure-3PAPISID cookie is missing")
+        val authorization = buildSapisidAuthorization(authCookie)
+        val body = buildJsonObject {
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", webRemixVersion())
+                    put("hl", "en")
+                })
+                put("user", buildJsonObject {})
+            })
+            payload.forEach { (key, value) -> put(key, value) }
+        }.toString().toRequestBody(JSON_MEDIA_TYPE)
+        val url = "$BASE_URL/youtubei/v1/$endpoint?alt=json&key=$INNERTUBE_API_KEY"
+        val request = Request.Builder()
+            .url(url)
+            .post(body)
+            .header("Cookie", cookies)
+            .header("Authorization", authorization)
+            .header("Origin", BASE_URL)
+            .header("X-Origin", BASE_URL)
+            .header("X-Goog-AuthUser", savedAuthUser())
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Content-Type", "application/json")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            persistRotatedCookies(cookies, response.headers("Set-Cookie"))
+            val responseText = response.body?.string().orEmpty()
+            val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
+            recordDiagnostic(
+                RequestDiagnostic(
+                    transport = transport,
+                    requestUrl = url.substringBefore("&key=") + "&key=<redacted>",
+                    statusCode = response.code,
+                    responseUrl = response.request.url.toString().replace(INNERTUBE_API_KEY, "<redacted>"),
+                    contentType = response.header("Content-Type").orEmpty(),
+                    responseBytes = responseText.toByteArray().size,
+                    jsonFound = parsed != null,
+                    playlistRenderers = 0,
+                    topLevelKeys = (parsed as? JsonObject)?.keys?.sorted().orEmpty(),
+                    error = if (response.isSuccessful) null else parsed?.findFirstString("message")
+                        ?: "HTTP ${response.code}",
+                ),
+            )
+            if (!response.isSuccessful) {
+                error(parsed?.findFirstString("message") ?: "YouTube Music returned HTTP ${response.code}")
+            }
+            parsed ?: error("YouTube Music returned a non-JSON response")
+        }
+    }
 
     override suspend fun disconnect() = withContext(ioDispatcher) {
         preferences.edit()
@@ -285,6 +476,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             .header("Content-Type", "application/json")
             .build()
         return client.newCall(request).execute().use { response ->
+            persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             val responseText = response.body?.string().orEmpty()
             val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
             val diagnostic = RequestDiagnostic(
@@ -347,8 +539,19 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()
         return client.newCall(request).execute().use { response ->
+            persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}.")
             response.body?.string() ?: error("YouTube Music returned an empty response.")
+        }
+    }
+
+    private fun persistRotatedCookies(requestCookies: String, setCookieHeaders: List<String>) {
+        if (setCookieHeaders.isEmpty()) return
+        runCatching {
+            val merged = mergeSetCookies(requestCookies, setCookieHeaders)
+            if (merged != requestCookies && authCookieValue(merged) != null) {
+                preferences.edit().putString(COOKIES_KEY, merged).apply()
+            }
         }
     }
 
@@ -406,6 +609,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val COOKIES_KEY = "cookies"
         const val AUTH_USER_KEY = "auth_user"
         const val LIBRARY_CACHE_KEY = "library_cache_v1"
+        const val TRACKS_CACHE_KEY_PREFIX = "playlist_tracks_v1_"
+        const val TRACKS_CACHE_TTL_SEC = 6 * 60 * 60L
+        const val WARM_CACHE_DELAY_MS = 2_000L
+        const val STREAMING_DISABLED_SINCE_KEY = "streaming_disabled_since_sec"
+        const val STREAMING_DISABLED_PURGE_SEC = 12 * 60 * 60L
         const val TAG = "YouTubeMusicRepo"
         const val INNERTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
         const val DESKTOP_USER_AGENT =
@@ -482,6 +690,83 @@ fun extractAuthUser(input: String): String {
         .firstOrNull { it.startsWith("x-goog-authuser:", ignoreCase = true) }
         ?.substringAfter(':')?.trim()?.takeIf(String::isNotBlank)
         ?: "0"
+}
+
+internal fun buildSearchBody(query: String): JsonObject = buildJsonObject {
+    put("query", query)
+    put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+}
+
+internal fun buildEditPlaylistAddBody(playlistId: String, videoIds: List<String>): JsonObject = buildJsonObject {
+    put("playlistId", playlistId)
+    put("actions", buildJsonArray {
+        videoIds.forEach { videoId ->
+            add(buildJsonObject {
+                put("action", "ACTION_ADD_VIDEO")
+                put("addedVideoId", videoId)
+                put("dedupeOption", "DEDUPE_OPTION_SKIP")
+            })
+        }
+    })
+}
+
+internal fun buildEditPlaylistRemoveBody(
+    playlistId: String,
+    setVideoIdByVideoId: Map<String, String>,
+): JsonObject = buildJsonObject {
+    put("playlistId", playlistId)
+    put("actions", buildJsonArray {
+        setVideoIdByVideoId.forEach { (videoId, setVideoId) ->
+            add(buildJsonObject {
+                put("action", "ACTION_REMOVE_VIDEO")
+                put("removedVideoId", videoId)
+                put("setVideoId", setVideoId)
+            })
+        }
+    })
+}
+
+internal fun parseSetVideoIds(root: JsonElement): Map<String, String> {
+    val map = LinkedHashMap<String, String>()
+    root.walkObjects { obj ->
+        val setVideoId = obj["setVideoId"]?.stringValue()
+        val videoId = obj["videoId"]?.stringValue()
+        if (setVideoId != null && videoId != null) map[videoId] = setVideoId
+    }
+    return map
+}
+
+@Serializable
+private data class CachedPlaylistTracks(
+    val savedAtSec: Long,
+    val tracks: List<CachedPlaylistTrack>,
+)
+
+@Serializable
+private data class CachedPlaylistTrack(
+    val id: String,
+    val title: String,
+    val artist: String? = null,
+    val durationMs: Long = 0L,
+    val thumbnailUrl: String? = null,
+)
+
+fun mergeSetCookies(existing: String, setCookieHeaders: List<String>): String {
+    if (setCookieHeaders.isEmpty()) return existing
+    val jar = LinkedHashMap<String, String>()
+    cookiePairs(existing).forEach { (name, value) -> jar[name] = value }
+    setCookieHeaders.forEach { header ->
+        val pair = header.substringBefore(';')
+        val name = pair.substringBefore('=').trim()
+        if (name.isEmpty() || !pair.contains('=')) return@forEach
+        val value = pair.substringAfter('=').trim()
+        val attributes = header.substringAfter(';', "").lowercase()
+        val deleted = value.isEmpty() ||
+            attributes.contains("max-age=0") ||
+            attributes.contains("expires=thu, 01 jan 1970")
+        if (deleted) jar.remove(name) else jar[name] = value
+    }
+    return jar.entries.joinToString("; ") { (name, value) -> "$name=$value" }
 }
 
 fun buildSapisidAuthorization(
@@ -638,7 +923,24 @@ private fun JsonElement.findStrings(key: String): List<String> = buildList {
 }
 
 private fun JsonElement.findThumbnail(): String? =
-    findStrings("url").firstOrNull { "ytimg.com" in it || "googleusercontent.com" in it }
+    upscaleThumbnailUrl(
+        findStrings("url").firstOrNull { "ytimg.com" in it || "googleusercontent.com" in it },
+    )
+
+/**
+ * YouTube Music hands out tiny thumbnails (w60/w120). Google's image CDN serves any
+ * requested size for the same asset, so rewrite the size suffix for crisp covers.
+ */
+fun upscaleThumbnailUrl(url: String?): String? {
+    if (url.isNullOrBlank()) return url
+    return when {
+        "googleusercontent.com" in url ->
+            url.replace(Regex("=w\\d+-h\\d+[^&#]*$"), "=w544-h544-l90-rj")
+        "i.ytimg.com/vi/" in url ->
+            url.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
+        else -> url
+    }
+}
 
 private fun JsonElement.allRunTexts(): List<String> =
     findStrings("text").map(String::trim).filter(String::isNotBlank)

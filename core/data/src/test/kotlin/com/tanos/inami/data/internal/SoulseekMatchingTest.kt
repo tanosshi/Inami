@@ -37,6 +37,31 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `normalizeArtistTitle strips Topic channel suffix and video noise`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle(
+            "Kavinsky - Topic",
+            "Kavinsky - Nightcall (Official Video)",
+        )
+        assertEquals("Kavinsky", artist)
+        assertEquals("Nightcall", title)
+    }
+
+    @Test
+    fun `normalizeArtistTitle strips bare MV suffix and artist prefix`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle("IU", "IU Blueming M/V")
+        assertEquals("IU", artist)
+        assertEquals("Blueming", title)
+    }
+
+    @Test
+    fun `primaryArtist returns first credit of multi-artist strings`() {
+        assertEquals("Daft Punk", SoulseekMatching.primaryArtist("Daft Punk & Julian Casablancas"))
+        assertEquals("Tiesto", SoulseekMatching.primaryArtist("Tiesto, Ava Max"))
+        assertEquals("Skrillex", SoulseekMatching.primaryArtist("Skrillex feat. Sirah"))
+        assertEquals(null, SoulseekMatching.primaryArtist("Radiohead"))
+    }
+
+    @Test
     fun `cleanForMatch keeps version tags`() {
         assertTrue(SoulseekMatching.cleanForMatch("Song (Acoustic)").contains("acoustic"))
         assertTrue(SoulseekMatching.cleanForMatch("Song (Instrumental)").contains("instrumental"))

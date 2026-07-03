@@ -54,6 +54,7 @@ import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
@@ -117,6 +118,7 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
         playlistRepository.observeCrossSyncLinks()
+            .map { links -> links.filterNot { it.autoLinked } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -508,6 +510,9 @@ class SettingsViewModel @Inject constructor(
     fun setDeezerArtistSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setDeezerArtistSearchEnabled(enabled) }
 
+    fun setFindMissingAlbumSongs(enabled: Boolean) =
+        launchUpdate { settingsRepository.setFindMissingAlbumSongs(enabled) }
+
     fun loginSoulseek(username: String, password: String) {
         if (username.isBlank() || password.isEmpty()) {
             _soulseekState.value = _soulseekState.value.copy(status = "Enter a username and password.")
@@ -629,6 +634,9 @@ class SettingsViewModel @Inject constructor(
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }
 
+    fun setPlaylistShowCovers(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlaylistShowCovers(enabled) }
+
     fun setCrossSyncEnabled(enabled: Boolean) = launchUpdate {
         settingsRepository.setCrossSyncEnabled(enabled)
         if (enabled && settings.value.crossSyncProviders.isEmpty()) {
@@ -655,7 +663,7 @@ class SettingsViewModel @Inject constructor(
         if (_crossSyncState.value is CrossSyncUiState.Running) return
         viewModelScope.launch {
             _crossSyncState.value = CrossSyncUiState.Running
-            crossSyncRepository.syncYouTubeMusic(settings.value.crossSyncStrategy)
+            crossSyncRepository.syncYouTubeMusic(settings.value.crossSyncStrategy, settings.value.crossSyncMethod)
                 .onSuccess { _crossSyncState.value = CrossSyncUiState.Complete(it) }
                 .onFailure { error ->
                     _crossSyncState.value = CrossSyncUiState.Error(

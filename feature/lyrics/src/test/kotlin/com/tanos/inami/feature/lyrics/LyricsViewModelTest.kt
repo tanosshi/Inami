@@ -130,6 +130,7 @@ class LyricsViewModelTest {
     }
 
     private class FakePlayerController(initial: PlaybackState) : PlayerController {
+        override fun playNext(spec: com.tanos.inami.model.MediaItemSpec) = Unit
         private val _state = MutableStateFlow(initial)
         override val state: StateFlow<PlaybackState> = _state
         var lastSeekMs: Long = -1L
@@ -163,6 +164,22 @@ class LyricsViewModelTest {
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationStrength(strength: com.tanos.inami.model.VolumeNormalizationStrength) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
+        override suspend fun setPlaylistShowCovers(enabled: Boolean) = Unit
+        override suspend fun setFindMissingAlbumSongs(enabled: Boolean) = Unit
+        override suspend fun setPlayerActionOrder(order: List<com.tanos.inami.model.PlayerCustomAction>) = Unit
+        override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) = Unit
+        override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) = Unit
+        override suspend fun setPlayerCenterTrackInfo(enabled: Boolean) = Unit
+        override suspend fun setPlayerCommentsPosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerLikePosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerLyricsPosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerPlayButtonCornerRadiusDp(radius: Int) = Unit
+        override suspend fun setPlayerQueuePosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerRepeatPosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) = Unit
+        override suspend fun setPlayerShufflePosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerSleepTimerPosition(position: com.tanos.inami.model.PlayerActionPosition) = Unit
+        override suspend fun setPlayerTopBarStyle(style: com.tanos.inami.model.PlayerTopBarStyle) = Unit
         override suspend fun setCrossSyncEnabled(enabled: Boolean) = Unit
         override suspend fun setCrossSyncProviders(providers: Set<com.tanos.inami.model.SyncProvider>) = Unit
         override suspend fun setCrossSyncStrategy(strategy: com.tanos.inami.model.CrossSyncStrategy) = Unit

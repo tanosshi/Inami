@@ -7,8 +7,12 @@ import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.time.Instant
@@ -20,16 +24,22 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
     private val trackDownloader: CrossSyncTrackDownloader,
 ) : CrossSyncRepository {
 
-    override suspend fun syncYouTubeMusic(strategy: CrossSyncStrategy): Result<CrossSyncReport> = runCatching {
+    override suspend fun syncYouTubeMusic(
+        strategy: CrossSyncStrategy,
+        method: CrossSyncMethod,
+    ): Result<CrossSyncReport> = runCatching {
         val library = youtubeMusicRepository.refreshLibrary().getOrThrow()
         val remoteById = library.playlists.associateBy { it.id }
-        val links = playlistRepository.crossSyncLinks()
+        // Auto-links only exist so an opened online playlist can show its online tracks;
+        // they are not user-managed cross-sync targets, so leave them out of the run.
+        val links = playlistRepository.crossSyncLinks().filterNot { it.autoLinked }
         require(links.isNotEmpty()) { "Link a local playlist to a YouTube Music playlist first." }
         var playlistsSynced = 0
         var tracksMatched = 0
         var tracksNotFound = 0
         var playlistsFailed = 0
         var downloadsQueued = 0
+        var tracksPushed = 0
 
         links.forEach { link ->
             val playlist = remoteById[link.remotePlaylistId]
@@ -37,7 +47,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                 playlistsFailed++
                 return@forEach
             }
-            youtubeMusicRepository.playlistTracks(link.remotePlaylistId)
+            youtubeMusicRepository.playlistTracks(link.remotePlaylistId, preferCache = false)
                 .onSuccess { tracks ->
                     val syncedAtSec = Instant.now().epochSecond
                     val firstSync = link.lastSyncedAtSec == null
@@ -48,6 +58,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                         loadedAtSec = syncedAtSec,
                     )
                     if (link.primary == CrossSyncPrimary.LOCAL) {
+                        tracksPushed += pushLocalAdditions(link, tracks, method)
                         playlistRepository.markYouTubeMusicPlaylistSynced(link.localPlaylistId, syncedAtSec)
                         playlistsSynced++
                         return@onSuccess
@@ -58,6 +69,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                         replaceExisting = true,
                         firstSync = firstSync,
                         syncedAtSec = syncedAtSec,
+                        softDeleteRemovals = true,
                     )
                     playlistRepository.markYouTubeMusicPlaylistSynced(link.localPlaylistId, syncedAtSec)
                     playlistsSynced++
@@ -83,8 +95,47 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             tracksNotFound = tracksNotFound,
             playlistsFailed = playlistsFailed,
             downloadsQueued = downloadsQueued,
+            tracksPushed = tracksPushed,
         )
     }
+
+    private suspend fun pushLocalAdditions(
+        link: CrossSyncPlaylistLink,
+        remoteTracks: List<RemoteTrack>,
+        method: CrossSyncMethod,
+    ): Int {
+        val localSongs = playlistRepository.observePlaylistTracks(link.localPlaylistId).first()
+        if (localSongs.isEmpty()) return 0
+        val remoteIds = remoteTracks.mapTo(HashSet()) { it.sourceId }
+        val toAdd = LinkedHashSet<String>()
+        localSongs.forEach { song ->
+            val videoId = resolveVideoId(song, method)
+            if (videoId != null && videoId !in remoteIds) toAdd += videoId
+        }
+        if (toAdd.isEmpty()) return 0
+        return youtubeMusicRepository.addToPlaylist(link.remotePlaylistId, toAdd.toList())
+            .map { it.size }
+            .getOrDefault(0)
+    }
+
+    private suspend fun resolveVideoId(song: Song, method: CrossSyncMethod): String? {
+        val embedded = extractVideoId(song.streamSourceUrl) ?: extractVideoId(song.sourceUri)
+        if (method == CrossSyncMethod.METHOD_A && embedded != null) return embedded
+        val query = listOfNotNull(song.artist.takeIf { it.isNotBlank() }, song.title)
+            .joinToString(" ")
+            .trim()
+        val searched = query.takeIf { it.isNotBlank() }
+            ?.let { youtubeMusicRepository.searchTrack(it).getOrNull()?.sourceId }
+        return searched ?: embedded
+    }
+}
+
+private fun extractVideoId(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val marker = "watch?v="
+    val index = url.indexOf(marker)
+    if (index < 0) return null
+    return url.substring(index + marker.length).substringBefore('&').takeIf { it.isNotBlank() }
 }
 
 private fun List<RemoteTrack>.toM3u(): String = buildString {

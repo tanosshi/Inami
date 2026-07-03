@@ -14,6 +14,7 @@ data class PlaylistEntity(
     val name: String,
     val createdAtSec: Long,
     val isSmart: Boolean = false,
+    val customArtworkUri: String? = null,
 )
 
 @Entity(
@@ -63,6 +64,7 @@ data class CrossSyncPlaylistLinkEntity(
     val lastSyncedAtSec: Long? = null,
     val primarySource: String,
     val missingTrackPolicy: String,
+    @ColumnInfo(defaultValue = "0") val autoLinked: Boolean = false,
 )
 
 @Entity(

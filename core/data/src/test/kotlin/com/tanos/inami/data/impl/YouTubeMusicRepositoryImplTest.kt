@@ -2,8 +2,10 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YouTubeMusicRepositoryImplTest {
@@ -63,6 +65,91 @@ class YouTubeMusicRepositoryImplTest {
             "SAPISIDHASH 1700000000_17d748c166afd876ceb872a291e5befdca771528",
             buildSapisidAuthorization("test-sapisid", 1_700_000_000L),
         )
+    }
+
+    @Test
+    fun `merges rotated Set-Cookie values into the stored cookie header`() {
+        val merged = mergeSetCookies(
+            "SID=old-sid; SAPISID=api; SIDCC=old-rotating",
+            listOf(
+                "SIDCC=new-rotating; Path=/; Domain=.youtube.com; Max-Age=31536000",
+                "NEW=fresh; Path=/; Secure",
+            ),
+        )
+
+        assertEquals("SID=old-sid; SAPISID=api; SIDCC=new-rotating; NEW=fresh", merged)
+    }
+
+    @Test
+    fun `drops cookies the server expires and keeps the rest untouched`() {
+        val merged = mergeSetCookies(
+            "SID=keep; STALE=bye",
+            listOf(
+                "STALE=; Path=/; Max-Age=0",
+                "GONE=x; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+            ),
+        )
+
+        assertEquals("SID=keep", merged)
+    }
+
+    @Test
+    fun `ignores malformed Set-Cookie headers`() {
+        assertEquals(
+            "SID=keep",
+            mergeSetCookies("SID=keep", listOf("nonsense-without-equals; Path=/", "")),
+        )
+    }
+
+    @Test
+    fun `upscales tiny google thumbnail urls and leaves others alone`() {
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj",
+            upscaleThumbnailUrl("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"),
+        )
+        assertEquals(
+            "https://i.ytimg.com/vi/xyz/hqdefault.jpg",
+            upscaleThumbnailUrl("https://i.ytimg.com/vi/xyz/mqdefault.jpg"),
+        )
+        assertEquals(
+            "https://example.com/cover.jpg",
+            upscaleThumbnailUrl("https://example.com/cover.jpg"),
+        )
+        assertEquals(null, upscaleThumbnailUrl(null))
+    }
+
+    @Test
+    fun `builds an add-video edit_playlist body with dedupe`() {
+        val body = buildEditPlaylistAddBody("PL123", listOf("vidA", "vidB")).toString()
+        assertTrue(body.contains("\"playlistId\":\"PL123\""))
+        assertEquals(2, Regex("ACTION_ADD_VIDEO").findAll(body).count())
+        assertTrue(body.contains("\"addedVideoId\":\"vidA\""))
+        assertTrue(body.contains("\"addedVideoId\":\"vidB\""))
+        assertTrue(body.contains("\"dedupeOption\":\"DEDUPE_OPTION_SKIP\""))
+    }
+
+    @Test
+    fun `builds a remove-video edit_playlist body pairing videoId with setVideoId`() {
+        val body = buildEditPlaylistRemoveBody("PL9", mapOf("vidA" to "setA")).toString()
+        assertTrue(body.contains("\"playlistId\":\"PL9\""))
+        assertTrue(body.contains("ACTION_REMOVE_VIDEO"))
+        assertTrue(body.contains("\"removedVideoId\":\"vidA\""))
+        assertTrue(body.contains("\"setVideoId\":\"setA\""))
+    }
+
+    @Test
+    fun `parses setVideoId mapping from an add response`() {
+        val response = Json.parseToJsonElement(
+            """
+            {
+              "status": "STATUS_SUCCEEDED",
+              "playlistEditResults": [
+                {"playlistEditVideoAddedResultData": {"setVideoId": "setABC", "videoId": "vidABC"}}
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertEquals(mapOf("vidABC" to "setABC"), parseSetVideoIds(response))
     }
 
     @Test

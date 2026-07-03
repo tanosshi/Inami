@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,8 +47,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tanos.inami.feature.library.browse.SongActionsSheet
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -142,6 +149,9 @@ fun TracksScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
     miniPlayerActive: Boolean = false,
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryTracksScreen(
@@ -151,6 +161,9 @@ fun TracksScreen(
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
         miniPlayerActive = miniPlayerActive,
+        onOpenArtist = onOpenArtist,
+        onOpenAlbum = onOpenAlbum,
+        onOpenProperties = onOpenProperties,
     )
 }
 
@@ -301,6 +314,11 @@ fun PlaylistDetailScreen(
     key: PlaylistDetail,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenOnlineArtist: (String) -> Unit = {},
+    onOpenSongProperties: (Long) -> Unit = {},
+    onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     SettingsStyleScreenEntrance(modifier = modifier) {
@@ -308,6 +326,11 @@ fun PlaylistDetailScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
             onSongClick = { songId -> handoff.playSong(songId) },
+            onOpenArtist = onOpenArtist,
+            onOpenAlbum = onOpenAlbum,
+            onOpenOnlineArtist = onOpenOnlineArtist,
+            onOpenSongProperties = onOpenSongProperties,
+            onOpenOnlineSongProperties = onOpenOnlineSongProperties,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -362,11 +385,14 @@ fun AlbumDetailScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: (() -> Unit)? = null,
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     missingViewModel: AlbumMissingViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
+    var sheetSong by remember { mutableStateOf<Song?>(null) }
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
@@ -414,11 +440,21 @@ fun AlbumDetailScreen(
                 onShuffle = { albumId?.let(handoff::shuffleAlbum) },
                 songs = songs,
                 onSongClick = handoff::playSong,
+                onSongOptions = { sheetSong = it },
                 missingSongs = missingState.tracks,
                 missingSongsLoading = missingState.isLoading,
                 onMissingSongClick = missingViewModel::play,
             )
         }
+    }
+    sheetSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { sheetSong = null },
+            onOpenArtist = onOpenArtist,
+            onOpenAlbum = {},
+            onOpenProperties = onOpenProperties,
+        )
     }
 }
 
@@ -429,6 +465,8 @@ fun ArtistDetailScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: () -> Unit = {},
     onOpenOnlineSongs: (ArtistOnlineSongs) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
@@ -439,6 +477,7 @@ fun ArtistDetailScreen(
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
+    var sheetSong by remember { mutableStateOf<Song?>(null) }
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -478,6 +517,7 @@ fun ArtistDetailScreen(
         songs = songs,
         favoriteSongIds = favoriteSongIds,
         onSongClick = handoff::playSong,
+        onSongOptions = { sheetSong = it },
         onlineSongs = onlineState.songs,
         onlineLoading = onlineState.isLoading,
         onOnlineSongClick = artistDetailViewModel::play,
@@ -486,6 +526,15 @@ fun ArtistDetailScreen(
         },
         onNavigateUp = onNavigateUp,
     )
+    sheetSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { sheetSong = null },
+            onOpenArtist = {},
+            onOpenAlbum = onOpenAlbum,
+            onOpenProperties = onOpenProperties,
+        )
+    }
 }
 
 @Composable
@@ -520,6 +569,42 @@ fun ArtistOnlineSongsScreen(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (state.imageUrl != null) {
+                        ArtworkImage(
+                            model = state.imageUrl,
+                            contentDescription = null,
+                            modifier = Modifier.size(140.dp),
+                            shape = CircleShape,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(140.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(72.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = state.displayName ?: key.artistName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
             item { ArtistSectionHeader("Online songs") }
             items(state.songs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
                 OnlineArtistSongRow(track = track, onClick = { viewModel.play(track) })
@@ -547,6 +632,7 @@ private fun AlbumDetailContent(
     onShuffle: () -> Unit,
     songs: List<Song>,
     onSongClick: (Long) -> Unit,
+    onSongOptions: (Song) -> Unit = {},
     missingSongs: List<CatalogTrack>,
     missingSongsLoading: Boolean,
     onMissingSongClick: (CatalogTrack) -> Unit,
@@ -621,7 +707,10 @@ private fun AlbumDetailContent(
         }
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             ListItem(
-                modifier = Modifier.clickable { onSongClick(song.id) },
+                modifier = Modifier.combinedClickable(
+                    onClick = { onSongClick(song.id) },
+                    onLongClick = { onSongOptions(song) },
+                ),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = {
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -643,7 +732,7 @@ private fun AlbumDetailContent(
                     }
                 },
                 trailingContent = {
-                    IconButton(onClick = {}) {
+                    IconButton(onClick = { onSongOptions(song) }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
                     }
                 },
@@ -837,6 +926,7 @@ private fun ArtistHero(
     songs: List<Song>,
     favoriteSongIds: Set<Long>,
     onSongClick: (Long) -> Unit,
+    onSongOptions: (Song) -> Unit,
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
     onOnlineSongClick: (RemoteTrack) -> Unit,
@@ -941,6 +1031,7 @@ private fun ArtistHero(
                     song = song,
                     isFavorite = true,
                     onClick = { onSongClick(song.id) },
+                    onOptions = { onSongOptions(song) },
                 )
             }
         }
@@ -952,6 +1043,7 @@ private fun ArtistHero(
                 song = song,
                 isFavorite = song.id in favoriteSongIds,
                 onClick = { onSongClick(song.id) },
+                onOptions = { onSongOptions(song) },
             )
         }
         if (onlineLoading) {
@@ -1036,9 +1128,10 @@ private fun ArtistSongRow(
     song: Song,
     isFavorite: Boolean,
     onClick: () -> Unit,
+    onOptions: () -> Unit = {},
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = {
             Text(
@@ -1083,7 +1176,7 @@ private fun ArtistSongRow(
             )
         },
         trailingContent = {
-            IconButton(onClick = {}) {
+            IconButton(onClick = onOptions) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${song.title}")
             }
         },
@@ -1146,6 +1239,7 @@ private fun ArtistHeroPreview() {
             songs = songs,
             favoriteSongIds = setOf(2L),
             onSongClick = {},
+            onSongOptions = {},
             onlineSongs = emptyList(),
             onlineLoading = false,
             onOnlineSongClick = {},

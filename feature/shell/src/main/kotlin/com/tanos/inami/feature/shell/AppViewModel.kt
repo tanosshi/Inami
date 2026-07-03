@@ -6,11 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.SyncProvider
 import dagger.Lazy
+import kotlinx.coroutines.delay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,7 @@ class AppViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val libraryRepository: Lazy<LibraryRepository>,
     private val crossSyncRepository: Lazy<CrossSyncRepository>,
+    private val youtubeMusicRepository: Lazy<YouTubeMusicRepository>,
 ) : ViewModel() {
 
     private val libraryInitializationStarted = AtomicBoolean(false)
@@ -55,11 +58,24 @@ class AppViewModel @Inject constructor(
                     current.crossSyncTrigger == CrossSyncTrigger.ON_LAUNCH &&
                     SyncProvider.YOUTUBE_MUSIC in current.crossSyncProviders
                 ) {
-                    crossSyncRepository.get().syncYouTubeMusic(current.crossSyncStrategy)
+                    crossSyncRepository.get().syncYouTubeMusic(current.crossSyncStrategy, current.crossSyncMethod)
                         .onFailure { error -> Log.w(TAG, "YouTube Music cross-sync on launch failed", error) }
                 }
             }.onFailure { error ->
                 Log.w(TAG, "Cross-sync startup check failed", error)
+            }
+            runCatching { youtubeMusicRepository.get().warmPlaylistTracksCache() }
+                .onFailure { error -> Log.w(TAG, "Playlist track cache warm-up failed", error) }
+        }
+        viewModelScope.launch {
+            while (true) {
+                runCatching {
+                    val current = settingsRepository.observeSettings().first()
+                    youtubeMusicRepository.get().onStreamingEngineState(current.streamingEnabled)
+                }.onFailure { error ->
+                    Log.w(TAG, "Streaming engine cache check failed", error)
+                }
+                delay(STREAMING_CACHE_CHECK_INTERVAL_MS)
             }
         }
     }
@@ -73,5 +89,6 @@ class AppViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "AppViewModel"
+        const val STREAMING_CACHE_CHECK_INTERVAL_MS = 60 * 60 * 1_000L
     }
 }

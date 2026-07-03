@@ -90,6 +90,18 @@ data object CrossSyncing : NavKey
 data class SmartPlaylistEditor(val id: Long? = null) : NavKey
 
 @Serializable
+data class SongProperties(val songId: Long) : NavKey
+
+@Serializable
+data class OnlineSongProperties(
+    val title: String,
+    val artist: String? = null,
+    val artworkUrl: String? = null,
+    val sourceUrl: String,
+    val durationMs: Long = 0L,
+) : NavKey
+
+@Serializable
 data object MostPlayed : NavKey
 
 @Serializable

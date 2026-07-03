@@ -19,11 +19,12 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -41,6 +42,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val itunesLookup: ItunesLookup,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
@@ -111,7 +113,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         query = query,
                         tracks = it,
                         enabled = settings.strictYouTubeSearchEnabled,
-                    )
+                    ).map { track -> track.withNormalizedDisplay() }
                 }
                 .onFailure { lastError = it }
             if (hits.isNotEmpty()) {
@@ -136,13 +138,43 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun canonicalizeArtistName(name: String): String? =
         itunesLookup.canonicalArtist(name)
 
+    private fun RemoteTrack.withNormalizedDisplay(): RemoteTrack {
+        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
+            this.artist.orEmpty(),
+            this.title,
+        )
+        return copy(
+            artist = artist.takeIf { it.isNotBlank() } ?: this.artist,
+            title = title.takeIf { it.isNotBlank() } ?: this.title,
+        )
+    }
+
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
             track.title,
         )
-        val verified = itunesLookup.verify(artist, title) ?: return track
-        return track.copy(artist = verified.first, title = verified.second)
+        // Retry with the first credited artist when a multi-artist string ("A & B", "A, B")
+        // finds nothing online.
+        val verified = itunesLookup.verify(artist, title)
+            ?: com.tanos.inami.data.internal.SoulseekMatching.primaryArtist(artist)
+                ?.let { primary -> itunesLookup.verify(primary, title) }
+        if (verified == null) {
+            // Keep the local normalization even when the online lookup fails.
+            return track.copy(
+                artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
+                title = title.takeIf { it.isNotBlank() } ?: track.title,
+            )
+        }
+        val wantsCover = runCatching {
+            settingsRepository.observeSettings().first().metadataEnricherOptions
+                .any { it.name.startsWith("COVERS_") }
+        }.getOrDefault(false)
+        return track.copy(
+            artist = verified.artist,
+            title = verified.title,
+            thumbnailUrl = verified.artworkUrl?.takeIf { wantsCover } ?: track.thumbnailUrl,
+        )
     }
 
     override suspend fun albumTracks(artist: String, album: String) =
@@ -204,6 +236,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
+        resolveStream(track, onlyBackend = null)
+
+    private suspend fun resolveStream(
+        track: RemoteTrack,
+        onlyBackend: StreamSource?,
+    ): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
                 return@withContext InamiResult.Error(
@@ -222,15 +260,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
                     return@withContext InamiResult.Success(it)
                 }
-            if (resolveOrder.isEmpty()) {
+            val ordered = resolveOrder
+                .filter { onlyBackend == null || it.backend == onlyBackend }
+                .sortedByDescending { it.backend == track.backend }
+            if (ordered.isEmpty()) {
                 return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
             }
-            val ordered = resolveOrder.sortedByDescending { it.backend == track.backend }
             resolveFastest(track, ordered)
         }
 
     override suspend fun resolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
         when (val resolved = resolve(track)) {
+            is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
+            is InamiResult.Error -> resolved
+            InamiResult.Loading -> InamiResult.Loading
+        }
+
+    override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
+        when (val resolved = resolveStream(track, onlyBackend = StreamSource.NEWPIPE)) {
             is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
@@ -251,57 +298,54 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private suspend fun resolveFastest(
         track: RemoteTrack,
         ordered: List<StreamExtractor>,
-    ): InamiResult<StreamResult> = coroutineScope {
+    ): InamiResult<StreamResult> {
         val attempts = mutableListOf<String>()
-        var lastError: Throwable? = null
         val available = ordered.filterNot { extractor ->
             resolveCircuitBreaker.isOpen(extractor.backend).also { open ->
                 if (open) attempts += "${extractor.backend.name}: skipped because its circuit breaker is open"
             }
         }
         if (available.isEmpty()) {
-            return@coroutineScope InamiResult.Error(
+            return InamiResult.Error(
                 IllegalStateException("All stream resolvers are temporarily unavailable. ${attempts.joinToString(" | ")}"),
             )
         }
 
-        val results = Channel<Pair<StreamExtractor, Result<StreamResult>>>(available.size)
-        val jobs = available.map { extractor ->
-            async {
-                val result = runCatching {
-                    withTimeout(extractor.resolveTimeoutMs()) { extractor.resolve(track) }
-                }
-                results.send(extractor to result)
-            }
+        // Losing extractors keep running detached on the application scope: yt-dlp is a
+        // blocking native process that ignores cancellation, and structured concurrency
+        // would make the winner wait for it. Outcomes still feed the circuit breaker and
+        // stream cache whenever they eventually land.
+        val (winner, failures) = raceFirstSuccess(
+            scope = applicationScope,
+            tasks = available,
+            run = { extractor -> withTimeout(extractor.resolveTimeoutMs()) { extractor.resolve(track) } },
+            onOutcome = { extractor, outcome ->
+                outcome
+                    .onSuccess { stream ->
+                        resolveCircuitBreaker.recordSuccess(extractor.backend)
+                        streamCache[track.sourceUrl] = stream
+                        Log.i(
+                            TAG,
+                            "Resolved ${track.sourceId} via ${extractor.backend}: " +
+                                "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
+                                "mime=${stream.mimeType} bitrate=${stream.bitrateKbps} " +
+                                "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
+                        )
+                    }
+                    .onFailure { error ->
+                        resolveCircuitBreaker.recordFailure(extractor.backend)
+                        Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
+                    }
+            },
+        )
+        if (winner != null) return InamiResult.Success(winner)
+        failures.forEach { (extractor, error) ->
+            attempts += "${extractor.backend.name}: ${error.message ?: error.javaClass.simpleName}"
         }
-
-        repeat(available.size) {
-            val (extractor, result) = results.receive()
-            result.onSuccess { stream ->
-                resolveCircuitBreaker.recordSuccess(extractor.backend)
-                streamCache[track.sourceUrl] = stream
-                Log.i(
-                    TAG,
-                    "Resolved ${track.sourceId} via ${extractor.backend}: " +
-                        "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
-                        "mime=${stream.mimeType} bitrate=${stream.bitrateKbps} " +
-                        "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
-                )
-                jobs.forEach { job -> job.cancel() }
-                results.close()
-                return@coroutineScope InamiResult.Success(stream)
-            }.onFailure { error ->
-                resolveCircuitBreaker.recordFailure(extractor.backend)
-                Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
-                lastError = error
-                attempts += "${extractor.backend.name}: ${error.message ?: error.javaClass.simpleName}"
-            }
-        }
-        results.close()
-        InamiResult.Error(
+        return InamiResult.Error(
             IllegalStateException(
                 "All stream resolvers failed. ${attempts.joinToString(" | ")}",
-                lastError,
+                failures.lastOrNull()?.second,
             ),
         )
     }
@@ -398,3 +442,35 @@ internal fun applyStrictYouTubeSearch(
 
 private const val STRICT_SEARCH_FREE_RESULTS = 3
 private val SEARCH_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")
+
+/**
+ * Runs every task on [scope] (detached from the caller) and returns as soon as one
+ * succeeds, without waiting for tasks that ignore cancellation. Losers are cancelled
+ * best-effort; every outcome — including late ones — is reported through [onOutcome].
+ */
+internal suspend fun <K, V : Any> raceFirstSuccess(
+    scope: CoroutineScope,
+    tasks: List<K>,
+    run: suspend (K) -> V,
+    onOutcome: (K, Result<V>) -> Unit = { _, _ -> },
+): Pair<V?, List<Pair<K, Throwable>>> {
+    val results = Channel<Pair<K, Result<V>>>(tasks.size)
+    val jobs = tasks.map { task ->
+        scope.launch {
+            val outcome = runCatching { run(task) }
+            runCatching { onOutcome(task, outcome) }
+            results.trySend(task to outcome)
+        }
+    }
+    val failures = mutableListOf<Pair<K, Throwable>>()
+    repeat(tasks.size) {
+        val (task, outcome) = results.receive()
+        val value = outcome.getOrNull()
+        if (value != null) {
+            jobs.forEach { it.cancel() }
+            return value to failures
+        }
+        outcome.exceptionOrNull()?.let { failures += task to it }
+    }
+    return null to failures
+}

@@ -17,6 +17,7 @@ object MediaItemMapper {
     const val EXTRA_TRACK_PEAK = "com.tanos.inami.TRACK_PEAK"
     const val EXTRA_STREAM_SOURCE_URL = "com.tanos.inami.STREAM_SOURCE_URL"
     const val EXTRA_STREAM_BACKEND = "com.tanos.inami.STREAM_BACKEND"
+    const val EXTRA_PENDING_STREAM = "com.tanos.inami.PENDING_STREAM"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -25,7 +26,12 @@ object MediaItemMapper {
             .setArtworkUri(spec.artworkUri?.let(Uri::parse))
             .setIsBrowsable(false)
             .setIsPlayable(true)
-            .setExtras(android.os.Bundle().apply { putString(EXTRA_SOURCE, spec.source.name) })
+            .setExtras(
+                android.os.Bundle().apply {
+                    putString(EXTRA_SOURCE, spec.source.name)
+                    putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl)
+                },
+            )
             .build()
         return MediaItem.Builder()
             .setMediaId(spec.id)
@@ -94,4 +100,7 @@ object MediaItemMapper {
             ?: SongSource.LOCAL
 
     fun isStream(item: MediaItem): Boolean = sourceOf(item) == SongSource.STREAM
+
+    fun isPendingStream(item: MediaItem): Boolean =
+        item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_STREAM, false) == true
 }

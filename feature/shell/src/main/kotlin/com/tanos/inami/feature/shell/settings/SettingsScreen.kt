@@ -54,6 +54,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Recycling
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
@@ -350,6 +354,7 @@ fun SettingsRoute(
             onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
             onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
+            onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
             onUpdateEngine = downloadsViewModel::updateYtDlp,
             onSoulseekLogin = viewModel::loginSoulseek,
             onSoulseekSignOut = viewModel::logoutSoulseek,
@@ -360,6 +365,7 @@ fun SettingsRoute(
             onOpenRecyclingBin = onOpenRecyclingBin,
             onOpenCrossSyncing = onOpenCrossSyncing,
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
+            onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
@@ -528,6 +534,11 @@ private fun YouTubeMusicLoginSheet(
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        // The bottom sheet intercepts vertical drags; keep them for the page.
+                        setOnTouchListener { view, _ ->
+                            view.parent?.requestDisallowInterceptTouchEvent(true)
+                            false
+                        }
                         loadUrl(currentUrl)
                     }
                 },
@@ -834,6 +845,7 @@ fun SettingsScreen(
     onNewPipeResolveAmountChange: (Int) -> Unit = {},
     onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
+    onFindMissingAlbumSongsChange: (Boolean) -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
     onSoulseekSignOut: () -> Unit = {},
@@ -844,6 +856,7 @@ fun SettingsScreen(
     onOpenRecyclingBin: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
     onRecycleBinRetentionChange: (Int) -> Unit = {},
+    onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
@@ -905,7 +918,25 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "settings-intro") {
-            SettingsIntroCard()
+            val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
+            val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
+            val warning = when {
+                (settings.streamingEnabled || settings.soulseekSearchEnabled) && !enricherCustomized ->
+                    "Online playing missing data" to
+                        "The metadata enricher must be customized for a full online experience"
+                settings.autoEnrichEnabled && !enricherCustomized ->
+                    "Metadata Enricher could not be started" to
+                        "The metadata enricher must be customized for songs to be enriched"
+                settings.playerCommentButtonEnabled && !hasCommentsSource ->
+                    "Comments will not load" to
+                        "The metadata enricher must be customized for comments to be loaded"
+                else -> null
+            }
+            SettingsIntroCard(
+                title = warning?.first ?: "Things have changed here",
+                subtitle = warning?.second ?: "Getting cleaner and cleaner, Inami is entirely yours.",
+                onClick = if (warning != null) onOpenEnricherSettings else null,
+            )
         }
         settingsSection("Personalisation") {
             Row(
@@ -1242,6 +1273,15 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection("Playlists") {
+            SwitchRow(
+                title = "Show album covers",
+                subtitle = "Show each song's cover in playlists instead of its number.",
+                checked = settings.playlistShowCovers,
+                onCheckedChange = onPlaylistShowCoversChange,
+            )
+        }
+
         settingsSection("Last.fm") {
             SwitchRow(
                 title = "Last.fm scrobbling",
@@ -1283,6 +1323,12 @@ fun SettingsScreen(
                 subtitle = "Find up to three online artist matches with artist artwork.",
                 checked = settings.deezerArtistSearchEnabled,
                 onCheckedChange = onDeezerArtistSearchEnabledChange,
+            )
+            SwitchRow(
+                title = "Find missing album songs",
+                subtitle = "Show songs from an album that are not yet in your library on the album screen.",
+                checked = settings.findMissingAlbumSongs,
+                onCheckedChange = onFindMissingAlbumSongsChange,
             )
             SwitchRow(
                 title = "Enable Soulseek Engine",
@@ -1491,13 +1537,13 @@ fun SettingsScreen(
                         }
                     }
                 }
-                SwitchRow(
-                    title = "Lightly enrich metadata",
-                    subtitle = "All lyric and covers sources will be toggled for online streams only. Your custom enricher settings stay unchanged.",
-                    checked = settings.youtubeMusicLightMetadata,
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                    onCheckedChange = onYouTubeMusicLightMetadataChange,
-                )
+                if (youtubeMusicConnection is YouTubeMusicConnection.Connected) {
+                    Text(
+                        text = "Customize the metadata enricher to get proper titles, covers and lyrics while streaming.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 SwitchRow(
                     title = "Download all playlist songs",
                     subtitle = "Automatically queue every song in your YouTube Music playlists.",
@@ -1962,11 +2008,17 @@ private fun TabIndicatorStyleSelector(
 }
 
 @Composable
-private fun SettingsIntroCard() {
+private fun SettingsIntroCard(
+    title: String,
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
+        onClick = onClick ?: {},
+        enabled = onClick != null,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
@@ -1980,16 +2032,16 @@ private fun SettingsIntroCard() {
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Filled.Tune,
+                        if (onClick != null) Icons.Filled.Info else Icons.Filled.Tune,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text("Things have changed here", style = MaterialTheme.typography.titleMedium)
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Getting cleaner and cleaner, Inami is entirely yours.",
+                    subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
@@ -2004,11 +2056,14 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
     "Library" -> Icons.Filled.LibraryMusic
+    "Playlists" -> Icons.Filled.QueueMusic
     "Last.fm" -> Icons.Filled.Person
     "Providers" -> Icons.Filled.Cloud
     "Downloads" -> Icons.Filled.Download
     "YouTube Music" -> Icons.Filled.PlayCircle
     "Backup & sync" -> Icons.Filled.Backup
+    "Recycling bin" -> Icons.Filled.Recycling
+    "Cross-syncing" -> Icons.Filled.Sync
     "Diagnostics" -> Icons.Filled.BugReport
     else -> Icons.Filled.Settings
 }
@@ -2020,11 +2075,14 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Playback" -> "Sleep timer and listening behaviour"
     "Player" -> "Customise the now-playing controls"
     "Library" -> "Music folders, metadata and lyrics"
+    "Playlists" -> "How playlists list and show songs"
     "Last.fm" -> "Account and scrobbling preferences"
     "Providers" -> "Online search and streaming services"
     "Downloads" -> "Download source and storage location"
     "YouTube Music" -> "Manage everything related to YouTube Music"
     "Backup & sync" -> "Export or restore your local library data"
+    "Recycling bin" -> "Deleted songs and how long they are kept"
+    "Cross-syncing" -> "Keep playlists in step with YouTube Music"
     "Advanced" -> "Only continue if you know what you're doing"
     "Diagnostics" -> "Logs and troubleshooting information"
     else -> "Manage $title settings"
