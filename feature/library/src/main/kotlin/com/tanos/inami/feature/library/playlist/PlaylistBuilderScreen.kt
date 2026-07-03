@@ -6,6 +6,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -1043,28 +1045,38 @@ private fun OnlineTrackRow(
 }
 
 @Composable
-private fun PlayingVisualizer(
+internal fun PlayingVisualizer(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "playlist visualizer")
-    val heights = listOf(0.7f, 1f, 0.55f).mapIndexed { index, restingHeight ->
+    // `energy` eases 1<->0 so pausing settles the bars to their resting height
+    // smoothly instead of freezing mid-wave.
+    val energy by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0f,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "visualizer energy",
+    )
+    val resting = listOf(0.5f, 0.85f, 0.65f, 0.4f)
+    val waves = resting.indices.map { index ->
         transition.animateFloat(
-            initialValue = if (isPlaying) 0.25f else restingHeight,
-            targetValue = if (isPlaying) restingHeight else restingHeight,
+            initialValue = 0.28f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 420 + index * 110),
+                animation = tween(durationMillis = 340 + index * 90, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "bar $index",
         )
     }
     val color = MaterialTheme.colorScheme.primary
-    Canvas(modifier.size(width = 24.dp, height = 22.dp)) {
-        val barWidth = 4.dp.toPx()
-        val gap = 3.dp.toPx()
-        heights.forEachIndexed { index, height ->
-            val barHeight = size.height * height.value
+    Canvas(modifier.size(width = 22.dp, height = 20.dp)) {
+        val count = resting.size
+        val gap = 2.5.dp.toPx()
+        val barWidth = ((size.width - gap * (count - 1)) / count)
+        resting.forEachIndexed { index, rest ->
+            val fraction = rest * (1f - energy) + waves[index].value * energy
+            val barHeight = (size.height * fraction).coerceAtLeast(barWidth)
             drawRoundRect(
                 color = color,
                 topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
