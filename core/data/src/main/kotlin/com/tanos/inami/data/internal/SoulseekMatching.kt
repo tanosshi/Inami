@@ -63,8 +63,14 @@ internal object SoulseekMatching {
             val before = resolvedTitle.substring(0, firstSeparator.range.first).trim()
             val after = resolvedTitle.substring(firstSeparator.range.last + 1).trim()
             if (before.isNotBlank() && after.isNotBlank()) {
-                resolvedArtist = before
-                resolvedTitle = after
+                if (before.isMostlyNonLatin() && after.hasLatinLetters()) {
+                    // "すずめ - Suzume (feat. Toaka)": the prefix is a translation of the
+                    // Latin title, not the artist — drop it and keep the English name.
+                    resolvedTitle = after
+                } else {
+                    resolvedArtist = before
+                    resolvedTitle = after
+                }
             }
         }
         if (resolvedArtist.isNotBlank()) {
@@ -91,6 +97,14 @@ internal object SoulseekMatching {
         }
         return resolvedArtist to resolvedTitle
     }
+
+    private fun String.isMostlyNonLatin(): Boolean {
+        val letters = filter { it.isLetter() }
+        if (letters.isEmpty()) return false
+        return letters.count { it.code > 0x02FF }.toDouble() / letters.length > 0.5
+    }
+
+    private fun String.hasLatinLetters(): Boolean = any { it.isLetter() && it.code <= 0x02FF }
 
     /** First artist of a multi-artist credit ("A & B", "A, B", "A feat. B"), or null when already single. */
     fun primaryArtist(artist: String): String? {
