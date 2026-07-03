@@ -102,9 +102,11 @@ class FloatingLyricsService :
         combine(
             lyricsFlow,
             playerController.state.map { it.positionMs }.distinctUntilChanged(),
-        ) { lyrics, positionMs ->
-            when (lyrics) {
-                is Lyrics.Synced -> {
+            playerController.state.map { it.isPlaying }.distinctUntilChanged(),
+        ) { lyrics, positionMs, isPlaying ->
+            when {
+                !isPlaying -> null
+                lyrics is Lyrics.Synced -> {
                     val lines = lyrics.lines
                     val activeIndex = lines.indexOfLast { it.startMs <= positionMs }
                     if (activeIndex < 0) {

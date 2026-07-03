@@ -292,6 +292,18 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerCenterTrackInfo(enabled) }
     fun setPlayerPlayButtonCornerRadiusDp(radius: Int) =
         launchUpdate { settingsRepository.setPlayerPlayButtonCornerRadiusDp(radius) }
+
+    fun setPlayerPlayButtonWide(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerPlayButtonWide(enabled) }
+
+    fun setPlayerPlayButtonAnimateRadius(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerPlayButtonAnimateRadius(enabled) }
+
+    fun setPlayerPlayButtonPlayingRadiusDp(radius: Int) =
+        launchUpdate { settingsRepository.setPlayerPlayButtonPlayingRadiusDp(radius) }
+
+    fun setPlayerShowOneLineLyric(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerShowOneLineLyric(enabled) }
     fun setPlayerShowSectionSeparator(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowSectionSeparator(enabled) }
     fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {

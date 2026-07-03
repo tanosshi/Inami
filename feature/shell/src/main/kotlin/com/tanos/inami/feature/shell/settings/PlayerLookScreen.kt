@@ -117,6 +117,10 @@ fun PlayerLookRoute(
         onAlwaysLyricsChange = { rememberUndo(); settingsViewModel.setPlayerAlwaysShowLyrics(it) },
         onCenterTrackInfoChange = { rememberUndo(); settingsViewModel.setPlayerCenterTrackInfo(it) },
         onPlayCornerRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonCornerRadiusDp(it) },
+        onPlayWideChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonWide(it) },
+        onPlayAnimateRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonAnimateRadius(it) },
+        onPlayPlayingRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonPlayingRadiusDp(it) },
+        onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
         onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
@@ -141,6 +145,10 @@ private fun PlayerLookScreen(
     onAlwaysLyricsChange: (Boolean) -> Unit,
     onCenterTrackInfoChange: (Boolean) -> Unit,
     onPlayCornerRadiusChange: (Int) -> Unit,
+    onPlayWideChange: (Boolean) -> Unit,
+    onPlayAnimateRadiusChange: (Boolean) -> Unit,
+    onPlayPlayingRadiusChange: (Int) -> Unit,
+    onOneLineLyricChange: (Boolean) -> Unit,
     onShowSeparatorChange: (Boolean) -> Unit,
     onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onBackChange: (Boolean) -> Unit,
@@ -274,6 +282,7 @@ private fun PlayerLookScreen(
                             Text("Actions placed in the top bar use this presentation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         PlayerLookSection.ARTWORK -> {
+                            LookSwitch("Show one-line lyric above title", settings.playerShowOneLineLyric, onOneLineLyricChange)
                             LookSwitch("Tap cover to show lyrics", settings.playerArtworkTapShowsLyrics, onArtworkTapLyricsChange)
                             LookSwitch("Always start with lyrics", settings.playerAlwaysShowLyrics, onAlwaysLyricsChange)
                             LookSwitch("Use artwork when lyrics are missing", settings.playerBottomPrefAutoArtworkFallback, onFallbackChange)
@@ -293,6 +302,17 @@ private fun PlayerLookScreen(
                                 valueRange = 0f..36f,
                                 steps = 35,
                             )
+                            LookSwitch("Wide play button", settings.playerPlayButtonWide, onPlayWideChange)
+                            LookSwitch("Animate radius when playing", settings.playerPlayButtonAnimateRadius, onPlayAnimateRadiusChange)
+                            if (settings.playerPlayButtonAnimateRadius) {
+                                Text("Playing corner radius: ${settings.playerPlayButtonPlayingRadiusDp} dp", style = MaterialTheme.typography.labelLarge)
+                                Slider(
+                                    value = settings.playerPlayButtonPlayingRadiusDp.toFloat(),
+                                    onValueChange = { onPlayPlayingRadiusChange(it.toInt()) },
+                                    valueRange = 0f..36f,
+                                    steps = 35,
+                                )
+                            }
                             ActionPlacementRow(PlayerCustomAction.SHUFFLE, settings.playerShufflePosition, onActionPositionChange, onMoveAction)
                             ActionPlacementRow(PlayerCustomAction.REPEAT, settings.playerRepeatPosition, onActionPositionChange, onMoveAction)
                             ActionPlacementRow(PlayerCustomAction.LIKE, settings.playerLikePosition, onActionPositionChange, onMoveAction)
@@ -359,12 +379,17 @@ private fun PlayerLookPreview(
                         Text("And all the fears you hold so dear", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
-                    ArtworkImage(
-                        model = artworkUri,
-                        contentDescription = "Current album cover",
-                        modifier = Modifier.size(155.dp).aspectRatio(1f),
-                        shape = RoundedCornerShape(18.dp),
-                    )
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ArtworkImage(
+                            model = artworkUri,
+                            contentDescription = "Current album cover",
+                            modifier = Modifier.size(155.dp).aspectRatio(1f),
+                            shape = RoundedCornerShape(18.dp),
+                        )
+                    }
                 }
             }
             PreviewSection(PlayerLookSection.TRACK_INFO, selected, onSelect) {

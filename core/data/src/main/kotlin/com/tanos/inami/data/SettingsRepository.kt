@@ -120,6 +120,14 @@ interface SettingsRepository {
     suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean)
     suspend fun setPlayerCenterTrackInfo(enabled: Boolean)
     suspend fun setPlayerPlayButtonCornerRadiusDp(radius: Int)
+
+    suspend fun setPlayerPlayButtonWide(enabled: Boolean)
+
+    suspend fun setPlayerPlayButtonAnimateRadius(enabled: Boolean)
+
+    suspend fun setPlayerPlayButtonPlayingRadiusDp(radius: Int)
+
+    suspend fun setPlayerShowOneLineLyric(enabled: Boolean)
     suspend fun setPlayerShowSectionSeparator(enabled: Boolean)
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)

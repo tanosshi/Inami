@@ -191,6 +191,10 @@ fun NowPlayingScreen(
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
+    playButtonWide: Boolean = false,
+    playButtonAnimateRadius: Boolean = false,
+    playButtonPlayingRadiusDp: Int = 12,
+    showOneLineLyric: Boolean = true,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
@@ -446,6 +450,9 @@ fun NowPlayingScreen(
                         onToggleLike = onToggleLike,
                         isBottomPref = false,
                         playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                        playButtonWide = playButtonWide,
+                        playButtonAnimateRadius = playButtonAnimateRadius,
+                        playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
                         startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
                             ?.first?.let { action -> { actionButton(action) } },
                         endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
@@ -507,7 +514,7 @@ fun NowPlayingScreen(
                 contentAlignment = Alignment.BottomStart,
             ) {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !showLyrics && lyricsAvailable && currentLyric != null,
+                    visible = showOneLineLyric && !showLyrics && lyricsAvailable && currentLyric != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
@@ -609,6 +616,9 @@ fun NowPlayingScreen(
                 onToggleLike = onToggleLike,
                 isBottomPref = bottomPrefLayout,
                 playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                playButtonWide = playButtonWide,
+                playButtonAnimateRadius = playButtonAnimateRadius,
+                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
                 startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
                     ?.first?.let { action -> { actionButton(action) } },
                 endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
@@ -708,12 +718,25 @@ private fun TransportControls(
     onToggleLike: () -> Unit = {},
     isBottomPref: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
+    playButtonWide: Boolean = false,
+    playButtonAnimateRadius: Boolean = false,
+    playButtonPlayingRadiusDp: Int = 12,
     startActionContent: (@Composable () -> Unit)? = null,
     endActionContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val playButtonSize = if (isBottomPref) 66.dp else 72.dp
-    val playButtonRadius = (playButtonCornerRadiusDp.coerceIn(0, 36) / 36f) * (playButtonSize.value / 2f)
+    val effectiveRadiusDp = if (playButtonAnimateRadius) {
+        if (isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp
+    } else {
+        playButtonCornerRadiusDp
+    }
+    val animatedRadiusDp by animateFloatAsState(
+        targetValue = (effectiveRadiusDp.coerceIn(0, 36) / 36f) * (playButtonSize.value / 2f),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "playButtonRadius",
+    )
+    val playButtonRadius = animatedRadiusDp
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -731,7 +754,11 @@ private fun TransportControls(
 
         FilledIconButton(
             onClick = onPlayPause,
-            modifier = Modifier.size(playButtonSize),
+            modifier = if (playButtonWide) {
+                Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
+            } else {
+                Modifier.size(playButtonSize)
+            },
             shape = RoundedCornerShape(playButtonRadius.dp),
             colors = if (isBottomPref) {
                 IconButtonDefaults.filledIconButtonColors(

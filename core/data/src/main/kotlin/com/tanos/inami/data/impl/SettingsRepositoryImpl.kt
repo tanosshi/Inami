@@ -157,6 +157,18 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerCenterTrackInfo(enabled) }
     override suspend fun setPlayerPlayButtonCornerRadiusDp(radius: Int) =
         store.edit { it.setPlayerPlayButtonCornerRadiusDp(radius) }
+
+    override suspend fun setPlayerPlayButtonWide(enabled: Boolean) =
+        store.edit { it.setPlayerPlayButtonWide(enabled) }
+
+    override suspend fun setPlayerPlayButtonAnimateRadius(enabled: Boolean) =
+        store.edit { it.setPlayerPlayButtonAnimateRadius(enabled) }
+
+    override suspend fun setPlayerPlayButtonPlayingRadiusDp(radius: Int) =
+        store.edit { it.setPlayerPlayButtonPlayingRadiusDp(radius) }
+
+    override suspend fun setPlayerShowOneLineLyric(enabled: Boolean) =
+        store.edit { it.setPlayerShowOneLineLyric(enabled) }
     override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) =
         store.edit { it.setPlayerShowSectionSeparator(enabled) }
     override suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>) =
