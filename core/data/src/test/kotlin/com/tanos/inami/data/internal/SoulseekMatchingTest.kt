@@ -54,6 +54,13 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `normalizeArtistTitle prefers the latin title over a foreign prefix`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle("RADWIMPS", "すずめ - Suzume (feat. Toaka)")
+        assertEquals("RADWIMPS", artist)
+        assertEquals("Suzume (feat. Toaka)", title)
+    }
+
+    @Test
     fun `normalizeArtistTitle does not split a hyphen without surrounding spaces`() {
         val (artist, title) = SoulseekMatching.normalizeArtistTitle("Wisp", "hi-fi lover")
         assertEquals("Wisp", artist)
