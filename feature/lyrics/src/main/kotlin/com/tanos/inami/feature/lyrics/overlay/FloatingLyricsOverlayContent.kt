@@ -83,7 +83,15 @@ fun FloatingLyricsOverlayContent(
     ) {
         AnimatedContent(
             targetState = window,
-            transitionSpec = { transitionFor(style.animation) },
+            // Snap the container to the new size so a short→long line change doesn't
+            // morph the bounds and overlap the incoming text mid-animation.
+            transitionSpec = {
+                transitionFor(style.animation).using(
+                    androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                        androidx.compose.animation.core.snap()
+                    },
+                )
+            },
             label = "floating-lyrics",
         ) { current ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

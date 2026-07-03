@@ -184,6 +184,12 @@ internal class SettingsDataStore(
         fun setPlayerPlayButtonCornerRadiusDp(radius: Int) {
             prefs[Keys.PLAYER_PLAY_CORNER_RADIUS] = radius.coerceIn(0, 36)
         }
+        fun setPlayerPlayButtonWide(enabled: Boolean) { prefs[Keys.PLAYER_PLAY_WIDE] = enabled }
+        fun setPlayerPlayButtonAnimateRadius(enabled: Boolean) { prefs[Keys.PLAYER_PLAY_ANIM_RADIUS] = enabled }
+        fun setPlayerPlayButtonPlayingRadiusDp(radius: Int) {
+            prefs[Keys.PLAYER_PLAY_PLAYING_RADIUS] = radius.coerceIn(0, 36)
+        }
+        fun setPlayerShowOneLineLyric(enabled: Boolean) { prefs[Keys.PLAYER_ONE_LINE_LYRIC] = enabled }
         fun setPlayerShowSectionSeparator(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SEPARATOR] = enabled }
         fun setPlayerActionOrder(order: List<PlayerCustomAction>) {
             prefs[Keys.PLAYER_ACTION_ORDER] = order.distinct().joinToString(",") { it.name }
@@ -314,6 +320,10 @@ internal class SettingsDataStore(
         val PLAYER_ALWAYS_SHOW_LYRICS = booleanPreferencesKey("player_always_show_lyrics")
         val PLAYER_CENTER_TRACK_INFO = booleanPreferencesKey("player_center_track_info")
         val PLAYER_PLAY_CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("player_play_corner_radius")
+        val PLAYER_PLAY_WIDE = androidx.datastore.preferences.core.booleanPreferencesKey("player_play_wide")
+        val PLAYER_PLAY_ANIM_RADIUS = androidx.datastore.preferences.core.booleanPreferencesKey("player_play_anim_radius")
+        val PLAYER_PLAY_PLAYING_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("player_play_playing_radius")
+        val PLAYER_ONE_LINE_LYRIC = androidx.datastore.preferences.core.booleanPreferencesKey("player_one_line_lyric")
         val PLAYER_SHOW_SEPARATOR = booleanPreferencesKey("player_show_separator")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
@@ -482,6 +492,11 @@ internal class SettingsDataStore(
             playerCenterTrackInfo = this[Keys.PLAYER_CENTER_TRACK_INFO] ?: defaults.playerCenterTrackInfo,
             playerPlayButtonCornerRadiusDp = this[Keys.PLAYER_PLAY_CORNER_RADIUS]
                 ?: defaults.playerPlayButtonCornerRadiusDp,
+            playerPlayButtonWide = this[Keys.PLAYER_PLAY_WIDE] ?: defaults.playerPlayButtonWide,
+            playerPlayButtonAnimateRadius = this[Keys.PLAYER_PLAY_ANIM_RADIUS] ?: defaults.playerPlayButtonAnimateRadius,
+            playerPlayButtonPlayingRadiusDp = this[Keys.PLAYER_PLAY_PLAYING_RADIUS]
+                ?: defaults.playerPlayButtonPlayingRadiusDp,
+            playerShowOneLineLyric = this[Keys.PLAYER_ONE_LINE_LYRIC] ?: defaults.playerShowOneLineLyric,
             playerShowSectionSeparator = this[Keys.PLAYER_SHOW_SEPARATOR]
                 ?: defaults.playerShowSectionSeparator,
             playerActionOrder = this[Keys.PLAYER_ACTION_ORDER]
