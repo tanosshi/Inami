@@ -114,6 +114,7 @@ fun PlaylistsScreen(
                 onClick = { showCreate = true },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New playlist") },
+                modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
             )
         },
     ) { innerPadding ->
@@ -154,12 +155,7 @@ fun PlaylistsScreen(
                         items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
                             YouTubeMusicPlaylistRow(
                                 playlist = playlist,
-                                onClick = {
-                                    viewModel.openYouTubeMusicPlaylistAsLocalDetail(
-                                        playlist = playlist,
-                                        onOpenPlaylist = onOpenPlaylist,
-                                    )
-                                },
+                                onClick = { viewModel.openYouTubeMusicPlaylist(playlist) },
                             )
                         }
                     }
