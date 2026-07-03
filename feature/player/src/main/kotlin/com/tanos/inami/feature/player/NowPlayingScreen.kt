@@ -267,13 +267,17 @@ fun NowPlayingScreen(
                 },
                 actions = {
                     val sleepLabel = state.sleepTimer.remainingLabel()
-                    if (topBarStyle == PlayerTopBarStyle.OVERFLOW && topActions.isNotEmpty()) {
+                    if (topBarStyle == PlayerTopBarStyle.OVERFLOW) {
+                        // Fall back to every configured action so the menu still surfaces the
+                        // collapsed items (sleep timer, lyrics, queue…) when nothing is pinned
+                        // to the top bar.
+                        val overflowActions = topActions.ifEmpty { configuredActions.map { it.first } }
                         Box {
                             IconButton(onClick = { showTopOverflow = true }) {
                                 Icon(Icons.Filled.MoreHoriz, contentDescription = "More player actions")
                             }
                             DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
-                                topActions.forEach { action ->
+                                overflowActions.forEach { action ->
                                     DropdownMenuItem(
                                         text = { Text(action.displayLabel(state, showLyrics)) },
                                         leadingIcon = { Icon(action.icon(state), null) },
@@ -478,7 +482,10 @@ fun NowPlayingScreen(
             }
 
             Box(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 30.dp)
+                    .padding(top = 5.dp),
                 contentAlignment = Alignment.BottomStart,
             ) {
                 androidx.compose.animation.AnimatedVisibility(
@@ -515,7 +522,7 @@ fun NowPlayingScreen(
                 }
             }
 
-            Spacer(Modifier.height(if (bottomPrefLayout) 4.dp else 10.dp))
+            Spacer(Modifier.height(if (bottomPrefLayout) 2.dp else 6.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
