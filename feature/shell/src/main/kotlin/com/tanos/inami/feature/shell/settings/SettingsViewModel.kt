@@ -304,6 +304,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setPlayerShowOneLineLyric(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowOneLineLyric(enabled) }
+
+    fun setPlayerFloatingCard(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerFloatingCard(enabled) }
     fun setPlayerShowSectionSeparator(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowSectionSeparator(enabled) }
     fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {

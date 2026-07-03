@@ -128,6 +128,8 @@ interface SettingsRepository {
     suspend fun setPlayerPlayButtonPlayingRadiusDp(radius: Int)
 
     suspend fun setPlayerShowOneLineLyric(enabled: Boolean)
+
+    suspend fun setPlayerFloatingCard(enabled: Boolean)
     suspend fun setPlayerShowSectionSeparator(enabled: Boolean)
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)

@@ -169,6 +169,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setPlayerShowOneLineLyric(enabled: Boolean) =
         store.edit { it.setPlayerShowOneLineLyric(enabled) }
+
+    override suspend fun setPlayerFloatingCard(enabled: Boolean) =
+        store.edit { it.setPlayerFloatingCard(enabled) }
     override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) =
         store.edit { it.setPlayerShowSectionSeparator(enabled) }
     override suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>) =
