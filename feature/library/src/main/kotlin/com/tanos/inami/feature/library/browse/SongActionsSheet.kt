@@ -26,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -114,9 +115,17 @@ fun SongActionsSheet(
         SongAction("Delete", Icons.Filled.DeleteOutline) { viewModel.recycle(song) },
         SongAction("Share", Icons.Filled.Share) { shareSong(context, song) },
     )
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    fun dismissThen(action: () -> Unit) {
+        scope.launch { sheetState.hide() }.invokeOnCompletion {
+            onDismiss()
+            action()
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
@@ -159,10 +168,7 @@ fun SongActionsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            action.run()
-                            onDismiss()
-                        }
+                        .clickable { dismissThen(action.run) }
                         .padding(horizontal = 24.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
