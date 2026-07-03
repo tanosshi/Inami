@@ -18,6 +18,9 @@ internal data class RawScanItem(
     val trackGainDb: Double? = null,
     val albumGainDb: Double? = null,
     val genre: String? = null,
+    val bitrate: Int? = null,
+    val sampleRate: Int? = null,
+    val mimeType: String? = null,
 ) {
     val diffKey: String get() = "$sourceUri|$dateModifiedSec|$sizeBytes"
 
@@ -36,5 +39,8 @@ internal data class RawScanItem(
         artworkUri = artworkUri,
         trackGainDb = trackGainDb,
         albumGainDb = albumGainDb,
+        bitrate = bitrate,
+        sampleRate = sampleRate,
+        mimeType = mimeType ?: "",
     )
 }

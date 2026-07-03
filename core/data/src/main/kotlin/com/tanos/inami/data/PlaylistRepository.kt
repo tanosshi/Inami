@@ -56,7 +56,7 @@ interface PlaylistRepository {
         replaceExisting: Boolean,
         firstSync: Boolean,
         syncedAtSec: Long,
-        softDeleteRemovals: Boolean = false,
+        softDeleteRemovals: Boolean,
     ): PlaylistImportLog
 
     suspend fun renamePlaylist(playlistId: Long, name: String)

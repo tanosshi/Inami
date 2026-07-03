@@ -54,6 +54,13 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `normalizeArtistTitle does not split a hyphen without surrounding spaces`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle("Wisp", "hi-fi lover")
+        assertEquals("Wisp", artist)
+        assertEquals("hi-fi lover", title)
+    }
+
+    @Test
     fun `primaryArtist returns first credit of multi-artist strings`() {
         assertEquals("Daft Punk", SoulseekMatching.primaryArtist("Daft Punk & Julian Casablancas"))
         assertEquals("Tiesto", SoulseekMatching.primaryArtist("Tiesto, Ava Max"))
