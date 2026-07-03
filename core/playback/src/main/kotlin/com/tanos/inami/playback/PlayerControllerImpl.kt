@@ -226,6 +226,15 @@ class PlayerControllerImpl @Inject constructor(
         if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index)
     }
 
+    override fun moveQueueItem(from: Int, to: Int) = ensureConnected {
+        val count = it.mediaItemCount
+        if (from in 0 until count && to in 0 until count && from != to) it.moveMediaItem(from, to)
+    }
+
+    override fun removeQueueItem(index: Int) = ensureConnected {
+        if (index in 0 until it.mediaItemCount) it.removeMediaItem(index)
+    }
+
     override fun skipToNext() = ensureConnected { it.seekToNextMediaItem() }
 
     override fun skipToPrevious() = ensureConnected { it.seekToPreviousMediaItem() }
