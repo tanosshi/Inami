@@ -235,6 +235,7 @@ class LyricsViewModelTest {
         override suspend fun setFloatingLyricsNoBackground(value: Boolean) = Unit
         override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = Unit
         override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
+        override suspend fun setLyricsLook(look: com.tanos.inami.model.LyricsLook) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit

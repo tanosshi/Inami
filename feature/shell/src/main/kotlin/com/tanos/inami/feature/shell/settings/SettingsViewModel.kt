@@ -39,6 +39,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomMetadataProvider
@@ -723,6 +724,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }
+
+    fun setLyricsLook(look: LyricsLook) =
+        launchUpdate { settingsRepository.setLyricsLook(look) }
 
     fun setPlayerCommentButtonEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerCommentButtonEnabled(enabled) }

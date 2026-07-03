@@ -17,6 +17,7 @@ import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
@@ -96,6 +97,7 @@ interface SettingsRepository {
     suspend fun setFloatingLyricsNoBackground(value: Boolean)
     suspend fun setFloatingLyricsAutoContrast(value: Boolean)
     suspend fun setLyricsSource(source: LyricsSource)
+    suspend fun setLyricsLook(look: LyricsLook)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)
     suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)

@@ -31,6 +31,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,6 +102,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.Song
 
 @Composable
@@ -195,6 +201,7 @@ fun NowPlayingScreen(
     playButtonAnimateRadius: Boolean = false,
     playButtonPlayingRadiusDp: Int = 12,
     showOneLineLyric: Boolean = true,
+    lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
@@ -376,6 +383,7 @@ fun NowPlayingScreen(
                         EmbeddedLyricsPanel(
                             modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
                             containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                            look = lyricsLook,
                         )
                     } else {
                         Box(
@@ -471,7 +479,7 @@ fun NowPlayingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AnimatedContent(
-                targetState = showLyrics,
+                targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "bottomPrefLyrics",
@@ -486,6 +494,7 @@ fun NowPlayingScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)
                         },
+                        look = lyricsLook,
                     )
                 } else {
                     Box(
@@ -642,6 +651,133 @@ fun NowPlayingScreen(
             } else {
                 Spacer(Modifier.height(88.dp))
             }
+        }
+
+        if (lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
+            FullscreenLyrics(
+                song = song,
+                state = state,
+                onSeekFraction = onSeekFraction,
+                progressBarStyle = progressBarStyle,
+                fluidProgressEnabled = fluidProgressEnabled,
+                onPlayPause = onPlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onCycleRepeat = onCycleRepeat,
+                onToggleShuffle = onToggleShuffle,
+                showShuffle = showShuffle,
+                showRepeat = showRepeat,
+                showLike = showLike,
+                onToggleLike = onToggleLike,
+                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                playButtonWide = playButtonWide,
+                playButtonAnimateRadius = playButtonAnimateRadius,
+                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+                onClose = { showLyrics = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullscreenLyrics(
+    song: Song,
+    state: PlayerUiState,
+    onSeekFraction: (Float) -> Unit,
+    progressBarStyle: ProgressBarStyle,
+    fluidProgressEnabled: Boolean,
+    onPlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    showShuffle: Boolean,
+    showRepeat: Boolean,
+    showLike: Boolean,
+    onToggleLike: () -> Unit,
+    playButtonCornerRadiusDp: Int,
+    playButtonWide: Boolean,
+    playButtonAnimateRadius: Boolean,
+    playButtonPlayingRadiusDp: Int,
+    onClose: () -> Unit,
+) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, dragAmount -> if (dragAmount > 24f) onClose() }
+                }
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArtworkImage(
+                    model = song.artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.size(52.dp),
+                    shape = RoundedCornerShape(10.dp),
+                )
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = song.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close lyrics")
+                }
+            }
+            EmbeddedLyricsPanel(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                look = LyricsLook.FULLSCREEN,
+            )
+            SeekBar(
+                progressFraction = state.progressFraction,
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                onSeekFraction = onSeekFraction,
+                style = progressBarStyle,
+                fluid = fluidProgressEnabled,
+            )
+            Spacer(Modifier.height(8.dp))
+            TransportControls(
+                isPlaying = state.isPlaying,
+                isBuffering = state.isStreamingBuffering,
+                hasNext = state.hasNext,
+                hasPrevious = state.hasPrevious,
+                repeatMode = state.repeatMode,
+                shuffleEnabled = state.shuffleEnabled,
+                onPlayPause = onPlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onCycleRepeat = onCycleRepeat,
+                onToggleShuffle = onToggleShuffle,
+                showShuffle = showShuffle,
+                showRepeat = showRepeat,
+                showLike = showLike,
+                isLiked = state.isLiked,
+                onToggleLike = onToggleLike,
+                isBottomPref = false,
+                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                playButtonWide = playButtonWide,
+                playButtonAnimateRadius = playButtonAnimateRadius,
+                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+            )
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

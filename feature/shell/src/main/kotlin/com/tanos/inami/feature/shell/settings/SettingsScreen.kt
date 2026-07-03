@@ -149,7 +149,9 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import androidx.compose.foundation.horizontalScroll
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
@@ -367,6 +369,7 @@ fun SettingsRoute(
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
+            onLyricsLookChange = viewModel::setLyricsLook,
             onProcessLyricsChange = viewModel::setProcessLyrics,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
@@ -859,6 +862,7 @@ fun SettingsScreen(
     onRecycleBinRetentionChange: (Int) -> Unit = {},
     onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
+    onLyricsLookChange: (LyricsLook) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
@@ -1165,20 +1169,28 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = onOpenPlayerPresets) { Text("Presets") }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Customize how lyrics appear in the player and the floating overlay.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Column(Modifier.fillMaxWidth()) {
+                Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "How synced lyrics appear in the player. Swipe them left on the player to reveal.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LyricsLook.entries.forEach { option ->
+                        AnimatedSettingsChip(
+                            selected = settings.lyricsLook == option,
+                            onClick = { onLyricsLookChange(option) },
+                            label = option.label,
+                        )
+                    }
                 }
-                OutlinedButton(onClick = {}) { Text("Change") }
             }
         }
 

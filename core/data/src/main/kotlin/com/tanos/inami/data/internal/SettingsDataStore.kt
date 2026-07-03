@@ -24,6 +24,7 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
@@ -156,6 +157,7 @@ internal class SettingsDataStore(
         fun setFloatingLyricsNoBackground(value: Boolean) { prefs[Keys.FL_NO_BG] = value }
         fun setFloatingLyricsAutoContrast(value: Boolean) { prefs[Keys.FL_AUTO_CONTRAST] = value }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
+        fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
         fun setPlayerTopSleep(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SLEEP] = enabled }
@@ -297,6 +299,7 @@ internal class SettingsDataStore(
         val FL_NO_BG = booleanPreferencesKey("floating_lyrics_no_background")
         val FL_AUTO_CONTRAST = booleanPreferencesKey("floating_lyrics_auto_contrast")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
+        val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
         val PLAYER_TOP_SLEEP = booleanPreferencesKey("player_top_sleep")
@@ -463,6 +466,7 @@ internal class SettingsDataStore(
             floatingLyricsNoBackground = this[Keys.FL_NO_BG] ?: defaults.floatingLyricsNoBackground,
             floatingLyricsAutoContrast = this[Keys.FL_AUTO_CONTRAST] ?: defaults.floatingLyricsAutoContrast,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
+            lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,
             playerTopShowSleepTimer = this[Keys.PLAYER_TOP_SLEEP] ?: defaults.playerTopShowSleepTimer,
