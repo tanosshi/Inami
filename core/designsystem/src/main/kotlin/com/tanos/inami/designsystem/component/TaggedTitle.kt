@@ -15,10 +15,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
+// Only clear audio-effect / credit tags — deliberately excludes common title words
+// (live, cover, edit, version, remaster, acoustic…) so normal titles are left as plain text.
 private val TAG_KEYWORDS = Regex(
-    "sped|speed\\s*up|reverb|slow(ed)?|nightcore|feat\\.?|ft\\.?|instrumental|karaoke|remix|" +
-        "acoustic|live|demo|bass\\s*boost(ed)?|8d|lo-?fi|cover|mashup|extended|radio\\s*edit|" +
-        "clean|explicit|remaster(ed)?|version|edit",
+    "sped\\s*up|speed\\s*up|reverb|slowed|nightcore|feat\\.?|ft\\.?|instrumental|karaoke|remix|" +
+        "bass\\s*boost(ed)?|8d\\s*audio|lo-?fi|mashup|daycore",
     RegexOption.IGNORE_CASE,
 )
 
@@ -31,7 +32,8 @@ private fun splitTaggedTitle(title: String): TitleParts {
     val tags = mutableListOf<String>()
     val base = SEGMENT.replace(title) { match ->
         val inner = (match.groupValues[1].takeIf { it.isNotBlank() } ?: match.groupValues[2]).trim()
-        if (inner.isNotBlank() && TAG_KEYWORDS.containsMatchIn(inner)) {
+        val shortEnough = inner.split(Regex("\\s+")).size <= 5
+        if (inner.isNotBlank() && shortEnough && TAG_KEYWORDS.containsMatchIn(inner)) {
             tags += inner
             " "
         } else {
