@@ -33,6 +33,8 @@ class LyricsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
+    val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> = lyricsRepository.lastSourceReport
+
     private val transient = MutableStateFlow(TransientState())
     private val syncUpgradeAttempts = mutableSetOf<Long>()
 

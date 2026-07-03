@@ -20,6 +20,7 @@ import com.tanos.inami.model.MetadataEnricherOption
 data class OnlineLyricsResult(
     val lyrics: String,
     val normalTrackDurationMs: Long? = null,
+    val attempts: List<com.tanos.inami.model.LyricsSourceAttempt> = emptyList(),
 )
 
 class LyricsFetcher(private val http: MetadataHttp) {
@@ -116,6 +117,18 @@ class LyricsFetcher(private val http: MetadataHttp) {
                     consensusLyricEndMs = consensusLyricEnd,
                 )
             }
+            // One entry per provider we tried: its best title-match accuracy, and whether
+            // it produced usable lyrics.
+            val attempts = providers.map { provider ->
+                val candidate = completedCandidates.filter { it.provider == provider }
+                    .maxByOrNull { metaSimilarity(track, it.title.orEmpty()) }
+                val accuracy = candidate?.let { (metaSimilarity(track, it.title.orEmpty()) * 100).toInt() } ?: 0
+                com.tanos.inami.model.LyricsSourceAttempt(
+                    source = provider.label,
+                    matched = candidate != null && provider == best?.provider,
+                    accuracyPercent = accuracy,
+                )
+            }
             best?.let {
                 val reference = best.durationMs
                     ?: playbackDurationMs?.takeIf { isSpeedVariant(best.title.orEmpty()) }
@@ -125,8 +138,9 @@ class LyricsFetcher(private val http: MetadataHttp) {
                 FetchedLyrics(
                     lyrics = best.adjusted(playbackDurationMs, reference, track, uncertain),
                     providers = listOf(best.provider.label),
+                    attempts = attempts,
                 )
-            } ?: FetchedLyrics(null, emptyList())
+            } ?: FetchedLyrics(null, emptyList(), attempts)
         } finally {
             searches.forEach { it.result.cancel() }
         }
@@ -349,4 +363,5 @@ class LyricsFetcher(private val http: MetadataHttp) {
 data class FetchedLyrics(
     val lyrics: String?,
     val providers: List<String>,
+    val attempts: List<com.tanos.inami.model.LyricsSourceAttempt> = emptyList(),
 )

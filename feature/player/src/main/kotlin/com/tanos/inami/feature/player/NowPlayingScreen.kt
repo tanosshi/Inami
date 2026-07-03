@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -240,6 +242,7 @@ fun NowPlayingScreen(
             PlayerCustomAction.COMMENTS -> onOpenComments()
         }
     }
+    var showLyricsSources by remember { mutableStateOf(false) }
     val actionButton: @Composable (PlayerCustomAction) -> Unit = { action ->
         PlayerActionButton(
             action = action,
@@ -247,7 +250,17 @@ fun NowPlayingScreen(
             lyricsShown = showLyrics,
             enabled = action != PlayerCustomAction.LYRICS || lyricsAvailable || showLyrics,
             onClick = { actionClick(action) },
+            onLongClick = if (action == PlayerCustomAction.LYRICS) {
+                { showLyricsSources = true }
+            } else {
+                null
+            },
         )
+    }
+    if (showLyricsSources) {
+        val lyricsVm: com.tanos.inami.feature.lyrics.LyricsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+        val report by lyricsVm.sourceReport.collectAsStateWithLifecycle()
+        LyricsSourcesDialog(report = report, onDismiss = { showLyricsSources = false })
     }
     LaunchedEffect(findingDownloadSources) {
         if (findingDownloadSources) {
@@ -803,12 +816,56 @@ private fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: B
 }
 
 @Composable
+private fun LyricsSourcesDialog(
+    report: com.tanos.inami.model.LyricsSourceReport?,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Close") }
+        },
+        title = { Text("Lyric sources") },
+        text = {
+            if (report == null || report.attempts.isEmpty()) {
+                Text("No online lyric sources were tried for this song yet.")
+            } else {
+                androidx.compose.foundation.layout.Column(
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    report.chosen?.let {
+                        Text("Using $it", style = MaterialTheme.typography.labelLarge)
+                    }
+                    report.attempts.forEach { attempt ->
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = if (attempt.matched) "✓ ${attempt.source}" else attempt.source,
+                                color = if (attempt.matched) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Text("${attempt.accuracyPercent}%")
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
 private fun PlayerActionButton(
     action: PlayerCustomAction,
     state: PlayerUiState,
     lyricsShown: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val active = when (action) {
         PlayerCustomAction.LIKE -> state.isLiked
@@ -818,7 +875,17 @@ private fun PlayerActionButton(
         PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
         else -> false
     }
-    IconButton(onClick = onClick, enabled = enabled) {
+    androidx.compose.foundation.layout.Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+    ) {
         Icon(
             imageVector = action.icon(state),
             contentDescription = action.displayLabel(state, lyricsShown),
