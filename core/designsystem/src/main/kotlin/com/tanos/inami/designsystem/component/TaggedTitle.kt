@@ -69,16 +69,16 @@ fun TaggedTitle(
         parts.tags.forEach { tag ->
             Text(
                 text = tag,
-                style = style.copy(fontSize = style.fontSize * 0.72f),
+                style = style.copy(fontSize = style.fontSize * 0.58f),
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .background(
                         color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(6.dp),
                     )
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
     }
