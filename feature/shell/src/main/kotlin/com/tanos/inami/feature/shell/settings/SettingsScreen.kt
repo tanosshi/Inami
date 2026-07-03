@@ -367,6 +367,7 @@ fun SettingsRoute(
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
+            onProcessLyricsChange = viewModel::setProcessLyrics,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
             onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
@@ -858,6 +859,7 @@ fun SettingsScreen(
     onRecycleBinRetentionChange: (Int) -> Unit = {},
     onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
+    onProcessLyricsChange: (Boolean) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
     onPlayerTopShowSleepTimerChange: (Boolean) -> Unit = {},
@@ -1216,6 +1218,12 @@ fun SettingsScreen(
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
                 onSelect = onLyricsSourceChange,
+            )
+            SwitchRow(
+                title = "Process lyrics",
+                subtitle = "Clean up lyrics by removing credit lines and section markers.",
+                checked = settings.processLyrics,
+                onCheckedChange = onProcessLyricsChange,
             )
             AnimatedVisibility(
                 visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||

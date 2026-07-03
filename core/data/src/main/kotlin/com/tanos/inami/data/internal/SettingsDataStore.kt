@@ -225,6 +225,7 @@ internal class SettingsDataStore(
         fun setFindMissingAlbumSongs(enabled: Boolean) {
             prefs[Keys.FIND_MISSING_ALBUM_SONGS] = enabled
         }
+        fun setProcessLyrics(enabled: Boolean) { prefs[Keys.PROCESS_LYRICS] = enabled }
         fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
             if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
             if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
@@ -332,6 +333,7 @@ internal class SettingsDataStore(
         val SHOW_EXTRA_SEARCH_INFORMATION = booleanPreferencesKey("show_extra_search_information")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val FIND_MISSING_ALBUM_SONGS = booleanPreferencesKey("find_missing_album_songs")
+        val PROCESS_LYRICS = booleanPreferencesKey("process_lyrics")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
@@ -513,6 +515,7 @@ internal class SettingsDataStore(
             deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]
                 ?: defaults.deezerArtistSearchEnabled,
             findMissingAlbumSongs = this[Keys.FIND_MISSING_ALBUM_SONGS] ?: defaults.findMissingAlbumSongs,
+            processLyrics = this[Keys.PROCESS_LYRICS] ?: defaults.processLyrics,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,

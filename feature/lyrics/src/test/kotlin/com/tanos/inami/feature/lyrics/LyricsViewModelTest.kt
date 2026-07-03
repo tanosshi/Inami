@@ -166,6 +166,7 @@ class LyricsViewModelTest {
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
         override suspend fun setPlaylistShowCovers(enabled: Boolean) = Unit
         override suspend fun setFindMissingAlbumSongs(enabled: Boolean) = Unit
+        override suspend fun setProcessLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerActionOrder(order: List<com.tanos.inami.model.PlayerCustomAction>) = Unit
         override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) = Unit

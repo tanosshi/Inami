@@ -109,6 +109,7 @@ data class AppSettings(
     val showExtraSearchInformation: Boolean = false,
     val deezerArtistSearchEnabled: Boolean = false,
     val findMissingAlbumSongs: Boolean = true,
+    val processLyrics: Boolean = true,
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",

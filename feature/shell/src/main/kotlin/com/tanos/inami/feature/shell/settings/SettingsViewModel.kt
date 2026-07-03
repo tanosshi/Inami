@@ -513,6 +513,9 @@ class SettingsViewModel @Inject constructor(
     fun setFindMissingAlbumSongs(enabled: Boolean) =
         launchUpdate { settingsRepository.setFindMissingAlbumSongs(enabled) }
 
+    fun setProcessLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setProcessLyrics(enabled) }
+
     fun loginSoulseek(username: String, password: String) {
         if (username.isBlank() || password.isEmpty()) {
             _soulseekState.value = _soulseekState.value.copy(status = "Enter a username and password.")
