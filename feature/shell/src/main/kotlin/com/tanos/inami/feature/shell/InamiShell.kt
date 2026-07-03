@@ -83,7 +83,9 @@ import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
+import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
@@ -136,6 +138,7 @@ fun InamiShell(
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    var showPlayerSongOptions by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
@@ -310,6 +313,7 @@ fun InamiShell(
                         fluidProgressEnabled = settings.fluidProgressEnabled,
                         commentButtonEnabled = settings.playerCommentButtonEnabled,
                         onOpenComments = { showDefaultComments = true },
+                        onOpenSongOptions = { showPlayerSongOptions = true },
                         showBack = settings.playerTopShowBack,
                         showSleepTimer = settings.playerTopShowSleepTimer,
                         showLyrics = settings.playerTopShowLyrics,
@@ -338,6 +342,16 @@ fun InamiShell(
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
+                    val playback by playerBarViewModel.state.collectAsStateWithLifecycle()
+                    playback.currentSong?.takeIf { showPlayerSongOptions }?.let { song ->
+                        com.tanos.inami.feature.library.browse.SongActionsSheet(
+                            song = song,
+                            onDismiss = { showPlayerSongOptions = false },
+                            onOpenArtist = { id -> closePlayer(); backStack.add(ArtistDetail(id.toString())) },
+                            onOpenAlbum = { id -> closePlayer(); backStack.add(AlbumDetail(id.toString())) },
+                            onOpenProperties = { id -> closePlayer(); backStack.add(SongProperties(id)) },
+                        )
+                    }
                 }
                 UiPreset.SPOTIFY -> SpotifyPlayerSheet(
                     onClose = closePlayer,

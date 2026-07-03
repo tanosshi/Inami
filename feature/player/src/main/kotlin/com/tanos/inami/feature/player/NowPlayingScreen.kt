@@ -153,6 +153,7 @@ fun NowPlayingScreen(
     onNavigateUp: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenLyrics: () -> Unit,
+    onOpenSongOptions: () -> Unit = {},
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
@@ -298,6 +299,11 @@ fun NowPlayingScreen(
                                         onClick = { showTopOverflow = false; actionClick(action) },
                                     )
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("Song options") },
+                                    leadingIcon = { Icon(Icons.Filled.MoreHoriz, null) },
+                                    onClick = { showTopOverflow = false; onOpenSongOptions() },
+                                )
                             }
                         }
                     }
@@ -618,8 +624,8 @@ fun NowPlayingScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     bottomActions.forEach { actionButton(it) }
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More")
+                    IconButton(onClick = onOpenSongOptions) {
+                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
                     }
                 }
                 Spacer(Modifier.height(24.dp))
