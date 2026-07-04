@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -145,7 +146,16 @@ class PlaylistResolveController @Inject constructor(
                 }
             }
             if (anyDownloaded) {
-                runCatching { metadata.get().triggerEnrichment() }
+                // Mirror BatchMetadataWorker's silent no-op gates so the user learns why
+                // nothing was enriched instead of wondering.
+                val current = settings.observeSettings().first()
+                val enrichmentActive = current.autoEnrichEnabled &&
+                    (current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled })
+                if (enrichmentActive) {
+                    runCatching { metadata.get().triggerEnrichment() }
+                } else {
+                    log("Enrichment skipped — enable Automatic enrichment in Settings")
+                }
             }
             finishRun()
         }
@@ -244,11 +254,11 @@ class PlaylistResolveController @Inject constructor(
                 backend = StreamSource.NEWPIPE,
             )
         } else {
-            youtubeMusic.get().searchTrack(item.query).getOrNull()
+            findOnlineTrack(item, parsed)
         }
         if (track == null) {
-            updateItem(item.id) { ResolveItemState.Failed("No YouTube Music match") }
-            log("Failed: ${item.displayTitle} — no YouTube Music match", isError = true)
+            updateItem(item.id) { ResolveItemState.Failed("No confident match found") }
+            log("Failed: ${item.displayTitle} — no confident match found", isError = true)
             return
         }
         if (downloadEnabled) {
@@ -256,6 +266,47 @@ class PlaylistResolveController @Inject constructor(
         } else {
             addOnlineRow(playlistId, item, track)
         }
+    }
+
+    private fun matchScore(parsed: M3uPlaylistImporter.ResolveQuery, candidate: RemoteTrack): Double =
+        resolveMatchScore(parsed.artist, parsed.title, candidate.artist, candidate.title)
+
+    /**
+     * Query ladder: catalog fast path, then plain YouTube search with progressively broader
+     * queries — full artist, artist before the first separator (& , ; +), title alone —
+     * scoring every candidate and accepting the best confident match.
+     */
+    private suspend fun findOnlineTrack(
+        item: ResolveItem,
+        parsed: M3uPlaylistImporter.ResolveQuery,
+    ): RemoteTrack? {
+        // Rung 0: InnerTube "Songs" catalog search — high precision when it hits, but blind to
+        // uploader-hosted tracks; only accepted when the fuzzy score agrees.
+        val catalogHit = runCatching { youtubeMusic.get().searchTrack(item.query).getOrNull() }.getOrNull()
+        if (catalogHit != null && matchScore(parsed, catalogHit) >= MIN_MATCH_SCORE) return catalogHit
+
+        val queries = resolveQueryLadder(item.query, parsed.artist, parsed.title)
+
+        // Note: with "Strict search" on, results past the first 3 must contain every query
+        // token — the broader rungs (fewer tokens) still recover uploader-hosted tracks.
+        queries.forEachIndexed { index, query ->
+            if (index > 0) log("Retrying with broader query \"$query\"")
+            val result = runCatching {
+                streaming.get().search(query, limit = RESOLVE_SEARCH_LIMIT).first { it !is InamiResult.Loading }
+            }.getOrNull()
+            val best = (result as? InamiResult.Success)?.data.orEmpty()
+                .filter { it.backend != StreamSource.SOULSEEK }
+                .map { it to matchScore(parsed, it) }
+                .maxByOrNull { it.second }
+            if (best != null && best.second >= MIN_MATCH_SCORE) {
+                log("Matched \"${best.first.artist ?: "?"} - ${best.first.title}\" (score ${"%.2f".format(best.second)})")
+                return best.first
+            }
+        }
+        // Nothing confident — fall back to the unverified catalog hit so this path is never
+        // worse than the previous take-first behavior.
+        if (catalogHit != null) log("Using unverified catalog match for \"${item.displayTitle}\"")
+        return catalogHit
     }
 
     private suspend fun resolveViaSoulseek(
@@ -268,7 +319,17 @@ class PlaylistResolveController @Inject constructor(
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
         val (artist, title) = SoulseekMatching.normalizeArtistTitle(parsed.artist.orEmpty(), parsed.title)
         val ranked = soulseek.get().rankMatches(artist, title, preferLossless = format == DownloadFormat.FLAC)
-        val best = ranked.best
+        var best = ranked.best
+        if (best == null) {
+            // Fallback: retry with only the artist before the first separator (& , ; + / feat).
+            val primary = SoulseekMatching.primaryArtist(artist)
+            if (primary != null) {
+                log("Retrying Soulseek with primary artist \"$primary\"")
+                best = soulseek.get()
+                    .rankMatches(primary, title, preferLossless = format == DownloadFormat.FLAC)
+                    .best
+            }
+        }
         if (best == null) {
             updateItem(item.id) { ResolveItemState.Failed("No confident Soulseek match") }
             log("Failed: ${item.displayTitle} — no confident Soulseek match", isError = true)
@@ -327,9 +388,27 @@ class PlaylistResolveController @Inject constructor(
         }
     }
 
+    /**
+     * Enqueues a rescan and suspends until the scan worker settles. rescan() only ENQUEUES the
+     * scan worker; scanState still holds the previous value (Idle or a stale Done) until the
+     * worker actually starts — so wait for a Scanning transition first (bounded), then for
+     * Done/Error. Timeouts fall through: proceeding is never worse than fire-and-forget.
+     */
+    private suspend fun rescanAndAwaitSettled(source: ScanSource) {
+        val states = library.observeScanState()
+        library.rescan(source)
+        withTimeoutOrNull(SCAN_SETTLE_TIMEOUT_MS) {
+            val started = withTimeoutOrNull(SCAN_START_TIMEOUT_MS) {
+                states.first { it is ScanState.Scanning }
+            } != null
+            if (started) states.first { it is ScanState.Done || it is ScanState.Error }
+        } ?: log("Library scan is taking long — continuing without waiting")
+    }
+
     /** Rescans the download tree, then merge-syncs a one-song M3U so the new file joins the playlist. */
     private suspend fun mergeDownloadedIntoPlaylist(playlistId: Long, item: ResolveItem, locationLine: String) {
-        library.rescan(ScanSource.SAF_TREE)
+        // Await the scan so the merge below can actually find the freshly downloaded file.
+        rescanAndAwaitSettled(ScanSource.SAF_TREE)
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
         runCatching {
             playlists.syncLinkedPlaylist(
@@ -413,7 +492,48 @@ class PlaylistResolveController @Inject constructor(
     private companion object {
         const val TAG = "PlaylistResolve"
         const val MAX_LOGS = 100
+        const val RESOLVE_SEARCH_LIMIT = 15
+        // Same scale as M3uPlaylistImporter.similarity (confident 0.82 / fallback 0.74).
+        const val MIN_MATCH_SCORE = 0.75
+        const val SCAN_START_TIMEOUT_MS = 10_000L
+        const val SCAN_SETTLE_TIMEOUT_MS = 180_000L
         const val DIAGNOSTICS_PREFS = "resolve_diagnostics"
         const val KEY_LOGS = "logs"
     }
 }
+
+/**
+ * Fuzzy score of a search candidate against the wanted artist/title. Title dominates — for
+ * uploader-hosted tracks the candidate "artist" is the channel name and often noisy.
+ * Top-level so the scoring rules stay unit-testable.
+ */
+internal fun resolveMatchScore(
+    wantedArtist: String?,
+    wantedTitle: String,
+    candidateArtist: String?,
+    candidateTitle: String,
+): Double {
+    // cleanForMatch strips "(Official Audio)"-style noise YouTube titles carry.
+    val titleScore = M3uPlaylistImporter.similarity(
+        M3uPlaylistImporter.canonical(SoulseekMatching.cleanForMatch(wantedTitle)),
+        M3uPlaylistImporter.canonical(SoulseekMatching.cleanForMatch(candidateTitle)),
+    )
+    val artist = wantedArtist?.takeIf { it.isNotBlank() } ?: return titleScore
+    val candidate = M3uPlaylistImporter.canonical(candidateArtist.orEmpty())
+    val fullArtistScore = M3uPlaylistImporter.similarity(M3uPlaylistImporter.canonical(artist), candidate)
+    val primaryArtistScore = SoulseekMatching.primaryArtist(artist)
+        ?.let { M3uPlaylistImporter.similarity(M3uPlaylistImporter.canonical(it), candidate) }
+        ?: 0.0
+    val artistScore = maxOf(fullArtistScore, primaryArtistScore)
+    var result = titleScore * 0.8 + artistScore * 0.2
+    if (artistScore < 0.3 && titleScore < 0.95) result -= 0.05
+    return result.coerceIn(0.0, 1.0)
+}
+
+/** Progressively broader search queries: full query, primary artist + title, title alone. */
+internal fun resolveQueryLadder(fullQuery: String, artist: String?, title: String): List<String> =
+    buildList {
+        add(fullQuery)
+        artist?.let { SoulseekMatching.primaryArtist(it) }?.let { add("$it $title") }
+        if (!artist.isNullOrBlank()) add(title)
+    }.distinct()

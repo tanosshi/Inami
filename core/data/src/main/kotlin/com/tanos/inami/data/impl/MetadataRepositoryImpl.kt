@@ -71,6 +71,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val genreDao: GenreDao,
     private val providerCommentsDao: ProviderCommentsDao,
     private val songDao: com.tanos.inami.database.SongDao,
+    private val albumDao: com.tanos.inami.database.AlbumDao,
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
@@ -140,12 +141,30 @@ internal class MetadataRepositoryImpl @Inject constructor(
             genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
+            attachFetchedArtwork(songId, finalResult.artworkUrl)
             finalResult to finalResult.diffFrom(input)
         } finally {
             if (currentCoroutineContext().isActive) {
                 _enrichmentStatus.value = EnrichmentStatus.Idle
             }
             currentEnrichJob = null
+        }
+    }
+
+    /**
+     * The library grids bind songs/albums.artworkUri, not the metadata cache — copy a fetched
+     * cover onto rows that have no artwork of their own (never overwrites embedded/local art).
+     */
+    private suspend fun attachFetchedArtwork(songId: Long, artworkUrl: String?) {
+        if (artworkUrl.isNullOrBlank()) return
+        val row = songDao.getById(songId) ?: return
+        if (row.artworkUri.isNullOrBlank()) {
+            songDao.update(row.copy(artworkUri = artworkUrl))
+        }
+        val albumId = row.albumId ?: return
+        val album = albumDao.observeById(albumId).first() ?: return
+        if (album.artworkUri.isNullOrBlank()) {
+            albumDao.updateArtwork(albumId, artworkUrl)
         }
     }
 
