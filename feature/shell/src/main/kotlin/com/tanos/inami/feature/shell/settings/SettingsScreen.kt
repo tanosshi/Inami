@@ -97,6 +97,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -110,6 +111,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -578,14 +580,18 @@ fun BackupSelectionSheet(
                     CircularProgressIndicator()
                 }
             }
-            is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport)
-            is BackupUiState.Import -> ImportBackupContent(state.uri, state.preview, onImport)
+            is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport, onDismiss)
+            is BackupUiState.Import -> ImportBackupContent(state.uri, state.preview, onImport, onDismiss)
         }
     }
 }
 
 @Composable
-private fun ExportBackupContent(catalog: BackupCatalog, onExport: (BackupExportSelection) -> Unit) {
+private fun ExportBackupContent(
+    catalog: BackupCatalog,
+    onExport: (BackupExportSelection) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val availableSettings = remember(catalog) {
         BackupSettingsGroup.entries.filterNot {
             it == BackupSettingsGroup.CUSTOM_PROVIDERS && !catalog.hasCustomProviders
@@ -605,6 +611,7 @@ private fun ExportBackupContent(catalog: BackupCatalog, onExport: (BackupExportS
         action = "Export JSON",
         actionEnabled = any,
         onAction = { onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+        onDismiss = onDismiss,
     ) {
         BackupAllControls(
             onAll = {
@@ -616,25 +623,45 @@ private fun ExportBackupContent(catalog: BackupCatalog, onExport: (BackupExportS
             },
             onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
         )
-        BackupGroup("Settings", "${settings.size} of ${availableSettings.size} groups", settings.isNotEmpty()) {
+        BackupGroup(
+            title = "Settings",
+            subtitle = "${settings.size} of ${availableSettings.size} groups",
+            selectedCount = settings.size,
+            totalCount = availableSettings.size,
+        ) {
             availableSettings.forEach { item ->
                 BackupChoice(item.label, item in settings) { settings = settings.toggle(item) }
             }
         }
-        BackupGroup("Playlists", "${playlists.size + smartPlaylists.size} selected", playlists.isNotEmpty() || smartPlaylists.isNotEmpty()) {
+        BackupGroup(
+            title = "Playlists",
+            subtitle = "${playlists.size + smartPlaylists.size} selected",
+            selectedCount = playlists.size + smartPlaylists.size,
+            totalCount = catalog.playlists.size + catalog.smartPlaylists.size,
+        ) {
             catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { playlists = playlists.toggle(item.id) } }
             catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} · Smart", item.id in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(item.id) } }
             if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
         }
         BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
-        BackupGroup("Metadata cache", "${metadata.size} of ${BackupMetadataField.entries.size} types", metadata.isNotEmpty()) {
+        BackupGroup(
+            title = "Metadata cache",
+            subtitle = "${metadata.size} of ${BackupMetadataField.entries.size} types",
+            selectedCount = metadata.size,
+            totalCount = BackupMetadataField.entries.size,
+        ) {
             BackupMetadataField.entries.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
         }
     }
 }
 
 @Composable
-private fun ImportBackupContent(uri: String, preview: BackupPreview, onImport: (String, BackupImportSelection) -> Unit) {
+private fun ImportBackupContent(
+    uri: String,
+    preview: BackupPreview,
+    onImport: (String, BackupImportSelection) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var settings by remember(preview) { mutableStateOf(preview.settingsGroups) }
     var playlists by remember(preview) { mutableStateOf(preview.playlists.indices.toSet()) }
     var smartPlaylists by remember(preview) { mutableStateOf(preview.smartPlaylists.indices.toSet()) }
@@ -649,6 +676,7 @@ private fun ImportBackupContent(uri: String, preview: BackupPreview, onImport: (
         action = "Import selected",
         actionEnabled = any,
         onAction = { onImport(uri, BackupImportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+        onDismiss = onDismiss,
     ) {
         BackupAllControls(
             onAll = {
@@ -660,15 +688,30 @@ private fun ImportBackupContent(uri: String, preview: BackupPreview, onImport: (
             },
             onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
         )
-        if (preview.settingsGroups.isNotEmpty()) BackupGroup("Settings", "${settings.size} selected", settings.isNotEmpty()) {
+        if (preview.settingsGroups.isNotEmpty()) BackupGroup(
+            title = "Settings",
+            subtitle = "${settings.size} selected",
+            selectedCount = settings.size,
+            totalCount = preview.settingsGroups.size,
+        ) {
             preview.settingsGroups.forEach { item -> BackupChoice(item.label, item in settings) { settings = settings.toggle(item) } }
         }
-        if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup("Playlists", "${playlists.size + smartPlaylists.size} selected", playlists.isNotEmpty() || smartPlaylists.isNotEmpty()) {
+        if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup(
+            title = "Playlists",
+            subtitle = "${playlists.size + smartPlaylists.size} selected",
+            selectedCount = playlists.size + smartPlaylists.size,
+            totalCount = preview.playlists.size + preview.smartPlaylists.size,
+        ) {
             preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { playlists = playlists.toggle(i) } }
             preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name · Smart", i in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(i) } }
         }
         if (preview.hasStats) BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
-        if (preview.metadataFields.isNotEmpty()) BackupGroup("Metadata cache", "${metadata.size} selected", metadata.isNotEmpty()) {
+        if (preview.metadataFields.isNotEmpty()) BackupGroup(
+            title = "Metadata cache",
+            subtitle = "${metadata.size} selected",
+            selectedCount = metadata.size,
+            totalCount = preview.metadataFields.size,
+        ) {
             preview.metadataFields.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
         }
     }
@@ -682,13 +725,14 @@ private fun BackupSheetFrame(
     action: String,
     actionEnabled: Boolean,
     onAction: () -> Unit,
+    onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 6.dp),
+            .padding(horizontal = 24.dp, vertical = 8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -710,7 +754,13 @@ private fun BackupSheetFrame(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) { content() }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(action) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f)) { Text(action) }
+        }
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -727,7 +777,8 @@ private fun BackupAllControls(onAll: () -> Unit, onNone: () -> Unit) {
 private fun BackupGroup(
     title: String,
     subtitle: String,
-    checked: Boolean,
+    selectedCount: Int,
+    totalCount: Int,
     content: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -739,10 +790,18 @@ private fun BackupGroup(
             Row(
                 Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                TriStateCheckbox(
+                    state = when {
+                        totalCount == 0 || selectedCount == 0 -> ToggleableState.Off
+                        selectedCount >= totalCount -> ToggleableState.On
+                        else -> ToggleableState.Indeterminate
+                    },
+                    onClick = null,
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.bodyLarge)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.Filled.ExpandMore, null, Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f })
@@ -763,26 +822,18 @@ private fun BackupChoiceCard(title: String, subtitle: String, checked: Boolean, 
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (checked) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Checkbox(checked, onCheckedChange = { onClick() })
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -919,7 +970,7 @@ fun SettingsScreen(
             .fillMaxWidth()
             .padding(contentPadding)
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "settings-intro") {
@@ -942,16 +993,6 @@ fun SettingsScreen(
                 subtitle = warning?.second ?: "Getting cleaner and cleaner, Inami is entirely yours.",
                 onClick = if (warning != null) onOpenEnricherSettings else null,
             )
-        }
-        settingsSection("Personalisation") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Choose the app layout and visual style.", modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = onOpenUiPresets) { Text("Choose") }
-            }
         }
         settingsSection("Theme") {
             Text("App theme", style = MaterialTheme.typography.titleMedium)
@@ -988,7 +1029,15 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Appearance") {
+        settingsSection("Personalization") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Choose the app layout and visual style.", modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = onOpenUiPresets) { Text("Choose") }
+            }
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
             OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
                 Text("Progress bar style")
@@ -1061,14 +1110,18 @@ fun SettingsScreen(
                     Text("Curve", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
-                            AnimatedSettingsChip(
+                            FilterChip(
                                 selected = settings.crossfadeCurve == option,
                                 onClick = { onCrossfadeCurveChange(option) },
-                                label = when (option) {
-                                    CrossfadeCurve.LINEAR -> "Linear"
-                                    CrossfadeCurve.EQUAL_POWER -> "Equal power"
-                                    CrossfadeCurve.SMOOTH -> "Smooth"
-                                    CrossfadeCurve.CUSTOM -> "Custom"
+                                label = {
+                                    Text(
+                                        when (option) {
+                                            CrossfadeCurve.LINEAR -> "Linear"
+                                            CrossfadeCurve.EQUAL_POWER -> "Equal power"
+                                            CrossfadeCurve.SMOOTH -> "Smooth"
+                                            CrossfadeCurve.CUSTOM -> "Custom"
+                                        },
+                                    )
                                 },
                             )
                         }
@@ -1356,41 +1409,6 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Last.fm") {
-            SwitchRow(
-                title = "Last.fm scrobbling",
-                subtitle = "Submit plays to your Last.fm profile.",
-                checked = settings.scrobblingEnabled,
-                onCheckedChange = onScrobblingChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (profile.isLoggedIn) {
-                            "Your plays are linked to this Last.fm account."
-                        } else {
-                            "Sign in to scrobble and show your profile in the top bar."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = onSignOutLastFm) { Text("Sign out") }
-                } else {
-                    Button(onClick = onConnectLastFm) { Text("Connect") }
-                }
-            }
-        }
-
         settingsSection("Providers") {
             SwitchRow(
                 title = "Deezer Artist Searching",
@@ -1526,6 +1544,17 @@ fun SettingsScreen(
                     checked = settings.strictYouTubeSearchEnabled,
                     onCheckedChange = onStrictYouTubeSearchChange,
                 )
+            }
+        }
+
+        settingsSection("Cross-syncing") {
+            Text(
+                text = "Sync your library with your YouTube Music account playlists.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = onOpenCrossSyncing, modifier = Modifier.fillMaxWidth()) {
+                Text("Configure cross-syncing")
             }
         }
 
@@ -1667,6 +1696,41 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection("Last.fm") {
+            SwitchRow(
+                title = "Last.fm scrobbling",
+                subtitle = "Submit plays to your Last.fm profile.",
+                checked = settings.scrobblingEnabled,
+                onCheckedChange = onScrobblingChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = if (profile.isLoggedIn) {
+                            "Your plays are linked to this Last.fm account."
+                        } else {
+                            "Sign in to scrobble and show your profile in the top bar."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (profile.isLoggedIn) {
+                    OutlinedButton(onClick = onSignOutLastFm) { Text("Sign out") }
+                } else {
+                    Button(onClick = onConnectLastFm) { Text("Connect") }
+                }
+            }
+        }
+
         settingsSection("Backup & sync") {
             Text(
                 text = "Export or restore your playlists, smart playlists and play stats as a " +
@@ -1702,17 +1766,6 @@ fun SettingsScreen(
             )
             OutlinedButton(onClick = onOpenRecyclingBin, modifier = Modifier.fillMaxWidth()) {
                 Text("Open recycling bin")
-            }
-        }
-
-        settingsSection("Cross-syncing") {
-            Text(
-                text = "Sync your library with your YouTube Music account playlists.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = onOpenCrossSyncing, modifier = Modifier.fillMaxWidth()) {
-                Text("Configure cross-syncing")
             }
         }
 
@@ -2102,7 +2155,7 @@ private fun SettingsIntroCard(
 }
 
 private fun settingsSectionIcon(title: String): ImageVector = when (title) {
-    "Personalisation", "Appearance" -> Icons.Filled.Palette
+    "Personalization" -> Icons.Filled.Palette
     "Theme" -> Icons.Filled.Tune
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
@@ -2120,9 +2173,8 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
 }
 
 private fun settingsSectionDescription(title: String): String = when (title) {
-    "Personalisation" -> "Choose the app layout and visual style"
     "Theme" -> "Colours, light and dark mode, and accents"
-    "Appearance" -> "Fonts, motion, progress bars and layout"
+    "Personalization" -> "Layout, fonts, motion and progress bars"
     "Playback" -> "Sleep timer and listening behaviour"
     "Player" -> "Customise the now-playing controls"
     "Library" -> "Music folders, metadata and lyrics"

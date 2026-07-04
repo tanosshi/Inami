@@ -809,11 +809,6 @@ fun SamsungArtistDetailContent(
     var selectedTab by remember { mutableStateOf(0) }
 
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
-    LaunchedEffect(onlineState.settingsLoaded, onlineState.artistScreensEnabled) {
-        if (onlineState.settingsLoaded && !onlineState.artistScreensEnabled) onNavigateUp()
-    }
-    if (!onlineState.settingsLoaded || !onlineState.artistScreensEnabled) return
-
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),

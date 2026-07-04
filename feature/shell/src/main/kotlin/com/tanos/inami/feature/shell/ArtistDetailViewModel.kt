@@ -88,6 +88,7 @@ class ArtistDetailViewModel @Inject constructor(
             _state.update { it.copy(displayName = null, imageUrl = null, songs = emptyList()) }
             canonicalNameJob?.cancel()
             canonicalNameJob = viewModelScope.launch {
+                if (!anyOnlineProviderEnabled()) return@launch
                 val canonical = runCatching { streamingRepository.canonicalizeArtistName(name) }.getOrNull()
                 if (loadedArtist == name && !canonical.isNullOrBlank()) {
                     _state.update { it.copy(displayName = canonical) }
@@ -95,6 +96,7 @@ class ArtistDetailViewModel @Inject constructor(
             }
             artistImageJob?.cancel()
             artistImageJob = viewModelScope.launch {
+                if (!anyOnlineProviderEnabled()) return@launch
                 runCatching {
                     streamingRepository.searchArtists(name, limit = 3).first { it !is InamiResult.Loading }
                 }.getOrNull()
@@ -247,6 +249,12 @@ class ArtistDetailViewModel @Inject constructor(
             }
         }
     }
+
+    /** Guards network lookups so a fully-local artist page never makes online requests. */
+    private suspend fun anyOnlineProviderEnabled(): Boolean =
+        settingsRepository.observeSettings().first().let {
+            it.streamingEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled
+        }
 
     private fun RemoteTrack.matchesArtist(name: String): Boolean {
         val expected = name.normalizedArtist()

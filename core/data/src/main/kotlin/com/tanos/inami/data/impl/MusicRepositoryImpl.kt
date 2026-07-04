@@ -69,6 +69,12 @@ internal class MusicRepositoryImpl @Inject constructor(
         combine(allSongs, metadataCacheDao.observeArtistImages()) { rows, enrichedImages ->
             val enrichedImageByArtist = enrichedImages
                 .associate { it.artist.trim().lowercase() to it.imageUrl }
+            // Deterministic pool for artists with no image of their own: sorted so the
+            // seeded pick is stable across DB emissions (no flicker).
+            val libraryCovers = rows
+                .mapNotNull { it.artworkUri?.takeIf(String::isNotBlank) }
+                .distinct()
+                .sorted()
             rows.groupBy { it.artist.ifBlank { "Unknown Artist" } }
                 .map { (name, tracks) ->
                     Artist(
@@ -77,7 +83,9 @@ internal class MusicRepositoryImpl @Inject constructor(
                         albumCount = tracks.map { it.album }.distinct().size,
                         trackCount = tracks.size,
                         imageUri = enrichedImageByArtist[name.trim().lowercase()]
-                            ?: tracks.firstNotNullOfOrNull { it.artworkUri },
+                            ?: tracks.firstNotNullOfOrNull { it.artworkUri }
+                            ?: libraryCovers.takeIf { it.isNotEmpty() }
+                                ?.let { it[name.hashCode().mod(it.size)] },
                     )
                 }
                 .sortedBy { it.name.lowercase() }

@@ -496,11 +496,6 @@ fun ArtistDetailScreen(
     }
 
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
-    LaunchedEffect(onlineState.settingsLoaded, onlineState.artistScreensEnabled) {
-        if (onlineState.settingsLoaded && !onlineState.artistScreensEnabled) onNavigateUp()
-    }
-    if (!onlineState.settingsLoaded || !onlineState.artistScreensEnabled) return
-
     val backdropUri = remember(artist?.imageUri, key.imageUrl, songs, artistId) {
         artist?.imageUri?.takeIf { it.isNotBlank() }
             ?: key.imageUrl?.takeIf { it.isNotBlank() }
