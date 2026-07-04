@@ -120,7 +120,7 @@ internal object M3uPlaylistImporter {
         return (artist to title).takeIf { artist.isNotEmpty() && title.isNotEmpty() }
     }
 
-    private fun canonical(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKD)
+    fun canonical(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKD)
         .lowercase()
         .replace(Regex("\\p{M}+"), "")
         .replace("&", " and ")
@@ -129,7 +129,7 @@ internal object M3uPlaylistImporter {
         .trim()
         .replace(Regex("\\s+"), " ")
 
-    private fun similarity(a: String, b: String): Double {
+    fun similarity(a: String, b: String): Double {
         if (a == b) return 1.0
         if (a.isEmpty() || b.isEmpty()) return 0.0
         val edit = 1.0 - levenshtein(a, b).toDouble() / max(a.length, b.length)

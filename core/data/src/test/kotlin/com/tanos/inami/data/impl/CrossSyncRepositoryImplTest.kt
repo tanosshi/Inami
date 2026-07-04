@@ -203,6 +203,9 @@ private class FakePlaylistRepository(
     override fun observePlaylistTracks(playlistId: Long) = flowOf(localTracks[playlistId] ?: emptyList())
     override fun observeCrossSyncLinks() = flowOf(links)
     override fun observeCrossSyncOnlineTracks(localPlaylistId: Long) = flowOf(emptyList<RemoteTrack>())
+    override fun observeResolvedOnlineTracks(playlistId: Long) = flowOf(emptyList<RemoteTrack>())
+    override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = Unit
+    override suspend fun clearResolvedOnlineTracks(playlistId: Long) = Unit
     override suspend fun crossSyncLinks() = links.toList()
     override suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
