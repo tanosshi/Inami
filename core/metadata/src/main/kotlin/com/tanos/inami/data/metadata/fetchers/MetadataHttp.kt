@@ -34,8 +34,8 @@ class MetadataHttp(private val client: OkHttpClient) {
         client.dispatcher.cancelAll()
     }
 
-    fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject? {
-        val body = getText(url, headers) ?: return null
+    fun getJson(url: String, headers: Map<String, String> = emptyMap(), callTimeoutMs: Long? = null): JSONObject? {
+        val body = getText(url, headers, callTimeoutMs) ?: return null
         return runCatching { JSONObject(body) }.getOrNull()
     }
 
@@ -44,13 +44,14 @@ class MetadataHttp(private val client: OkHttpClient) {
         return runCatching { JSONArray(body) }.getOrNull()
     }
 
-    fun getText(url: String, headers: Map<String, String> = emptyMap()): String? {
+    fun getText(url: String, headers: Map<String, String> = emptyMap(), callTimeoutMs: Long? = null): String? {
         val isLastFm = url.isLastFmUrl()
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
         return try {
             val call = client.newCall(builder.build())
-            if (isLastFm) call.timeout().timeout(LAST_FM_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { isLastFm }
+            timeout?.let { call.timeout().timeout(it, TimeUnit.MILLISECONDS) }
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {

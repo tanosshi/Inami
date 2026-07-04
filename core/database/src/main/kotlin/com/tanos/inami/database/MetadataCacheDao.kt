@@ -139,6 +139,9 @@ data class MetadataBackupRow(
     val commentsJson: String?,
     val normalTrackDurationMs: Long?,
     val lyricsOrigin: String?,
+    val translatedLyrics: String?,
+    val translatedLang: String?,
+    val translationProvider: String?,
 )
 
 data class CachedLyricsExportRow(

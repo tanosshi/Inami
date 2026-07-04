@@ -1,0 +1,500 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.effectiveTranslationProviders
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@Composable
+internal fun TranslationSettingsSection(
+    settings: AppSettings,
+    deviceLanguage: String,
+    onProviderToggle: (TranslationProvider, Boolean) -> Unit,
+    onConfirmMusixmatch: () -> Unit,
+    onOrderChange: (List<TranslationProvider>) -> Unit,
+    onTargetLanguageChange: (String) -> Unit,
+    onAutoTranslateChange: (Boolean) -> Unit,
+    onShowIconChange: (Boolean) -> Unit,
+) {
+    var showMusixmatchDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    val enabled = settings.translationProvidersEnabled
+    val order = settings.translationProviderOrder
+    val effective = effectiveTranslationProviders(order, enabled)
+
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TranslationProvider.DEFAULT_ORDER.forEach { provider ->
+            SwitchRow(
+                title = provider.label,
+                subtitle = translationProviderSubtitle(provider),
+                checked = provider in enabled,
+                onCheckedChange = { checked ->
+                    if (provider == TranslationProvider.MUSIXMATCH && checked) {
+                        showMusixmatchDialog = true
+                    } else {
+                        onProviderToggle(provider, checked)
+                    }
+                },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = effective.size >= 2,
+            enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+            exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Provider priority", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Hold and drag to reorder. The topmost available result is used.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ProviderPriorityBox(
+                    providers = effective,
+                    onOrderChange = { reordered ->
+                        // Keep disabled providers in the stored order, after the enabled ones.
+                        onOrderChange(reordered + order.filter { it !in enabled })
+                    },
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showLanguageDialog = true }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Language to translate to", style = MaterialTheme.typography.bodyLarge)
+                AnimatedContent(
+                    targetState = settings.translationTargetLanguage,
+                    transitionSpec = { fadeThroughTransition() },
+                    label = "translationLanguageDescription",
+                ) { code ->
+                    Text(
+                        text = if (code.isBlank()) {
+                            "Following device language (${languageDisplayName(deviceLanguage)})"
+                        } else {
+                            languageDisplayName(code)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = settings.translationTargetLanguage,
+                transitionSpec = { fadeThroughTransition() },
+                label = "translationLanguageChip",
+            ) { code ->
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = if (code.isBlank()) "AUTO" else code.uppercase(Locale.ROOT),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+
+        SwitchRow(
+            title = "Automatically translate lyrics",
+            subtitle = "Translate lyrics to your language as soon as they load.",
+            checked = settings.autoTranslateLyrics,
+            onCheckedChange = onAutoTranslateChange,
+            enabled = effective.isNotEmpty(),
+        )
+        SwitchRow(
+            title = "Show translate icon on lyrics",
+            subtitle = "Show a translate button in the corner of the lyrics view.",
+            checked = settings.showTranslateIconOnLyrics,
+            onCheckedChange = onShowIconChange,
+        )
+    }
+
+    if (showMusixmatchDialog) {
+        AlertDialog(
+            onDismissRequest = { showMusixmatchDialog = false },
+            title = { Text("Enable Musixmatch?") },
+            text = {
+                Text(
+                    "Musixmatch lyric fetching in the metadata enricher will also be " +
+                        "enabled, since translations come from the same service.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showMusixmatchDialog = false
+                        onConfirmMusixmatch()
+                    },
+                ) { Text("Enable") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMusixmatchDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (showLanguageDialog) {
+        LanguagePickerDialog(
+            current = settings.translationTargetLanguage,
+            deviceLanguage = deviceLanguage,
+            onSelect = { code ->
+                showLanguageDialog = false
+                onTargetLanguageChange(code)
+            },
+            onDismiss = { showLanguageDialog = false },
+        )
+    }
+}
+
+private fun translationProviderSubtitle(provider: TranslationProvider): String = when (provider) {
+    TranslationProvider.GOOGLE_GTX -> "Fast and reliable, no account needed."
+    TranslationProvider.GOOGLE_CLIENTS5 -> "Alternative Google endpoint used by Chrome."
+    TranslationProvider.MOZHI -> "Privacy-friendly proxy with engine fallback."
+    TranslationProvider.MYMEMORY -> "Community translation memory, short lines only."
+    TranslationProvider.MUSIXMATCH -> "Human-made lyric translations when available."
+}
+
+/**
+ * Plain-Column drag reorder: rows are uniform height, so the drop target is just the
+ * drag offset divided by the row height.
+ */
+internal fun computeReorderTarget(
+    draggingIndex: Int,
+    dragOffsetY: Float,
+    rowHeightPx: Float,
+    count: Int,
+): Int {
+    if (rowHeightPx <= 0f || count <= 0) return draggingIndex
+    val shift = (dragOffsetY / rowHeightPx).roundToInt()
+    return (draggingIndex + shift).coerceIn(0, count - 1)
+}
+
+@Composable
+private fun ProviderPriorityBox(
+    providers: List<TranslationProvider>,
+    onOrderChange: (List<TranslationProvider>) -> Unit,
+) {
+    // Local working copy so rows swap live while dragging; committed on drop.
+    var localOrder by remember(providers) { mutableStateOf(providers) }
+    var draggingIndex by remember(providers) { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var rowHeightPx by remember { mutableFloatStateOf(0f) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(vertical = 4.dp)
+            .animateContentSize(),
+    ) {
+        localOrder.forEachIndexed { index, provider ->
+            val isDragging = index == draggingIndex
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragOffsetY else 0f
+                        shadowElevation = if (isDragging) 12f else 0f
+                    }
+                    .background(
+                        if (isDragging) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    )
+                    .onSizeChanged { rowHeightPx = it.height.toFloat() }
+                    .pointerInput(provider, localOrder.size) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                draggingIndex = localOrder.indexOf(provider)
+                                dragOffsetY = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetY += dragAmount.y
+                                val from = draggingIndex
+                                if (from < 0) return@detectDragGesturesAfterLongPress
+                                val target = computeReorderTarget(
+                                    draggingIndex = from,
+                                    dragOffsetY = dragOffsetY,
+                                    rowHeightPx = rowHeightPx,
+                                    count = localOrder.size,
+                                )
+                                if (target != from) {
+                                    val mutable = localOrder.toMutableList()
+                                    mutable.add(target, mutable.removeAt(from))
+                                    localOrder = mutable
+                                    dragOffsetY -= (target - from) * rowHeightPx
+                                    draggingIndex = target
+                                }
+                            },
+                            onDragEnd = {
+                                draggingIndex = -1
+                                dragOffsetY = 0f
+                                onOrderChange(localOrder)
+                            },
+                            onDragCancel = {
+                                draggingIndex = -1
+                                dragOffsetY = 0f
+                                localOrder = providers
+                            },
+                        )
+                    }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "${index + 1}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = provider.label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.Filled.DragHandle,
+                    contentDescription = "Reorder ${provider.label}",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguagePickerDialog(
+    current: String,
+    deviceLanguage: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = filterLanguages(query)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Language to translate to") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search languages") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    if (query.isBlank()) {
+                        item(key = "system-default") {
+                            LanguageRow(
+                                name = "System default",
+                                detail = languageDisplayName(deviceLanguage),
+                                selected = current.isBlank(),
+                                onClick = { onSelect("") },
+                            )
+                        }
+                    }
+                    items(filtered, key = { it.code }) { language ->
+                        LanguageRow(
+                            name = language.name,
+                            detail = language.code.uppercase(Locale.ROOT),
+                            selected = current == language.code,
+                            onClick = { onSelect(language.code) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun LanguageRow(
+    name: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+internal data class TranslationLanguage(val code: String, val name: String)
+
+/** Curated ISO 639-1 targets covering what the keyless endpoints all support. */
+internal val TRANSLATION_LANGUAGES: List<TranslationLanguage> = listOf(
+    TranslationLanguage("en", "English"),
+    TranslationLanguage("ja", "Japanese"),
+    TranslationLanguage("ko", "Korean"),
+    TranslationLanguage("zh", "Chinese"),
+    TranslationLanguage("es", "Spanish"),
+    TranslationLanguage("fr", "French"),
+    TranslationLanguage("de", "German"),
+    TranslationLanguage("it", "Italian"),
+    TranslationLanguage("pt", "Portuguese"),
+    TranslationLanguage("ru", "Russian"),
+    TranslationLanguage("nl", "Dutch"),
+    TranslationLanguage("pl", "Polish"),
+    TranslationLanguage("sv", "Swedish"),
+    TranslationLanguage("no", "Norwegian"),
+    TranslationLanguage("da", "Danish"),
+    TranslationLanguage("fi", "Finnish"),
+    TranslationLanguage("is", "Icelandic"),
+    TranslationLanguage("cs", "Czech"),
+    TranslationLanguage("sk", "Slovak"),
+    TranslationLanguage("sl", "Slovenian"),
+    TranslationLanguage("hr", "Croatian"),
+    TranslationLanguage("sr", "Serbian"),
+    TranslationLanguage("bg", "Bulgarian"),
+    TranslationLanguage("ro", "Romanian"),
+    TranslationLanguage("hu", "Hungarian"),
+    TranslationLanguage("el", "Greek"),
+    TranslationLanguage("tr", "Turkish"),
+    TranslationLanguage("uk", "Ukrainian"),
+    TranslationLanguage("be", "Belarusian"),
+    TranslationLanguage("lt", "Lithuanian"),
+    TranslationLanguage("lv", "Latvian"),
+    TranslationLanguage("et", "Estonian"),
+    TranslationLanguage("ar", "Arabic"),
+    TranslationLanguage("he", "Hebrew"),
+    TranslationLanguage("fa", "Persian"),
+    TranslationLanguage("hi", "Hindi"),
+    TranslationLanguage("bn", "Bengali"),
+    TranslationLanguage("ta", "Tamil"),
+    TranslationLanguage("te", "Telugu"),
+    TranslationLanguage("ur", "Urdu"),
+    TranslationLanguage("th", "Thai"),
+    TranslationLanguage("vi", "Vietnamese"),
+    TranslationLanguage("id", "Indonesian"),
+    TranslationLanguage("ms", "Malay"),
+    TranslationLanguage("fil", "Filipino"),
+    TranslationLanguage("ca", "Catalan"),
+    TranslationLanguage("eu", "Basque"),
+    TranslationLanguage("gl", "Galician"),
+    TranslationLanguage("af", "Afrikaans"),
+    TranslationLanguage("sw", "Swahili"),
+)
+
+internal fun languageDisplayName(code: String): String {
+    if (code.isBlank()) return "English"
+    TRANSLATION_LANGUAGES.firstOrNull { it.code.equals(code, ignoreCase = true) }
+        ?.let { return it.name }
+    return Locale(code).getDisplayLanguage(Locale.ENGLISH)
+        .takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+        ?: code.uppercase(Locale.ROOT)
+}
+
+/** Prefix matches on name or code rank before contains matches; case-insensitive. */
+internal fun filterLanguages(
+    query: String,
+    languages: List<TranslationLanguage> = TRANSLATION_LANGUAGES,
+): List<TranslationLanguage> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return languages
+    val prefix = languages.filter {
+        it.name.startsWith(trimmed, ignoreCase = true) ||
+            it.code.startsWith(trimmed, ignoreCase = true)
+    }
+    val contains = languages.filter {
+        it !in prefix && it.name.contains(trimmed, ignoreCase = true)
+    }
+    return prefix + contains
+}

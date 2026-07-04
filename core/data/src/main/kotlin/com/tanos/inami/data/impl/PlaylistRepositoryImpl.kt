@@ -125,6 +125,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))
     }
 
+    override suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String): Unit =
+        withContext(ioDispatcher) {
+            if (remoteTrackId.isBlank() || artist.isBlank()) return@withContext
+            playlistDao.backfillRemoteItemArtist(remoteTrackId, artist)
+        }
+
     private fun resolvedKey(playlistId: Long): String = "local:$playlistId"
 
     private companion object {
@@ -468,7 +474,7 @@ private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
         sourceId = safeSourceId,
         sourceUrl = safeSourceUrl,
         title = title.ifBlank { "YouTube Music track" },
-        artist = artist.orEmpty().ifBlank { "Online entry" },
+        artist = artist?.takeIf { it.isNotBlank() },
         durationMs = durationMs,
         thumbnailUrl = thumbnailUrl,
         backend = StreamSource.NEWPIPE,

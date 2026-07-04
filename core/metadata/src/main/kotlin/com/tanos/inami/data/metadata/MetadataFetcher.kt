@@ -13,6 +13,8 @@ import com.tanos.inami.data.metadata.fetchers.ListenersFetcher
 import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
+import com.tanos.inami.data.metadata.fetchers.MusixmatchSession
+import com.tanos.inami.data.metadata.translation.LyricsTranslator
 import com.tanos.inami.data.metadata.fetchers.ShoutboxCommentsFetcher
 import com.tanos.inami.data.metadata.fetchers.CommunityCommentsFetchResult
 import com.tanos.inami.data.metadata.fetchers.CommunityCommentsFetcher
@@ -35,6 +37,7 @@ import com.tanos.inami.network.ArtistSearchService
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 
@@ -49,7 +52,9 @@ class MetadataFetcher(
 ) {
     private val http = MetadataHttp(client)
     private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
-    private val lyricsFetcher = LyricsFetcher(http)
+    private val musixmatchSession = MusixmatchSession(http)
+    private val lyricsFetcher = LyricsFetcher(http, musixmatchSession)
+    private val lyricsTranslator = LyricsTranslator(http, musixmatchSession)
     private val artworkFetcher = ArtworkFetcher(http)
     private val genresFetcher = GenresFetcher(http, lastFmApiKey)
     private val listenersFetcher = ListenersFetcher(http, lastFmApiKey)
@@ -98,13 +103,23 @@ class MetadataFetcher(
             lastFmCommentsFetcher.fetchArtistComments(name)
         }
 
+    suspend fun translateLyrics(
+        lines: List<String>,
+        targetLang: String,
+        sourceLangHint: String?,
+        providers: List<TranslationProvider>,
+        track: LyricsTranslator.TrackContext?,
+    ): LyricsTranslator.Result? = withContext(Dispatchers.IO) {
+        lyricsTranslator.translate(lines, targetLang, sourceLangHint, providers, track)
+    }
+
     suspend fun fetchLyrics(
         artist: String,
         title: String,
         playbackDurationMs: Long? = null,
         knownNormalDurationMs: Long? = null,
         allowItunesDurationLookup: Boolean = false,
-        onFirstResult: suspend (String) -> Unit = {},
+        onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): OnlineLyricsResult? =
         withContext(Dispatchers.IO) {
@@ -119,7 +134,7 @@ class MetadataFetcher(
                 track = cleanTitle,
                 playbackDurationMs = playbackDurationMs,
                 normalTrackDurationMs = normalDuration,
-                onFirstResult = onFirstResult,
+                onLyricsUpdate = onLyricsUpdate,
                 enabledOptions = enabledOptions,
             )
             detailed.lyrics?.let { OnlineLyricsResult(it, normalDuration, detailed.attempts) }

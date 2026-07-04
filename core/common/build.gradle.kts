@@ -11,6 +11,8 @@ dependencies {
 
     implementation(libs.coroutines.android)
     implementation(libs.javax.inject)
+    // LocaleManagerCompat/ConfigurationCompat for device-language detection.
+    implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.junit4)
     testImplementation(libs.coroutines.test)

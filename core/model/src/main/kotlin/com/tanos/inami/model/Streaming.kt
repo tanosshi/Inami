@@ -40,6 +40,8 @@ data class StreamResult(
     val httpHeaders: Map<String, String> = emptyMap(),
     val expiresAtMillis: Long? = null,
     val backend: StreamSource,
+    /** Uploader/artist name discovered while resolving, when the source exposes one. */
+    val artist: String? = null,
 )
 
 sealed interface ResolveError {

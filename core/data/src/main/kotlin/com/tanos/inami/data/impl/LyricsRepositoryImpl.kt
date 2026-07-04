@@ -1,12 +1,22 @@
 package com.tanos.inami.data.impl
 
+import android.content.Context
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
+import com.tanos.inami.data.internal.resolveTargetLanguage
+import com.tanos.inami.data.metadata.translation.LyricsTranslator
+import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
+import com.tanos.inami.data.metadata.translation.rebuildLrc
+import com.tanos.inami.model.TranslatedLyrics
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.effectiveTranslationProviders
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.model.LyricsSourceAttempt
 import com.tanos.inami.model.LyricsSourceReport
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +44,7 @@ import javax.inject.Singleton
 
 @Singleton
 internal class LyricsRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val dao: MetadataCacheDao,
     private val fetcher: MetadataFetcher,
     private val settingsRepository: SettingsRepository,
@@ -49,6 +60,94 @@ internal class LyricsRepositoryImpl @Inject constructor(
         combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
             LrcParser.parse(entity?.lyrics, process = settings.processLyrics)
         }
+
+    override fun observeTranslation(songId: Long): Flow<TranslatedLyrics?> =
+        dao.observe(songId).map { entity ->
+            val text = entity?.translatedLyrics?.takeIf { it.isNotBlank() } ?: return@map null
+            val provider = entity.translationProvider
+                ?.let { name -> runCatching { TranslationProvider.valueOf(name) }.getOrNull() }
+                ?: return@map null
+            TranslatedLyrics(
+                lyrics = LrcParser.parse(text, process = false),
+                language = entity.translatedLang.orEmpty(),
+                provider = provider,
+            )
+        }
+
+    override fun observeTargetLanguage(): Flow<String> =
+        settingsRepository.observeSettings().map {
+            resolveTargetLanguage(it.translationTargetLanguage, deviceLanguageCode(context))
+        }
+
+    override suspend fun translate(
+        songId: Long,
+        title: String,
+        artist: String,
+    ): InamiResult<TranslatedLyrics> = withContext(ioDispatcher) {
+        runCatching {
+            val entity = dao.get(songId)
+            val raw = entity?.lyrics?.takeIf { it.isNotBlank() }
+                ?: error("No lyrics to translate yet")
+            val settings = settingsRepository.observeSettings().first()
+            val target = resolveTargetLanguage(settings.translationTargetLanguage, deviceLanguageCode(context))
+            val providers = effectiveTranslationProviders(
+                settings.translationProviderOrder,
+                settings.translationProvidersEnabled,
+            )
+            if (providers.isEmpty()) error("Enable a translation provider in Settings")
+
+            // Cached hit for the same target language.
+            if (entity.translatedLang == target && !entity.translatedLyrics.isNullOrBlank()) {
+                val cachedProvider = entity.translationProvider
+                    ?.let { name -> runCatching { TranslationProvider.valueOf(name) }.getOrNull() }
+                if (cachedProvider != null) {
+                    return@runCatching TranslatedLyrics(
+                        lyrics = LrcParser.parse(entity.translatedLyrics, process = false),
+                        language = target,
+                        provider = cachedProvider,
+                    )
+                }
+            }
+
+            val parsed = LrcParser.parse(raw, process = settings.processLyrics)
+            val detected = detectLyricsLanguage(raw)
+            if (detected != null && detected == target) error("Lyrics are already in $target")
+            val lines = when (parsed) {
+                is Lyrics.Synced -> parsed.lines.map { it.text }
+                is Lyrics.Plain -> parsed.text.split('\n')
+                else -> error("Nothing to translate")
+            }
+            val result = fetcher.translateLyrics(
+                lines = lines,
+                targetLang = target,
+                sourceLangHint = detected,
+                providers = providers,
+                track = LyricsTranslator.TrackContext(artist, title)
+                    .takeIf { TranslationProvider.MUSIXMATCH in providers },
+            ) ?: error("No translation provider succeeded")
+
+            val rebuilt = when (parsed) {
+                is Lyrics.Synced -> rebuildLrc(parsed.lines, result.lines)
+                    ?: error("Translated line count mismatch")
+                else -> result.lines.joinToString("\n")
+            }
+            dao.upsert(
+                (dao.get(songId) ?: entity).copy(
+                    translatedLyrics = rebuilt,
+                    translatedLang = target,
+                    translationProvider = result.provider.name,
+                ),
+            )
+            TranslatedLyrics(
+                lyrics = LrcParser.parse(rebuilt, process = false),
+                language = target,
+                provider = result.provider,
+            )
+        }.fold(
+            onSuccess = { InamiResult.Success(it) },
+            onFailure = { InamiResult.Error(it) },
+        )
+    }
 
     override suspend fun load(
         songId: Long,
@@ -156,7 +255,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     playbackDurationMs = playbackDurationMs,
                     knownNormalDurationMs = existing?.normalTrackDurationMs,
                     allowItunesDurationLookup = existing?.enriched != true,
-                    onFirstResult = { first ->
+                    onLyricsUpdate = { first ->
                         persist(
                             songId, existing, title, artist, album, first,
                             LyricsOrigin.ONLINE, existing?.normalTrackDurationMs,
@@ -200,6 +299,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
             val replacement = LrcParser.parse(raw)
             if (currentLyrics !is Lyrics.Plain || replacement !is Lyrics.Synced) return
         }
+        // A cached translation belongs to the previous lyrics text — clear it when they change.
+        val lyricsChanged = raw != (current ?: existing)?.lyrics
         val merged = (current ?: existing ?: MetadataCacheEntity(songId = songId)).copy(
             title = existing?.title ?: title,
             artist = existing?.artist ?: artist,
@@ -209,6 +310,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
             enriched = current?.enriched ?: existing?.enriched ?: false,
             normalTrackDurationMs = normalTrackDurationMs ?: current?.normalTrackDurationMs,
             lyricsOrigin = origin.name,
+            translatedLyrics = if (lyricsChanged) null else (current ?: existing)?.translatedLyrics,
+            translatedLang = if (lyricsChanged) null else (current ?: existing)?.translatedLang,
+            translationProvider = if (lyricsChanged) null else (current ?: existing)?.translationProvider,
         )
         dao.upsert(merged)
     }

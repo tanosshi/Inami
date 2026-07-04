@@ -26,6 +26,8 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.repairedTranslationOrder
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
@@ -163,6 +165,15 @@ internal class SettingsDataStore(
         fun setFloatingLyricsNoBackground(value: Boolean) { prefs[Keys.FL_NO_BG] = value }
         fun setFloatingLyricsAutoContrast(value: Boolean) { prefs[Keys.FL_AUTO_CONTRAST] = value }
         fun setLyricsSource(source: LyricsSource) { prefs[Keys.LYRICS_SOURCE] = source.name }
+        fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>) {
+            prefs[Keys.TRANSLATION_PROVIDERS_ENABLED] = providers.mapTo(mutableSetOf()) { it.name }
+        }
+        fun setTranslationProviderOrder(order: List<TranslationProvider>) {
+            prefs[Keys.TRANSLATION_PROVIDER_ORDER] = settingsJson.encodeToString(order.map { it.name })
+        }
+        fun setTranslationTargetLanguage(code: String) { prefs[Keys.TRANSLATION_TARGET_LANGUAGE] = code }
+        fun setAutoTranslateLyrics(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_LYRICS] = enabled }
+        fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
@@ -308,6 +319,11 @@ internal class SettingsDataStore(
         val FL_NO_BG = booleanPreferencesKey("floating_lyrics_no_background")
         val FL_AUTO_CONTRAST = booleanPreferencesKey("floating_lyrics_auto_contrast")
         val LYRICS_SOURCE = stringPreferencesKey("lyrics_source")
+        val TRANSLATION_PROVIDERS_ENABLED = stringSetPreferencesKey("translation_providers_enabled")
+        val TRANSLATION_PROVIDER_ORDER = stringPreferencesKey("translation_provider_order")
+        val TRANSLATION_TARGET_LANGUAGE = stringPreferencesKey("translation_target_language")
+        val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
+        val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
@@ -478,6 +494,21 @@ internal class SettingsDataStore(
             floatingLyricsNoBackground = this[Keys.FL_NO_BG] ?: defaults.floatingLyricsNoBackground,
             floatingLyricsAutoContrast = this[Keys.FL_AUTO_CONTRAST] ?: defaults.floatingLyricsAutoContrast,
             lyricsSource = enumOrDefault(this[Keys.LYRICS_SOURCE], defaults.lyricsSource),
+            translationProvidersEnabled = this[Keys.TRANSLATION_PROVIDERS_ENABLED]
+                ?.mapNotNullTo(mutableSetOf()) { runCatching { TranslationProvider.valueOf(it) }.getOrNull() }
+                ?: defaults.translationProvidersEnabled,
+            translationProviderOrder = this[Keys.TRANSLATION_PROVIDER_ORDER]
+                ?.let { encoded ->
+                    runCatching { settingsJson.decodeFromString<List<String>>(encoded) }.getOrNull()
+                        ?.mapNotNull { name -> runCatching { TranslationProvider.valueOf(name) }.getOrNull() }
+                        ?.let(::repairedTranslationOrder)
+                }
+                ?: defaults.translationProviderOrder,
+            translationTargetLanguage = this[Keys.TRANSLATION_TARGET_LANGUAGE]
+                ?: defaults.translationTargetLanguage,
+            autoTranslateLyrics = this[Keys.AUTO_TRANSLATE_LYRICS] ?: defaults.autoTranslateLyrics,
+            showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
+                ?: defaults.showTranslateIconOnLyrics,
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,

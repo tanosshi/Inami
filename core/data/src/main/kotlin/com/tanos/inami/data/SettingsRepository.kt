@@ -19,6 +19,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
@@ -99,6 +100,16 @@ interface SettingsRepository {
     suspend fun setFloatingLyricsNoBackground(value: Boolean)
     suspend fun setFloatingLyricsAutoContrast(value: Boolean)
     suspend fun setLyricsSource(source: LyricsSource)
+
+    suspend fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>)
+
+    suspend fun setTranslationProviderOrder(order: List<TranslationProvider>)
+
+    suspend fun setTranslationTargetLanguage(code: String)
+
+    suspend fun setAutoTranslateLyrics(enabled: Boolean)
+
+    suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setLyricsLook(look: LyricsLook)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)

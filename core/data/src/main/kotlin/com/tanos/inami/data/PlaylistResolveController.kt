@@ -429,9 +429,17 @@ class PlaylistResolveController @Inject constructor(
     }
 
     private suspend fun addOnlineRow(playlistId: Long, item: ResolveItem, track: RemoteTrack) {
+        // Search results often carry no artist (NewPipe uploader gaps) — fall back to the
+        // artist parsed from the import entry so the row shows a real name.
+        val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
+        val enriched = if (track.artist.isNullOrBlank() && !parsed.artist.isNullOrBlank()) {
+            track.copy(artist = parsed.artist)
+        } else {
+            track
+        }
         val existing = playlists.observeResolvedOnlineTracks(playlistId).first().map { it.sourceId }.toSet()
-        if (track.sourceId !in existing) {
-            playlists.addResolvedOnlineTracks(playlistId, listOf(track))
+        if (enriched.sourceId !in existing) {
+            playlists.addResolvedOnlineTracks(playlistId, listOf(enriched))
         }
         updateItem(item.id) { ResolveItemState.AddedOnline }
         log("Added online: ${item.displayTitle}")

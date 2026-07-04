@@ -95,6 +95,13 @@ interface PlaylistDao {
     )
     suspend fun maxResolvedPosition(key: String): Int
 
+    /** Fills a discovered artist into online rows that have none; preserves position/addedAtSec. */
+    @Query(
+        "UPDATE cross_sync_remote_items SET artist = :artist " +
+            "WHERE remoteTrackId = :remoteTrackId AND (artist IS NULL OR artist = '')",
+    )
+    suspend fun backfillRemoteItemArtist(remoteTrackId: String, artist: String)
+
     @Transaction
     suspend fun recordYouTubeMusicRemoteItems(
         remotePlaylistId: String,

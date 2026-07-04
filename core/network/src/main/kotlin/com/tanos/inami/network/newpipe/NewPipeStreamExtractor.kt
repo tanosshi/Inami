@@ -58,6 +58,7 @@ class NewPipeStreamExtractor @Inject constructor(
             httpHeaders = streamPlaybackHeaders(),
             expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
+            artist = info.uploaderName?.takeIf { it.isNotBlank() },
         )
     }
 

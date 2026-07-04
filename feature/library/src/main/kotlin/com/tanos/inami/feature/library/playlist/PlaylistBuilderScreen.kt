@@ -1053,7 +1053,9 @@ private fun buildM3u(tracks: List<Song>, onlineTracks: List<RemoteTrack>): Strin
         appendLine(song.sourceUri)
     }
     onlineTracks.forEach { track ->
-        appendLine("#EXTINF:${track.durationMs / 1_000},${track.artist ?: ""} - ${track.title}")
+        append("#EXTINF:${track.durationMs / 1_000},")
+        if (!track.artist.isNullOrBlank()) append(track.artist).append(" - ")
+        appendLine(track.title)
         appendLine(track.sourceUrl)
     }
 }

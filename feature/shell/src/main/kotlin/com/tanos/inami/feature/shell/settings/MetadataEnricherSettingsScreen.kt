@@ -85,6 +85,8 @@ private val enricherGroups = listOf(
             MetadataEnricherOption.LYRICS_LRCLIB to "LRCLIB",
             MetadataEnricherOption.LYRICS_NETEASE to "NetEase",
             MetadataEnricherOption.LYRICS_VOCADB to "VocaDB",
+            MetadataEnricherOption.LYRICS_QQ to "QQ Music",
+            MetadataEnricherOption.LYRICS_MUSIXMATCH to "Musixmatch",
         ),
     ),
     EnricherGroup(

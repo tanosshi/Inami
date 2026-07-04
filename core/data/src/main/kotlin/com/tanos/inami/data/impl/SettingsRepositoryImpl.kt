@@ -21,6 +21,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
@@ -124,6 +125,21 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setFloatingLyricsNoBackground(value: Boolean) = store.edit { it.setFloatingLyricsNoBackground(value) }
     override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = store.edit { it.setFloatingLyricsAutoContrast(value) }
     override suspend fun setLyricsSource(source: LyricsSource) = store.edit { it.setLyricsSource(source) }
+
+    override suspend fun setTranslationProvidersEnabled(providers: Set<TranslationProvider>) =
+        store.edit { it.setTranslationProvidersEnabled(providers) }
+
+    override suspend fun setTranslationProviderOrder(order: List<TranslationProvider>) =
+        store.edit { it.setTranslationProviderOrder(order) }
+
+    override suspend fun setTranslationTargetLanguage(code: String) =
+        store.edit { it.setTranslationTargetLanguage(code) }
+
+    override suspend fun setAutoTranslateLyrics(enabled: Boolean) =
+        store.edit { it.setAutoTranslateLyrics(enabled) }
+
+    override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) =
+        store.edit { it.setShowTranslateIconOnLyrics(enabled) }
     override suspend fun setLyricsLook(look: LyricsLook) = store.edit { it.setLyricsLook(look) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }

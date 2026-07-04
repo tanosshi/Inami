@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -152,7 +153,9 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.TranslationProvider
 import androidx.compose.foundation.horizontalScroll
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -373,6 +376,12 @@ fun SettingsRoute(
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
             onProcessLyricsChange = viewModel::setProcessLyrics,
+            onTranslationProviderToggle = viewModel::setTranslationProviderEnabled,
+            onConfirmMusixmatchTranslation = viewModel::enableMusixmatchTranslationWithLyrics,
+            onTranslationOrderChange = viewModel::setTranslationProviderOrder,
+            onTranslationTargetLanguageChange = viewModel::setTranslationTargetLanguage,
+            onAutoTranslateLyricsChange = viewModel::setAutoTranslateLyrics,
+            onShowTranslateIconChange = viewModel::setShowTranslateIconOnLyrics,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
             onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
@@ -916,6 +925,12 @@ fun SettingsScreen(
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
+    onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
+    onConfirmMusixmatchTranslation: () -> Unit = {},
+    onTranslationOrderChange: (List<TranslationProvider>) -> Unit = {},
+    onTranslationTargetLanguageChange: (String) -> Unit = {},
+    onAutoTranslateLyricsChange: (Boolean) -> Unit = {},
+    onShowTranslateIconChange: (Boolean) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
     onPlayerTopShowSleepTimerChange: (Boolean) -> Unit = {},
@@ -1400,6 +1415,21 @@ fun SettingsScreen(
                     succeeded = false,
                 )
             }
+        }
+
+        settingsSection("Translation") {
+            val translationContext = LocalContext.current
+            val deviceLanguage = remember { deviceLanguageCode(translationContext) }
+            TranslationSettingsSection(
+                settings = settings,
+                deviceLanguage = deviceLanguage,
+                onProviderToggle = onTranslationProviderToggle,
+                onConfirmMusixmatch = onConfirmMusixmatchTranslation,
+                onOrderChange = onTranslationOrderChange,
+                onTargetLanguageChange = onTranslationTargetLanguageChange,
+                onAutoTranslateChange = onAutoTranslateLyricsChange,
+                onShowIconChange = onShowTranslateIconChange,
+            )
         }
 
         settingsSection("Playlists") {
@@ -2169,6 +2199,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Player" -> Icons.Filled.PlayArrow
     "Library" -> Icons.Filled.LibraryMusic
     "Playlists" -> Icons.Filled.QueueMusic
+    "Translation" -> Icons.Filled.Translate
     "Last.fm" -> Icons.Filled.Person
     "Providers" -> Icons.Filled.Cloud
     "Downloads" -> Icons.Filled.Download
@@ -2187,6 +2218,7 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Player" -> "Customise the now-playing controls"
     "Library" -> "Music folders, metadata and lyrics"
     "Playlists" -> "How playlists list and show songs"
+    "Translation" -> "Translate lyrics into your language"
     "Last.fm" -> "Account and scrobbling preferences"
     "Providers" -> "Online search and streaming services"
     "Downloads" -> "Download source and storage location"
@@ -2639,7 +2671,7 @@ private fun AnimatedSettingsChip(
     }
 }
 
-private fun fadeThroughTransition(): ContentTransform =
+internal fun fadeThroughTransition(): ContentTransform =
     (fadeIn(
         animationSpec = tween(
             durationMillis = FADE_THROUGH_ENTER_MS,
@@ -2649,9 +2681,9 @@ private fun fadeThroughTransition(): ContentTransform =
         (fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
             slideOutVertically(tween(FADE_THROUGH_EXIT_MS)) { -it / 12 })
 
-private const val FADE_THROUGH_ENTER_MS = 420
-private const val FADE_THROUGH_EXIT_MS = 260
-private const val FADE_THROUGH_DELAY_MS = 60
+internal const val FADE_THROUGH_ENTER_MS = 420
+internal const val FADE_THROUGH_EXIT_MS = 260
+internal const val FADE_THROUGH_DELAY_MS = 60
 private const val SELECTOR_COLOR_MOTION_MS = 300
 
 @Composable
