@@ -144,6 +144,8 @@ interface SettingsRepository {
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
 
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
+
+    suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
     suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit

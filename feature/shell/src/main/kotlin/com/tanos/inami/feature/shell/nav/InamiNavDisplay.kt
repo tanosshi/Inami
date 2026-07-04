@@ -48,6 +48,7 @@ import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
+import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
@@ -295,6 +296,9 @@ fun InamiNavDisplay(
                     onNavigateUp = { backStack.removeLast() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
                 )
+            }
+            entry<ResolveProgress> {
+                ResolveProgressScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<Search> {
                 StreamingScreen(

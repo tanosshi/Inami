@@ -9,6 +9,8 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.data.PlaylistResolveController
+import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -54,6 +56,7 @@ class PlaylistViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val recyclingBinRepository: RecyclingBinRepository,
     private val downloadRepository: DownloadRepository,
+    private val resolveController: PlaylistResolveController,
 ) : ViewModel() {
 
     val playbackState = playerController.state
@@ -96,6 +99,13 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
     }
 
+    val resolveLogs: StateFlow<List<ResolveLogEntry>> get() = resolveController.logs
+
+    /** Kicks off provider resolution for the import entries that had no local match. */
+    fun startResolveNotFound(playlistId: Long, log: PlaylistImportLog) {
+        resolveController.start(playlistId, log.notFound)
+    }
+
     fun openYouTubeMusicPlaylistById(id: String, title: String, thumbnailUrl: String?, trackCount: Int?) {
         if (_youtubeMusicDetail.value.playlist?.id == id && _youtubeMusicDetail.value.tracks.isNotEmpty()) return
         openYouTubeMusicPlaylist(
@@ -120,6 +130,40 @@ class PlaylistViewModel @Inject constructor(
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         loading = false,
                         error = error.message ?: "Could not load this YouTube Music playlist.",
+                    )
+                }
+        }
+    }
+
+    /** Adds local library songs to a remote YouTube Music playlist by resolving each to a videoId. */
+    fun addLocalSongsToOnlinePlaylist(remotePlaylistId: String, songIds: List<Long>) {
+        if (songIds.isEmpty()) return
+        viewModelScope.launch {
+            val videoIds = songIds.mapNotNull { id ->
+                val song = runCatching { musicRepository.getSong(id) }.getOrNull() ?: return@mapNotNull null
+                youtubeMusicRepository.searchTrack("${song.artist} ${song.title}".trim())
+                    .getOrNull()?.sourceId?.takeIf { it.isNotBlank() }
+            }
+            if (videoIds.isEmpty()) {
+                _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                    error = "No YouTube Music matches found for the selected songs.",
+                )
+                return@launch
+            }
+            youtubeMusicRepository.addToPlaylist(remotePlaylistId, videoIds)
+                .onSuccess {
+                    if (videoIds.size < songIds.size) {
+                        _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                            error = "Added ${videoIds.size} of ${songIds.size} songs.",
+                        )
+                    }
+                    // Re-fetch so the new songs show up (openYouTubeMusicPlaylistById early-returns
+                    // when tracks are already loaded).
+                    _youtubeMusicDetail.value.playlist?.let { openYouTubeMusicPlaylist(it) }
+                }
+                .onFailure { error ->
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        error = error.message ?: "Could not add songs to this playlist.",
                     )
                 }
         }
@@ -410,7 +454,7 @@ class PlaylistViewModel @Inject constructor(
         )
 
         detailPlaylistJob = viewModelScope.launch {
-            combine(
+            val baseUpdates = combine(
                 playlistRepository.observePlaylist(playlistId),
                 playlistRepository.observePlaylistTracks(playlistId),
                 playlistRepository.observeCrossSyncLinks(),
@@ -441,6 +485,19 @@ class PlaylistViewModel @Inject constructor(
                     loaded = loaded,
                     link = link
                 )
+            }
+            combine(
+                baseUpdates,
+                playlistRepository.observeResolvedOnlineTracks(playlistId),
+            ) { update, resolved ->
+                val extras = if (settings.value.streamingEnabled) {
+                    resolved.filterNot { candidate ->
+                        update.onlineTracks.any { it.sourceId == candidate.sourceId }
+                    }
+                } else {
+                    emptyList()
+                }
+                update.copy(onlineTracks = update.onlineTracks + extras)
             }
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {

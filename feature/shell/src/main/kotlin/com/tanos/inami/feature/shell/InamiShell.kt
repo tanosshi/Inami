@@ -79,10 +79,12 @@ import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
+import com.tanos.inami.feature.shell.settings.ResolveIndicator
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
+import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
@@ -636,7 +638,26 @@ fun InamiShell(
                 .align(Alignment.BottomStart)
                 .padding(bottom = if (miniPlayerActive) 80.dp else 0.dp)
         )
+        ResolveIndicator(
+            onClick = {
+                showSettings = false
+                showLibrarySources = false
+                showSearch = false
+                showUiPresets = false
+                showProgressStyles = false
+                showPlayerPresets = false
+                showLogs = false
+                showDebug = false
+                showLastFmConnect = false
+                showMetadataInspector = false
+                showMetadataEnricherSettings = false
+                backStack.add(ResolveProgress)
+            },
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
     }
+
+    ResolvePickerHost()
 }
 
 @Preview(showBackground = true)

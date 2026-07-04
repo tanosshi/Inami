@@ -17,6 +17,13 @@ interface PlaylistRepository {
 
     fun observeCrossSyncOnlineTracks(localPlaylistId: Long): Flow<List<RemoteTrack>>
 
+    /** Online rows produced by "Resolve not found" for a plain local playlist (no cross-sync link). */
+    fun observeResolvedOnlineTracks(playlistId: Long): Flow<List<RemoteTrack>>
+
+    suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>)
+
+    suspend fun clearResolvedOnlineTracks(playlistId: Long)
+
     suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink>
 
     suspend fun linkYouTubeMusicPlaylist(

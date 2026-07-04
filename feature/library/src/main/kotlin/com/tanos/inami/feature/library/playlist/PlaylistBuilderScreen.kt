@@ -101,6 +101,7 @@ import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.model.RemoteTrack
 import kotlin.math.roundToInt
 
@@ -128,6 +129,8 @@ fun PlaylistBuilderScreen(
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val resolveLogs by viewModel.resolveLogs.collectAsStateWithLifecycle()
+    val resolveEnginesAvailable = appSettings.streamingEnabled || appSettings.soulseekSearchEnabled
 
     PlaylistBuilderContent(
         detail = detail,
@@ -159,6 +162,10 @@ fun PlaylistBuilderScreen(
         ),
         playingSongId = playbackState.currentSong?.id,
         isPlaying = playbackState.isPlaying,
+        resolveLogs = resolveLogs,
+        onResolveNotFound = detail.playlist?.importLog
+            ?.takeIf { it.notFound.isNotEmpty() && resolveEnginesAvailable }
+            ?.let { log -> { viewModel.startResolveNotFound(playlistId, log) } },
         modifier = modifier,
     )
 }
@@ -173,10 +180,12 @@ fun OnlinePlaylistScreen(
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(playlistId) {
         viewModel.openYouTubeMusicPlaylistById(playlistId, title, thumbnailUrl, null)
     }
+    val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val ytm by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
@@ -199,13 +208,13 @@ fun OnlinePlaylistScreen(
     PlaylistBuilderContent(
         detail = detail,
         showCovers = appSettings.playlistShowCovers,
-        libraryTracks = UiState.Content(emptyList()),
+        libraryTracks = libraryTracks,
         onNavigateUp = onNavigateUp,
         onSongClick = {},
         onMoveTrack = { _, _ -> },
         onCommitReorder = {},
         onRemoveFromPlaylist = {},
-        onAddToPlaylist = {},
+        onAddToPlaylist = { songIds -> viewModel.addLocalSongsToOnlinePlaylist(playlistId, songIds) },
         onDeletePlaylist = {},
         onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
         onRenamePlaylist = {},
@@ -263,11 +272,14 @@ private fun PlaylistBuilderContent(
     isOnlineOnly: Boolean = false,
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
+    resolveLogs: List<ResolveLogEntry> = emptyList(),
+    onResolveNotFound: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showAddMusic by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showImportLog by remember { mutableStateOf(false) }
+    var showResolveLogs by remember { mutableStateOf(false) }
     var songOptions by remember { mutableStateOf<Song?>(null) }
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     var downloadTrack by remember { mutableStateOf<RemoteTrack?>(null) }
@@ -341,6 +353,8 @@ private fun PlaylistBuilderContent(
                 onAddMusic = { showAddMusic = true },
                 onDelete = { showDeleteConfirmation = true },
                 onShowImportLog = { showImportLog = true },
+                onShowResolveLogs = { showResolveLogs = true },
+                hasResolveLogs = resolveLogs.isNotEmpty(),
                 onMove = onMoveTrack,
                 onDrop = onCommitReorder,
                 onRemove = onRemoveFromPlaylist,
@@ -576,8 +590,40 @@ private fun PlaylistBuilderContent(
                 playlistName = detail.playlist.name,
                 log = log,
                 onDismiss = { showImportLog = false },
+                onResolveNotFound = if (onResolveNotFound != null && log.notFound.isNotEmpty()) {
+                    {
+                        onResolveNotFound()
+                        showImportLog = false
+                    }
+                } else {
+                    null
+                },
             )
         }
+    }
+
+    if (showResolveLogs) {
+        AlertDialog(
+            onDismissRequest = { showResolveLogs = false },
+            title = { Text("Resolve logs") },
+            text = {
+                LazyColumn {
+                    items(resolveLogs.asReversed()) { entry ->
+                        Text(
+                            text = entry.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (entry.isError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showResolveLogs = false }) { Text("Done") } },
+        )
     }
 }
 
@@ -606,6 +652,8 @@ private fun PlaylistTrackList(
     playingSongId: Long?,
     isPlaying: Boolean,
     isOnlineOnly: Boolean = false,
+    onShowResolveLogs: () -> Unit = {},
+    hasResolveLogs: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
@@ -625,6 +673,8 @@ private fun PlaylistTrackList(
                 onRename = onRename,
                 onShare = onShare,
                 isOnlineOnly = isOnlineOnly,
+                onShowResolveLogs = onShowResolveLogs,
+                hasResolveLogs = hasResolveLogs,
             )
         }
         if (tracks.isEmpty() && onlineTracks.isEmpty()) {
@@ -695,6 +745,8 @@ private fun PlaylistHeader(
     onRename: () -> Unit,
     onShare: () -> Unit,
     isOnlineOnly: Boolean = false,
+    onShowResolveLogs: () -> Unit = {},
+    hasResolveLogs: Boolean = false,
 ) {
     var liked by remember { mutableStateOf(false) }
     var optionsExpanded by remember { mutableStateOf(false) }
@@ -736,10 +788,8 @@ private fun PlaylistHeader(
                             contentDescription = if (liked) "Unlike playlist" else "Like playlist",
                         )
                     }
-                    if (!isOnlineOnly) {
-                        IconButton(onClick = onAddMusic) {
-                            Icon(Icons.Filled.Add, contentDescription = "Add music")
-                        }
+                    IconButton(onClick = onAddMusic) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add music")
                     }
                     Box {
                         IconButton(onClick = { optionsExpanded = true }) {
@@ -787,6 +837,16 @@ private fun PlaylistHeader(
                                     onClick = {
                                         optionsExpanded = false
                                         onShowImportLog()
+                                    },
+                                )
+                            }
+                            if (hasResolveLogs && !isOnlineOnly) {
+                                DropdownMenuItem(
+                                    text = { Text("Resolve Logs") },
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onShowResolveLogs()
                                     },
                                 )
                             }

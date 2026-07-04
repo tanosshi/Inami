@@ -103,6 +103,7 @@ data class AppSettings(
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
     val streamLikeDownloadSource: StreamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC,
+    val resolveImportDownloadsEnabled: Boolean = false,
     val allowLossyToFlac: Boolean = false,
     val legalDisclaimerAccepted: Boolean = false,
 

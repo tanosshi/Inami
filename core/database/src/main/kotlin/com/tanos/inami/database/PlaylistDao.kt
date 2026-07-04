@@ -75,6 +75,26 @@ interface PlaylistDao {
     @Insert
     suspend fun insertRemoteItems(items: List<CrossSyncRemoteItemEntity>)
 
+    // "RESOLVED" rows are import-resolve results attached to a plain local playlist
+    // (remotePlaylistId = "local:<playlistId>"); they never take part in cross-sync.
+    @Query(
+        "SELECT * FROM cross_sync_remote_items WHERE provider = 'RESOLVED' " +
+            "AND remotePlaylistId = :key ORDER BY position ASC",
+    )
+    fun observeResolvedItems(key: String): Flow<List<CrossSyncRemoteItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertResolvedItems(items: List<CrossSyncRemoteItemEntity>)
+
+    @Query("DELETE FROM cross_sync_remote_items WHERE provider = 'RESOLVED' AND remotePlaylistId = :key")
+    suspend fun deleteResolvedItems(key: String)
+
+    @Query(
+        "SELECT COALESCE(MAX(position), -1) FROM cross_sync_remote_items " +
+            "WHERE provider = 'RESOLVED' AND remotePlaylistId = :key",
+    )
+    suspend fun maxResolvedPosition(key: String): Int
+
     @Transaction
     suspend fun recordYouTubeMusicRemoteItems(
         remotePlaylistId: String,

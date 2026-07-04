@@ -191,10 +191,16 @@ fun PlaylistsScreen(
         )
     }
 
+    val importSettings by viewModel.settings.collectAsStateWithLifecycle()
     PlaylistImportStateDialog(
         state = importState,
         onDismiss = viewModel::clearImportState,
         onOpenPlaylist = onOpenPlaylist,
+        onResolveNotFound = if (importSettings.streamingEnabled || importSettings.soulseekSearchEnabled) {
+            viewModel::startResolveNotFound
+        } else {
+            null
+        },
     )
 }
 
@@ -362,6 +368,7 @@ fun PlaylistImportStateDialog(
     state: PlaylistImportState,
     onDismiss: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
+    onResolveNotFound: ((Long, PlaylistImportLog) -> Unit)? = null,
 ) {
     when (val current = state) {
         PlaylistImportState.Idle -> Unit
@@ -378,6 +385,14 @@ fun PlaylistImportStateDialog(
             onOpenPlaylist = {
                 onDismiss()
                 onOpenPlaylist(current.playlistId)
+            },
+            onResolveNotFound = if (onResolveNotFound != null && current.log.notFound.isNotEmpty()) {
+                {
+                    onResolveNotFound(current.playlistId, current.log)
+                    onDismiss()
+                }
+            } else {
+                null
             },
         )
         is PlaylistImportState.Error -> AlertDialog(
@@ -490,6 +505,7 @@ fun PlaylistImportReportDialog(
     log: PlaylistImportLog,
     onDismiss: () -> Unit,
     onOpenPlaylist: (() -> Unit)? = null,
+    onResolveNotFound: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -518,10 +534,24 @@ fun PlaylistImportReportDialog(
         },
         confirmButton = {
             if (onOpenPlaylist != null) TextButton(onClick = onOpenPlaylist) { Text("View playlist") }
-            else TextButton(onClick = onDismiss) { Text("Done") }
+            else {
+                Row {
+                    if (onResolveNotFound != null) {
+                        TextButton(onClick = onResolveNotFound) { Text("Resolve not found") }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+            }
         },
         dismissButton = if (onOpenPlaylist != null) {
-            { TextButton(onClick = onDismiss) { Text("Done") } }
+            {
+                Row {
+                    if (onResolveNotFound != null) {
+                        TextButton(onClick = onResolveNotFound) { Text("Resolve not found") }
+                    }
+                    TextButton(onClick = onDismiss) { Text("Done") }
+                }
+            }
         } else null,
     )
 }

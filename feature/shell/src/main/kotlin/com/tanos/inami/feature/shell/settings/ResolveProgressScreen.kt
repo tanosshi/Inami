@@ -1,0 +1,158 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.ResolveItem
+import com.tanos.inami.data.ResolveItemState
+import com.tanos.inami.data.ResolveStatus
+import com.tanos.inami.designsystem.component.InamiTopBar
+import java.text.DateFormat
+import java.util.Date
+
+/** Live view of a "Resolve not found" run: per-song status plus the run log. */
+@Composable
+fun ResolveProgressScreen(
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ResolveProgressViewModel = hiltViewModel(),
+) {
+    val status by viewModel.status.collectAsStateWithLifecycle()
+    val items by viewModel.items.collectAsStateWithLifecycle()
+    val logs by viewModel.logs.collectAsStateWithLifecycle()
+    var showLogs by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        modifier = modifier,
+        topBar = { InamiTopBar(title = "Resolving songs", onNavigateUp = onNavigateUp) },
+    ) { innerPadding ->
+        Column(Modifier.padding(innerPadding).fillMaxSize()) {
+            Text(
+                text = when (val current = status) {
+                    ResolveStatus.Idle -> "No resolve run yet."
+                    is ResolveStatus.Running ->
+                        "Resolving ${current.done + 1} of ${current.total}" +
+                            current.currentTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                    is ResolveStatus.Completed ->
+                        "Finished — ${current.resolved} resolved, ${current.failed} failed"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    ResolveItemRow(item = item, onRetry = { viewModel.retry(item.id) })
+                }
+                if (logs.isNotEmpty()) {
+                    item {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        TextButton(
+                            onClick = { showLogs = !showLogs },
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        ) {
+                            Text(if (showLogs) "Hide logs" else "Show logs (${logs.size})")
+                        }
+                    }
+                    if (showLogs) {
+                        items(logs.asReversed(), key = { "${it.timestampMillis}_${it.message.hashCode()}" }) { entry ->
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                                Text(
+                                    text = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(entry.timestampMillis)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                                Text(
+                                    text = entry.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 12.sp,
+                                    color = if (entry.isError) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(item.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            when (val state = item.state) {
+                ResolveItemState.Pending -> Text("Waiting…")
+                ResolveItemState.Searching -> Text("Searching…")
+                ResolveItemState.AddedOnline -> Text("Added as online entry")
+                ResolveItemState.Downloading -> Text("Downloading…")
+                ResolveItemState.Downloaded -> Text("Downloaded to library")
+                is ResolveItemState.Failed -> Text(
+                    state.reason,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        trailingContent = {
+            when (item.state) {
+                ResolveItemState.Searching, ResolveItemState.Downloading ->
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                ResolveItemState.AddedOnline ->
+                    Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
+                ResolveItemState.Downloaded ->
+                    Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                is ResolveItemState.Failed -> Row {
+                    Icon(
+                        Icons.Filled.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    TextButton(onClick = onRetry) { Text("Retry") }
+                }
+                ResolveItemState.Pending -> Unit
+            }
+        },
+    )
+}

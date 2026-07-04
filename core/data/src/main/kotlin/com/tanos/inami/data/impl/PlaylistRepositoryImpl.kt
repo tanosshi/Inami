@@ -90,6 +90,47 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             items.map { it.toRemoteTrack() }
         }
 
+    override fun observeResolvedOnlineTracks(playlistId: Long): Flow<List<RemoteTrack>> =
+        playlistDao.observeResolvedItems(resolvedKey(playlistId)).map { items ->
+            items.map { it.toRemoteTrack() }
+        }
+
+    override suspend fun addResolvedOnlineTracks(
+        playlistId: Long,
+        tracks: List<RemoteTrack>,
+    ): Unit = withContext(ioDispatcher) {
+        if (tracks.isEmpty()) return@withContext
+        val key = resolvedKey(playlistId)
+        val basePosition = playlistDao.maxResolvedPosition(key) + 1
+        val nowSec = Instant.now().epochSecond
+        playlistDao.upsertResolvedItems(
+            tracks.mapIndexed { index, track ->
+                CrossSyncRemoteItemEntity(
+                    provider = RESOLVED_PROVIDER,
+                    remotePlaylistId = key,
+                    remoteTrackId = track.sourceId,
+                    position = basePosition + index,
+                    addedAtSec = nowSec,
+                    sourceUrl = track.sourceUrl,
+                    title = track.title,
+                    artist = track.artist,
+                    durationMs = track.durationMs,
+                    thumbnailUrl = track.thumbnailUrl,
+                )
+            },
+        )
+    }
+
+    override suspend fun clearResolvedOnlineTracks(playlistId: Long): Unit = withContext(ioDispatcher) {
+        playlistDao.deleteResolvedItems(resolvedKey(playlistId))
+    }
+
+    private fun resolvedKey(playlistId: Long): String = "local:$playlistId"
+
+    private companion object {
+        const val RESOLVED_PROVIDER = "RESOLVED"
+    }
+
     override suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink> = withContext(ioDispatcher) {
         playlistDao.youtubeMusicLinks().map { it.toModel() }
     }
@@ -324,6 +365,8 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun deletePlaylist(playlistId: Long) = withContext(ioDispatcher) {
         val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
+        // No FK cascade covers resolved online rows — remove them with their playlist.
+        playlistDao.deleteResolvedItems(resolvedKey(playlistId))
         playlistDao.deletePlaylist(existing)
     }
 

@@ -390,6 +390,7 @@ fun SettingsRoute(
             onOpenEnricherSettings = onOpenEnricherSettings,
             onExportSyncedLyrics = { lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
+            onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
             onPickDownloadFolder = { downloadTreePicker.launch(null) },
             onYouTubeMusicBrowserLogin = { showYouTubeMusicBrowser = true },
             onYouTubeMusicCookieFile = { youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
@@ -932,6 +933,7 @@ fun SettingsScreen(
     onOpenEnricherSettings: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
+    onResolveImportDownloadsChange: (Boolean) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     onYouTubeMusicBrowserLogin: () -> Unit = {},
     onYouTubeMusicCookieFile: () -> Unit = {},
@@ -1565,6 +1567,12 @@ fun SettingsScreen(
                 soulseekEnabled = settings.soulseekSearchEnabled,
                 streamingEnabled = settings.streamingEnabled,
                 onSelect = onStreamLikeDownloadSourceChange,
+            )
+            SwitchRow(
+                title = "Download resolved songs",
+                subtitle = "When resolving playlist imports, download matches into your library instead of adding online entries.",
+                checked = settings.resolveImportDownloadsEnabled,
+                onCheckedChange = onResolveImportDownloadsChange,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
