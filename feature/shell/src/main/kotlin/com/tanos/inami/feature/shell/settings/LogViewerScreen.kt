@@ -12,11 +12,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,17 +31,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 @Composable
@@ -81,7 +85,22 @@ fun LogViewerScreen(
     var filter by rememberSaveable { mutableStateOf("") }
     var errorsOnly by rememberSaveable { mutableStateOf(false) }
     var window by rememberSaveable { mutableStateOf(TimeWindow.ALL) }
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logSaver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            // Full logs, not the filtered view — copying them to the clipboard used to crash.
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(lines.joinToString("\n").toByteArray())
+                    }
+                }
+            }
+        }
+    }
 
     val filtered = remember(lines, filter, errorsOnly, window) {
         val cutoff = if (window == TimeWindow.ALL) 0L else System.currentTimeMillis() - window.millis
@@ -130,10 +149,8 @@ fun LogViewerScreen(
             IconButton(onClick = onRefresh) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
-            IconButton(
-                onClick = { clipboard.setText(AnnotatedString(filtered.joinToString("\n"))) },
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy")
+            IconButton(onClick = { logSaver.launch("inami-logs.txt") }) {
+                Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
             }
             IconButton(onClick = onClear) {
                 Icon(Icons.Filled.Delete, contentDescription = "Clear")

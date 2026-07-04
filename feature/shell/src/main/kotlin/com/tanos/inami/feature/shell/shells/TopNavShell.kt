@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -229,7 +230,8 @@ private fun SwipeLinkedTabRow(
                 Tab(
                     selected = index == selectedIndex,
                     onClick = { onTabClick(index) },
-                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    // Clip so the press ripple gets rounded corners instead of the tab's full rect.
+                    modifier = Modifier.weight(1f).fillMaxSize().clip(MaterialTheme.shapes.large),
                     selectedContentColor = when (indicatorStyle) {
                         TabIndicatorStyle.UNDERLINE -> MaterialTheme.colorScheme.primary
                         TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer

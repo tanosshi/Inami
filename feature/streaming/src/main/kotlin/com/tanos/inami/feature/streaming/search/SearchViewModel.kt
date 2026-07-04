@@ -97,7 +97,7 @@ class SearchViewModel @Inject constructor(
                             InamiResult.Success(
                                 artists.asSequence()
                                     .filter { it.name.contains(q, ignoreCase = true) }
-                                    .filter { !it.imageUri.isNullOrBlank() }
+                                    .take(ARTIST_RESULT_LIMIT)
                                     .map { artist ->
                                         RemoteArtist(
                                             sourceId = "local:${artist.id}",
