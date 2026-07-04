@@ -45,6 +45,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             indexer.refreshOnLaunch(mediaStoreScanner.scan(ignoredTrees) + safItems, repairIds)
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
+            runMetadataBackfillIfNeeded()
             return@runCatching Result.success()
         }
 
@@ -63,17 +64,33 @@ internal class LibraryScanWorker @AssistedInject constructor(
         if (source == null || source == ScanSource.MEDIA_STORE) {
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
         }
+        runMetadataBackfillIfNeeded()
         Result.success()
     }.getOrElse {
-        indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.message ?: "Scan failed")
+        indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
         // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
-        Result.retry()
+        // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
+        if (it is Exception) Result.retry() else Result.failure()
+    }
+
+    /** One-shot per [CURRENT_METADATA_BACKFILL_VERSION]; version saved only after completion so it is retried if interrupted. */
+    private suspend fun runMetadataBackfillIfNeeded() {
+        if (settingsStore.metadataBackfillVersion.first() >= CURRENT_METADATA_BACKFILL_VERSION) return
+        indexer.backfillMissingMetadata()
+        settingsStore.edit { it.setMetadataBackfillVersion(CURRENT_METADATA_BACKFILL_VERSION) }
+    }
+
+    private fun Throwable.toScanErrorMessage(): String = when (this) {
+        is LinkageError -> "Scan failed because of an inconsistent app build. Please reinstall the app and try again."
+        is SecurityException -> "Scan failed: media access permission is missing."
+        else -> message ?: "Scan failed"
     }
 
     companion object {
         const val KEY_SOURCE = "scan_source"
         const val KEY_REMOVE_MISSING = "remove_missing"
         const val KEY_QUICK_LAUNCH = "quick_launch"
+        const val CURRENT_METADATA_BACKFILL_VERSION = 1
         const val UNIQUE_PERIODIC = "inami_library_periodic_scan"
         const val UNIQUE_ONE_SHOT = "inami_library_oneshot_scan"
     }

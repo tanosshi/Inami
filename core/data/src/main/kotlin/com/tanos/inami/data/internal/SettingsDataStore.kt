@@ -58,6 +58,10 @@ internal class SettingsDataStore(
     val debugCorruptedSongIds: Flow<Set<String>> =
         dataStore.data.map { it[Keys.DEBUG_CORRUPTED_SONG_IDS] ?: emptySet() }
 
+    /** Version of the one-shot local metadata backfill already completed (0 = never ran). */
+    val metadataBackfillVersion: Flow<Int> =
+        dataStore.data.map { it[Keys.METADATA_BACKFILL_VERSION] ?: 0 }
+
     val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
     }
@@ -133,6 +137,8 @@ internal class SettingsDataStore(
         }
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
+        fun setAutoRescanOnPermissionGrant(enabled: Boolean) { prefs[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT] = enabled }
+        fun setMetadataBackfillVersion(version: Int) { prefs[Keys.METADATA_BACKFILL_VERSION] = version }
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
             prefs[Keys.METADATA_ENRICHER_OPTIONS] = options.mapTo(mutableSetOf()) { it.name }
         }
@@ -283,6 +289,8 @@ internal class SettingsDataStore(
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
         val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
+        val AUTO_RESCAN_ON_PERMISSION_GRANT = booleanPreferencesKey("auto_rescan_on_permission_grant")
+        val METADATA_BACKFILL_VERSION = androidx.datastore.preferences.core.intPreferencesKey("metadata_backfill_version")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
@@ -440,6 +448,8 @@ internal class SettingsDataStore(
             crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
             crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
+            autoRescanOnPermissionGrant = this[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT]
+                ?: defaults.autoRescanOnPermissionGrant,
             metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
                 ?.mapNotNullTo(mutableSetOf()) { name ->
                     runCatching { MetadataEnricherOption.valueOf(name) }.getOrNull()

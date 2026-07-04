@@ -24,6 +24,12 @@ interface LibraryRepository {
 
     suspend fun refreshOnLaunch(): InamiResult<Unit>
 
+    /**
+     * Report the current audio-library permission state. On a granted→denied flip, MediaStore-sourced
+     * songs are hidden; on denied→granted they are unhidden and (if enabled) a rescan starts.
+     */
+    suspend fun onAudioPermissionState(granted: Boolean)
+
     fun startWatchingForChanges()
 
     suspend fun debugCorruptHalfLibrary(): Int

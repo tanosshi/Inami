@@ -82,8 +82,19 @@ class AppViewModel @Inject constructor(
 
     fun onAudioPermissionGranted() {
         viewModelScope.launch {
-            runCatching { libraryRepository.get().rescan(ScanSource.MEDIA_STORE) }
-                .onFailure { error -> Log.e(TAG, "Permission-triggered library scan failed", error) }
+            runCatching {
+                // Record the flip first so the resume check doesn't enqueue a duplicate scan.
+                libraryRepository.get().onAudioPermissionState(granted = true)
+                libraryRepository.get().rescan(ScanSource.MEDIA_STORE)
+            }.onFailure { error -> Log.e(TAG, "Permission-triggered library scan failed", error) }
+        }
+    }
+
+    /** Called from ON_RESUME with the current audio-permission state (detects grants/revokes made in system settings). */
+    fun onAudioPermissionResumeCheck(granted: Boolean) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.get().onAudioPermissionState(granted) }
+                .onFailure { error -> Log.e(TAG, "Permission resume check failed", error) }
         }
     }
 

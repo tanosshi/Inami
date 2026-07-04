@@ -24,7 +24,7 @@ import androidx.room.TypeConverters
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)

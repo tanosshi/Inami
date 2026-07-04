@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Automatic sleep timer "Wi-Fi disabled" inactivity check (normal permission). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
 
     <application>
         <!-- The single shared Media3 service. Exported so external media controllers

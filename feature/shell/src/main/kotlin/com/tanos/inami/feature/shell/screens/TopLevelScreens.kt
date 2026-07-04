@@ -882,7 +882,9 @@ private fun DetailHero(
         }
         items(songs, key = { it.id }) { song ->
             ListItem(
-                modifier = Modifier.clickable { onSongClick(song.id) },
+                modifier = Modifier
+                    .animateItem()
+                    .clickable { onSongClick(song.id) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = {
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

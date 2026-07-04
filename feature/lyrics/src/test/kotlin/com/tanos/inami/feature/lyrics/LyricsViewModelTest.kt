@@ -223,6 +223,7 @@ class LyricsViewModelTest {
             checks: Set<com.tanos.inami.model.AutomaticSleepTimerInactivityCheck>,
         ) = Unit
         override suspend fun setAutoEnrichEnabled(enabled: Boolean) = Unit
+        override suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = Unit
         override suspend fun setFloatingLyricsBgColor(color: Long?) = Unit
         override suspend fun setFloatingLyricsTextColor(color: Long?) = Unit

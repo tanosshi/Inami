@@ -3,7 +3,10 @@ package com.tanos.inami.data.scan
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.tanos.inami.data.internal.AudioSourceFileResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
+import org.jaudiotagger.audio.AudioFileIO
+import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,13 +15,15 @@ import kotlin.math.absoluteValue
 @Singleton
 internal class EmbeddedTagReader @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val fileResolver: AudioSourceFileResolver,
 ) {
     fun enrich(item: RawScanItem): RawScanItem {
         val needsTags = item.artist == UNKNOWN_ARTIST ||
             item.album == UNKNOWN_ALBUM ||
             item.durationMs <= 0L ||
             item.artworkUri == null ||
-            item.bitrate == null
+            item.bitrate == null ||
+            item.mimeType == null
         if (!needsTags) return item
 
         val retriever = MediaMetadataRetriever()
@@ -61,7 +66,26 @@ internal class EmbeddedTagReader @Inject constructor(
         } finally {
             runCatching { retriever.release() }
         }
-        return tagged.withFilenameFallback()
+        return tagged.withJaudiotaggerFallback().withFilenameFallback()
+    }
+
+    /** MediaMetadataRetriever misses genre/bitrate/sample rate for many containers; fill gaps from jaudiotagger. */
+    private fun RawScanItem.withJaudiotaggerFallback(): RawScanItem {
+        if (genre != null && bitrate != null && sampleRate != null) return this
+        val file = fileResolver.resolveFile(sourceUri) ?: return this
+        return runCatching {
+            val audioFile = AudioFileIO.read(file)
+            val header = audioFile.audioHeader
+            val tag = audioFile.tag
+            copy(
+                genre = genre ?: tag?.let { t ->
+                    runCatching { t.getFirst(FieldKey.GENRE) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+                },
+                // jaudiotagger reports kbps; retriever reports bps — normalize to bps.
+                bitrate = bitrate ?: header?.bitRateAsNumber?.toInt()?.takeIf { it > 0 }?.times(1000),
+                sampleRate = sampleRate ?: header?.sampleRateAsNumber?.takeIf { it > 0 },
+            )
+        }.getOrDefault(this)
     }
 
     private fun RawScanItem.withFilenameFallback(): RawScanItem {

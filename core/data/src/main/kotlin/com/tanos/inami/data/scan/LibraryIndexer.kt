@@ -17,7 +17,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -113,7 +112,7 @@ internal class LibraryIndexer @Inject constructor(
         items: List<RawScanItem>,
         removeMissing: Boolean = true,
     ): ScanState.Done = withContext(ioDispatcher) {
-        val existing = songDao.observeAll().first()
+        val existing = songDao.getAllActive()
         val existingById = existing.associateBy { it.id }
 
         val candidates = items.mapNotNull { raw ->
@@ -207,17 +206,55 @@ internal class LibraryIndexer @Inject constructor(
                 songDao.update(row.copy(artistId = artistId, albumId = albumId))
             }
 
-            val genres = item.genre
-                ?.split('/', ';', ',')
-                ?.map { it.trim() }
-                ?.filter { it.isNotEmpty() }
-                .orEmpty()
+            val genres = splitGenres(item.genre)
             if (genres.isNotEmpty()) linkGenres(row.id, genres)
         }
     }
 
     suspend fun linkGenres(songId: Long, genres: List<String>) = withContext(ioDispatcher) {
         genreDao.tagAll(songId, genres)
+    }
+
+    private fun splitGenres(genre: String?): List<String> = genre
+        ?.split('/', ';', ',')
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        .orEmpty()
+
+    /**
+     * One-shot pass over already-indexed rows that predate the bitrate/sampleRate/mimeType
+     * columns or have no genre links yet. Silent: does not touch [scanState].
+     */
+    suspend fun backfillMissingMetadata(): Int = withContext(ioDispatcher) {
+        val stale = songDao.getActiveMissingTechMetadata()
+        if (stale.isEmpty()) return@withContext 0
+        val updatedCount = AtomicInteger(0)
+        coroutineScope {
+            val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+            stale.map { prior ->
+                async {
+                    limiter.withPermit {
+                        val enriched = embeddedTagReader.enrich(prior.toRawScanItem(artworkUri = prior.artworkUri))
+                        val gainedTech = enriched.bitrate != prior.bitrate ||
+                            enriched.sampleRate != prior.sampleRate ||
+                            (enriched.mimeType != null && enriched.mimeType != prior.mimeType)
+                        if (gainedTech) {
+                            songDao.update(
+                                prior.copy(
+                                    bitrate = enriched.bitrate ?: prior.bitrate,
+                                    sampleRate = enriched.sampleRate ?: prior.sampleRate,
+                                    mimeType = enriched.mimeType ?: prior.mimeType,
+                                ),
+                            )
+                            updatedCount.incrementAndGet()
+                        }
+                        val genres = splitGenres(enriched.genre)
+                        if (genres.isNotEmpty()) linkGenres(prior.id, genres)
+                    }
+                }
+            }.awaitAll()
+        }
+        updatedCount.get()
     }
 
     private fun SongEntity.changedBy(item: RawScanItem): Boolean =
@@ -250,6 +287,9 @@ internal class LibraryIndexer @Inject constructor(
         sizeBytes = sizeBytes,
         trackGainDb = trackGainDb,
         albumGainDb = albumGainDb,
+        bitrate = bitrate,
+        sampleRate = sampleRate,
+        mimeType = mimeType.takeIf { it.isNotEmpty() },
     )
 
     private fun String?.normalizedOrUnknown(fallback: String): String =

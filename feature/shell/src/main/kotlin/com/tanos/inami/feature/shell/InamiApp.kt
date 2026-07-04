@@ -16,7 +16,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.ThemeMode
@@ -40,6 +42,15 @@ fun InamiAppContent(
     LaunchedEffect(appViewModel) {
         withFrameNanos { }
         appViewModel.onFirstFrameRendered()
+    }
+
+    // Detect audio-permission grants/revokes made in system settings while the app was backgrounded.
+    val permissionCheckContext = LocalContext.current
+    LifecycleResumeEffect(appViewModel) {
+        appViewModel.onAudioPermissionResumeCheck(
+            permissionCheckContext.hasPermission(requiredAudioPermission()),
+        )
+        onPauseOrDispose { }
     }
 
     val themedSettings = when (settings.uiPreset) {

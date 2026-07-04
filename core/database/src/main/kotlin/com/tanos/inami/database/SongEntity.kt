@@ -55,4 +55,6 @@ data class SongEntity(
     val albumGainDb: Double? = null,
     val isDeleted: Boolean = false,
     val dateDeletedSec: Long? = null,
+    /** Source temporarily inaccessible (e.g. media permission revoked) — NOT recycle-bin state. */
+    val isUnavailable: Boolean = false,
 )

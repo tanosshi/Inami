@@ -33,7 +33,11 @@ class LyricsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> = lyricsRepository.lastSourceReport
+    val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> =
+        combine(lyricsRepository.lastSourceReport, playerController.state) { report, playback ->
+            // Drop reports produced for a previous song so the dialog never shows stale attempts.
+            report?.takeIf { it.songId == null || it.songId == playback.currentSong?.id }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val transient = MutableStateFlow(TransientState())
     private val syncUpgradeAttempts = mutableSetOf<Long>()

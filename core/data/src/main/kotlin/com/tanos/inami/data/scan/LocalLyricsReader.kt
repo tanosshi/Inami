@@ -17,13 +17,18 @@ internal class LocalLyricsReader @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    fun read(sourceUri: String?): String? {
+    data class LocalLyrics(val text: String, val origin: Origin) {
+        enum class Origin { SIDECAR, EMBEDDED }
+    }
+
+    fun read(sourceUri: String?): LocalLyrics? {
         if (sourceUri.isNullOrBlank()) return null
         val uri = runCatching { Uri.parse(sourceUri) }.getOrNull()
         val sidecar = uri?.let(::readContentSidecar)
-        if (!sidecar.isNullOrBlank()) return sidecar
+        if (!sidecar.isNullOrBlank()) return LocalLyrics(sidecar, LocalLyrics.Origin.SIDECAR)
         val file = runCatching { resolveFile(sourceUri) }.getOrNull() ?: return null
-        return readSidecar(file) ?: readEmbedded(file)
+        readSidecar(file)?.let { return LocalLyrics(it, LocalLyrics.Origin.SIDECAR) }
+        return readEmbedded(file)?.let { LocalLyrics(it, LocalLyrics.Origin.EMBEDDED) }
     }
 
     private fun readContentSidecar(uri: Uri): String? {

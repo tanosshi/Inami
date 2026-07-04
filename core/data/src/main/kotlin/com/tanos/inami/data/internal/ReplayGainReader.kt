@@ -1,15 +1,10 @@
 package com.tanos.inami.data.internal
 
-import android.content.Context
-import android.net.Uri
-import android.provider.MediaStore
-import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jaudiotagger.audio.AudioFileIO
-import java.io.File
 import javax.inject.Inject
 
 internal class ReplayGainReader @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val fileResolver: AudioSourceFileResolver,
 ) {
 
     data class Gains(val trackGainDb: Double?, val albumGainDb: Double?) {
@@ -22,7 +17,7 @@ internal class ReplayGainReader @Inject constructor(
 
     /** Read gains for [sourceUri] (a MediaStore `content://` URI or a SAF/`file://` document). */
     fun read(sourceUri: String): Gains {
-        val file = resolveFile(sourceUri) ?: return Gains.EMPTY
+        val file = fileResolver.resolveFile(sourceUri) ?: return Gains.EMPTY
         return runCatching {
             val tag = AudioFileIO.read(file).tag ?: return Gains.EMPTY
             Gains(
@@ -37,26 +32,5 @@ internal class ReplayGainReader @Inject constructor(
         if (raw.isNullOrEmpty()) return null
         val numeric = raw.substringBefore("dB").substringBefore("db").trim()
         return numeric.toDoubleOrNull()
-    }
-
-    private fun resolveFile(sourceUri: String): File? {
-        val uri = runCatching { Uri.parse(sourceUri) }.getOrNull() ?: return null
-        when (uri.scheme) {
-            "file" -> uri.path?.let { return File(it).takeIf(File::exists) }
-            "content" -> {
-                @Suppress("DEPRECATION")
-                val projection = arrayOf(MediaStore.Audio.Media.DATA)
-                runCatching {
-                    context.contentResolver.query(uri, projection, null, null, null)?.use { c ->
-                        if (c.moveToFirst()) {
-                            @Suppress("DEPRECATION")
-                            val path = c.getString(c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA))
-                            if (!path.isNullOrBlank()) return File(path).takeIf(File::exists)
-                        }
-                    }
-                }
-            }
-        }
-        return null
     }
 }

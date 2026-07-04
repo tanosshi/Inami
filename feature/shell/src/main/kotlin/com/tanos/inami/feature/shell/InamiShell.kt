@@ -101,6 +101,7 @@ import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -173,6 +174,10 @@ fun InamiShell(
             BatchMetadataWorker.ACTION_OPEN_LOGS -> {
                 showSettings = false
                 showLogs = true
+            }
+            RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
+                showSettings = false
+                showRecyclingBin = true
             }
             null -> return@LaunchedEffect
         }

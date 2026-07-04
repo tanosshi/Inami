@@ -41,6 +41,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
+    private var autoSleep: AutomaticSleepTimerEngine? = null
     private var gainProcessor: GainAudioProcessor? = null
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
@@ -77,7 +78,19 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             scope = serviceScope,
             secondaryFactory = { playerFactory.create(handleAudioFocus = false).exoPlayer },
             onTargetChanged = { mediaId -> session?.setCrossfadeTarget(mediaId) },
+            // "End of current track" must pause at the natural track boundary — the next song
+            // may not start playing early on the overlap player.
+            isSuppressed = { sleepTimer.state.value is SleepTimerState.EndOfTrack },
         )
+
+        autoSleep = AutomaticSleepTimerEngine(
+            context = this,
+            player = exo,
+            sleepTimer = sleepTimer,
+            settingsRepository = settingsRepository,
+            scope = serviceScope,
+            isCrossfadeAdvance = { crossfade?.isAdvancing == true },
+        ).also { it.start() }
 
         observeSettings(exo)
         observeCrossfade()
@@ -99,6 +112,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         serviceScope.cancel()
         becomingNoisy?.unregister()
         becomingNoisy = null
+        autoSleep?.release()
+        autoSleep = null
         sleepTimer.release()
         loudnessEnhancer.release()
         crossfade?.release()

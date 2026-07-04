@@ -34,11 +34,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +64,7 @@ fun FolderPickerScreen(
     val context = LocalContext.current
     val scanState by viewModel.scanUiState.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
+    val autoRescanOnGrant by viewModel.autoRescanOnPermissionGrant.collectAsStateWithLifecycle()
 
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     val treePicker = rememberLauncherForActivityResult(
@@ -90,6 +93,8 @@ fun FolderPickerScreen(
         onRescan = { viewModel.rescan(null) },
         onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
         onSchedulePeriodic = viewModel::schedulePeriodicScan,
+        autoRescanOnGrant = autoRescanOnGrant,
+        onAutoRescanOnGrantChange = viewModel::setAutoRescanOnPermissionGrant,
         onConsumeMessage = viewModel::consumeUserMessage,
         modifier = modifier,
     )
@@ -108,6 +113,8 @@ private fun FolderPickerScreen(
     onRescan: () -> Unit,
     onRescanMediaStore: () -> Unit,
     onSchedulePeriodic: () -> Unit,
+    autoRescanOnGrant: Boolean,
+    onAutoRescanOnGrantChange: (Boolean) -> Unit,
     onConsumeMessage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -135,6 +142,8 @@ private fun FolderPickerScreen(
             onRescan = onRescan,
             onRescanMediaStore = onRescanMediaStore,
             onSchedulePeriodic = onSchedulePeriodic,
+            autoRescanOnGrant = autoRescanOnGrant,
+            onAutoRescanOnGrantChange = onAutoRescanOnGrantChange,
         )
     }
 }
@@ -149,6 +158,8 @@ private fun FolderPickerContent(
     onRescan: () -> Unit,
     onRescanMediaStore: () -> Unit,
     onSchedulePeriodic: () -> Unit,
+    autoRescanOnGrant: Boolean,
+    onAutoRescanOnGrantChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -175,6 +186,24 @@ private fun FolderPickerContent(
         item {
             OutlinedButton(onClick = onSchedulePeriodic) {
                 Text("Schedule periodic background scan (12h)")
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Auto-rescan on permission grant", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Scan the device library automatically when music access is granted in system settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = autoRescanOnGrant, onCheckedChange = onAutoRescanOnGrantChange)
             }
         }
 
@@ -347,6 +376,8 @@ private fun FolderPickerScreenPreview() {
             onRescan = {},
             onRescanMediaStore = {},
             onSchedulePeriodic = {},
+            autoRescanOnGrant = true,
+            onAutoRescanOnGrantChange = {},
             onConsumeMessage = {},
         )
     }
