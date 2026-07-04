@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.tanos.inami.model.AppSettings
@@ -68,24 +70,58 @@ internal fun TranslationSettingsSection(
 ) {
     var showMusixmatchDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showProvidersDialog by remember { mutableStateOf(false) }
     val enabled = settings.translationProvidersEnabled
     val order = settings.translationProviderOrder
     val effective = effectiveTranslationProviders(order, enabled)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TranslationProvider.DEFAULT_ORDER.forEach { provider ->
-            SwitchRow(
-                title = provider.label,
-                subtitle = translationProviderSubtitle(provider),
-                checked = provider in enabled,
-                onCheckedChange = { checked ->
-                    if (provider == TranslationProvider.MUSIXMATCH && checked) {
-                        showMusixmatchDialog = true
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { showProvidersDialog = true }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Translation engines", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    text = if (enabled.isEmpty()) {
+                        "Tap to enable at least one engine"
                     } else {
-                        onProviderToggle(provider, checked)
-                    }
+                        enabled.joinToString { it.label }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled.isEmpty()) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (enabled.isEmpty()) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant
                 },
-            )
+            ) {
+                Text(
+                    text = "${enabled.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (enabled.isEmpty()) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -173,6 +209,20 @@ internal fun TranslationSettingsSection(
         )
     }
 
+    if (showProvidersDialog) {
+        TranslationProvidersDialog(
+            enabled = enabled,
+            onToggle = { provider, checked ->
+                if (provider == TranslationProvider.MUSIXMATCH && checked) {
+                    showMusixmatchDialog = true
+                } else {
+                    onProviderToggle(provider, checked)
+                }
+            },
+            onDismiss = { showProvidersDialog = false },
+        )
+    }
+
     if (showMusixmatchDialog) {
         AlertDialog(
             onDismissRequest = { showMusixmatchDialog = false },
@@ -208,6 +258,49 @@ internal fun TranslationSettingsSection(
             onDismiss = { showLanguageDialog = false },
         )
     }
+}
+
+@Composable
+private fun TranslationProvidersDialog(
+    enabled: Set<TranslationProvider>,
+    onToggle: (TranslationProvider, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Translation engines") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                TranslationProvider.DEFAULT_ORDER.forEach { provider ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggle(provider, provider !in enabled) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Checkbox(
+                            checked = provider in enabled,
+                            onCheckedChange = null,
+                        )
+                        Column {
+                            Text(provider.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                translationProviderSubtitle(provider),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 private fun translationProviderSubtitle(provider: TranslationProvider): String = when (provider) {

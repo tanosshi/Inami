@@ -200,7 +200,7 @@ fun SpotifyPlayerSheet(
 fun SpotifyPlayerSheetContent(
     state: PlayerUiState,
     findingDownloadSources: Boolean = false,
-    lyricsLine: String?,
+    lyricsLine: com.tanos.inami.model.LyricLine?,
     isLyricsAvailable: Boolean,
     onClose: () -> Unit,
     onToggleLike: () -> Unit,
@@ -362,8 +362,18 @@ fun SpotifyPlayerSheetContent(
                         )
                     } else {
                         Box(Modifier.fillMaxSize()) {
+                            var visibleLyric by remember { mutableStateOf<String?>(null) }
+                            LaunchedEffect(lyricsLine) {
+                                if (lyricsLine != null) {
+                                    visibleLyric = null
+                                    kotlinx.coroutines.delay(50)
+                                    visibleLyric = lyricsLine.text.takeIf { it.isNotBlank() }
+                                } else {
+                                    visibleLyric = null
+                                }
+                            }
                             AnimatedContent(
-                                targetState = lyricsLine,
+                                targetState = visibleLyric,
                                 transitionSpec = {
                                     (slideInVertically { it } + fadeIn()) togetherWith
                                         (slideOutVertically { -it } + fadeOut())
@@ -2011,7 +2021,7 @@ private fun SpotifyPlayerSheetPreview() {
     InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.SPOTIFY_REPLICA), darkTheme = true) {
         SpotifyPlayerSheetContent(
             state = sampleState,
-            lyricsLine = "I'm feeling like my heart is hollow",
+            lyricsLine = com.tanos.inami.model.LyricLine(0L, "I'm feeling like my heart is hollow"),
             isLyricsAvailable = true,
             onClose = {},
             onToggleLike = {},

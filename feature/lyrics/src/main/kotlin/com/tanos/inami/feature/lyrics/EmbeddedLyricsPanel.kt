@@ -25,6 +25,7 @@ fun EmbeddedLyricsPanel(
         positionMs = positionMs,
         onSeek = viewModel::onSeek,
         onLoad = viewModel::onLoad,
+        onToggleTranslate = viewModel::onToggleTranslate,
         textColor = textColor,
         accentColor = accentColor,
         containerColor = containerColor,

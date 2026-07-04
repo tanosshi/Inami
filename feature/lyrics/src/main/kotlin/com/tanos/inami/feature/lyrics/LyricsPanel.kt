@@ -50,6 +50,7 @@ fun EmbeddedLyricsContent(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     onLoad: () -> Unit,
+    onToggleTranslate: () -> Unit,
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     accentColor: Color = MaterialTheme.colorScheme.primary,
@@ -62,58 +63,73 @@ fun EmbeddedLyricsContent(
         shape = RoundedCornerShape(if (bleed) 0.dp else 16.dp),
         color = if (bleed) Color.Transparent else containerColor,
     ) {
-        when (val lyrics = state.lyrics) {
-            is Lyrics.Synced -> SyncedPanel(
-                lines = lyrics.lines.map { it.startMs to it.text },
-                positionMs = positionMs,
-                textColor = textColor,
-                accentColor = accentColor,
-                onSeek = onSeek,
-                look = look,
-            )
-
-            is Lyrics.Plain -> Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = lyrics.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = textColor,
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (val lyrics = state.displayedLyrics) {
+                is Lyrics.Synced -> SyncedPanel(
+                    lines = lyrics.lines.map { it.startMs to it.text },
+                    positionMs = positionMs,
+                    textColor = textColor,
+                    accentColor = accentColor,
+                    onSeek = onSeek,
+                    look = look,
                 )
+
+                is Lyrics.Plain -> Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = lyrics.text,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = textColor,
+                    )
+                }
+
+                Lyrics.Instrumental -> CenteredHint("Instrumental ♪", textColor)
+
+                Lyrics.None -> Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = state.errorMessage ?: "No lyrics yet",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(onClick = onLoad, enabled = state.canLoad) {
+                        Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
+                    }
+                }
             }
 
-            Lyrics.Instrumental -> CenteredHint("Instrumental ♪", textColor)
-
-            Lyrics.None -> Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = state.errorMessage ?: "No lyrics yet",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center,
+            if (state.translateIconVisible) {
+                TranslateIconButton(
+                    isActive = state.showTranslated,
+                    isTranslating = state.isTranslating,
+                    onClick = onToggleTranslate,
+                    tint = textColor,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp),
                 )
-                TextButton(onClick = onLoad, enabled = state.canLoad) {
-                    Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
-                }
             }
         }
     }
 }
 
 @Composable
-fun rememberCurrentLyricLine(viewModel: LyricsViewModel = hiltViewModel()): String? {
+fun rememberCurrentLyricLine(viewModel: LyricsViewModel = hiltViewModel()): LyricLine? {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
-    val lines = (state.lyrics as? Lyrics.Synced)?.lines ?: return null
+    val lyrics = state.displayedLyrics
+    val lines = (lyrics as? Lyrics.Synced)?.lines ?: return null
     if (lines.isEmpty()) return null
     return remember(lines, positionMs) {
-        lines.getOrNull(activeLineIndex(lines, positionMs))?.text?.takeIf { it.isNotBlank() }
+        lines.getOrNull(activeLineIndex(lines, positionMs))
     }
 }
 
@@ -230,6 +246,7 @@ private fun EmbeddedLyricsContentPreview() {
             positionMs = 6000L,
             onSeek = {},
             onLoad = {},
+            onToggleTranslate = {},
             modifier = Modifier.height(300.dp)
         )
     }

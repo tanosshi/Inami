@@ -94,6 +94,13 @@ class LyricsViewModel @Inject constructor(
                                 targetLang = targetLang,
                                 hasTranslation = activeTranslation != null,
                             ),
+                            canAutoTranslate = canAutoTranslate(
+                                hasProviders = providers.isNotEmpty(),
+                                lyrics = lyrics,
+                                detectedLang = lyricsLanguageOf(lyrics),
+                                targetLang = targetLang,
+                                hasTranslation = activeTranslation != null,
+                            ),
                             translationError = transientState.translationError
                                 ?.takeIf { transientState.translationErrorSongId == song.id },
                         )
@@ -136,7 +143,7 @@ class LyricsViewModel @Inject constructor(
                 val songId = state.songId ?: return@collectLatest
                 if (
                     autoTranslate &&
-                    state.translateIconVisible &&
+                    state.canAutoTranslate &&
                     state.translated == null &&
                     !state.isTranslating &&
                     (state.lyrics is Lyrics.Synced || state.lyrics is Lyrics.Plain) &&
@@ -257,9 +264,35 @@ internal fun translateIconVisible(
     targetLang: String,
     hasTranslation: Boolean,
 ): Boolean {
-    if (!showIconSetting || !hasProviders) return false
+    return showIconSetting && canAutoTranslate(hasProviders, lyrics, detectedLang, targetLang, hasTranslation)
+}
+
+/** Whether a translation is possible and appropriate for these lyrics. */
+internal fun canAutoTranslate(
+    hasProviders: Boolean,
+    lyrics: Lyrics,
+    detectedLang: String?,
+    targetLang: String,
+    hasTranslation: Boolean,
+): Boolean {
+    if (!hasProviders) return false
     if (lyrics !is Lyrics.Synced && lyrics !is Lyrics.Plain) return false
-    // Already in the target language and nothing cached to toggle back to — nothing to do.
-    if (detectedLang != null && detectedLang == targetLang && !hasTranslation) return false
+
+    if (hasTranslation) return true
+
+    if (detectedLang != null && detectedLang.equals(targetLang, ignoreCase = true)) return false
+
+    if (targetLang.equals("en", ignoreCase = true) && lyricsIsLikelyEnglish(lyrics)) return false
+
     return true
+}
+
+private fun lyricsIsLikelyEnglish(lyrics: Lyrics): Boolean {
+    val text = when (lyrics) {
+        is Lyrics.Synced -> lyrics.lines.joinToString(" ") { it.text }
+        is Lyrics.Plain -> lyrics.text
+        else -> ""
+    }
+    if (text.isBlank()) return false
+    return text.all { it.code < 0x0370 }
 }
