@@ -847,9 +847,15 @@ fun YtmLibraryContent(
         )
     }
 
+    val importSettings by playlistViewModel.settings.collectAsStateWithLifecycle()
     PlaylistImportStateDialog(
         state = importState,
         onDismiss = playlistViewModel::clearImportState,
         onOpenPlaylist = onOpenPlaylist,
+        onResolveNotFound = if (importSettings.streamingEnabled || importSettings.soulseekSearchEnabled) {
+            playlistViewModel::startResolveNotFound
+        } else {
+            null
+        },
     )
 }

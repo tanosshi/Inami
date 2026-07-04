@@ -130,6 +130,9 @@ data class Comments(val trackId: Long? = null) : NavKey
 @Serializable
 data object EnrichmentProgress : NavKey
 
+@Serializable
+data object ResolveProgress : NavKey
+
 fun LibraryTab.toNavKey(): NavKey = when (this) {
     LibraryTab.HOME -> Home
     LibraryTab.TRACKS -> Tracks

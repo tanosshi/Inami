@@ -23,6 +23,22 @@ internal object M3uPlaylistImporter {
 
     private data class Scored(val song: SongEntity, val score: Double, val exactTitle: Boolean)
 
+    /** Provider-search hints derived from a raw M3U entry (used by "Resolve not found"). */
+    data class ResolveQuery(val artist: String?, val title: String, val videoId: String?)
+
+    fun parseResolveQuery(sourceEntry: String): ResolveQuery {
+        val decoded = decode(sourceEntry.substringAfterLast('/').substringAfterLast('\\'))
+        val stemWithId = decoded.replace(Regex("(?i)\\.(mp3|m4a|aac|flac|ogg|opus|wav|wma|alac)$"), "")
+        val videoId = Regex("\\[([A-Za-z0-9_-]{11})]\\s*$").find(stemWithId)?.groupValues?.get(1)
+        val stem = stemWithId.replace(Regex("\\s*\\[[A-Za-z0-9_-]{11}]\\s*$"), "").trim()
+        val parts = splitArtistTitle(stem)
+        return ResolveQuery(
+            artist = parts?.first,
+            title = parts?.second ?: stem.ifBlank { sourceEntry },
+            videoId = videoId,
+        )
+    }
+
     fun match(content: String, library: List<SongEntity>): List<Match> =
         parse(content).map { entry ->
             val ranked = library.mapNotNull { song -> score(entry, song) }

@@ -802,6 +802,9 @@ class SettingsViewModel @Inject constructor(
     fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         launchUpdate { settingsRepository.setStreamLikeDownloadSource(source) }
 
+    fun setResolveImportDownloadsEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setResolveImportDownloadsEnabled(enabled) }
+
     fun rescan() {
         viewModelScope.launch {
             libraryRepository.rescan()

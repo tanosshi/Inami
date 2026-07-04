@@ -217,6 +217,7 @@ internal class SettingsDataStore(
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
+        fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
         fun setYouTubeMusicLightMetadata(enabled: Boolean) {
@@ -345,6 +346,7 @@ internal class SettingsDataStore(
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
+        val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val YOUTUBE_MUSIC_LIGHT_METADATA = booleanPreferencesKey("youtube_music_light_metadata")
@@ -531,6 +533,8 @@ internal class SettingsDataStore(
             ),
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
+            resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
+                ?: defaults.resolveImportDownloadsEnabled,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
