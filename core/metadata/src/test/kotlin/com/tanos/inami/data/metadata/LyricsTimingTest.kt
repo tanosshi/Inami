@@ -54,4 +54,18 @@ class LyricsTimingTest {
         assertFalse(isSpeedVariant("Song (acoustic)"))
         assertEquals("Song", normalVersionTitle("Song (sped up + reverb)"))
     }
+
+    @Test
+    fun `speed version detection covers expanded marker set`() {
+        assertTrue(isSpeedVariant("Song (night-core)"))
+        assertTrue(isSpeedVariant("Song [day core]"))
+        assertTrue(isSpeedVariant("Song 0.8x"))
+        assertTrue(isSpeedVariant("Song (x1.25)"))
+        assertTrue(isSpeedVariant("Song (chopped and screwed)"))
+        assertTrue(isSpeedVariant("Song - spedup"))
+        assertTrue(isSpeedVariant("Song (slower)"))
+        assertTrue(isSpeedVariant("Song (pitch-down)"))
+        assertFalse(isSpeedVariant("Song (remix)"))
+        assertFalse(isSpeedVariant("Song (instrumental cover)"))
+    }
 }

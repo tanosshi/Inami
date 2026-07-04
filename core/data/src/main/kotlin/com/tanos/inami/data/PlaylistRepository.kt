@@ -24,6 +24,9 @@ interface PlaylistRepository {
 
     suspend fun clearResolvedOnlineTracks(playlistId: Long)
 
+    /** Fills a discovered artist into stored online rows that have none. */
+    suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String)
+
     suspend fun crossSyncLinks(): List<CrossSyncPlaylistLink>
 
     suspend fun linkYouTubeMusicPlaylist(

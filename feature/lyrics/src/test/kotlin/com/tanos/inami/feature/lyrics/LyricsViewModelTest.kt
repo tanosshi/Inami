@@ -129,6 +129,14 @@ class LyricsViewModelTest {
             loadCount++
             return loadResult
         }
+        override fun observeTranslation(songId: Long): Flow<com.tanos.inami.model.TranslatedLyrics?> = flowOf(null)
+        override fun observeTargetLanguage(): Flow<String> = flowOf("en")
+        override suspend fun translate(
+            songId: Long,
+            title: String,
+            artist: String,
+        ): InamiResult<com.tanos.inami.model.TranslatedLyrics> =
+            InamiResult.Error(IllegalStateException("not supported in this fake"))
     }
 
     private class FakePlayerController(initial: PlaybackState) : PlayerController {
@@ -274,5 +282,15 @@ class LyricsViewModelTest {
         override suspend fun setPlayerShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) = Unit
         override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) = Unit
+        override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) = Unit
+        override suspend fun setTranslationProvidersEnabled(
+            providers: Set<com.tanos.inami.model.TranslationProvider>,
+        ) = Unit
+        override suspend fun setTranslationProviderOrder(
+            order: List<com.tanos.inami.model.TranslationProvider>,
+        ) = Unit
+        override suspend fun setTranslationTargetLanguage(code: String) = Unit
+        override suspend fun setAutoTranslateLyrics(enabled: Boolean) = Unit
+        override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) = Unit
     }
 }

@@ -6,8 +6,10 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.effectiveTranslationProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,7 @@ class LyricsViewModel @Inject constructor(
 
     private val transient = MutableStateFlow(TransientState())
     private val syncUpgradeAttempts = mutableSetOf<Long>()
+    private val autoTranslateAttempts = mutableSetOf<Long>()
 
     val positionMs: StateFlow<Long> =
         playerController.state
@@ -58,7 +61,17 @@ class LyricsViewModel @Inject constructor(
                 if (song == null) {
                     flowOf(LyricsUiState())
                 } else {
-                    lyricsRepository.observeLyrics(song.id).map { lyrics ->
+                    combine(
+                        lyricsRepository.observeLyrics(song.id),
+                        lyricsRepository.observeTranslation(song.id),
+                        lyricsRepository.observeTargetLanguage(),
+                        settingsRepository.observeSettings(),
+                    ) { lyrics, translation, targetLang, settings ->
+                        val providers = effectiveTranslationProviders(
+                            settings.translationProviderOrder,
+                            settings.translationProvidersEnabled,
+                        )
+                        val activeTranslation = translation?.takeIf { it.language == targetLang }
                         LyricsUiState(
                             lyrics = lyrics,
                             songId = song.id,
@@ -69,6 +82,20 @@ class LyricsViewModel @Inject constructor(
                             isLoading = transientState.loadingSongId == song.id,
                             errorMessage = transientState.errorForSongId
                                 ?.takeIf { transientState.errorSongId == song.id },
+                            translated = activeTranslation?.lyrics,
+                            showTranslated = transientState.showTranslatedSongId == song.id &&
+                                activeTranslation != null,
+                            isTranslating = transientState.translatingSongId == song.id,
+                            translateIconVisible = translateIconVisible(
+                                showIconSetting = settings.showTranslateIconOnLyrics,
+                                hasProviders = providers.isNotEmpty(),
+                                lyrics = lyrics,
+                                detectedLang = lyricsLanguageOf(lyrics),
+                                targetLang = targetLang,
+                                hasTranslation = activeTranslation != null,
+                            ),
+                            translationError = transientState.translationError
+                                ?.takeIf { transientState.translationErrorSongId == song.id },
                         )
                     }
                 }
@@ -100,6 +127,24 @@ class LyricsViewModel @Inject constructor(
                     playerController.state.value.currentSong?.id?.let(syncUpgradeAttempts::remove)
                     onLoad()
                 }
+        }
+
+        viewModelScope.launch {
+            combine(uiState, settingsRepository.observeSettings()) { state, settings ->
+                state to settings.autoTranslateLyrics
+            }.collectLatest { (state, autoTranslate) ->
+                val songId = state.songId ?: return@collectLatest
+                if (
+                    autoTranslate &&
+                    state.translateIconVisible &&
+                    state.translated == null &&
+                    !state.isTranslating &&
+                    (state.lyrics is Lyrics.Synced || state.lyrics is Lyrics.Plain) &&
+                    autoTranslateAttempts.add(songId)
+                ) {
+                    startTranslate(songId, state.title, state.artist, showWhenDone = true)
+                }
+            }
         }
     }
 
@@ -133,6 +178,46 @@ class LyricsViewModel @Inject constructor(
         }
     }
 
+    /** Cycle the translate icon: show cached translation, fetch one, or return to the original. */
+    fun onToggleTranslate() {
+        val state = uiState.value
+        val songId = state.songId ?: return
+        when {
+            state.isTranslating -> Unit
+            state.showTranslated -> transient.update { it.copy(showTranslatedSongId = null) }
+            state.translated != null -> transient.update { it.copy(showTranslatedSongId = songId) }
+            else -> startTranslate(songId, state.title, state.artist, showWhenDone = true)
+        }
+    }
+
+    fun onTranslationErrorShown() {
+        transient.update { it.copy(translationError = null, translationErrorSongId = null) }
+    }
+
+    private fun startTranslate(songId: Long, title: String, artist: String, showWhenDone: Boolean) {
+        transient.update {
+            it.copy(translatingSongId = songId, translationError = null, translationErrorSongId = null)
+        }
+        viewModelScope.launch {
+            when (val result = lyricsRepository.translate(songId, title, artist)) {
+                is InamiResult.Success -> transient.update {
+                    it.copy(
+                        translatingSongId = null,
+                        showTranslatedSongId = if (showWhenDone) songId else it.showTranslatedSongId,
+                    )
+                }
+                is InamiResult.Error -> transient.update {
+                    it.copy(
+                        translatingSongId = null,
+                        translationError = result.throwable.message ?: "Translation failed",
+                        translationErrorSongId = songId,
+                    )
+                }
+                InamiResult.Loading -> Unit
+            }
+        }
+    }
+
     fun onSeek(positionMs: Long) {
         playerController.seekTo(positionMs)
     }
@@ -149,5 +234,32 @@ class LyricsViewModel @Inject constructor(
         val loadingSongId: Long? = null,
         val errorForSongId: String? = null,
         val errorSongId: Long? = null,
+        val translatingSongId: Long? = null,
+        val showTranslatedSongId: Long? = null,
+        val translationError: String? = null,
+        val translationErrorSongId: Long? = null,
     )
+}
+
+/** Which language the currently shown lyrics are in, by Unicode script (null = undetected/Latin). */
+internal fun lyricsLanguageOf(lyrics: Lyrics): String? = when (lyrics) {
+    is Lyrics.Synced -> detectLyricsLanguage(lyrics.lines.joinToString("\n") { it.text })
+    is Lyrics.Plain -> detectLyricsLanguage(lyrics.text)
+    else -> null
+}
+
+/** Whether the floating translate icon should render on the lyrics container. */
+internal fun translateIconVisible(
+    showIconSetting: Boolean,
+    hasProviders: Boolean,
+    lyrics: Lyrics,
+    detectedLang: String?,
+    targetLang: String,
+    hasTranslation: Boolean,
+): Boolean {
+    if (!showIconSetting || !hasProviders) return false
+    if (lyrics !is Lyrics.Synced && lyrics !is Lyrics.Plain) return false
+    // Already in the target language and nothing cached to toggle back to — nothing to do.
+    if (detectedLang != null && detectedLang == targetLang && !hasTranslation) return false
+    return true
 }

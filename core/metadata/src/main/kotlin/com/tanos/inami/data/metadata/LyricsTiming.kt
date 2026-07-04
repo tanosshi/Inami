@@ -4,7 +4,15 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 private val VERSION_MARKER = Regex(
-    "\\b(sped(?:\\s*up)?|speed(?:\\s*up)?|slowed|slow(?:ed)?(?:\\s*down)?|nightcore|daycore|reverb(?:ed)?|pitch(?:ed)?(?:\\s*(?:up|down))?)\\b",
+    "\\b(" +
+        "sped(?:[\\s-]*up)?|spedup|speed(?:[\\s-]*(?:up|down))?|speedup|" +
+        "slow(?:ed)?(?:[\\s-]*down)?|" +
+        "night[\\s-]*core|day[\\s-]*core|" +
+        "reverb(?:ed)?|pitch(?:ed)?(?:[\\s-]*(?:up|down))?|" +
+        "chopped(?:[\\s-]*(?:and|&)[\\s-]*screwed)?|screwed|" +
+        "faster|slower|tempo|" +
+        "\\d+(?:[.,]\\d+)?x|x\\d+(?:[.,]\\d+)?" +
+        ")\\b",
     RegexOption.IGNORE_CASE,
 )
 private val LRC_TIMESTAMP = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?]")

@@ -42,6 +42,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -751,6 +752,38 @@ class SettingsViewModel @Inject constructor(
 
     fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
+
+    fun setTranslationProviderEnabled(provider: TranslationProvider, enabled: Boolean) =
+        launchUpdate {
+            val current = settings.value.translationProvidersEnabled
+            settingsRepository.setTranslationProvidersEnabled(
+                if (enabled) current + provider else current - provider,
+            )
+        }
+
+    /** Musixmatch translations need the enricher's Musixmatch lyric fetching too. */
+    fun enableMusixmatchTranslationWithLyrics() =
+        launchUpdate {
+            val current = settings.value
+            settingsRepository.setTranslationProvidersEnabled(
+                current.translationProvidersEnabled + TranslationProvider.MUSIXMATCH,
+            )
+            settingsRepository.setMetadataEnricherOptions(
+                current.metadataEnricherOptions + MetadataEnricherOption.LYRICS_MUSIXMATCH,
+            )
+        }
+
+    fun setTranslationProviderOrder(order: List<TranslationProvider>) =
+        launchUpdate { settingsRepository.setTranslationProviderOrder(order) }
+
+    fun setTranslationTargetLanguage(code: String) =
+        launchUpdate { settingsRepository.setTranslationTargetLanguage(code) }
+
+    fun setAutoTranslateLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAutoTranslateLyrics(enabled) }
+
+    fun setShowTranslateIconOnLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }
 
     fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
         launchUpdate { settingsRepository.setCustomMetadataProviders(providers) }

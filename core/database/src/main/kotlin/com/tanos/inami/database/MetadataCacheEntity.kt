@@ -31,4 +31,10 @@ data class MetadataCacheEntity(
     val commentsJson: String? = null,
     val normalTrackDurationMs: Long? = null,
     val lyricsOrigin: String? = null,
+    /** Translated lyrics as LRC/plain text (timestamps mirror [lyrics]); null = not translated. */
+    val translatedLyrics: String? = null,
+    /** ISO-639-1 language [translatedLyrics] is in. */
+    val translatedLang: String? = null,
+    /** TranslationProvider enum name that produced [translatedLyrics]. */
+    val translationProvider: String? = null,
 )

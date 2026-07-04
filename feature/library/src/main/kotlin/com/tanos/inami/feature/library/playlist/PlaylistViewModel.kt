@@ -285,6 +285,7 @@ class PlaylistViewModel @Inject constructor(
                         error = null,
                     )
                     playerController.replaceCurrentIfStream(track.sourceId, spec)
+                    backfillOnlineArtistIfMissing(track, spec.artist)
                 }
                 is InamiResult.Error -> {
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -655,6 +656,8 @@ class PlaylistViewModel @Inject constructor(
                             _youtubeMusicDetail.value = current.copy(
                                 resolved = current.resolved + (track.sourceId to result.data),
                             )
+                            // Rows fill in without playing: the resolve captures the uploader.
+                            backfillOnlineArtistIfMissing(track, result.data.artist)
                         }
                     }
                     .onFailure {
@@ -667,6 +670,15 @@ class PlaylistViewModel @Inject constructor(
     private fun cancelPrefetches() {
         prefetchJobs.forEach { it.cancel() }
         prefetchJobs.clear()
+    }
+
+    /** Persists a resolve-discovered artist onto stored online rows that had none. */
+    private fun backfillOnlineArtistIfMissing(track: RemoteTrack, resolvedArtist: String?) {
+        if (!track.artist.isNullOrBlank()) return
+        val artist = resolvedArtist?.takeIf { it.isNotBlank() && it != "Unknown" } ?: return
+        viewModelScope.launch {
+            runCatching { playlistRepository.backfillOnlineTrackArtist(track.sourceId, artist) }
+        }
     }
 
     /**

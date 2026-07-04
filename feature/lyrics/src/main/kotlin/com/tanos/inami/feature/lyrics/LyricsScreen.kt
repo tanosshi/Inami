@@ -1,6 +1,9 @@
 package com.tanos.inami.feature.lyrics
 
+import android.widget.Toast
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +84,8 @@ fun LyricsRoute(
         onLoad = viewModel::onLoad,
         onTogglePlayPause = viewModel::onTogglePlayPause,
         onNavigateUp = onNavigateUp,
+        onToggleTranslate = viewModel::onToggleTranslate,
+        onTranslationErrorShown = viewModel::onTranslationErrorShown,
         modifier = modifier,
     )
 }
@@ -92,6 +99,8 @@ fun LyricsScreen(
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
+    onToggleTranslate: () -> Unit = {},
+    onTranslationErrorShown: () -> Unit = {},
 ) {
     Box(
         modifier = modifier
@@ -109,6 +118,8 @@ fun LyricsScreen(
                 positionMs = positionMs,
                 onSeek = onSeek,
                 onLoad = onLoad,
+                onToggleTranslate = onToggleTranslate,
+                onTranslationErrorShown = onTranslationErrorShown,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -122,7 +133,16 @@ fun YoutubeLyricsPanel(
     onSeek: (Long) -> Unit,
     onLoad: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleTranslate: () -> Unit = {},
+    onTranslationErrorShown: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(state.translationError) {
+        state.translationError?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            onTranslationErrorShown()
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -156,27 +176,34 @@ fun YoutubeLyricsPanel(
         Column(modifier = Modifier.fillMaxSize()) {
             YoutubeTabs()
             Box(modifier = Modifier.weight(1f)) {
-                when (val lyrics = state.lyrics) {
-                    is Lyrics.Synced -> SyncedLyricsView(
-                        lines = lyrics.lines,
-                        positionMs = positionMs,
-                        onSeek = onSeek,
-                        contentPadding = PaddingValues(bottom = 124.dp),
-                    )
+                // Quick fade between the original and translated lyrics.
+                Crossfade(
+                    targetState = state.displayedLyrics,
+                    animationSpec = tween(250),
+                    label = "lyricsSwap",
+                ) { lyrics ->
+                    when (lyrics) {
+                        is Lyrics.Synced -> SyncedLyricsView(
+                            lines = lyrics.lines,
+                            positionMs = positionMs,
+                            onSeek = onSeek,
+                            contentPadding = PaddingValues(bottom = 124.dp),
+                        )
 
-                    is Lyrics.Plain -> PlainLyricsView(
-                        text = lyrics.text,
-                        contentPadding = PaddingValues(bottom = 124.dp),
-                    )
+                        is Lyrics.Plain -> PlainLyricsView(
+                            text = lyrics.text,
+                            contentPadding = PaddingValues(bottom = 124.dp),
+                        )
 
-                    Lyrics.Instrumental -> CenteredLabel(label = "Instrumental")
+                        Lyrics.Instrumental -> CenteredLabel(label = "Instrumental")
 
-                    Lyrics.None -> LoadLyricsPrompt(
-                        isLoading = state.isLoading,
-                        canLoad = state.canLoad,
-                        errorMessage = state.errorMessage,
-                        onLoad = onLoad,
-                    )
+                        Lyrics.None -> LoadLyricsPrompt(
+                            isLoading = state.isLoading,
+                            canLoad = state.canLoad,
+                            errorMessage = state.errorMessage,
+                            onLoad = onLoad,
+                        )
+                    }
                 }
             }
         }
@@ -198,6 +225,53 @@ fun YoutubeLyricsPanel(
                 .navigationBarsPadding()
                 .padding(bottom = 28.dp),
         )
+        if (state.translateIconVisible) {
+            TranslateIconButton(
+                isActive = state.showTranslated,
+                isTranslating = state.isTranslating,
+                onClick = onToggleTranslate,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .navigationBarsPadding()
+                    .padding(end = 20.dp, bottom = 30.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TranslateIconButton(
+    isActive: Boolean,
+    isTranslating: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val alpha by animateFloatAsState(
+        targetValue = if (isActive || isTranslating) 0.9f else 0.35f,
+        animationSpec = tween(200),
+        label = "translateAlpha",
+    )
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(enabled = !isTranslating, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isTranslating) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = Color.White.copy(alpha = 0.9f),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Translate,
+                contentDescription = "Translate lyrics",
+                tint = Color.White.copy(alpha = alpha),
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }
 

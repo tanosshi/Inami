@@ -287,7 +287,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         id = track.sourceId,
         uri = url,
         title = track.title,
-        artist = track.artist ?: "Unknown",
+        artist = track.artist ?: artist ?: "Unknown",
         artworkUri = track.thumbnailUrl,
         source = SongSource.STREAM,
         httpHeaders = httpHeaders,

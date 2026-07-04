@@ -13,6 +13,14 @@ data class LyricsUiState(
     val isPlaying: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val translated: Lyrics? = null,
+    val showTranslated: Boolean = false,
+    val isTranslating: Boolean = false,
+    val translateIconVisible: Boolean = false,
+    val translationError: String? = null,
 ) {
     val canLoad: Boolean get() = songId != null && !isLoading
+
+    /** What the lyrics view should render right now. */
+    val displayedLyrics: Lyrics get() = if (showTranslated && translated != null) translated else lyrics
 }
