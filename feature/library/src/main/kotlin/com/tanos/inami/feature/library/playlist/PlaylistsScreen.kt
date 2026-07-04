@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,10 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
@@ -94,29 +90,7 @@ fun PlaylistsScreen(
     val state by viewModel.playlists.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
-    val youtubeMusicDetail by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
-    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
-
-    youtubeMusicDetail.playlist?.let { playlist ->
-        val current = playbackState.currentSong
-        val playingVideoId = current?.streamSourceUrl?.substringAfter("watch?v=", "")?.substringBefore('&')
-            ?.takeIf { it.isNotBlank() }
-        YouTubeMusicPlaylistContent(
-            playlist = playlist,
-            state = youtubeMusicDetail,
-            onBack = viewModel::closeYouTubeMusicPlaylist,
-            onPlay = viewModel::playYouTubeMusicTrack,
-            onPlayAll = viewModel::playYouTubeMusicAll,
-            onShuffle = viewModel::playYouTubeMusicShuffled,
-            onRetry = { viewModel.openYouTubeMusicPlaylist(playlist) },
-            playingVideoId = playingVideoId,
-            isPlaying = playbackState.isPlaying,
-            contentPadding = contentPadding,
-            modifier = modifier,
-        )
-        return
-    }
 
     val remotePlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
@@ -279,6 +253,16 @@ fun YouTubeMusicPlaylistContent(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (state.tracks.isNotEmpty()) {
+                        IconButton(onClick = onPlayAll) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
+                        }
+                        IconButton(onClick = onShuffle) {
+                            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                        }
+                    }
+                },
                 windowInsets = WindowInsets(0, 0, 0, 0),
             )
         },
@@ -303,61 +287,6 @@ fun YouTubeMusicPlaylistContent(
                 modifier = Modifier.padding(padding).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
-                item("header") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            ArtworkImage(
-                                model = playlist.thumbnailUrl,
-                                contentDescription = null,
-                                modifier = Modifier.size(160.dp),
-                                shape = RoundedCornerShape(6.dp),
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = playlist.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "${state.tracks.size} ${if (state.tracks.size == 1) "song" else "songs"}",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Button(
-                                onClick = onPlayAll,
-                                enabled = state.tracks.isNotEmpty(),
-                                modifier = Modifier.weight(1f).height(42.dp),
-                                shape = RoundedCornerShape(21.dp),
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Play", fontSize = 16.sp)
-                            }
-                            OutlinedButton(
-                                onClick = onShuffle,
-                                enabled = state.tracks.isNotEmpty(),
-                                modifier = Modifier.weight(1f).height(42.dp),
-                                shape = RoundedCornerShape(21.dp),
-                            ) {
-                                Icon(Icons.Filled.Shuffle, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Shuffle", fontSize = 16.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-                }
                 itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
                     ListItem(
                         modifier = Modifier.clickable { onPlay(track) },

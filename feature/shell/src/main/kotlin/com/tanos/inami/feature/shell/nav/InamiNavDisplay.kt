@@ -125,32 +125,23 @@ fun InamiNavDisplay(
                 )
             }
             entry<OnlinePlaylistDetail> { key ->
-                val playlistVm: com.tanos.inami.feature.library.playlist.PlaylistViewModel = hiltViewModel()
-                val detail by playlistVm.youtubeMusicDetail.collectAsStateWithLifecycle()
-                val playback by playlistVm.playbackState.collectAsStateWithLifecycle()
-                LaunchedEffect(key.playlistId) {
-                    playlistVm.openYouTubeMusicPlaylistById(key.playlistId, key.title, key.thumbnailUrl, key.trackCount)
-                }
-                val playingVideoId = playback.currentSong?.streamSourceUrl
-                    ?.substringAfter("watch?v=", "")?.substringBefore('&')?.takeIf { it.isNotBlank() }
-                com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent(
-                    playlist = detail.playlist ?: com.tanos.inami.model.YouTubeMusicPlaylist(
-                        id = key.playlistId,
-                        title = key.title,
-                        thumbnailUrl = key.thumbnailUrl,
-                        trackCount = key.trackCount,
-                    ),
-                    state = detail,
-                    onBack = { backStack.removeLast() },
-                    onPlay = playlistVm::playYouTubeMusicTrack,
-                    onPlayAll = playlistVm::playYouTubeMusicAll,
-                    onShuffle = playlistVm::playYouTubeMusicShuffled,
-                    onRetry = {
-                        playlistVm.openYouTubeMusicPlaylistById(key.playlistId, key.title, key.thumbnailUrl, key.trackCount)
+                com.tanos.inami.feature.library.playlist.OnlinePlaylistScreen(
+                    playlistId = key.playlistId,
+                    title = key.title,
+                    thumbnailUrl = key.thumbnailUrl,
+                    onNavigateUp = { backStack.removeLast() },
+                    onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
+                    onOpenOnlineSongProperties = { track ->
+                        backStack.add(
+                            OnlineSongProperties(
+                                title = track.title,
+                                artist = track.artist,
+                                artworkUrl = track.thumbnailUrl,
+                                sourceUrl = track.sourceUrl,
+                                durationMs = track.durationMs,
+                            ),
+                        )
                     },
-                    playingVideoId = playingVideoId,
-                    isPlaying = playback.isPlaying,
-                    contentPadding = contentPadding,
                 )
             }
             entry<Folders> { FoldersScreen(contentPadding = contentPadding) }

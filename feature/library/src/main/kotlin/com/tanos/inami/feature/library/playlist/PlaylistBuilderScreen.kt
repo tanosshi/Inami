@@ -163,6 +163,73 @@ fun PlaylistBuilderScreen(
     )
 }
 
+@Composable
+fun OnlinePlaylistScreen(
+    playlistId: String,
+    title: String,
+    thumbnailUrl: String?,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenOnlineArtist: (String) -> Unit = {},
+    onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
+    viewModel: PlaylistViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(playlistId) {
+        viewModel.openYouTubeMusicPlaylistById(playlistId, title, thumbnailUrl, null)
+    }
+    val ytm by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val detail = remember(ytm, playlistId, title, thumbnailUrl) {
+        PlaylistDetailState(
+            playlistId = -1L,
+            loaded = true,
+            playlist = Playlist(
+                id = -1L,
+                name = ytm.playlist?.title ?: title,
+                createdAtSec = 0L,
+                trackCount = ytm.tracks.size,
+                customArtworkUri = ytm.playlist?.thumbnailUrl ?: thumbnailUrl,
+            ),
+            onlineTracks = ytm.tracks,
+            onlineLoading = ytm.loading,
+        )
+    }
+
+    PlaylistBuilderContent(
+        detail = detail,
+        showCovers = appSettings.playlistShowCovers,
+        libraryTracks = UiState.Content(emptyList()),
+        onNavigateUp = onNavigateUp,
+        onSongClick = {},
+        onMoveTrack = { _, _ -> },
+        onCommitReorder = {},
+        onRemoveFromPlaylist = {},
+        onAddToPlaylist = {},
+        onDeletePlaylist = {},
+        onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
+        onRenamePlaylist = {},
+        onSetCover = {},
+        songActions = SongSheetActions(
+            onPlaySongNext = {},
+            onPlayOnlineNext = viewModel::playOnlineTrackNext,
+            onRecycleSong = {},
+            onDownload = viewModel::downloadOnlineTrack,
+            onGoToArtist = {},
+            onGoToAlbum = {},
+            onGoToOnlineArtist = onOpenOnlineArtist,
+            onSongProperties = {},
+            onOnlineProperties = onOpenOnlineSongProperties,
+        ),
+        playingSongId = playbackState.currentSong?.id,
+        isPlaying = playbackState.isPlaying,
+        isOnlineOnly = true,
+        onPlayAllOverride = viewModel::playYouTubeMusicAll,
+        onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
+        modifier = modifier,
+    )
+}
+
 internal data class SongSheetActions(
     val onPlaySongNext: (Song) -> Unit,
     val onPlayOnlineNext: (RemoteTrack) -> Unit,
@@ -193,6 +260,9 @@ private fun PlaylistBuilderContent(
     onOnlineTrackClick: (RemoteTrack) -> Unit,
     playingSongId: Long? = null,
     isPlaying: Boolean = false,
+    isOnlineOnly: Boolean = false,
+    onPlayAllOverride: (() -> Unit)? = null,
+    onShuffleAllOverride: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showAddMusic by remember { mutableStateOf(false) }
@@ -260,11 +330,11 @@ private fun PlaylistBuilderContent(
                 showCovers = showCovers,
                 onlineTracks = detail.onlineTracks,
                 onlineLoading = detail.onlineLoading,
-                onPlay = {
+                onPlay = onPlayAllOverride ?: fun() {
                     detail.tracks.firstOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
                 },
-                onShuffle = {
+                onShuffle = onShuffleAllOverride ?: fun() {
                     detail.tracks.randomOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.randomOrNull()?.let(onOnlineTrackClick)
                 },
@@ -283,6 +353,7 @@ private fun PlaylistBuilderContent(
                 onShare = { showShareOptions = true },
                 playingSongId = playingSongId,
                 isPlaying = isPlaying,
+                isOnlineOnly = isOnlineOnly,
                 modifier = content,
             )
         }
@@ -534,6 +605,7 @@ private fun PlaylistTrackList(
     onShare: () -> Unit,
     playingSongId: Long?,
     isPlaying: Boolean,
+    isOnlineOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
@@ -552,6 +624,7 @@ private fun PlaylistTrackList(
                 onChangeCover = onChangeCover,
                 onRename = onRename,
                 onShare = onShare,
+                isOnlineOnly = isOnlineOnly,
             )
         }
         if (tracks.isEmpty() && onlineTracks.isEmpty()) {
@@ -621,6 +694,7 @@ private fun PlaylistHeader(
     onChangeCover: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    isOnlineOnly: Boolean = false,
 ) {
     var liked by remember { mutableStateOf(false) }
     var optionsExpanded by remember { mutableStateOf(false) }
@@ -662,8 +736,10 @@ private fun PlaylistHeader(
                             contentDescription = if (liked) "Unlike playlist" else "Like playlist",
                         )
                     }
-                    IconButton(onClick = onAddMusic) {
-                        Icon(Icons.Filled.Add, contentDescription = "Add music")
+                    if (!isOnlineOnly) {
+                        IconButton(onClick = onAddMusic) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add music")
+                        }
                     }
                     Box {
                         IconButton(onClick = { optionsExpanded = true }) {
@@ -678,22 +754,24 @@ private fun PlaylistHeader(
                                     onPlay()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Change cover") },
-                                leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                onClick = {
-                                    optionsExpanded = false
-                                    onChangeCover()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Rename") },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                onClick = {
-                                    optionsExpanded = false
-                                    onRename()
-                                },
-                            )
+                            if (!isOnlineOnly) {
+                                DropdownMenuItem(
+                                    text = { Text("Change cover") },
+                                    leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onChangeCover()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rename") },
+                                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onRename()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Share") },
                                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
@@ -712,14 +790,16 @@ private fun PlaylistHeader(
                                     },
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Delete playlist") },
-                                leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                                onClick = {
-                                    optionsExpanded = false
-                                    onDelete()
-                                },
-                            )
+                            if (!isOnlineOnly) {
+                                DropdownMenuItem(
+                                    text = { Text("Delete playlist") },
+                                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onDelete()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
