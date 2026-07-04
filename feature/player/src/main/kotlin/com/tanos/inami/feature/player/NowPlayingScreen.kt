@@ -174,7 +174,7 @@ fun NowPlayingScreen(
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = state.currentSong?.id),
-    currentLyric: String? = rememberCurrentLyricLine(),
+    currentLyricLine: com.tanos.inami.model.LyricLine? = rememberCurrentLyricLine(),
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
     showBack: Boolean = true,
@@ -522,13 +522,24 @@ fun NowPlayingScreen(
                     .padding(top = 5.dp),
                 contentAlignment = Alignment.BottomStart,
             ) {
+                var visibleLyric by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(currentLyricLine) {
+                    if (currentLyricLine != null) {
+                        visibleLyric = null
+                        kotlinx.coroutines.delay(50)
+                        visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
+                    } else {
+                        visibleLyric = null
+                    }
+                }
+
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = showOneLineLyric && !showLyrics && lyricsAvailable && currentLyric != null,
+                    visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
                     AnimatedContent(
-                        targetState = currentLyric.orEmpty(),
+                        targetState = visibleLyric.orEmpty(),
                         transitionSpec = {
                             (slideInVertically { height -> height } + fadeIn()) togetherWith
                                 (slideOutVertically { height -> -height } + fadeOut())
@@ -1126,7 +1137,7 @@ private fun NowPlayingScreenPreview() {
             onToggleLike = {},
             onOpenSleepTimer = {},
             lyricsAvailable = true,
-            currentLyric = "This is a sample lyric line",
+            currentLyricLine = com.tanos.inami.model.LyricLine(0L, "This is a sample lyric line"),
         )
     }
 }

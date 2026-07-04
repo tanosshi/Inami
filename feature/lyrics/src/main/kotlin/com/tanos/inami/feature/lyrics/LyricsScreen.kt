@@ -233,18 +233,19 @@ fun YoutubeLyricsPanel(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 20.dp, bottom = 30.dp),
+                    .padding(end = 8.dp, bottom = 8.dp),
             )
         }
     }
 }
 
 @Composable
-private fun TranslateIconButton(
+internal fun TranslateIconButton(
     isActive: Boolean,
     isTranslating: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = Color.White,
 ) {
     val alpha by animateFloatAsState(
         targetValue = if (isActive || isTranslating) 0.9f else 0.35f,
@@ -261,14 +262,14 @@ private fun TranslateIconButton(
         if (isTranslating) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = Color.White.copy(alpha = 0.9f),
+                color = tint.copy(alpha = 0.9f),
                 strokeWidth = 2.dp,
             )
         } else {
             Icon(
                 imageVector = Icons.Filled.Translate,
                 contentDescription = "Translate lyrics",
-                tint = Color.White.copy(alpha = alpha),
+                tint = tint.copy(alpha = alpha),
                 modifier = Modifier.size(24.dp),
             )
         }

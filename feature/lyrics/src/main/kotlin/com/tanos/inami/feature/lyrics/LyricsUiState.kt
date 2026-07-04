@@ -17,6 +17,7 @@ data class LyricsUiState(
     val showTranslated: Boolean = false,
     val isTranslating: Boolean = false,
     val translateIconVisible: Boolean = false,
+    val canAutoTranslate: Boolean = false,
     val translationError: String? = null,
 ) {
     val canLoad: Boolean get() = songId != null && !isLoading

@@ -186,7 +186,7 @@ internal fun PlayerScreenContent(
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
-    currentLyric: String? = rememberCurrentLyricLine(),
+    currentLyricLine: com.tanos.inami.model.LyricLine? = rememberCurrentLyricLine(),
 ) {
     NowPlayingScreen(
         state = uiState,
@@ -235,7 +235,7 @@ internal fun PlayerScreenContent(
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
         lyricsAvailable = lyricsAvailable,
-        currentLyric = currentLyric,
+        currentLyricLine = currentLyricLine,
         modifier = modifier,
     )
 
@@ -296,7 +296,7 @@ private fun PlayerScreenPreview() {
             progressBarStyle = ProgressBarStyle.CAPSULE,
             fluidProgressEnabled = true,
             lyricsAvailable = true,
-            currentLyric = "Sample lyric line"
+            currentLyricLine = com.tanos.inami.model.LyricLine(0L, "Sample lyric line")
         )
     }
 }
