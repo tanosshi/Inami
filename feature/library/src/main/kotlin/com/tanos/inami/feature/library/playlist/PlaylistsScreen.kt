@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,6 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -301,46 +304,58 @@ fun YouTubeMusicPlaylistContent(
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 item("header") {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
                         ) {
                             ArtworkImage(
                                 model = playlist.thumbnailUrl,
                                 contentDescription = null,
-                                modifier = Modifier.size(96.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(160.dp),
+                                shape = RoundedCornerShape(6.dp),
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    playlist.title,
-                                    style = MaterialTheme.typography.titleLarge,
+                                    text = playlist.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "${state.tracks.size} tracks",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = "${state.tracks.size} ${if (state.tracks.size == 1) "song" else "songs"}",
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        if (state.tracks.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.padding(top = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        Spacer(Modifier.height(18.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = onPlayAll,
+                                enabled = state.tracks.isNotEmpty(),
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(21.dp),
                             ) {
-                                Button(onClick = onPlayAll) {
-                                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                    Text("Play", modifier = Modifier.padding(start = 6.dp))
-                                }
-                                OutlinedButton(onClick = onShuffle) {
-                                    Icon(Icons.Filled.Shuffle, contentDescription = null)
-                                    Text("Shuffle", modifier = Modifier.padding(start = 6.dp))
-                                }
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Play", fontSize = 16.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onShuffle,
+                                enabled = state.tracks.isNotEmpty(),
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(21.dp),
+                            ) {
+                                Icon(Icons.Filled.Shuffle, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Shuffle", fontSize = 16.sp)
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
                 }
                 itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->

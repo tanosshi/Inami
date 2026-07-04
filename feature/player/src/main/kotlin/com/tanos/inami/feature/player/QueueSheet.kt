@@ -88,49 +88,63 @@ fun QueueSheet(
             val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
             var dragIndex by remember { mutableIntStateOf(-1) }
             var dragOffset by remember { mutableFloatStateOf(0f) }
+            val shuffleOn = state.playback.shuffleEnabled
+            // Upcoming songs in the order they will actually play (shuffle-aware),
+            // starting at the current song — already-played entries stay hidden.
+            val order = remember(state.playback.playOrder, queue.size, state.currentIndex, shuffleOn) {
+                val walked = state.playback.playOrder.filter { it in queue.indices }
+                when {
+                    walked.isNotEmpty() -> walked
+                    state.currentIndex in queue.indices -> (state.currentIndex..queue.lastIndex).toList()
+                    else -> queue.indices.toList()
+                }
+            }
 
             LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                itemsIndexed(queue, key = { index, _ -> index }) { index, song ->
-                    val dragging = index == dragIndex
+                itemsIndexed(order, key = { _, actual -> actual }) { pos, actual ->
+                    val song = queue[actual]
+                    val dragging = pos == dragIndex
                     QueueSheetRow(
                         song = song,
-                        isCurrent = index == state.currentIndex,
+                        isCurrent = actual == state.currentIndex,
                         isPlaying = state.isPlaying,
-                        onClick = { onPlayIndex(index) },
-                        onRemove = { onRemove(index) },
+                        onClick = { onPlayIndex(actual) },
+                        onRemove = { onRemove(actual) },
                         modifier = Modifier
                             .then(if (dragging) Modifier.zIndex(1f) else Modifier)
                             .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
                         dragHandle = {
-                            Icon(
-                                imageVector = Icons.Filled.DragHandle,
-                                contentDescription = "Reorder",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .pointerInput(Unit) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { dragIndex = index; dragOffset = 0f },
-                                            onDragEnd = { dragIndex = -1; dragOffset = 0f },
-                                            onDragCancel = { dragIndex = -1; dragOffset = 0f },
-                                            onDrag = { change, delta ->
-                                                change.consume()
-                                                dragOffset += delta.y
-                                                val cur = dragIndex
-                                                if (cur < 0) return@detectDragGesturesAfterLongPress
-                                                if (dragOffset > rowHeightPx / 2 && cur < queue.lastIndex) {
-                                                    onMove(cur, cur + 1)
-                                                    dragIndex = cur + 1
-                                                    dragOffset -= rowHeightPx
-                                                } else if (dragOffset < -rowHeightPx / 2 && cur > 0) {
-                                                    onMove(cur, cur - 1)
-                                                    dragIndex = cur - 1
-                                                    dragOffset += rowHeightPx
-                                                }
-                                            },
-                                        )
-                                    },
-                            )
+                            if (!shuffleOn) {
+                                Icon(
+                                    imageVector = Icons.Filled.DragHandle,
+                                    contentDescription = "Reorder",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .pointerInput(Unit) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { dragIndex = pos; dragOffset = 0f },
+                                                onDragEnd = { dragIndex = -1; dragOffset = 0f },
+                                                onDragCancel = { dragIndex = -1; dragOffset = 0f },
+                                                onDrag = { change, delta ->
+                                                    change.consume()
+                                                    dragOffset += delta.y
+                                                    val cur = dragIndex
+                                                    if (cur < 0) return@detectDragGesturesAfterLongPress
+                                                    if (dragOffset > rowHeightPx / 2 && cur < order.lastIndex) {
+                                                        onMove(order[cur], order[cur + 1])
+                                                        dragIndex = cur + 1
+                                                        dragOffset -= rowHeightPx
+                                                    } else if (dragOffset < -rowHeightPx / 2 && cur > 0) {
+                                                        onMove(order[cur], order[cur - 1])
+                                                        dragIndex = cur - 1
+                                                        dragOffset += rowHeightPx
+                                                    }
+                                                },
+                                            )
+                                        },
+                                )
+                            }
                         },
                     )
                 }

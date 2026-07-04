@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -414,10 +415,21 @@ class PlayerControllerImpl @Inject constructor(
             )
             return
         }
+        val playOrder = buildList {
+            val timeline = player.currentTimeline
+            if (!timeline.isEmpty && displayedIndex in 0 until timeline.windowCount) {
+                var index = displayedIndex
+                while (index != C.INDEX_UNSET && size < timeline.windowCount) {
+                    add(index)
+                    index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+                }
+            }
+        }
         _state.value = _state.value.copy(
             currentSong = displayedItem?.toSong(),
             queue = items,
             currentIndex = displayedIndex,
+            playOrder = playOrder,
             isPlaying = player.isPlaying,
             isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),
