@@ -24,6 +24,8 @@ class CrossfadeController(
     private val scope: CoroutineScope,
     private val secondaryFactory: () -> ExoPlayer,
     private val onTargetChanged: (String?) -> Unit = {},
+    /** When true the crossfade must stand down (e.g. sleep timer armed for end of track). */
+    private val isSuppressed: () -> Boolean = { false },
 ) {
     @Volatile private var enabled = false
     @Volatile private var durationMs = DEFAULT_DURATION_MS
@@ -110,8 +112,19 @@ class CrossfadeController(
         tickerJob = null
     }
 
+    /** True while the crossfade has effectively taken over track advancement. */
+    val isAdvancing: Boolean
+        get() = handoff || handoffTransitionRequested
+
     private fun tick() {
         if (!enabled) return
+
+        if (isSuppressed()) {
+            // Let the current track run to its natural end (AUTO transition) so features
+            // like the end-of-track sleep timer keep working; discard any primed overlap.
+            stopOverlap(restorePrimaryVolume = fading || handoff)
+            return
+        }
 
         if (!primary.playWhenReady) {
             stopOverlap(restorePrimaryVolume = fading || handoff)

@@ -8,6 +8,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.model.FolderNode
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.songsInFolder
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 class LibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val libraryRepository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -134,6 +136,15 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun schedulePeriodicScan() = libraryRepository.schedulePeriodicScan()
+
+    val autoRescanOnPermissionGrant: StateFlow<Boolean> =
+        settingsRepository.observeSettings()
+            .map { it.autoRescanOnPermissionGrant }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setAutoRescanOnPermissionGrant(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setAutoRescanOnPermissionGrant(enabled) }
+    }
 
     fun addSafTree(treeUri: String) {
         viewModelScope.launch {

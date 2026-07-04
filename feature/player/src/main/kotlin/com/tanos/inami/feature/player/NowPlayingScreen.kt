@@ -997,7 +997,7 @@ private fun LyricsSourcesDialog(
         title = { Text("Lyric sources") },
         text = {
             if (report == null || report.attempts.isEmpty()) {
-                Text("No online lyric sources were tried for this song yet.")
+                Text("No lyric sources have been checked for this song yet.")
             } else {
                 androidx.compose.foundation.layout.Column(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),

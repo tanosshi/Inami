@@ -1040,43 +1040,51 @@ fun SettingsScreen(
                 checked = settings.crossfadeEnabled,
                 onCheckedChange = onCrossfadeEnabledChange,
             )
-            if (settings.crossfadeEnabled) {
-                Text(
-                    "Crossfade duration: ${settings.crossfadeDurationMs / 1000}s",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Slider(
-                    value = settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
-                    onValueChange = { onCrossfadeDurationChange(it.toInt()) },
-                    valueRange = 1000f..12000f,
-                    steps = 10,
-                )
-                Text("Curve", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
-                        AnimatedSettingsChip(
-                            selected = settings.crossfadeCurve == option,
-                            onClick = { onCrossfadeCurveChange(option) },
-                            label = when (option) {
-                                CrossfadeCurve.LINEAR -> "Linear"
-                                CrossfadeCurve.EQUAL_POWER -> "Equal power"
-                                CrossfadeCurve.SMOOTH -> "Smooth"
-                                CrossfadeCurve.CUSTOM -> "Custom"
-                            },
+            AnimatedVisibility(
+                visible = settings.crossfadeEnabled,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Crossfade duration: ${settings.crossfadeDurationMs / 1000}s",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Slider(
+                        value = settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
+                        onValueChange = { onCrossfadeDurationChange(it.toInt()) },
+                        valueRange = 1000f..12000f,
+                        steps = 10,
+                    )
+                    Text("Curve", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
+                            AnimatedSettingsChip(
+                                selected = settings.crossfadeCurve == option,
+                                onClick = { onCrossfadeCurveChange(option) },
+                                label = when (option) {
+                                    CrossfadeCurve.LINEAR -> "Linear"
+                                    CrossfadeCurve.EQUAL_POWER -> "Equal power"
+                                    CrossfadeCurve.SMOOTH -> "Smooth"
+                                    CrossfadeCurve.CUSTOM -> "Custom"
+                                },
+                            )
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
+                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    ) {
+                        CustomCrossfadeCurveEditor(
+                            strength = settings.customCrossfadeCurveStrength,
+                            onStrengthChange = onCustomCrossfadeCurveStrengthChange,
                         )
                     }
-                }
-                AnimatedVisibility(
-                    visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
-                    enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                        expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                    exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                        shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
-                ) {
-                    CustomCrossfadeCurveEditor(
-                        strength = settings.customCrossfadeCurveStrength,
-                        onStrengthChange = onCustomCrossfadeCurveStrengthChange,
-                    )
                 }
             }
             SwitchRow(
@@ -1085,22 +1093,30 @@ fun SettingsScreen(
                 checked = settings.volumeNormalizationEnabled,
                 onCheckedChange = onVolumeNormalizationEnabledChange,
             )
-            if (settings.volumeNormalizationEnabled) {
-                Text("Strength", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VolumeNormalizationStrength.entries.forEach { option ->
-                        FilterChip(
-                            selected = settings.volumeNormalizationStrength == option,
-                            onClick = { onVolumeNormalizationStrengthChange(option) },
-                            label = {
-                                Text(
-                                    when (option) {
-                                        VolumeNormalizationStrength.SOFTLY -> "Softly"
-                                        VolumeNormalizationStrength.ROUGH -> "Rough"
-                                    },
-                                )
-                            },
-                        )
+            AnimatedVisibility(
+                visible = settings.volumeNormalizationEnabled,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Strength", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VolumeNormalizationStrength.entries.forEach { option ->
+                            FilterChip(
+                                selected = settings.volumeNormalizationStrength == option,
+                                onClick = { onVolumeNormalizationStrengthChange(option) },
+                                label = {
+                                    Text(
+                                        when (option) {
+                                            VolumeNormalizationStrength.SOFTLY -> "Softly"
+                                            VolumeNormalizationStrength.ROUGH -> "Rough"
+                                        },
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1110,7 +1126,13 @@ fun SettingsScreen(
                 checked = settings.floatingLyricsEnabled,
                 onCheckedChange = onFloatingLyricsChange,
             )
-            if (settings.floatingLyricsEnabled) {
+            AnimatedVisibility(
+                visible = settings.floatingLyricsEnabled,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2158,36 +2180,42 @@ private fun AutomaticSleepTimerSettings(
                     )
                 }
             }
-            when (settings.automaticSleepTimerSchedule) {
-                AutomaticSleepTimerSchedule.MIDNIGHT -> {
-                    val bedtime = settings.automaticSleepTimerBedtimeMinutes.coerceIn(0, 23 * 60 + 59)
-                    Text(
-                        text = "Everyday bedtime: ${formatSleepTimerClockTime(bedtime)}",
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Slider(
-                        value = bedtime.toFloat(),
-                        onValueChange = { raw ->
-                            val rounded = ((raw / 15f).roundToInt() * 15).coerceIn(0, 23 * 60 + 59)
-                            onBedtimeMinutesChange(rounded)
-                        },
-                        valueRange = 0f..(23 * 60 + 59).toFloat(),
-                        steps = 95,
-                    )
-                }
-                AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> {
-                    Text("Inactive when", style = MaterialTheme.typography.titleSmall)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        AutomaticSleepTimerInactivityCheck.entries.forEach { check ->
-                            CheckboxSettingRow(
-                                checked = check in settings.automaticSleepTimerInactivityChecks,
-                                onCheckedChange = {
-                                    onInactivityChecksChange(
-                                        settings.automaticSleepTimerInactivityChecks.toggle(check),
-                                    )
-                                },
-                                title = automaticSleepTimerCheckLabel(check),
-                            )
+            AnimatedContent(
+                targetState = settings.automaticSleepTimerSchedule,
+                transitionSpec = { fadeThroughTransition() },
+                contentKey = { it },
+            ) { schedule ->
+                when (schedule) {
+                    AutomaticSleepTimerSchedule.MIDNIGHT -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val bedtime = settings.automaticSleepTimerBedtimeMinutes.coerceIn(0, 23 * 60 + 59)
+                        Text(
+                            text = "Everyday bedtime: ${formatSleepTimerClockTime(bedtime)}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Slider(
+                            value = bedtime.toFloat(),
+                            onValueChange = { raw ->
+                                val rounded = ((raw / 15f).roundToInt() * 15).coerceIn(0, 23 * 60 + 59)
+                                onBedtimeMinutesChange(rounded)
+                            },
+                            valueRange = 0f..(23 * 60 + 59).toFloat(),
+                            steps = 95,
+                        )
+                    }
+                    AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Inactive when", style = MaterialTheme.typography.titleSmall)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            AutomaticSleepTimerInactivityCheck.entries.forEach { check ->
+                                CheckboxSettingRow(
+                                    checked = check in settings.automaticSleepTimerInactivityChecks,
+                                    onCheckedChange = {
+                                        onInactivityChecksChange(
+                                            settings.automaticSleepTimerInactivityChecks.toggle(check),
+                                        )
+                                    },
+                                    title = automaticSleepTimerCheckLabel(check),
+                                )
+                            }
                         }
                     }
                 }

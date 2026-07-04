@@ -103,6 +103,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossSyncMethod(method: CrossSyncMethod) = store.edit { it.setCrossSyncMethod(method) }
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
+
+    override suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean) =
+        store.edit { it.setAutoRescanOnPermissionGrant(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         store.edit { it.setMetadataEnricherOptions(options) }
     override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =

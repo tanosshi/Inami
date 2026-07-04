@@ -81,6 +81,8 @@ interface SettingsRepository {
     suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
+
+    suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
     suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)

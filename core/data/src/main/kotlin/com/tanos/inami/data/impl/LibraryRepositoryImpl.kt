@@ -21,6 +21,8 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.internal.AudioPermissionChecker
+import com.tanos.inami.data.internal.AudioPermissionStateTracker
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.internal.toSong
@@ -67,6 +69,8 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val metadataCacheDao: MetadataCacheDao,
     private val workManager: Lazy<WorkManager>,
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
+    private val audioPermissionChecker: AudioPermissionChecker,
+    private val audioPermissionStateTracker: AudioPermissionStateTracker,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
@@ -145,8 +149,16 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refreshOnLaunch(): InamiResult<Unit> = withContext(ioDispatcher) {
+        onAudioPermissionState(audioPermissionChecker.isGranted())
+        // Permission granted but no MediaStore songs indexed: the count checkpoint may be stale
+        // (e.g. permission was granted while the app was dead) — force a full scan.
+        if (audioPermissionChecker.isGranted() && songDao.mediaStoreActiveCount() == 0) {
+            return@withContext enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = true)
+        }
         val databaseHasSongs = songDao.activeCount() > 0
-        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs)) {
+        val backfillPending = settingsStore.metadataBackfillVersion.first() <
+            LibraryScanWorker.CURRENT_METADATA_BACKFILL_VERSION
+        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs) && !backfillPending) {
             return@withContext InamiResult.Success(Unit)
         }
         enqueueScan(
@@ -155,6 +167,26 @@ internal class LibraryRepositoryImpl @Inject constructor(
             quickLaunch = true,
             replaceExisting = false,
         )
+    }
+
+    override suspend fun onAudioPermissionState(granted: Boolean) = withContext(ioDispatcher) {
+        val previous = audioPermissionStateTracker.lastGranted()
+        audioPermissionStateTracker.record(granted)
+        when {
+            previous == null || previous == granted -> Unit
+            !granted -> {
+                songDao.markMediaStoreSongsUnavailable()
+                Unit
+            }
+            else -> {
+                songDao.markAllAvailable()
+                val autoRescan = settingsStore.settings.first().autoRescanOnPermissionGrant
+                if (autoRescan) {
+                    enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = true)
+                }
+                Unit
+            }
+        }
     }
 
     override fun startWatchingForChanges() {

@@ -169,14 +169,14 @@ internal fun RuntimePermissionOnboarding(
     }
 }
 
-private fun requiredAudioPermission(): String =
+internal fun requiredAudioPermission(): String =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
 
-private fun Context.hasPermission(permission: String): Boolean =
+internal fun Context.hasPermission(permission: String): Boolean =
     checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
 private fun Context.applicationSettingsIntent(): Intent =

@@ -48,8 +48,14 @@ class LogViewerViewModel @Inject constructor() : ViewModel() {
         val process = Runtime.getRuntime().exec(
             arrayOf("logcat", "-d", "-v", "time", "--pid=" + Process.myPid()),
         )
-        BufferedReader(InputStreamReader(process.inputStream)).use { reader -> reader.readLines() }
+        BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+            reader.readLines().filterNot { line -> NOISE_PATTERNS.any { line.contains(it) } }
+        }
     }.getOrElse { error ->
         listOf("Could not read device logs: ${error.message ?: error.javaClass.simpleName}")
+    }
+
+    private companion object {
+        val NOISE_PATTERNS = listOf("setRequestedFrameRate")
     }
 }

@@ -7,6 +7,7 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LrcParser
+import com.tanos.inami.model.LyricsSourceAttempt
 import com.tanos.inami.model.LyricsSourceReport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,10 +59,14 @@ internal class LyricsRepositoryImpl @Inject constructor(
         runCatching {
             val settings = settingsRepository.observeSettings().first()
             val source = settings.lyricsSource
-            if (source == LyricsSource.NONE) return@runCatching Lyrics.None
+            if (source == LyricsSource.NONE) {
+                publishReport(songId, emptyList(), chosen = null)
+                return@runCatching Lyrics.None
+            }
             val existing = dao.get(songId)
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
-            val local = localLyricsReader.read(song?.sourceUri)?.takeIf { it.isNotBlank() }
+            val localLyrics = localLyricsReader.read(song?.sourceUri)?.takeIf { it.text.isNotBlank() }
+            val local = localLyrics?.text
             if (local != null) {
                 persist(songId, existing, title, artist, album, local, LyricsOrigin.LOCAL, null)
                 val parsedLocal = LrcParser.parse(local)
@@ -71,6 +76,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     parsedLocal is Lyrics.Synced ||
                     parsedLocal is Lyrics.Instrumental
                 ) {
+                    publishReport(songId, localAttempts(localLyrics), chosen = localSourceLabel(localLyrics))
                     return@runCatching parsedLocal
                 }
             }
@@ -79,6 +85,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
             }
             val parsedCached = LrcParser.parse(cached)
             if (local == null && (parsedCached is Lyrics.Synced || parsedCached is Lyrics.Instrumental)) {
+                publishReport(
+                    songId,
+                    localAttempts(localLyrics) + LyricsSourceAttempt(SOURCE_CACHE, matched = true, accuracyPercent = 100),
+                    chosen = SOURCE_CACHE,
+                )
                 return@runCatching parsedCached
             }
             val unsyncedFallback = local ?: cached
@@ -97,18 +108,21 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 LyricsSource.LOCAL_ONLY, LyricsSource.NONE -> null
             }
 
-            online?.attempts?.takeIf { it.isNotEmpty() }?.let { attempts ->
-                _lastSourceReport.value = LyricsSourceReport(
-                    attempts = attempts.map { it.copy(matched = it.matched && it.accuracyPercent > 60) },
-                    chosen = attempts.firstOrNull { it.matched && it.accuracyPercent > 60 }?.source,
-                )
-            }
             val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
             val selectedRaw = when {
                 onlineIsSynced -> online?.lyrics
                 !unsyncedFallback.isNullOrBlank() -> unsyncedFallback
                 else -> online?.lyrics
             }
+            val onlineAttempts = online?.attempts.orEmpty()
+                .map { it.copy(matched = it.matched && it.accuracyPercent > 60) }
+            val chosen = when {
+                selectedRaw.isNullOrBlank() -> null
+                selectedRaw == local -> localSourceLabel(localLyrics)
+                selectedRaw == cached && selectedRaw != online?.lyrics -> SOURCE_CACHE
+                else -> onlineAttempts.firstOrNull { it.matched }?.source
+            }
+            publishReport(songId, localAttempts(localLyrics) + onlineAttempts, chosen)
             if (!selectedRaw.isNullOrBlank()) {
                 val selectedOrigin = if (selectedRaw == local) LyricsOrigin.LOCAL else LyricsOrigin.ONLINE
                 persist(
@@ -152,15 +166,22 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 )
             }
             var customLyrics: String? = null
+            val customAttempts = mutableListOf<LyricsSourceAttempt>()
             for (provider in customProviders) {
                 if (!provider.enabled || provider.category != CustomProviderCategory.LYRICS) continue
                 customLyrics = fetcher.testCustomProvider(
                     provider,
                     MetadataInput(title = title, artist = artist, album = album),
                 ).lyrics?.takeIf { it.isNotBlank() }
+                customAttempts += LyricsSourceAttempt(
+                    source = "${provider.name} (custom)",
+                    matched = customLyrics != null,
+                    accuracyPercent = if (customLyrics != null) 100 else 0,
+                )
                 if (customLyrics != null) break
             }
-            builtIn ?: customLyrics?.let(::OnlineLyricsResult)
+            val result = builtIn ?: customLyrics?.let(::OnlineLyricsResult)
+            result?.copy(attempts = result.attempts + customAttempts)
         }.getOrNull()
 
     private suspend fun persist(
@@ -192,5 +213,35 @@ internal class LyricsRepositoryImpl @Inject constructor(
         dao.upsert(merged)
     }
 
+    private fun publishReport(songId: Long, attempts: List<LyricsSourceAttempt>, chosen: String?) {
+        _lastSourceReport.value = LyricsSourceReport(attempts = attempts, chosen = chosen, songId = songId)
+    }
+
+    /** The two local lookups are always tried first; render them as report rows. */
+    private fun localAttempts(local: LocalLyricsReader.LocalLyrics?): List<LyricsSourceAttempt> = listOf(
+        LyricsSourceAttempt(
+            source = SOURCE_LOCAL_FILE,
+            matched = local?.origin == LocalLyricsReader.LocalLyrics.Origin.SIDECAR,
+            accuracyPercent = if (local?.origin == LocalLyricsReader.LocalLyrics.Origin.SIDECAR) 100 else 0,
+        ),
+        LyricsSourceAttempt(
+            source = SOURCE_EMBEDDED,
+            matched = local?.origin == LocalLyricsReader.LocalLyrics.Origin.EMBEDDED,
+            accuracyPercent = if (local?.origin == LocalLyricsReader.LocalLyrics.Origin.EMBEDDED) 100 else 0,
+        ),
+    )
+
+    private fun localSourceLabel(local: LocalLyricsReader.LocalLyrics?): String? = when (local?.origin) {
+        LocalLyricsReader.LocalLyrics.Origin.SIDECAR -> SOURCE_LOCAL_FILE
+        LocalLyricsReader.LocalLyrics.Origin.EMBEDDED -> SOURCE_EMBEDDED
+        null -> null
+    }
+
     private enum class LyricsOrigin { LOCAL, ONLINE }
+
+    private companion object {
+        const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
+        const val SOURCE_EMBEDDED = "Embedded tags"
+        const val SOURCE_CACHE = "Cached lyrics"
+    }
 }
