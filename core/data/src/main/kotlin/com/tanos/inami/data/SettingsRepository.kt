@@ -56,6 +56,7 @@ interface SettingsRepository {
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)
     suspend fun setCornerRadiusDp(dp: Int?)
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
+    suspend fun setExpressiveVibrationsEnabled(enabled: Boolean)
     suspend fun setEnabledTabs(tabs: List<LibraryTab>)
 
     suspend fun setNormalizationMode(mode: NormalizationMode)

@@ -68,7 +68,9 @@ import com.tanos.inami.feature.shell.screens.DetailScreenEntrance
 import com.tanos.inami.feature.shell.screens.SettingsStyleScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.designsystem.LocalHapticController
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 
 private val SAMSUNG_TABS: List<NavKey> =
@@ -83,6 +85,7 @@ fun SamsungShell(
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val atRoot = backStack.currentTabDepth <= 1
     val active = backStack.entries.lastOrNull()
     val playlistDetailActive = active is PlaylistDetail
@@ -92,6 +95,7 @@ fun SamsungShell(
     val tabScrollState = rememberScrollState()
     val tabPositions = remember { mutableStateMapOf<Int, Int>() }
     var tabStripWidth by remember { mutableStateOf(0) }
+
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -113,6 +117,7 @@ fun SamsungShell(
     }
 
     fun goToPage(index: Int) {
+        haptic.pillTabSwitch()
         scope.launch {
             when (animationSpeed) {
                 AnimationSpeed.NONE -> pagerState.scrollToPage(index)
@@ -133,85 +138,91 @@ fun SamsungShell(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (!playlistDetailActive) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.Black)
-                    .statusBarsPadding(),
-            ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(76.dp)
-                        .padding(start = 24.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(Color.Black)
+                        .statusBarsPadding(),
                 ) {
-                    Text(
-                        text = "Samsung Music",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 19.sp,
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (backStack.topLevelRoute == Playlists) {
-                        IconButton(onClick = {}) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .padding(start = 24.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Samsung Music",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 19.sp,
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (backStack.topLevelRoute == Playlists) {
+                            IconButton(onClick = { haptic.screenTransition() }) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = "New playlist",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = {
+                            haptic.screenTransition()
+                            onOpenSearch()
+                        }) {
                             Icon(
-                                Icons.Filled.Add,
-                                contentDescription = "New playlist",
+                                Icons.Filled.Search,
+                                contentDescription = "Search",
                                 tint = Color.White,
                                 modifier = Modifier.size(26.dp),
                             )
                         }
+                        IconButton(onClick = {
+                            haptic.screenTransition()
+                            onOpenSettings()
+                        }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = "Settings",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = "Search",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "Settings",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .onSizeChanged { tabStripWidth = it.width }
-                        .horizontalScroll(tabScrollState)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                )
-                {
-                    SAMSUNG_TABS.forEachIndexed { index, route ->
-                        val pageDistance = abs(
-                            (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction,
-                        )
-                        val emphasis = (1f - pageDistance).coerceIn(0f, 1f)
-                        Text(
-                            text = routeMeta(route).label,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = (14f + 8f * emphasis).sp,
-                            ),
-                            fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.55f + 0.45f * emphasis),
-                            modifier = Modifier
-                                .onPlaced { tabPositions[index] = it.positionInParent().x.toInt() + it.size.width / 2 }
-                                .padding(horizontal = 12.dp, vertical = 1.dp)
-                                .clickable { goToPage(index) },
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .onSizeChanged { tabStripWidth = it.width }
+                            .horizontalScroll(tabScrollState)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    )
+                    {
+                        SAMSUNG_TABS.forEachIndexed { index, route ->
+                            val pageDistance = abs(
+                                (pagerState.currentPage - index) + pagerState.currentPageOffsetFraction,
+                            )
+                            val emphasis = (1f - pageDistance).coerceIn(0f, 1f)
+                            Text(
+                                text = routeMeta(route).label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = (14f + 8f * emphasis).sp,
+                                ),
+                                fontWeight = if (emphasis > 0.5f) FontWeight.Bold else FontWeight.Normal,
+                                color = Color.White.copy(alpha = 0.55f + 0.45f * emphasis),
+                                modifier = Modifier
+                                    .onPlaced { tabPositions[index] = it.positionInParent().x.toInt() + it.size.width / 2 }
+                                    .padding(horizontal = 12.dp, vertical = 1.dp)
+                                    .clickable { goToPage(index) },
+                            )
+                        }
                     }
                 }
-            }
             }
         },
         bottomBar = {

@@ -27,9 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Album
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun AlbumsScreen(
@@ -73,11 +75,18 @@ private fun AlbumsContent(
 
 @Composable
 private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(Unit) {
+        haptic.infiniteScrollTick()
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clickable(onClick = onClick),
+            .clickable {
+                haptic.microDialPrecision()
+                onClick()
+            },
     ) {
         ArtworkImage(
             model = album.artworkUri,

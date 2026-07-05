@@ -20,6 +20,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Keep the CPU awake during gapless playback / downloads. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Haptic feedback for player controls and system events. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Floating lyrics overlay (cluster 03; runtime-granted via Settings.canDrawOverlays). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- The floating-lyrics overlay runs as a specialUse foreground service (FloatingLyricsService

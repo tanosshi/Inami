@@ -30,6 +30,7 @@ data class AppSettings(
     val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val cornerRadiusDp: Int? = null,
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    val expressiveVibrationsEnabled: Boolean = false,
     val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
 
     val normalizationMode: NormalizationMode = NormalizationMode.OFF,

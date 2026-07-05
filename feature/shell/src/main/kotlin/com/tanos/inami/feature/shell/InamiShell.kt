@@ -67,6 +67,7 @@ import com.tanos.inami.feature.shell.nav.Lyrics
 import com.tanos.inami.feature.shell.nav.ProfileFull
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.settings.SettingsRoute
@@ -120,6 +121,7 @@ fun InamiShell(
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
     val startRoute = tabs.firstOrNull() ?: Tracks
     val backStack = rememberTopLevelBackStack(startRoute)
+    val haptic = LocalHapticController.current
 
     // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
     LaunchedEffect(tabs, settings.uiPreset) {
@@ -160,6 +162,16 @@ fun InamiShell(
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(showSettings) { if (showSettings) haptic.screenTransition() }
+    LaunchedEffect(showSearch) { if (showSearch) haptic.screenTransition() }
+    LaunchedEffect(showFullPlayer) { if (showFullPlayer) haptic.playerOpen() }
+    LaunchedEffect(showProfileSheet) { if (showProfileSheet) haptic.screenTransition() }
+    LaunchedEffect(showLibrarySources) { if (showLibrarySources) haptic.screenTransition() }
+    LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
+    LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
+    LaunchedEffect(showCrossSyncing) { if (showCrossSyncing) haptic.screenTransition() }
+    LaunchedEffect(showRecyclingBin) { if (showRecyclingBin) haptic.screenTransition() }
 
     RuntimePermissionOnboarding(
         playbackActive = miniPlayerActive,
@@ -263,6 +275,7 @@ fun InamiShell(
                 state = profileState,
                 onViewProfile = {
                     showProfileSheet = false
+                    haptic.screenTransition()
                     backStack.add(ProfileFull)
                 },
                 onSwitchAccount = { /* TODO: account switcher. */ },
@@ -332,9 +345,9 @@ fun InamiShell(
                 com.tanos.inami.feature.library.browse.SongActionsSheet(
                     song = song,
                     onDismiss = { showPlayerSongOptions = false },
-                    onOpenArtist = { id -> onBack(); backStack.add(ArtistDetail(id.toString())) },
-                    onOpenAlbum = { id -> onBack(); backStack.add(AlbumDetail(id.toString())) },
-                    onOpenProperties = { id -> onBack(); backStack.add(SongProperties(id)) },
+                    onOpenArtist = { id -> onBack(); haptic.screenTransition(); backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> onBack(); haptic.screenTransition(); backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> onBack(); haptic.screenTransition(); backStack.add(SongProperties(id)) },
                 )
             }
         }
@@ -466,6 +479,7 @@ fun InamiShell(
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEnrichmentProgress = {
                     showSettings = false
+                    haptic.screenTransition()
                     backStack.add(EnrichmentProgress)
                 },
                 onOpenLogs = { showLogs = true },
@@ -588,6 +602,7 @@ fun InamiShell(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     onOpenArtist = { artist ->
                         showSearch = false
+                        haptic.screenTransition()
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
                     },
                 )
@@ -627,6 +642,7 @@ fun InamiShell(
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
+                haptic.screenTransition()
                 backStack.add(EnrichmentProgress)
             },
             onScanClick = {
@@ -651,6 +667,7 @@ fun InamiShell(
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
+                haptic.screenTransition()
                 backStack.add(ResolveProgress)
             },
             modifier = Modifier.align(Alignment.TopEnd),

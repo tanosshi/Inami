@@ -27,6 +27,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Song
@@ -88,15 +89,22 @@ fun GenreDetailScreen(
         ) { songs ->
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item {
+                    val haptic = LocalHapticController.current
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilledTonalButton(onClick = onPlayAll, modifier = Modifier.weight(1f)) {
+                        FilledTonalButton(onClick = {
+                            haptic.successPulse()
+                            onPlayAll()
+                        }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             Text("Play all", modifier = Modifier.padding(start = 8.dp))
                         }
-                        OutlinedButton(onClick = onShuffle, modifier = Modifier.weight(1f)) {
+                        OutlinedButton(onClick = {
+                            haptic.successPulse()
+                            onShuffle()
+                        }, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.Shuffle, contentDescription = null)
                             Text("Shuffle", modifier = Modifier.padding(start = 8.dp))
                         }

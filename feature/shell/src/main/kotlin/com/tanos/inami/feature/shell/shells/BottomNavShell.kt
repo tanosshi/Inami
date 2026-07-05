@@ -19,6 +19,8 @@ import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.routeMeta
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @Composable
 fun BottomNavShell(
     backStack: TopLevelBackStack,
@@ -26,6 +28,7 @@ fun BottomNavShell(
     modifier: Modifier = Modifier,
     miniPlayer: @Composable () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     NavigationSuiteScaffold(
         modifier = modifier.fillMaxSize(),
         navigationSuiteItems = {
@@ -33,14 +36,20 @@ fun BottomNavShell(
                 val meta = routeMeta(route)
                 item(
                     selected = backStack.topLevelRoute == route,
-                    onClick = { backStack.switchTo(route) },
+                    onClick = { 
+                        haptic.pillTabSwitch()
+                        backStack.switchTo(route) 
+                    },
                     icon = { Icon(meta.icon, contentDescription = meta.label) },
                     label = { Text(meta.label) },
                 )
             }
             item(
                 selected = false,
-                onClick = onOpenProfile,
+                onClick = {
+                    haptic.pillTabSwitch()
+                    onOpenProfile()
+                },
                 icon = { Icon(Icons.Filled.Person, contentDescription = "Profile") },
                 label = { Text("Profile") },
             )

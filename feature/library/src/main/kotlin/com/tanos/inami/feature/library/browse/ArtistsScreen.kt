@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Artist
@@ -47,10 +49,15 @@ private fun ArtistsContent(
     ) { artists ->
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
             items(artists, key = { it.id }) { artist ->
+                val haptic = LocalHapticController.current
+                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                 IconRow(
                     title = artist.name,
                     subtitle = artistSubtitle(artist),
-                    modifier = Modifier.clickable { onArtistClick(artist.id) },
+                    modifier = Modifier.clickable {
+                        haptic.microDialPrecision()
+                        onArtistClick(artist.id)
+                    },
                     leadingIcon = {
                         ArtworkImage(
                             model = artist.imageUri,

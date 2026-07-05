@@ -10,6 +10,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.RecyclingBinRepository
@@ -44,7 +45,10 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
         songDao.observeRecycled().map { rows -> rows.map { it.toSong() } }
 
     override suspend fun recycle(songIds: List<Long>): Unit = withContext(ioDispatcher) {
-        if (songIds.isNotEmpty()) songDao.recycle(songIds, nowSec())
+        if (songIds.isNotEmpty()) {
+            songDao.recycle(songIds, nowSec())
+            SharedHaptics.playDeleteItem(context)
+        }
     }
 
     override suspend fun restore(songIds: List<Long>): Unit = withContext(ioDispatcher) {
@@ -105,12 +109,15 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                     failed += row.id
                 }
             }
-            SystemDeleteOutcome.Completed(deleted, failed)
+            SystemDeleteOutcome.Completed(deleted, failed).also {
+                if (deleted.isNotEmpty()) SharedHaptics.playDeleteItem(context)
+            }
         }
 
     override suspend fun onDeleteConsent(songIds: List<Long>, granted: Boolean): Unit =
         withContext(ioDispatcher) {
             if (!granted || songIds.isEmpty()) return@withContext
+            var purgedAny = false
             for (id in songIds) {
                 val row = songDao.getById(id) ?: continue
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
@@ -118,7 +125,9 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                     runCatching { context.contentResolver.delete(Uri.parse(row.mediaUri), null, null) }
                 }
                 songDao.purgeRecycled(listOf(id))
+                purgedAny = true
             }
+            if (purgedAny) SharedHaptics.playDeleteItem(context)
         }
 
     override suspend fun emptyExpired(retentionDays: Int): ExpiredCleanupResult =

@@ -71,6 +71,8 @@ import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @Composable
 fun SpotifyShell(
     backStack: TopLevelBackStack,
@@ -82,6 +84,7 @@ fun SpotifyShell(
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val atRoot = backStack.currentTabDepth <= 1
     var searchMode by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -121,6 +124,7 @@ fun SpotifyShell(
                     NavigationBarItem(
                         selected = !searchMode && backStack.topLevelRoute == Home,
                         onClick = {
+                            haptic.pillTabSwitch()
                             searchMode = false
                             backStack.switchTo(Home)
                         },
@@ -136,7 +140,10 @@ fun SpotifyShell(
                     )
                     NavigationBarItem(
                         selected = searchMode,
-                        onClick = { searchMode = true },
+                        onClick = {
+                            haptic.pillTabSwitch()
+                            searchMode = true
+                        },
                         icon = {
                             Icon(
                                 if (searchMode) Icons.Filled.Search else Icons.Outlined.Search,
@@ -149,6 +156,7 @@ fun SpotifyShell(
                     NavigationBarItem(
                         selected = !searchMode && backStack.topLevelRoute == Tracks,
                         onClick = {
+                            haptic.pillTabSwitch()
                             searchMode = false
                             backStack.switchTo(Tracks)
                         },
@@ -233,6 +241,7 @@ private fun SpotifyHomeScreen(
     val artists by libraryViewModel.artists.collectAsStateWithLifecycle()
     val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
 
+    val haptic = LocalHapticController.current
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -251,7 +260,10 @@ private fun SpotifyHomeScreen(
                 modifier = Modifier
                     .size(36.dp)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                    .clickable(onClick = onOpenProfile),
+                    .clickable(onClick = {
+                        haptic.screenTransition()
+                        onOpenProfile()
+                    }),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -374,7 +386,10 @@ private fun SpotifyHomeScreen(
                     Column(
                         modifier = Modifier
                             .width(148.dp)
-                            .clickable { onOpenArtist(artist.id.toString()) },
+                            .clickable { 
+                                haptic.screenTransition()
+                                onOpenArtist(artist.id.toString()) 
+                            },
                     ) {
                         ArtworkImage(
                             model = artist.imageUri,
@@ -407,7 +422,10 @@ private fun SpotifyHomeScreen(
                     Column(
                         modifier = Modifier
                             .width(140.dp)
-                            .clickable { handoff.playSong(song.id) },
+                            .clickable { 
+                                haptic.microDialPrecision()
+                                handoff.playSong(song.id) 
+                            },
                     ) {
                         ArtworkImage(
                             model = song.artworkUri,

@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.impl.M3uPlaylistImporter
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
@@ -83,7 +84,7 @@ class PlaylistResolveController @Inject constructor(
     private val downloads: DownloadRepository,
     private val library: LibraryRepository,
     private val metadata: Lazy<MetadataRepository>,
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val diagnosticsPrefs =
@@ -355,6 +356,7 @@ class PlaylistResolveController @Inject constructor(
             updateItem(item.id) { ResolveItemState.Failed(result.message ?: "Soulseek download failed") }
             log("Failed: ${item.displayTitle} — ${result.message ?: "Soulseek download failed"}", isError = true)
         }
+        SharedHaptics.playCastSearch(context)
     }
 
     private suspend fun downloadViaYtDlp(

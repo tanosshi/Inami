@@ -435,6 +435,9 @@ class SettingsViewModel @Inject constructor(
     fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
 
+    fun setExpressiveVibrationsEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setExpressiveVibrationsEnabled(enabled) }
+
     /** Persist the enabled tab set in canonical [LibraryTab] order; never lets it go empty. */
     fun setEnabledTabs(tabs: List<LibraryTab>) {
         val ordered = LibraryTab.entries.filter { it in tabs }

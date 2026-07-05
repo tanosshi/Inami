@@ -1,7 +1,9 @@
 package com.tanos.inami.data
 
+import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
@@ -24,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import dagger.Lazy
+import dagger.hilt.android.qualifiers.ApplicationContext
 
 data class SoulseekPickerState(
     val track: RemoteTrack,
@@ -36,6 +39,7 @@ data class SoulseekPickerState(
 
 @Singleton
 class SoulseekDownloadController @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val soulseek: Lazy<SoulseekRepository>,
     private val downloads: DownloadRepository,
     private val settings: SettingsRepository,
@@ -103,11 +107,13 @@ class SoulseekDownloadController @Inject constructor(
                         )
                         player.get().replaceCurrentIfStream(id, finalSpec)
                         _status.value = "Saved \"$title\" from Soulseek"
+                        SharedHaptics.playCastSearch(context)
                     }
                 }
                 SoulseekStreamStatus.FAILED -> {
                     if (activeStreamId == id) {
                         _status.value = "Soulseek stream failed: ${result.message ?: "error"}"
+                        SharedHaptics.playCastSearch(context)
                     }
                 }
                 SoulseekStreamStatus.DOWNLOADING -> Unit
@@ -210,6 +216,7 @@ class SoulseekDownloadController @Inject constructor(
         } else {
             "Soulseek download failed: ${result?.message ?: "error"}"
         }
+        SharedHaptics.playCastSearch(context)
     }
 
     suspend fun useYtDlp() {

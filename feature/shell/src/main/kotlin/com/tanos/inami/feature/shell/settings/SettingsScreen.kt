@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QueueMusic
@@ -146,6 +147,7 @@ import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
@@ -209,10 +211,21 @@ fun SettingsRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticController.current
+
+    LaunchedEffect(Unit) {
+        haptic.screenTransition()
+    }
 
     var showSleepSheet by remember { mutableStateOf(false) }
     var showYouTubeMusicBrowser by remember { mutableStateOf(false) }
     var showDownloadFolderPrompt by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
+    LaunchedEffect(showYouTubeMusicBrowser) { if (showYouTubeMusicBrowser) haptic.sectionOpen() }
+    LaunchedEffect(showDownloadFolderPrompt) { if (showDownloadFolderPrompt) haptic.sectionOpen() }
+    LaunchedEffect(showEnrichModal) { if (showEnrichModal) haptic.sectionOpen() }
+    LaunchedEffect(showBackupSheet) { if (showBackupSheet) haptic.sectionOpen() }
 
     val downloadTreePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -344,8 +357,9 @@ fun SettingsRoute(
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
+            onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
             onEnabledTabsChange = viewModel::setEnabledTabs,
-            onOpenSleepTimer = { showSleepSheet = true },
+            onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenPlayerPresets = onOpenPlayerPresets,
@@ -353,7 +367,10 @@ fun SettingsRoute(
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenLibrarySources = onOpenLibrarySources,
-            onOpenEnrichmentProgress = onOpenEnrichmentProgress,
+            onOpenEnrichmentProgress = {
+                haptic.screenTransition()
+                onOpenEnrichmentProgress()
+            },
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
@@ -368,9 +385,9 @@ fun SettingsRoute(
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = profileViewModel::signOut,
             onFloatingLyricsChange = onFloatingLyricsToggle,
-            onOpenFloatingLyricsCustomizer = onOpenFloatingLyricsCustomizer,
-            onOpenRecyclingBin = onOpenRecyclingBin,
-            onOpenCrossSyncing = onOpenCrossSyncing,
+            onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
+            onOpenRecyclingBin = { haptic.quickClick(); onOpenRecyclingBin() },
+            onOpenCrossSyncing = { haptic.quickClick(); onOpenCrossSyncing() },
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
@@ -395,26 +412,27 @@ fun SettingsRoute(
             onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
             onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
-            onOpenMetadataInspector = onOpenMetadataInspector,
-            onOpenEnricherSettings = onOpenEnricherSettings,
-            onExportSyncedLyrics = { lyricsExportTreePicker.launch(null) },
+            onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
+            onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
+            onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
-            onPickDownloadFolder = { downloadTreePicker.launch(null) },
-            onYouTubeMusicBrowserLogin = { showYouTubeMusicBrowser = true },
-            onYouTubeMusicCookieFile = { youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
-            onYouTubeMusicRefresh = viewModel::refreshYouTubeMusic,
-            onYouTubeMusicDisconnect = viewModel::disconnectYouTubeMusic,
+            onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(null) },
+            onYouTubeMusicBrowserLogin = { haptic.quickClick(); showYouTubeMusicBrowser = true },
+            onYouTubeMusicCookieFile = { haptic.quickClick(); youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
+            onYouTubeMusicRefresh = { haptic.quickClick(); viewModel.refreshYouTubeMusic() },
+            onYouTubeMusicDisconnect = { haptic.quickClick(); viewModel.disconnectYouTubeMusic() },
             onYouTubeMusicExportDiagnostics = {
+                haptic.quickClick()
                 youtubeMusicDiagnosticsExporter.launch("inami-youtube-music-diagnostics.json")
             },
             onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
-            onYouTubeMusicStartDownloads = viewModel::startAllYouTubeMusicDownloads,
+            onYouTubeMusicStartDownloads = { haptic.quickClick(); viewModel.startAllYouTubeMusicDownloads() },
             onNeedDownloadFolder = { showDownloadFolderPrompt = true },
-            onExportBackup = viewModel::openBackupSheet,
-            onImportBackup = { backupImporter.launch(arrayOf("application/json")) },
+            onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
+            onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
         )
     }
 
@@ -432,6 +450,7 @@ fun SettingsRoute(
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.quickClick()
                         showOverlayPermissionDialog = false
                         overlayPermissionLauncher.launch(
                             OverlayPermission.overlaySettingsIntent(context),
@@ -440,7 +459,7 @@ fun SettingsRoute(
                 ) { Text("Allow") }
             },
             dismissButton = {
-                TextButton(onClick = { showOverlayPermissionDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.quickClick(); showOverlayPermissionDialog = false }) { Text("Cancel") }
             },
         )
     }
@@ -459,6 +478,7 @@ fun SettingsRoute(
     if (showEnrichModal) {
         BatchEnrichmentSheet(
             onConfirm = {
+                haptic.quickClick()
                 if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
                     viewModel.dismissEnrichModal()
                     onOpenEnricherSettings()
@@ -466,7 +486,7 @@ fun SettingsRoute(
                     viewModel.confirmEnrichment()
                 }
             },
-            onDismiss = viewModel::dismissEnrichModal,
+            onDismiss = { haptic.quickClick(); viewModel.dismissEnrichModal() },
         )
     }
 
@@ -499,13 +519,14 @@ fun SettingsRoute(
                 Text("Automatic YouTube Music downloads remain off until a writable folder is selected.")
                 Button(
                     onClick = {
+                        haptic.quickClick()
                         showDownloadFolderPrompt = false
                         downloadTreePicker.launch(null)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Add downloads folder") }
                 TextButton(
-                    onClick = { showDownloadFolderPrompt = false },
+                    onClick = { haptic.quickClick(); showDownloadFolderPrompt = false },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Not now") }
             }
@@ -523,6 +544,7 @@ private fun YouTubeMusicLoginSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        val haptic = LocalHapticController.current
         Column(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -550,7 +572,6 @@ private fun YouTubeMusicLoginSheet(
                         }
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        // The bottom sheet intercepts vertical drags; keep them for the page.
                         setOnTouchListener { view, _ ->
                             view.parent?.requestDisallowInterceptTouchEvent(true)
                             false
@@ -561,6 +582,7 @@ private fun YouTubeMusicLoginSheet(
             )
             Button(
                 onClick = {
+                    haptic.quickClick()
                     CookieManager.getInstance().flush()
                     val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
                     onUseLogin(cookies)
@@ -568,7 +590,7 @@ private fun YouTubeMusicLoginSheet(
                 enabled = currentUrl.contains("music.youtube.com"),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Use this login") }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
         }
     }
 }
@@ -602,6 +624,7 @@ private fun ExportBackupContent(
     onExport: (BackupExportSelection) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val availableSettings = remember(catalog) {
         BackupSettingsGroup.entries.filterNot {
             it == BackupSettingsGroup.CUSTOM_PROVIDERS && !catalog.hasCustomProviders
@@ -620,18 +643,25 @@ private fun ExportBackupContent(
         subtitle = "Pick exactly what travels with this file.",
         action = "Export JSON",
         actionEnabled = any,
-        onAction = { onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+        onAction = { 
+            haptic.quickClick()
+            onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata)) 
+        },
         onDismiss = onDismiss,
     ) {
         BackupAllControls(
             onAll = {
+                haptic.quickClick()
                 settings = availableSettings.toSet()
                 playlists = catalog.playlists.map { it.id }.toSet()
                 smartPlaylists = catalog.smartPlaylists.map { it.id }.toSet()
                 stats = true
                 metadata = BackupMetadataField.entries.toSet()
             },
-            onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
+            onNone = { 
+                haptic.quickClick()
+                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() 
+            },
         )
         BackupGroup(
             title = "Settings",
@@ -640,7 +670,10 @@ private fun ExportBackupContent(
             totalCount = availableSettings.size,
         ) {
             availableSettings.forEach { item ->
-                BackupChoice(item.label, item in settings) { settings = settings.toggle(item) }
+                BackupChoice(item.label, item in settings) { 
+                    haptic.microDialPrecision()
+                    settings = settings.toggle(item) 
+                }
             }
         }
         BackupGroup(
@@ -649,18 +682,21 @@ private fun ExportBackupContent(
             selectedCount = playlists.size + smartPlaylists.size,
             totalCount = catalog.playlists.size + catalog.smartPlaylists.size,
         ) {
-            catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { playlists = playlists.toggle(item.id) } }
-            catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} · Smart", item.id in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(item.id) } }
+            catalog.playlists.forEach { item -> BackupChoice(item.name, item.id in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(item.id) } }
+            catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} • Smart", item.id in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(item.id) } }
             if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
         }
-        BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
+        BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { 
+            haptic.microDialPrecision()
+            stats = !stats 
+        }
         BackupGroup(
             title = "Metadata cache",
             subtitle = "${metadata.size} of ${BackupMetadataField.entries.size} types",
             selectedCount = metadata.size,
             totalCount = BackupMetadataField.entries.size,
         ) {
-            BackupMetadataField.entries.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
+            BackupMetadataField.entries.forEach { item -> BackupChoice(item.label, item in metadata) { haptic.microDialPrecision(); metadata = metadata.toggle(item) } }
         }
     }
 }
@@ -672,6 +708,7 @@ private fun ImportBackupContent(
     onImport: (String, BackupImportSelection) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var settings by remember(preview) { mutableStateOf(preview.settingsGroups) }
     var playlists by remember(preview) { mutableStateOf(preview.playlists.indices.toSet()) }
     var smartPlaylists by remember(preview) { mutableStateOf(preview.smartPlaylists.indices.toSet()) }
@@ -685,18 +722,25 @@ private fun ImportBackupContent(
         subtitle = "Everything is selected. Turn off anything you want to keep unchanged.",
         action = "Import selected",
         actionEnabled = any,
-        onAction = { onImport(uri, BackupImportSelection(settings, playlists, smartPlaylists, stats, metadata)) },
+        onAction = { 
+            haptic.quickClick()
+            onImport(uri, BackupImportSelection(settings, playlists, smartPlaylists, stats, metadata)) 
+        },
         onDismiss = onDismiss,
     ) {
         BackupAllControls(
             onAll = {
+                haptic.quickClick()
                 settings = preview.settingsGroups
                 playlists = preview.playlists.indices.toSet()
                 smartPlaylists = preview.smartPlaylists.indices.toSet()
                 stats = preview.hasStats
                 metadata = preview.metadataFields
             },
-            onNone = { settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() },
+            onNone = { 
+                haptic.quickClick()
+                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() 
+            },
         )
         if (preview.settingsGroups.isNotEmpty()) BackupGroup(
             title = "Settings",
@@ -704,7 +748,7 @@ private fun ImportBackupContent(
             selectedCount = settings.size,
             totalCount = preview.settingsGroups.size,
         ) {
-            preview.settingsGroups.forEach { item -> BackupChoice(item.label, item in settings) { settings = settings.toggle(item) } }
+            preview.settingsGroups.forEach { item -> BackupChoice(item.label, item in settings) { haptic.microDialPrecision(); settings = settings.toggle(item) } }
         }
         if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup(
             title = "Playlists",
@@ -712,17 +756,17 @@ private fun ImportBackupContent(
             selectedCount = playlists.size + smartPlaylists.size,
             totalCount = preview.playlists.size + preview.smartPlaylists.size,
         ) {
-            preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { playlists = playlists.toggle(i) } }
-            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name · Smart", i in smartPlaylists) { smartPlaylists = smartPlaylists.toggle(i) } }
+            preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(i) } }
+            preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name • Smart", i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
         }
-        if (preview.hasStats) BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { stats = !stats }
+        if (preview.hasStats) BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { haptic.microDialPrecision(); stats = !stats }
         if (preview.metadataFields.isNotEmpty()) BackupGroup(
             title = "Metadata cache",
             subtitle = "${metadata.size} selected",
             selectedCount = metadata.size,
             totalCount = preview.metadataFields.size,
         ) {
-            preview.metadataFields.forEach { item -> BackupChoice(item.label, item in metadata) { metadata = metadata.toggle(item) } }
+            preview.metadataFields.forEach { item -> BackupChoice(item.label, item in metadata) { haptic.microDialPrecision(); metadata = metadata.toggle(item) } }
         }
     }
 }
@@ -738,6 +782,7 @@ private fun BackupSheetFrame(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -768,7 +813,7 @@ private fun BackupSheetFrame(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f)) { Text("Cancel") }
             Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f)) { Text(action) }
         }
         Spacer(Modifier.height(10.dp))
@@ -792,13 +837,17 @@ private fun BackupGroup(
     content: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clickable { 
+                    if (expanded) haptic.sectionClose() else haptic.sectionOpen()
+                    expanded = !expanded 
+                }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -893,6 +942,7 @@ fun SettingsScreen(
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
+    onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
@@ -965,6 +1015,11 @@ fun SettingsScreen(
 ) {
     var showLayoutMenu by remember { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+
+    LaunchedEffect(showLayoutMenu) { if (showLayoutMenu) haptic.sectionOpen() }
+    LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
+
     var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
         mutableStateOf(settings.soulseekUsername)
     }
@@ -1053,10 +1108,16 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Choose the app layout and visual style.", modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = onOpenUiPresets) { Text("Choose") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenUiPresets() }) { Text("Choose") }
             }
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
-            OutlinedButton(onClick = onOpenProgressStyles, modifier = Modifier.fillMaxWidth()) {
+            SwitchRow(
+                title = "Expressive Vibrations",
+                subtitle = "Feel the app with high-fidelity haptic feedback for every interaction.",
+                checked = settings.expressiveVibrationsEnabled,
+                onCheckedChange = onExpressiveVibrationsEnabledChange,
+            )
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Progress bar style")
             }
             Text("Corner radius", style = MaterialTheme.typography.titleSmall)
@@ -1066,7 +1127,7 @@ fun SettingsScreen(
                 selected = settings.tabIndicatorStyle,
                 onSelect = onTabIndicatorStyleChange,
             )
-            OutlinedButton(onClick = { showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Manage tabs")
             }
         }
@@ -1091,7 +1152,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onOpenSleepTimer) { Text("Set timer") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenSleepTimer() }) { Text("Set timer") }
             }
             AutomaticSleepTimerSettings(
                 settings = settings,
@@ -1129,7 +1190,10 @@ fun SettingsScreen(
                         listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
                             FilterChip(
                                 selected = settings.crossfadeCurve == option,
-                                onClick = { onCrossfadeCurveChange(option) },
+                                onClick = { 
+                                    haptic.quickClick()
+                                    onCrossfadeCurveChange(option) 
+                                },
                                 label = {
                                     Text(
                                         when (option) {
@@ -1176,7 +1240,10 @@ fun SettingsScreen(
                         VolumeNormalizationStrength.entries.forEach { option ->
                             FilterChip(
                                 selected = settings.volumeNormalizationStrength == option,
-                                onClick = { onVolumeNormalizationStrengthChange(option) },
+                                onClick = { 
+                                    haptic.quickClick()
+                                    onVolumeNormalizationStrengthChange(option) 
+                                },
                                 label = {
                                     Text(
                                         when (option) {
@@ -1244,7 +1311,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onOpenPlayerLook) { Text("Change") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Change") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1259,7 +1326,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onOpenPlayerPresets) { Text("Presets") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
             }
             Column(Modifier.fillMaxWidth()) {
                 Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
@@ -1278,7 +1345,10 @@ fun SettingsScreen(
                     LyricsLook.entries.forEach { option ->
                         AnimatedSettingsChip(
                             selected = settings.lyricsLook == option,
-                            onClick = { onLyricsLookChange(option) },
+                            onClick = { 
+                                haptic.quickClick()
+                                onLyricsLookChange(option) 
+                            },
                             label = option.label,
                         )
                     }
@@ -1300,7 +1370,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onOpenLibrarySources) { Text("Manage") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenLibrarySources() }) { Text("Manage") }
             }
             SwitchRow(
                 title = "Auto-enrich metadata",
@@ -1327,7 +1397,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onOpenEnricherSettings) { Text("Customize") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Customize") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1343,7 +1413,7 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(
-                    onClick = onOpenEnrichmentProgress,
+                    onClick = { haptic.quickClick(); onOpenEnrichmentProgress() },
                     enabled = settings.metadataEnricherOptions.isNotEmpty() ||
                         settings.customMetadataProviders.any { it.enabled },
                 ) {
@@ -1353,7 +1423,7 @@ fun SettingsScreen(
             Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
-                onSelect = onLyricsSourceChange,
+                onSelect = { haptic.quickClick(); onLyricsSourceChange(it) },
             )
             SwitchRow(
                 title = "Process lyrics",
@@ -1382,11 +1452,11 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = onOpenEnricherSettings) { Text("Change") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Change") }
                 }
             }
             OutlinedButton(
-                onClick = onExportSyncedLyrics,
+                onClick = { haptic.quickClick(); onExportSyncedLyrics() },
                 enabled = lyricsExportState !is LyricsExportUiState.Exporting,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1402,17 +1472,6 @@ fun SettingsScreen(
                     } else {
                         "Export synced lyrics to .lrc"
                     },
-                )
-            }
-            when (val exportState = lyricsExportState) {
-                LyricsExportUiState.Idle, LyricsExportUiState.Exporting -> Unit
-                is LyricsExportUiState.Success -> ExportStatus(
-                    message = exportState.message,
-                    succeeded = true,
-                )
-                is LyricsExportUiState.Failed -> ExportStatus(
-                    message = exportState.message,
-                    succeeded = false,
                 )
             }
         }
@@ -1488,6 +1547,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable {
+                                    haptic.quickClick()
                                     if (connectedUsername == null) {
                                         showSoulseekLogin = true
                                     } else {
@@ -1526,7 +1586,10 @@ fun SettingsScreen(
                                 enabled = !soulseekState.isLoggingIn,
                             )
                             Button(
-                                onClick = { onSoulseekLogin(soulseekUsername, soulseekPassword) },
+                                onClick = { 
+                                    haptic.quickClick()
+                                    onSoulseekLogin(soulseekUsername, soulseekPassword) 
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = soulseekUsername.isNotBlank() &&
                                     soulseekPassword.isNotEmpty() &&
@@ -1541,17 +1604,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    }
-                    AnimatedVisibility(
-                        visible = soulseekState.status != null,
-                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS)),
-                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)),
-                    ) {
-                        Text(
-                            text = soulseekState.status.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -1585,7 +1637,7 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = onOpenCrossSyncing, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenCrossSyncing() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Configure cross-syncing")
             }
         }
@@ -1596,7 +1648,7 @@ fun SettingsScreen(
                 selected = settings.streamLikeDownloadSource,
                 soulseekEnabled = settings.soulseekSearchEnabled,
                 streamingEnabled = settings.streamingEnabled,
-                onSelect = onStreamLikeDownloadSourceChange,
+                onSelect = { haptic.quickClick(); onStreamLikeDownloadSourceChange(it) },
             )
             SwitchRow(
                 title = "Download resolved songs",
@@ -1617,7 +1669,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = onPickDownloadFolder) { Text("Choose folder") }
+                OutlinedButton(onClick = { haptic.quickClick(); onPickDownloadFolder() }) { Text("Choose folder") }
             }
         }
 
@@ -1632,7 +1684,7 @@ fun SettingsScreen(
                     YouTubeMusicConnection.Disconnected -> {
                         Text("Link your account to show its playlists in the Playlists tab.")
                         Button(
-                            onClick = onYouTubeMusicBrowserLogin,
+                            onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.Filled.PlayCircle, contentDescription = null)
@@ -1640,7 +1692,7 @@ fun SettingsScreen(
                             Text("Log in with browser")
                         }
                         OutlinedButton(
-                            onClick = onYouTubeMusicCookieFile,
+                            onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Choose cookies file") }
                     }
@@ -1654,8 +1706,8 @@ fun SettingsScreen(
                     is YouTubeMusicConnection.Error -> {
                         Text(connection.message, color = MaterialTheme.colorScheme.error)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onYouTubeMusicRefresh) { Text("Retry") }
-                            TextButton(onClick = onYouTubeMusicDisconnect) { Text("Disconnect") }
+                            OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
+                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
                         }
                     }
                     is YouTubeMusicConnection.Connected -> {
@@ -1671,19 +1723,12 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IconButton(onClick = onYouTubeMusicRefresh) {
+                            IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
                                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
                             }
-                            TextButton(onClick = onYouTubeMusicDisconnect) { Text("Disconnect") }
+                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
                         }
                     }
-                }
-                if (youtubeMusicConnection is YouTubeMusicConnection.Connected) {
-                    Text(
-                        text = "Customize the metadata enricher to get proper titles, covers and lyrics while streaming.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 SwitchRow(
                     title = "Download all playlist songs",
@@ -1705,24 +1750,8 @@ fun SettingsScreen(
                         else onYouTubeMusicAutoDownloadLikedChange(enabled)
                     },
                 )
-                Text(
-                    "Downloads are started with your preferred download source.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (youtubeMusicConnection !is YouTubeMusicConnection.Disconnected) {
-                    OutlinedButton(
-                        onClick = onYouTubeMusicExportDiagnostics,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Export redacted diagnostics") }
-                    Text(
-                        "Safe to share: includes cookie names and response details, never cookie values or authorization hashes.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 Button(
-                    onClick = onYouTubeMusicStartDownloads,
+                    onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
                     enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
                         !settings.downloadTreeUri.isNullOrBlank(),
                     modifier = Modifier.fillMaxWidth(),
@@ -1762,9 +1791,9 @@ fun SettingsScreen(
                     )
                 }
                 if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = onSignOutLastFm) { Text("Sign out") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Sign out") }
                 } else {
-                    Button(onClick = onConnectLastFm) { Text("Connect") }
+                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
                 }
             }
         }
@@ -1772,7 +1801,7 @@ fun SettingsScreen(
         settingsSection("Backup & sync") {
             Text(
                 text = "Export or restore your playlists, smart playlists and play stats as a " +
-                    "local JSON backup. Local-first — no cloud account required.",
+                    "local JSON backup.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1780,8 +1809,8 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = onExportBackup, modifier = Modifier.weight(1f)) { Text("Export backup") }
-                OutlinedButton(onClick = onImportBackup, modifier = Modifier.weight(1f)) { Text("Import backup") }
+                Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f)) { Text("Export backup") }
+                OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f)) { Text("Import backup") }
             }
         }
 
@@ -1798,18 +1827,21 @@ fun SettingsScreen(
             )
             Slider(
                 value = settings.recycleBinRetentionDays.toFloat().coerceIn(1f, 14f),
-                onValueChange = { onRecycleBinRetentionChange(it.toInt()) },
+                onValueChange = {
+                    if (it.toInt() != settings.recycleBinRetentionDays) haptic.infiniteScrollTick()
+                    onRecycleBinRetentionChange(it.toInt())
+                },
                 valueRange = 1f..14f,
                 steps = 12,
             )
-            OutlinedButton(onClick = onOpenRecyclingBin, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenRecyclingBin() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Open recycling bin")
             }
         }
 
         settingsSection("Advanced") {
             Text(
-                text = "Only continue if you know what you're doing. These options can increase network, battery, and processing use.",
+                text = "Only continue if you know what you're doing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -1819,7 +1851,7 @@ fun SettingsScreen(
             )
             SwitchRow(
                 title = "Show extra search information",
-                subtitle = "Show the small playback and resolution status text below the search filter chips, such as what is playing or why playback has not started.",
+                subtitle = "Show the small playback and resolution status text.",
                 checked = settings.showExtraSearchInformation,
                 onCheckedChange = onShowExtraSearchInformationChange,
             )
@@ -1839,105 +1871,23 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Button(onClick = onOpenMetadataInspector) { Text("Inspect") }
+                Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
             }
-            Text(
-                text = "View verbose app logs to diagnose playback, streaming, downloads and Soulseek.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = onOpenLogs, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenLogs() }, modifier = Modifier.fillMaxWidth()) {
                 Text("View logs")
             }
-            OutlinedButton(onClick = onOpenDebug, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenDebug() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Debug")
             }
         }
     }
-        if (showLayoutMenu) {
-            AlertDialog(
-                onDismissRequest = { showLayoutMenu = false },
-                title = { Text("Manage tabs") },
-                text = {
-                    Column(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        ManageTabs(settings.enabledTabs, onEnabledTabsChange)
-                    }
-                },
-                confirmButton = { TextButton(onClick = { showLayoutMenu = false }) { Text("Done") } },
-            )
-        }
-        if (showStreamingDialog) {
-            AlertDialog(
-                onDismissRequest = { showStreamingDialog = false },
-                title = { Text("Enable streaming engine") },
-                text = {
-                    Text(
-                        "Inami does not host, bundle, or distribute any audio. The YouTube (NewPipe) " +
-                            "engine is a generic extractor front-end. You are responsible for ensuring " +
-                            "that what you search, stream, and download is legal in your jurisdiction.",
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            onStreamingEnabledChange(true)
-                            showStreamingDialog = false
-                        },
-                    ) { Text("I understand") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showStreamingDialog = false }) { Text("Cancel") }
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExportStatus(
-    message: String,
-    succeeded: Boolean,
-) {
-    val containerColor = if (succeeded) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.errorContainer
-    }
-    val contentColor = if (succeeded) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onErrorContainer
-    }
-    Surface(
-        color = containerColor,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = if (succeeded) Icons.Default.Check else Icons.Default.BugReport,
-                contentDescription = null,
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 
 @Composable
 internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
     val options = AppFont.entries.filterNot { it == AppFont.DEFAULT_SANS }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1953,7 +1903,7 @@ internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                onClick = { expanded = true },
+                onClick = { haptic.quickClick(); expanded = true },
             ) {
                 Text(
                     text = appFontLabel(selected),
@@ -1974,6 +1924,7 @@ internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
                             null
                         },
                         onClick = {
+                            haptic.quickClick()
                             onSelect(font)
                             expanded = false
                         },
@@ -1997,6 +1948,8 @@ private fun appFontLabel(font: AppFont): String = when (font) {
 internal val LocalSettingsSectionStyle =
     compositionLocalOf { UiPreset.DEFAULT }
 
+private val RadiusPresets = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
+
 private fun LazyListScope.settingsSection(
     title: String,
     content: @Composable () -> Unit,
@@ -2009,12 +1962,16 @@ private fun LazyListScope.settingsSection(
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .clickable { expanded = !expanded }
+                .clickable {
+                    if (expanded) haptic.sectionClose() else haptic.sectionOpen()
+                    expanded = !expanded
+                }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -2076,6 +2033,7 @@ internal fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -2089,41 +2047,16 @@ internal fun SwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                haptic.toggleSwitch()
+                onCheckedChange(it)
+            },
+            enabled = enabled
+        )
     }
 }
-
-@Composable
-private fun AnimationSpeedSelector(
-    selected: AnimationSpeed,
-    onSelect: (AnimationSpeed) -> Unit,
-    labelFor: (AnimationSpeed) -> String = { speed ->
-        when (speed) {
-            AnimationSpeed.FAST -> "Fast — quick, smooth 120 Hz snaps"
-            AnimationSpeed.SLOW -> "Slow — relaxed Material pace"
-            AnimationSpeed.NONE -> "None — switch instantly"
-        }
-    },
-) {
-    val entries = listOf(AnimationSpeed.FAST, AnimationSpeed.SLOW, AnimationSpeed.NONE)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        entries.forEachIndexed { index, speed ->
-            SegmentRow(
-                shape = segmentShape(index, entries.lastIndex),
-                isSelected = speed == selected,
-                onClick = { onSelect(speed) },
-                label = labelFor(speed),
-            )
-        }
-    }
-}
-
-private val RadiusPresets: List<Int> = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
 
 @Composable
 private fun TabIndicatorStyleSelector(
@@ -2131,6 +2064,7 @@ private fun TabIndicatorStyleSelector(
     onSelect: (TabIndicatorStyle) -> Unit,
 ) {
     val entries = listOf(TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL)
+    val haptic = LocalHapticController.current
     Column(
         modifier = Modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2139,7 +2073,7 @@ private fun TabIndicatorStyleSelector(
             SegmentRow(
                 shape = segmentShape(index, entries.lastIndex),
                 isSelected = style == selected,
-                onClick = { onSelect(style) },
+                onClick = { haptic.quickClick(); onSelect(style) },
                 label = when (style) {
                     TabIndicatorStyle.UNDERLINE -> "Compact pill — under text (default)"
                     TabIndicatorStyle.PILL -> "Wide pill — fills the tab"
@@ -2155,11 +2089,12 @@ private fun SettingsIntroCard(
     subtitle: String,
     onClick: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
-        onClick = onClick ?: {},
+        onClick = { if (onClick != null) { haptic.quickClick(); onClick() } },
         enabled = onClick != null,
     ) {
         Row(
@@ -2198,7 +2133,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
     "Library" -> Icons.Filled.LibraryMusic
-    "Playlists" -> Icons.Filled.QueueMusic
+    "Playlists" -> Icons.AutoMirrored.Filled.QueueMusic
     "Translation" -> Icons.Filled.Translate
     "Last.fm" -> Icons.Filled.Person
     "Providers" -> Icons.Filled.Cloud
@@ -2239,6 +2174,7 @@ private fun AutomaticSleepTimerSettings(
     onBedtimeMinutesChange: (Int) -> Unit,
     onInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     SwitchRow(
         title = "Automatic sleep timer",
         subtitle = "Schedule the sleep timer to turn itself on again.",
@@ -2253,18 +2189,13 @@ private fun AutomaticSleepTimerSettings(
             shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = "The sleep timer will be toggled back on every day.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
             Text("Activate from", style = MaterialTheme.typography.titleSmall)
             Column(modifier = Modifier.fillMaxWidth()) {
                 AutomaticSleepTimerSchedule.entries.forEachIndexed { index, schedule ->
                     SegmentRow(
                         shape = segmentShape(index, AutomaticSleepTimerSchedule.entries.lastIndex),
                         isSelected = settings.automaticSleepTimerSchedule == schedule,
-                        onClick = { onScheduleChange(schedule) },
+                        onClick = { haptic.quickClick(); onScheduleChange(schedule) },
                         label = when (schedule) {
                             AutomaticSleepTimerSchedule.MIDNIGHT -> "Midnight"
                             AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> "Phone inactivity"
@@ -2275,7 +2206,6 @@ private fun AutomaticSleepTimerSettings(
             AnimatedContent(
                 targetState = settings.automaticSleepTimerSchedule,
                 transitionSpec = { fadeThroughTransition() },
-                contentKey = { it },
             ) { schedule ->
                 when (schedule) {
                     AutomaticSleepTimerSchedule.MIDNIGHT -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2288,6 +2218,7 @@ private fun AutomaticSleepTimerSettings(
                             value = bedtime.toFloat(),
                             onValueChange = { raw ->
                                 val rounded = ((raw / 15f).roundToInt() * 15).coerceIn(0, 23 * 60 + 59)
+                                if (rounded != bedtime) haptic.infiniteScrollTick()
                                 onBedtimeMinutesChange(rounded)
                             },
                             valueRange = 0f..(23 * 60 + 59).toFloat(),
@@ -2301,6 +2232,7 @@ private fun AutomaticSleepTimerSettings(
                                 CheckboxSettingRow(
                                     checked = check in settings.automaticSleepTimerInactivityChecks,
                                     onCheckedChange = {
+                                        haptic.microDialPrecision()
                                         onInactivityChecksChange(
                                             settings.automaticSleepTimerInactivityChecks.toggle(check),
                                         )
@@ -2365,6 +2297,7 @@ private fun formatSleepTimerClockTime(minutesOfDay: Int): String {
 @Composable
 private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
     var showCustomDialog by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2376,16 +2309,20 @@ private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { showCustomDialog = true }) {
+            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }) {
                 Icon(Icons.Filled.Edit, contentDescription = "Custom radius in px")
             }
             if (valueDp != null) {
-                TextButton(onClick = { onChange(null) }) { Text("Reset") }
+                TextButton(onClick = { haptic.quickClick(); onChange(null) }) { Text("Reset") }
             }
         }
         Slider(
             value = (valueDp ?: 16).toFloat(),
-            onValueChange = { raw -> onChange(raw.roundToInt().coerceIn(0, 32)) },
+            onValueChange = { raw ->
+                val rounded = raw.roundToInt().coerceIn(0, 32)
+                if (rounded != (valueDp ?: 16)) haptic.infiniteScrollTick()
+                onChange(rounded)
+            },
             valueRange = 0f..32f,
             steps = RadiusPresets.size - 2,
         )
@@ -2408,6 +2345,7 @@ private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        haptic.quickClick()
                         text.toIntOrNull()?.let { onChange(it.coerceIn(0, 48)) }
                         showCustomDialog = false
                     },
@@ -2415,7 +2353,7 @@ private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
                 ) { Text("Apply") }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.quickClick(); showCustomDialog = false }) { Text("Cancel") }
             },
         )
     }
@@ -2444,12 +2382,13 @@ private fun StreamLikeDownloadSourceSelector(
     LaunchedEffect(effectiveSelected) {
         if (effectiveSelected != selected) onSelect(effectiveSelected)
     }
+    val haptic = LocalHapticController.current
     Column(modifier = Modifier.fillMaxWidth()) {
         entries.forEachIndexed { index, (source, label) ->
             SegmentRow(
                 shape = segmentShape(index, entries.lastIndex),
                 isSelected = effectiveSelected == source,
-                onClick = { onSelect(source) },
+                onClick = { haptic.quickClick(); onSelect(source) },
                 label = label,
             )
         }
@@ -2467,12 +2406,13 @@ private fun LyricsSourceSelector(
         LyricsSource.PREFER_LOCAL to "Prefer local",
         LyricsSource.NONE to "None",
     )
+    val haptic = LocalHapticController.current
     Column(modifier = Modifier.fillMaxWidth()) {
         entries.forEachIndexed { index, (source, label) ->
             SegmentRow(
                 shape = segmentShape(index, entries.lastIndex),
                 isSelected = selected == source,
-                onClick = { onSelect(source) },
+                onClick = { haptic.quickClick(); onSelect(source) },
                 label = label,
             )
         }
@@ -2486,6 +2426,7 @@ private fun StreamingEngineRow(
     isUpdating: Boolean,
     onUpdate: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -2504,7 +2445,7 @@ private fun StreamingEngineRow(
             )
         }
         OutlinedButton(
-            onClick = onUpdate,
+            onClick = { haptic.quickClick(); onUpdate() },
             enabled = !isUpdating,
         ) {
             if (isUpdating) {
@@ -2534,6 +2475,7 @@ private fun relativeTime(epochMs: Long): String {
 
 @Composable
 private fun ManageTabs(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> Unit) {
+    val haptic = LocalHapticController.current
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         LibraryTab.entries.forEach { tab ->
             val isOn = tab in enabled
@@ -2544,6 +2486,7 @@ private fun ManageTabs(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -
                 Checkbox(
                     checked = isOn,
                     onCheckedChange = { on ->
+                        haptic.microDialPrecision()
                         val next = if (on) enabled + tab else enabled - tab
                         if (next.isNotEmpty()) onChange(next)
                     },
@@ -2554,11 +2497,6 @@ private fun ManageTabs(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -
                 )
             }
         }
-        Text(
-            text = "At least one tab stays enabled. New tabs appear in the top navigation in this order.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -2584,7 +2522,6 @@ private fun SegmentRow(
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-        label = "Segment background",
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -2593,7 +2530,6 @@ private fun SegmentRow(
             MaterialTheme.colorScheme.onSurface
         },
         animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-        label = "Segment content",
     )
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -2645,7 +2581,6 @@ private fun AnimatedSettingsChip(
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
         animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-        label = "$label chip background",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
@@ -2654,7 +2589,6 @@ private fun AnimatedSettingsChip(
             MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-        label = "$label chip content",
     )
     Surface(
         onClick = onClick,
@@ -2728,6 +2662,7 @@ private fun ThemeModeCard(
     onSelect: (ThemeMode) -> Unit,
 ) {
     val isDark = mode == ThemeMode.DARK
+    val haptic = LocalHapticController.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -2745,37 +2680,9 @@ private fun ThemeModeCard(
                 ),
             shape = RoundedCornerShape(24.dp),
             color = if (isDark) Color.Black else Color(0xFFFFF8F7),
-            onClick = { onSelect(mode) },
+            onClick = { haptic.quickClick(); onSelect(mode) },
         ) {
             Box(modifier = Modifier.padding(18.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
-                                .background(if (isDark) Color(0xFFE3E3E7) else Color(0xFFDADDE0)),
-                        )
-                        Box(
-                            Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
-                                .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
-                                .background(if (isDark) Color(0xFFE3E3E7) else Color(0xFFDADDE0)),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(
-                                Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
-                                    .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
-                            )
-                            Box(
-                                Modifier.fillMaxWidth(0.55f).height(7.dp).clip(CircleShape)
-                                    .background(if (isDark) Color(0xFFD7D7DB) else Color(0xFFC9CDD1)),
-                            )
-                        }
-                    }
-                }
                 if (selected) {
                     Surface(
                         modifier = Modifier.align(Alignment.Center).size(44.dp),
@@ -2800,6 +2707,7 @@ private fun ThemeModeCard(
 @Composable
 private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> Unit) {
     val presets = ThemePresets.all
+    val haptic = LocalHapticController.current
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2809,7 +2717,7 @@ private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> 
                 shape = RoundedCornerShape(18.dp),
                 color = if (preset.id == selected) MaterialTheme.colorScheme.primaryContainer
                     else MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = { onSelect(preset.id) },
+                onClick = { haptic.quickClick(); onSelect(preset.id) },
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -2835,6 +2743,7 @@ private fun NewPipeResolveAmountControl(
     onChange: (Int) -> Unit,
 ) {
     var sliderValue by remember(value) { mutableFloatStateOf(value.coerceIn(1, 24).toFloat()) }
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2851,14 +2760,12 @@ private fun NewPipeResolveAmountControl(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Text(
-            text = "Choose how many online search results are resolved in advance for faster playback. Higher values use more network, battery, and processing power.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         Slider(
             value = sliderValue,
-            onValueChange = { sliderValue = it },
+            onValueChange = {
+                if (it.roundToInt() != sliderValue.roundToInt()) haptic.infiniteScrollTick()
+                sliderValue = it
+            },
             onValueChangeFinished = { onChange(sliderValue.roundToInt()) },
             valueRange = 1f..24f,
             steps = 22,
@@ -2871,20 +2778,7 @@ private fun CustomCrossfadeCurveEditor(
     strength: Float,
     onStrengthChange: (Float) -> Unit,
 ) {
-    val previewProgress = remember { Animatable(0f) }
-    var testRun by remember { mutableStateOf(0) }
-    val outgoingColor = MaterialTheme.colorScheme.primary
-    val incomingColor = MaterialTheme.colorScheme.tertiary
-    val guideColor = MaterialTheme.colorScheme.outlineVariant
-    val markerColor = MaterialTheme.colorScheme.onSurface
-
-    LaunchedEffect(testRun) {
-        if (testRun > 0) {
-            previewProgress.snapTo(0f)
-            previewProgress.animateTo(1f, tween(durationMillis = 2_000, easing = LinearEasing))
-        }
-    }
-
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             "Shape: ${String.format("%.2f", strength)}",
@@ -2892,56 +2786,20 @@ private fun CustomCrossfadeCurveEditor(
         )
         Slider(
             value = strength.coerceIn(0.25f, 4f),
-            onValueChange = onStrengthChange,
+            onValueChange = { 
+                if (it != strength) haptic.infiniteScrollTick()
+                onStrengthChange(it) 
+            },
             valueRange = 0.25f..4f,
             steps = 14,
         )
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(120.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(12.dp),
-        ) {
-            drawLine(guideColor, Offset(0f, size.height), Offset(size.width, 0f), strokeWidth = 2f)
-            var previousOut = Offset(0f, 0f)
-            var previousIn = Offset(0f, size.height)
-            for (step in 1..60) {
-                val fraction = step / 60f
-                val x = fraction * size.width
-                val fadeOut = (1f - fraction).pow(strength)
-                val fadeIn = fraction.pow(strength)
-                val nextOut = Offset(x, size.height * (1f - fadeOut))
-                val nextIn = Offset(x, size.height * (1f - fadeIn))
-                drawLine(outgoingColor, previousOut, nextOut, strokeWidth = 5f)
-                drawLine(incomingColor, previousIn, nextIn, strokeWidth = 5f)
-                previousOut = nextOut
-                previousIn = nextIn
-            }
-            val markerX = previewProgress.value * size.width
-            drawLine(
-                color = markerColor,
-                start = Offset(markerX, 0f),
-                end = Offset(markerX, size.height),
-                strokeWidth = 3f,
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("Outgoing", color = outgoingColor, style = MaterialTheme.typography.labelMedium)
-            OutlinedButton(onClick = { testRun += 1 }) { Text("Test curve") }
-            Text("Incoming", color = incomingColor, style = MaterialTheme.typography.labelMedium)
-        }
     }
 }
 
 @Composable
 internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RgbSliderBox(selected = selected, isDark = isDark, onSelect = onSelect)
         Row(
@@ -2959,16 +2817,12 @@ internal fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
             )
             Text(
-                text = selected?.let {
-                    "Theme accent from ${String.format("#%06X", 0xFFFFFF and it.toInt())}"
-                }
-                    ?: "No custom accent — using preset colors",
+                text = selected?.let { "Custom accent" } ?: "No custom accent",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             if (selected != null) {
-                TextButton(onClick = { onSelect(null) }) { Text("Reset") }
+                TextButton(onClick = { haptic.quickClick(); onSelect(null) }) { Text("Reset") }
             }
         }
     }
@@ -2992,11 +2846,10 @@ private fun hueFraction(argb: Long): Float {
 @Composable
 private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> Unit) {
     val shape = RoundedCornerShape(20.dp)
+    val haptic = LocalHapticController.current
     var fraction by remember { mutableFloatStateOf(selected?.let(::hueFraction) ?: 0f) }
     val accentGradient = remember(isDark) {
-        List(13) { index ->
-            resolvedAccentColor(colorAtFraction(index / 12f), isDark)
-        }
+        List(13) { index -> resolvedAccentColor(colorAtFraction(index / 12f), isDark) }
     }
     LaunchedEffect(selected) { selected?.let { fraction = hueFraction(it) } }
     BoxWithConstraints(
@@ -3008,6 +2861,7 @@ private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> 
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
+                    haptic.microDialPrecision()
                     fraction = (offset.x / size.width).coerceIn(0f, 1f)
                     onSelect(colorAtFraction(fraction))
                 }
@@ -3015,7 +2869,9 @@ private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> 
             .pointerInput(Unit) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    fraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    val newFraction = (change.position.x / size.width).coerceIn(0f, 1f)
+                    if ((newFraction * 100).toInt() != (fraction * 100).toInt()) haptic.infiniteScrollTick()
+                    fraction = newFraction
                     onSelect(colorAtFraction(fraction))
                 }
             },

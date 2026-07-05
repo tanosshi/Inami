@@ -68,6 +68,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
     override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         store.edit { it.setTabIndicatorStyle(style) }
+    override suspend fun setExpressiveVibrationsEnabled(enabled: Boolean) =
+        store.edit { it.setExpressiveVibrationsEnabled(enabled) }
     override suspend fun setEnabledTabs(tabs: List<LibraryTab>) = store.edit { it.setEnabledTabs(tabs) }
 
     override suspend fun setNormalizationMode(mode: NormalizationMode) = store.edit { it.setNormalizationMode(mode) }

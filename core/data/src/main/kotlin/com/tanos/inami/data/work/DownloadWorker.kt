@@ -15,6 +15,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.model.DownloadFormat
@@ -93,6 +94,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 mediaScan(libraryUri)
                 runCatching { libraryRepository.addSafTree(destTreeUri) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
+                SharedHaptics.playCastSearch(appContext)
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
         }
@@ -118,6 +120,7 @@ internal class DownloadWorker @AssistedInject constructor(
 
     private fun fail(reason: String): Result {
         Log.e(TAG, "Download $id failed: $reason")
+        SharedHaptics.playCastSearch(appContext)
         return Result.failure(workDataOf(KEY_FAILURE to reason))
     }
 

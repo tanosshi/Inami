@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.PlaylistRepository
@@ -38,6 +41,7 @@ import javax.inject.Singleton
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Singleton
 internal class PlaylistRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -389,10 +393,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 )
             },
         )
+        SharedHaptics.playAddLibrary(context)
     }
 
     override suspend fun removeFromPlaylist(playlistId: Long, songId: Long) = withContext(ioDispatcher) {
         playlistDao.removeMember(playlistId, songId)
+        SharedHaptics.playDeleteItem(context)
     }
 
     override suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) = withContext(ioDispatcher) {

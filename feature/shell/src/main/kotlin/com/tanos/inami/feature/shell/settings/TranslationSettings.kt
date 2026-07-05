@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.effectiveTranslationProviders
@@ -336,6 +338,7 @@ private fun ProviderPriorityBox(
     var draggingIndex by remember(providers) { mutableIntStateOf(-1) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     var rowHeightPx by remember { mutableFloatStateOf(0f) }
+    val haptic = LocalHapticController.current
 
     Column(
         modifier = Modifier
@@ -346,79 +349,82 @@ private fun ProviderPriorityBox(
             .animateContentSize(),
     ) {
         localOrder.forEachIndexed { index, provider ->
-            val isDragging = index == draggingIndex
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .zIndex(if (isDragging) 1f else 0f)
-                    .graphicsLayer {
-                        translationY = if (isDragging) dragOffsetY else 0f
-                        shadowElevation = if (isDragging) 12f else 0f
-                    }
-                    .background(
-                        if (isDragging) {
-                            MaterialTheme.colorScheme.surfaceContainerHighest
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    )
-                    .onSizeChanged { rowHeightPx = it.height.toFloat() }
-                    .pointerInput(provider, localOrder.size) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                draggingIndex = localOrder.indexOf(provider)
-                                dragOffsetY = 0f
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                dragOffsetY += dragAmount.y
-                                val from = draggingIndex
-                                if (from < 0) return@detectDragGesturesAfterLongPress
-                                val target = computeReorderTarget(
-                                    draggingIndex = from,
-                                    dragOffsetY = dragOffsetY,
-                                    rowHeightPx = rowHeightPx,
-                                    count = localOrder.size,
-                                )
-                                if (target != from) {
-                                    val mutable = localOrder.toMutableList()
-                                    mutable.add(target, mutable.removeAt(from))
-                                    localOrder = mutable
-                                    dragOffsetY -= (target - from) * rowHeightPx
-                                    draggingIndex = target
-                                }
-                            },
-                            onDragEnd = {
-                                draggingIndex = -1
-                                dragOffsetY = 0f
-                                onOrderChange(localOrder)
-                            },
-                            onDragCancel = {
-                                draggingIndex = -1
-                                dragOffsetY = 0f
-                                localOrder = providers
+            key(provider) {
+                val isDragging = index == draggingIndex
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY else 0f
+                            shadowElevation = if (isDragging) 12f else 0f
+                        }
+                        .background(
+                            if (isDragging) {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                         )
-                    }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = "${index + 1}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = provider.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    imageVector = Icons.Filled.DragHandle,
-                    contentDescription = "Reorder ${provider.label}",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                        .onSizeChanged { rowHeightPx = it.height.toFloat() }
+                        .pointerInput(provider, localOrder.size) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    draggingIndex = localOrder.indexOf(provider)
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetY += dragAmount.y
+                                    val from = draggingIndex
+                                    if (from < 0) return@detectDragGesturesAfterLongPress
+                                    val target = computeReorderTarget(
+                                        draggingIndex = from,
+                                        dragOffsetY = dragOffsetY,
+                                        rowHeightPx = rowHeightPx,
+                                        count = localOrder.size,
+                                    )
+                                    if (target != from) {
+                                        val mutable = localOrder.toMutableList()
+                                        mutable.add(target, mutable.removeAt(from))
+                                        localOrder = mutable
+                                        haptic.infiniteScrollTick()
+                                        dragOffsetY -= (target - from) * rowHeightPx
+                                        draggingIndex = target
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIndex = -1
+                                    dragOffsetY = 0f
+                                    onOrderChange(localOrder)
+                                },
+                                onDragCancel = {
+                                    draggingIndex = -1
+                                    dragOffsetY = 0f
+                                    localOrder = providers
+                                },
+                            )
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "${index + 1}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = provider.label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.DragHandle,
+                        contentDescription = "Reorder ${provider.label}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

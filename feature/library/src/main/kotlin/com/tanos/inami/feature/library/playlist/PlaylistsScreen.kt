@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
@@ -99,8 +100,12 @@ fun PlaylistsScreen(
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
+            val haptic = LocalHapticController.current
             ExtendedFloatingActionButton(
-                onClick = { showCreate = true },
+                onClick = {
+                    haptic.sectionOpen()
+                    showCreate = true
+                },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New playlist") },
                 modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
@@ -134,9 +139,12 @@ fun PlaylistsScreen(
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
                         items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
                             Box(Modifier.animateItem()) {
+                                val haptic = LocalHapticController.current
+                                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                                 PlaylistRow(
                                     playlist = playlist,
                                     onClick = {
+                                        haptic.microDialPrecision()
                                         if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
                                         else onOpenPlaylist(playlist.id)
                                     },
@@ -145,9 +153,14 @@ fun PlaylistsScreen(
                         }
                         items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
                             Box(Modifier.animateItem()) {
+                                val haptic = LocalHapticController.current
+                                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                                 YouTubeMusicPlaylistRow(
                                     playlist = playlist,
-                                    onClick = { onOpenOnlinePlaylist(playlist) },
+                                    onClick = {
+                                        haptic.microDialPrecision()
+                                        onOpenOnlinePlaylist(playlist)
+                                    },
                                 )
                             }
                         }
@@ -261,10 +274,17 @@ fun YouTubeMusicPlaylistContent(
                 },
                 actions = {
                     if (state.tracks.isNotEmpty()) {
-                        IconButton(onClick = onPlayAll) {
+                        val haptic = LocalHapticController.current
+                        IconButton(onClick = {
+                            haptic.successPulse()
+                            onPlayAll()
+                        }) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
                         }
-                        IconButton(onClick = onShuffle) {
+                        IconButton(onClick = {
+                            haptic.successPulse()
+                            onShuffle()
+                        }) {
                             Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                         }
                     }
@@ -294,8 +314,13 @@ fun YouTubeMusicPlaylistContent(
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
             ) {
                 itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
+                    val haptic = LocalHapticController.current
+                    LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                     ListItem(
-                        modifier = Modifier.clickable { onPlay(track) },
+                        modifier = Modifier.clickable {
+                            haptic.microDialPrecision()
+                            onPlay(track)
+                        },
                         headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(track.artist.orEmpty(), maxLines = 1) },
                         leadingContent = {
