@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Genre
 
@@ -46,10 +48,15 @@ private fun GenresContent(
     ) { genres ->
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
             items(genres, key = { it.id }) { genre ->
+                val haptic = LocalHapticController.current
+                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                 IconRow(
                     title = genre.name,
                     subtitle = "${genre.trackCount} ${if (genre.trackCount == 1) "track" else "tracks"}",
-                    modifier = Modifier.clickable { onGenreClick(genre.id, genre.name) },
+                    modifier = Modifier.clickable {
+                        haptic.microDialPrecision()
+                        onGenreClick(genre.id, genre.name)
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Filled.Label,

@@ -1,22 +1,24 @@
 package com.tanos.inami.feature.player
 
 import android.content.res.Configuration
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,46 +29,44 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.HorizontalDivider
-import android.widget.Toast
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,7 +76,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -88,22 +93,24 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
+import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
-import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.DefaultPlayerLayout
-import com.tanos.inami.model.RepeatMode
-import com.tanos.inami.model.ProgressBarStyle
-import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.PlayerTopBarStyle
-import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import kotlinx.coroutines.delay
 
 @Composable
 fun NowPlayingRoute(
@@ -119,6 +126,7 @@ fun NowPlayingRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
 
     NowPlayingScreen(
         state = uiState,
@@ -129,14 +137,14 @@ fun NowPlayingRoute(
         progressBarStyle = progressBarStyle,
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
-        onPlayPause = viewModel::playPause,
-        onSkipNext = viewModel::skipToNext,
-        onSkipPrevious = viewModel::skipToPrevious,
+        onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
+        onSkipNext = { haptic.raindropSplashClean(); viewModel.skipToNext() },
+        onSkipPrevious = { haptic.raindropSplashClean(); viewModel.skipToPrevious() },
         onSeekFraction = viewModel::seekToFraction,
-        onToggleShuffle = viewModel::toggleShuffle,
-        onCycleRepeat = viewModel::cycleRepeatMode,
-        onToggleLike = viewModel::toggleLike,
-        onOpenSleepTimer = { showSleepSheet = true },
+        onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
+        onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
+        onToggleLike = { haptic.raindropSplashClean(); viewModel.toggleLike() },
+        onOpenSleepTimer = { haptic.raindropSplashClean(); showSleepSheet = true },
         modifier = modifier,
     )
 
@@ -206,6 +214,8 @@ fun NowPlayingScreen(
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
 ) {
+    val haptic = LocalHapticController.current
+
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
     val currentSongId = state.currentSong?.id
     var showLyrics by rememberSaveable(
@@ -244,6 +254,7 @@ fun NowPlayingScreen(
     }.sortedBy { (action, _) -> actionOrder.indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     val topActions = configuredActions.filter { it.second == PlayerActionPosition.TOP_BAR }.map { it.first }
     val actionClick: (PlayerCustomAction) -> Unit = { action ->
+        haptic.raindropSplashClean()
         when (action) {
             PlayerCustomAction.LIKE -> onToggleLike()
             PlayerCustomAction.SLEEP_TIMER -> onOpenSleepTimer()
@@ -270,7 +281,7 @@ fun NowPlayingScreen(
         )
     }
     if (showLyricsSources) {
-        val lyricsVm: com.tanos.inami.feature.lyrics.LyricsViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+        val lyricsVm: com.tanos.inami.feature.lyrics.LyricsViewModel = hiltViewModel()
         val report by lyricsVm.sourceReport.collectAsStateWithLifecycle()
         LyricsSourcesDialog(report = report, onDismiss = { showLyricsSources = false })
     }
@@ -279,413 +290,406 @@ fun NowPlayingScreen(
             Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
         }
     }
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-        topBar = {
-            InamiTopBar(
-                title = "",
-                modifier = Modifier.padding(top = 8.dp),
-                onNavigateUp = when {
-                    showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
-                    showBack -> onNavigateUp
-                    else -> null
-                },
-                actions = {
-                    val sleepLabel = state.sleepTimer.remainingLabel()
-                    if (topBarStyle == PlayerTopBarStyle.OVERFLOW) {
-                        // Fall back to every configured action so the menu still surfaces the
-                        // collapsed items (sleep timer, lyrics, queue…) when nothing is pinned
-                        // to the top bar.
-                        val overflowActions = topActions.ifEmpty { configuredActions.map { it.first } }
-                        Box {
-                            IconButton(onClick = { showTopOverflow = true }) {
-                                Icon(Icons.Filled.MoreHoriz, contentDescription = "More player actions")
-                            }
-                            DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
-                                overflowActions.forEach { action ->
+    
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            topBar = {
+                InamiTopBar(
+                    title = "",
+                    modifier = Modifier.padding(top = 8.dp),
+                    onNavigateUp = when {
+                        showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
+                        showBack -> onNavigateUp
+                        else -> null
+                    },
+                    actions = {
+                        val sleepLabel = state.sleepTimer.remainingLabel()
+                        if (topBarStyle == PlayerTopBarStyle.OVERFLOW) {
+                            val overflowActions = topActions.ifEmpty { configuredActions.map { it.first } }
+                            Box {
+                                IconButton(onClick = { showTopOverflow = true }) {
+                                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More player actions")
+                                }
+                                DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
+                                    overflowActions.forEach { action ->
+                                        DropdownMenuItem(
+                                            text = { Text(action.displayLabel(state, showLyrics)) },
+                                            leadingIcon = { Icon(action.icon(state), null) },
+                                            onClick = { showTopOverflow = false; actionClick(action) },
+                                        )
+                                    }
                                     DropdownMenuItem(
-                                        text = { Text(action.displayLabel(state, showLyrics)) },
-                                        leadingIcon = { Icon(action.icon(state), null) },
-                                        onClick = { showTopOverflow = false; actionClick(action) },
+                                        text = { Text("Song options") },
+                                        leadingIcon = { Icon(Icons.Filled.MoreHoriz, null) },
+                                        onClick = { showTopOverflow = false; onOpenSongOptions() },
                                     )
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("Song options") },
-                                    leadingIcon = { Icon(Icons.Filled.MoreHoriz, null) },
-                                    onClick = { showTopOverflow = false; onOpenSongOptions() },
-                                )
                             }
                         }
-                    }
-                    if (topBarStyle == PlayerTopBarStyle.ACTIONS) topActions.forEach { actionButton(it) }
-                    if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = topActionsExpanded,
-                                enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
-                                exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                        if (topBarStyle == PlayerTopBarStyle.ACTIONS) topActions.forEach { actionButton(it) }
+                        if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = topActionsExpanded,
+                                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
+                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                                ) {
+                                    Row { topActions.forEach { actionButton(it) } }
+                                }
+                                IconButton(onClick = { topActionsExpanded = !topActionsExpanded }) {
+                                    Icon(
+                                        if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+                                        contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
+                                    )
+                                }
+                            }
+                        }
+                        if (sleepLabel != null && state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running) {
+                            Text(
+                                text = sleepLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
+            val song = state.currentSong
+            if (song == null) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Nothing is playing",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                return@Scaffold
+            }
+
+            if (landscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedContent(
+                        targetState = showLyrics,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "landscapeArt",
+                    ) { lyricsVisible ->
+                        if (lyricsVisible) {
+                            EmbeddedLyricsPanel(
+                                modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                                look = lyricsLook,
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Row { topActions.forEach { actionButton(it) } }
-                            }
-                            IconButton(onClick = { topActionsExpanded = !topActionsExpanded }) {
-                                Icon(
-                                    if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
-                                    contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
+                                ArtworkImage(
+                                    model = song.artworkUri,
+                                    contentDescription = "Album art for ${song.title}",
+                                    modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                                    shape = RoundedCornerShape(24.dp),
                                 )
                             }
                         }
                     }
-                    if (sleepLabel != null && state.sleepTimer is com.tanos.inami.playback.SleepTimerState.Running) {
-                        Text(
-                            text = sleepLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 8.dp),
+                    Spacer(Modifier.width(24.dp))
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
+                                .forEach { actionButton(it.first) }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
+                            ) {
+                                TaggedTitle(
+                                    title = song.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    maxLines = 2,
+                                )
+                                Text(
+                                    text = song.artist,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
+                                .forEach { actionButton(it.first) }
+                        }
+                        if (showSectionSeparator) HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Spacer(Modifier.height(16.dp))
+                        SeekBar(
+                            progressFraction = state.progressFraction,
+                            positionMs = state.positionMs,
+                            durationMs = state.durationMs,
+                            onSeekFraction = onSeekFraction,
+                            style = progressBarStyle,
+                            fluid = fluidProgressEnabled,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TransportControls(
+                            isPlaying = state.isPlaying,
+                            isBuffering = state.isStreamingBuffering,
+                            hasNext = state.hasNext,
+                            hasPrevious = state.hasPrevious,
+                            repeatMode = state.repeatMode,
+                            shuffleEnabled = state.shuffleEnabled,
+                            onPlayPause = onPlayPause,
+                            onSkipNext = onSkipNext,
+                            onSkipPrevious = onSkipPrevious,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleShuffle = onToggleShuffle,
+                            showShuffle = showShuffle,
+                            showRepeat = showRepeat,
+                            showLike = showLike,
+                            isLiked = state.isLiked,
+                            onToggleLike = onToggleLike,
+                            isBottomPref = false,
+                            playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                            playButtonWide = playButtonWide,
+                            playButtonAnimateRadius = playButtonAnimateRadius,
+                            playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+                            startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
+                                ?.first?.let { action -> { actionButton(action) } },
+                            endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
+                                ?.first?.let { action -> { actionButton(action) } },
                         )
                     }
-                },
-            )
-        },
-    ) { innerPadding ->
-        val song = state.currentSong
-        if (song == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Nothing is playing",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                }
+                return@Scaffold
             }
-            return@Scaffold
-        }
 
-        if (landscape) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
                     .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AnimatedContent(
-                    targetState = showLyrics,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "landscapeArt",
+                    label = "bottomPrefLyrics",
                 ) { lyricsVisible ->
                     if (lyricsVisible) {
                         EmbeddedLyricsPanel(
-                            modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = if (bottomPrefLayout) 0.dp else 12.dp, bottom = 16.dp),
+                            containerColor = if (bottomPrefLayout) {
+                                Color.Transparent
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)
+                            },
                             look = lyricsLook,
                         )
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 16.dp),
+                            contentAlignment = Alignment.TopCenter,
                         ) {
                             ArtworkImage(
                                 model = song.artworkUri,
                                 contentDescription = "Album art for ${song.title}",
-                                modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+                                modifier = Modifier
+                                    .widthIn(max = 420.dp)
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                                 shape = RoundedCornerShape(24.dp),
                             )
                         }
                     }
                 }
-                Spacer(Modifier.width(24.dp))
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.Center,
+
+                Box(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(top = 5.dp),
+                    contentAlignment = Alignment.BottomStart,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
-                            .forEach { actionButton(it.first) }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
-                        ) {
-                            TaggedTitle(
-                                title = song.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 2,
+                    var visibleLyric by remember { mutableStateOf<String?>(null) }
+                    LaunchedEffect(currentLyricLine) {
+                        if (currentLyricLine != null) {
+                            visibleLyric = null
+                            delay(50)
+                            visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
+                        } else {
+                            visibleLyric = null
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        AnimatedContent(
+                            targetState = visibleLyric.orEmpty(),
+                            transitionSpec = {
+                                (slideInVertically { height -> height } + fadeIn()) togetherWith
+                                    (slideOutVertically { height -> -height } + fadeOut())
+                            },
+                            label = "bottomPrefLyric",
+                        ) { lyric ->
+                            val lyricScale by animateFloatAsState(
+                                targetValue = if (lyric.length > 40) {
+                                    (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
+                                } else {
+                                    1f
+                                },
+                                animationSpec = tween(durationMillis = 220),
+                                label = "bottomPrefLyricScale",
                             )
                             Text(
-                                text = song.artist,
+                                text = lyric,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                                overflow = TextOverflow.Ellipsis,
+                                fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
-                            .forEach { actionButton(it.first) }
-                    }
-                    if (showSectionSeparator) HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Spacer(Modifier.height(16.dp))
-                    SeekBar(
-                        progressFraction = state.progressFraction,
-                        positionMs = state.positionMs,
-                        durationMs = state.durationMs,
-                        onSeekFraction = onSeekFraction,
-                        style = progressBarStyle,
-                        fluid = fluidProgressEnabled,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TransportControls(
-                        isPlaying = state.isPlaying,
-                        isBuffering = state.isStreamingBuffering,
-                        hasNext = state.hasNext,
-                        hasPrevious = state.hasPrevious,
-                        repeatMode = state.repeatMode,
-                        shuffleEnabled = state.shuffleEnabled,
-                        onPlayPause = onPlayPause,
-                        onSkipNext = onSkipNext,
-                        onSkipPrevious = onSkipPrevious,
-                        onCycleRepeat = onCycleRepeat,
-                        onToggleShuffle = onToggleShuffle,
-                        showShuffle = showShuffle,
-                        showRepeat = showRepeat,
-                        showLike = showLike,
-                        isLiked = state.isLiked,
-                        onToggleLike = onToggleLike,
-                        isBottomPref = false,
-                        playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                        playButtonWide = playButtonWide,
-                        playButtonAnimateRadius = playButtonAnimateRadius,
-                        playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-                        startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
-                            ?.first?.let { action -> { actionButton(action) } },
-                        endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
-                            ?.first?.let { action -> { actionButton(action) } },
-                    )
-                }
-            }
-            return@Scaffold
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AnimatedContent(
-                targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "bottomPrefLyrics",
-            ) { lyricsVisible ->
-                if (lyricsVisible) {
-                    EmbeddedLyricsPanel(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = if (bottomPrefLayout) 0.dp else 12.dp, bottom = 16.dp),
-                        containerColor = if (bottomPrefLayout) {
-                            androidx.compose.ui.graphics.Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)
-                        },
-                        look = lyricsLook,
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 16.dp),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        ArtworkImage(
-                            model = song.artworkUri,
-                            contentDescription = "Album art for ${song.title}",
-                            modifier = Modifier
-                                .widthIn(max = 420.dp)
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
-                            shape = RoundedCornerShape(24.dp),
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 30.dp)
-                    .padding(top = 5.dp),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                var visibleLyric by remember { mutableStateOf<String?>(null) }
-                LaunchedEffect(currentLyricLine) {
-                    if (currentLyricLine != null) {
-                        visibleLyric = null
-                        kotlinx.coroutines.delay(50)
-                        visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
-                    } else {
-                        visibleLyric = null
                     }
                 }
 
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    AnimatedContent(
-                        targetState = visibleLyric.orEmpty(),
-                        transitionSpec = {
-                            (slideInVertically { height -> height } + fadeIn()) togetherWith
-                                (slideOutVertically { height -> -height } + fadeOut())
-                        },
-                        label = "bottomPrefLyric",
-                    ) { lyric ->
-                        // Long one-liners shrink a little so they stay readable, easing
-                        // smoothly between sizes as the line changes.
-                        val lyricScale by animateFloatAsState(
-                            targetValue = if (lyric.length > 40) {
-                                (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
-                            } else {
-                                1f
-                            },
-                            animationSpec = tween(durationMillis = 220),
-                            label = "bottomPrefLyricScale",
-                        )
-                        Text(
-                            text = lyric,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
+                Spacer(Modifier.height(if (bottomPrefLayout) 2.dp else 6.dp))
 
-            Spacer(Modifier.height(if (bottomPrefLayout) 2.dp else 6.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
-                    .forEach { actionButton(it.first) }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
-                ) {
-                    TaggedTitle(
-                        title = song.title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        maxLines = 2,
-                    )
-                    Text(
-                        text = song.artist,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
-                    .forEach { actionButton(it.first) }
-            }
-
-            if (showSectionSeparator) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = 10.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-            }
-
-            Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
-
-            SeekBar(
-                progressFraction = state.progressFraction,
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                onSeekFraction = onSeekFraction,
-                style = progressBarStyle,
-                fluid = fluidProgressEnabled,
-            )
-
-            Spacer(Modifier.size(8.dp))
-
-            TransportControls(
-                isPlaying = state.isPlaying,
-                isBuffering = state.isStreamingBuffering,
-                hasNext = state.hasNext,
-                hasPrevious = state.hasPrevious,
-                repeatMode = state.repeatMode,
-                shuffleEnabled = state.shuffleEnabled,
-                onPlayPause = onPlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onCycleRepeat = onCycleRepeat,
-                onToggleShuffle = onToggleShuffle,
-                showShuffle = showShuffle,
-                showRepeat = showRepeat,
-                showLike = showLike,
-                isLiked = state.isLiked,
-                onToggleLike = onToggleLike,
-                isBottomPref = bottomPrefLayout,
-                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                playButtonWide = playButtonWide,
-                playButtonAnimateRadius = playButtonAnimateRadius,
-                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-                startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
-                    ?.first?.let { action -> { actionButton(action) } },
-                endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
-                    ?.first?.let { action -> { actionButton(action) } },
-            )
-
-            val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }
-            if (bottomActions.isNotEmpty()) {
-                Spacer(Modifier.height(22.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    bottomActions.forEach { actionButton(it) }
-                    IconButton(onClick = onOpenSongOptions) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
+                    configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
+                        .forEach { actionButton(it.first) }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
+                    ) {
+                        TaggedTitle(
+                            title = song.title,
+                            style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 2,
+                        )
+                        Text(
+                            text = song.artist,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
+                    configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
+                        .forEach { actionButton(it.first) }
                 }
-                Spacer(Modifier.height(24.dp))
-            } else {
-                Spacer(Modifier.height(88.dp))
-            }
-        }
 
-        if (lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
-            FullscreenLyrics(
-                song = song,
-                state = state,
-                onSeekFraction = onSeekFraction,
-                progressBarStyle = progressBarStyle,
-                fluidProgressEnabled = fluidProgressEnabled,
-                onPlayPause = onPlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onCycleRepeat = onCycleRepeat,
-                onToggleShuffle = onToggleShuffle,
-                showShuffle = showShuffle,
-                showRepeat = showRepeat,
-                showLike = showLike,
-                onToggleLike = onToggleLike,
-                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                playButtonWide = playButtonWide,
-                playButtonAnimateRadius = playButtonAnimateRadius,
-                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-                onClose = { showLyrics = false },
-            )
+                if (showSectionSeparator) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 10.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+
+                Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
+
+                SeekBar(
+                    progressFraction = state.progressFraction,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    onSeekFraction = onSeekFraction,
+                    style = progressBarStyle,
+                    fluid = fluidProgressEnabled,
+                )
+
+                Spacer(Modifier.size(8.dp))
+
+                TransportControls(
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isStreamingBuffering,
+                    hasNext = state.hasNext,
+                    hasPrevious = state.hasPrevious,
+                    repeatMode = state.repeatMode,
+                    shuffleEnabled = state.shuffleEnabled,
+                    onPlayPause = onPlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleShuffle = onToggleShuffle,
+                    showShuffle = showShuffle,
+                    showRepeat = showRepeat,
+                    showLike = showLike,
+                    isLiked = state.isLiked,
+                    onToggleLike = onToggleLike,
+                    isBottomPref = bottomPrefLayout,
+                    playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                    playButtonWide = playButtonWide,
+                    playButtonAnimateRadius = playButtonAnimateRadius,
+                    playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+                    startActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_START }
+                        ?.first?.let { action -> { actionButton(action) } },
+                    endActionContent = configuredActions.firstOrNull { it.second == PlayerActionPosition.TRANSPORT_END }
+                        ?.first?.let { action -> { actionButton(action) } },
+                )
+
+                val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }
+                if (bottomActions.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        bottomActions.forEach { actionButton(it) }
+                        IconButton(onClick = onOpenSongOptions) {
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                } else {
+                    Spacer(Modifier.height(88.dp))
+                }
+            }
+
+            if (lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
+                FullscreenLyrics(
+                    song = song,
+                    state = state,
+                    onSeekFraction = onSeekFraction,
+                    progressBarStyle = progressBarStyle,
+                    fluidProgressEnabled = fluidProgressEnabled,
+                    onPlayPause = onPlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onCycleRepeat = onCycleRepeat,
+                    onToggleShuffle = onToggleShuffle,
+                    showShuffle = showShuffle,
+                    showRepeat = showRepeat,
+                    showLike = showLike,
+                    onToggleLike = onToggleLike,
+                    playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+                    playButtonWide = playButtonWide,
+                    playButtonAnimateRadius = playButtonAnimateRadius,
+                    playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+                    onClose = { showLyrics = false },
+                )
+            }
         }
     }
 }
@@ -712,13 +716,20 @@ private fun FullscreenLyrics(
     playButtonPlayingRadiusDp: Int,
     onClose: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, dragAmount -> if (dragAmount > 24f) onClose() }
+                    detectVerticalDragGestures(
+                        onDragEnd = { onClose() }
+                    ) { _: PointerInputChange, dragAmount: Float -> 
+                        if (dragAmount > 5f) {
+                            haptic.dockIconMagnetism(intensity = (dragAmount / 100f).coerceIn(0.1f, 1f))
+                        }
+                    }
                 }
                 .padding(horizontal = 20.dp),
         ) {
@@ -753,7 +764,7 @@ private fun FullscreenLyrics(
             }
             EmbeddedLyricsPanel(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                containerColor = Color.Transparent,
                 look = LyricsLook.FULLSCREEN,
             )
             SeekBar(
@@ -942,39 +953,6 @@ private fun TransportControls(
     }
 }
 
-@Composable
-private fun MorphingLikeIcon(
-    isLiked: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    AnimatedContent(
-        targetState = isLiked,
-        modifier = modifier.semantics {
-            contentDescription = if (isLiked) "Unlike" else "Like"
-        },
-        transitionSpec = {
-            (fadeIn(tween(45)) + scaleIn(
-                initialScale = 0.6f,
-                animationSpec = tween(120, easing = FastOutSlowInEasing),
-            )) togetherWith (fadeOut(tween(45)) + scaleOut(
-                targetScale = 0.85f,
-                animationSpec = tween(70),
-            ))
-        },
-        label = "likePop",
-    ) { liked ->
-        Icon(
-            imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            contentDescription = null,
-            tint = if (liked) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-    }
-}
-
 private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (this) {
     PlayerCustomAction.LIKE -> if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
     PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
@@ -1010,16 +988,16 @@ private fun LyricsSourcesDialog(
             if (report == null || report.attempts.isEmpty()) {
                 Text("No lyric sources have been checked for this song yet.")
             } else {
-                androidx.compose.foundation.layout.Column(
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     report.chosen?.let {
                         Text("Using $it", style = MaterialTheme.typography.labelLarge)
                     }
                     report.attempts.forEach { attempt ->
-                        androidx.compose.foundation.layout.Row(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 text = if (attempt.matched) "✓ ${attempt.source}" else attempt.source,
@@ -1055,11 +1033,11 @@ private fun PlayerActionButton(
         PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
         else -> false
     }
-    androidx.compose.foundation.layout.Box(
+    Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
+            .clip(CircleShape)
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,
@@ -1073,27 +1051,6 @@ private fun PlayerActionButton(
                 !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                 active -> MaterialTheme.colorScheme.primary
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-    }
-}
-
-@Composable
-private fun ToggleIcon(
-    icon: ImageVector,
-    contentDescription: String,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    IconButton(onClick = onClick, modifier = modifier) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
     }

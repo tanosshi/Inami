@@ -26,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +39,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
@@ -104,15 +106,40 @@ fun SongActionsSheet(
     onOpenProperties: (Long) -> Unit,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(Unit) {
+        haptic.accordionUnfold()
+    }
     val context = LocalContext.current
     val actions = listOf(
-        SongAction("Play", Icons.Filled.PlayArrow) { viewModel.play(song) },
-        SongAction("Play next", Icons.Filled.QueueMusic) { viewModel.playNext(song) },
-        SongAction("Go to artist", Icons.Filled.Person) { viewModel.goToArtist(song, onOpenArtist) },
-        SongAction("Go to album", Icons.Filled.Album) { viewModel.goToAlbum(song, onOpenAlbum) },
-        SongAction("Show properties", Icons.Filled.Info) { onOpenProperties(song.id) },
-        SongAction("Delete", Icons.Filled.DeleteOutline) { viewModel.recycle(song) },
-        SongAction("Share", Icons.Filled.Share) { shareSong(context, song) },
+        SongAction("Play", Icons.Filled.PlayArrow) { 
+            haptic.microDialPrecision()
+            viewModel.play(song) 
+        },
+        SongAction("Play next", Icons.Filled.QueueMusic) { 
+            haptic.screenTransition()
+            viewModel.playNext(song) 
+        },
+        SongAction("Go to artist", Icons.Filled.Person) { 
+            haptic.screenTransition()
+            viewModel.goToArtist(song, onOpenArtist) 
+        },
+        SongAction("Go to album", Icons.Filled.Album) { 
+            haptic.screenTransition()
+            viewModel.goToAlbum(song, onOpenAlbum) 
+        },
+        SongAction("Show properties", Icons.Filled.Info) { 
+            haptic.screenTransition()
+            onOpenProperties(song.id) 
+        },
+        SongAction("Delete", Icons.Filled.DeleteOutline) { 
+            haptic.screenTransition()
+            viewModel.recycle(song) 
+        },
+        SongAction("Share", Icons.Filled.Share) { 
+            haptic.screenTransition()
+            shareSong(context, song) 
+        },
     )
     ModalBottomSheet(
         onDismissRequest = onDismiss,

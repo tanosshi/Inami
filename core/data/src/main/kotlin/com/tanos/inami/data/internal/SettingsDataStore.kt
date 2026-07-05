@@ -102,6 +102,9 @@ internal class SettingsDataStore(
         fun setTabIndicatorStyle(style: TabIndicatorStyle) {
             prefs[Keys.TAB_INDICATOR_STYLE] = style.name
         }
+        fun setExpressiveVibrationsEnabled(enabled: Boolean) {
+            prefs[Keys.EXPRESSIVE_VIBRATIONS] = enabled
+        }
         fun setEnabledTabs(tabs: List<LibraryTab>) {
             prefs[Keys.ENABLED_TABS] = tabs.joinToString(",") { it.name }
         }
@@ -392,6 +395,7 @@ internal class SettingsDataStore(
         val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
+        val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
     }
 
@@ -427,6 +431,8 @@ internal class SettingsDataStore(
                 this[Keys.TAB_INDICATOR_STYLE],
                 defaults.tabIndicatorStyle,
             ),
+            expressiveVibrationsEnabled = this[Keys.EXPRESSIVE_VIBRATIONS]
+                ?: defaults.expressiveVibrationsEnabled,
             enabledTabs = this[Keys.ENABLED_TABS]
                 ?.split(",")
                 ?.mapNotNull { name -> runCatching { LibraryTab.valueOf(name) }.getOrNull() }

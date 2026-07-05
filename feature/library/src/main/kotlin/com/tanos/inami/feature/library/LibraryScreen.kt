@@ -24,6 +24,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.component.InamiTopBar
@@ -54,6 +55,7 @@ fun LibraryScreen(
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchActive by viewModel.searchActive.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
 
     LibraryContent(
         searchQuery = query,
@@ -61,18 +63,18 @@ fun LibraryScreen(
         searchResults = searchResults,
         onSearchQueryChange = viewModel::onSearchQueryChange,
         onSearchActiveChange = viewModel::onSearchActiveChange,
-        onSongClick = onSongClick,
-        onOpenPlaylist = onOpenPlaylist,
-        onOpenSmartPlaylist = onOpenSmartPlaylist,
-        onOpenFolderPicker = onOpenFolderPicker,
-        onOpenMostPlayed = onOpenMostPlayed,
-        onOpenSettings = onOpenSettings,
+        onSongClick = { haptic.successPulse(); onSongClick(it) },
+        onOpenPlaylist = { haptic.fadeIn(); onOpenPlaylist(it) },
+        onOpenSmartPlaylist = { haptic.fadeIn(); onOpenSmartPlaylist(it) },
+        onOpenFolderPicker = { haptic.fadeIn(); onOpenFolderPicker() },
+        onOpenMostPlayed = { haptic.fadeIn(); onOpenMostPlayed() },
+        onOpenSettings = { haptic.fadeIn(); onOpenSettings() },
         modifier = modifier,
-        tracksTab = { TracksScreen(onSongClick = onSongClick, viewModel = viewModel) },
-        albumsTab = { AlbumsScreen(onAlbumClick = onAlbumClick, viewModel = viewModel) },
-        artistsTab = { ArtistsScreen(onArtistClick = onArtistClick, viewModel = viewModel) },
-        genresTab = { GenresScreen(onGenreClick = onGenreClick, viewModel = viewModel) },
-        foldersTab = { FoldersScreen(onFolderClick = onFolderClick, viewModel = viewModel) }
+        tracksTab = { TracksScreen(onSongClick = { haptic.successPulse(); onSongClick(it) }, viewModel = viewModel) },
+        albumsTab = { AlbumsScreen(onAlbumClick = { haptic.fadeIn(); onAlbumClick(it) }, viewModel = viewModel) },
+        artistsTab = { ArtistsScreen(onArtistClick = { haptic.fadeIn(); onArtistClick(it) }, viewModel = viewModel) },
+        genresTab = { GenresScreen(onGenreClick = { id, _ -> haptic.fadeIn(); onGenreClick(id, "") }, viewModel = viewModel) },
+        foldersTab = { FoldersScreen(onFolderClick = { haptic.fadeIn(); onFolderClick(it) }, viewModel = viewModel) },
     )
 }
 
@@ -98,6 +100,7 @@ private fun LibraryContent(
 ) {
     val tabs = LibraryTab.entries
     var selected by remember { mutableStateOf(LibraryTab.TRACKS) }
+    val haptic = LocalHapticController.current
 
     Scaffold(
         modifier = modifier,
@@ -137,7 +140,10 @@ private fun LibraryContent(
                         tabs.forEach { tab ->
                             Tab(
                                 selected = selected == tab,
-                                onClick = { selected = tab },
+                                onClick = {
+                                    if (selected != tab) haptic.dropletSplash()
+                                    selected = tab
+                                },
                                 text = { Text(tab.title) },
                             )
                         }

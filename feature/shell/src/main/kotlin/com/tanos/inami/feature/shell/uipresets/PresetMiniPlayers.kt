@@ -44,6 +44,8 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.ThemePresetId
 
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @Composable
 fun SpotifyMiniPlayer(
     state: PlaybackState,
@@ -51,6 +53,7 @@ fun SpotifyMiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -96,7 +99,10 @@ fun SpotifyMiniPlayer(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 10.dp).size(14.dp),
                 )
-                IconButton(onClick = onPlayPause) {
+                IconButton(onClick = { 
+                    haptic.raindropSplashClean()
+                    onPlayPause() 
+                }) {
                     MiniPlayerPlayIcon(state)
                 }
             }
@@ -120,6 +126,7 @@ fun YtmMiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -152,7 +159,10 @@ fun YtmMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onPlayPause) {
+            IconButton(onClick = { 
+                haptic.raindropSplashClean()
+                onPlayPause() 
+            }) {
                 MiniPlayerPlayIcon(state)
             }
         }
@@ -168,6 +178,7 @@ fun SamsungMiniPlayer(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
         modifier = modifier.fillMaxWidth().height(68.dp).clickable(onClick = onClick),
@@ -201,13 +212,22 @@ fun SamsungMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onSkipPrevious, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = { 
+                haptic.raindropSplashClean()
+                onSkipPrevious() 
+            }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Filled.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(26.dp))
             }
-            IconButton(onClick = onPlayPause, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = { 
+                haptic.raindropSplashClean()
+                onPlayPause() 
+            }, modifier = Modifier.size(44.dp)) {
                 MiniPlayerPlayIcon(state, modifier = Modifier.size(26.dp))
             }
-            IconButton(onClick = onSkipNext, modifier = Modifier.size(44.dp)) {
+            IconButton(onClick = { 
+                haptic.raindropSplashClean()
+                onSkipNext() 
+            }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Filled.SkipNext, contentDescription = "Next", modifier = Modifier.size(26.dp))
             }
             IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {

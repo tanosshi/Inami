@@ -41,16 +41,22 @@ fun InamiTheme(
         ThemeMode.DARK -> true
     }
     val preset = presets[settings.themePresetId] ?: ThemePresets.default
-    InamiTheme(
-        preset = preset,
-        darkTheme = darkTheme,
-        useDynamicColor = settings.useDynamicColor,
-        customSeedColor = settings.customSeedColor,
-        amoledDark = settings.amoledDark,
-        cornerRadiusDp = settings.cornerRadiusDp,
-        typographyOverride = typographyFor(settings.appFont, settings.uiPreset, preset.typography),
-        content = content,
-    )
+    val hapticController = rememberHapticController()
+    SideEffect {
+        hapticController.enabled = settings.expressiveVibrationsEnabled
+    }
+    CompositionLocalProvider(LocalHapticController provides hapticController) {
+        InamiTheme(
+            preset = preset,
+            darkTheme = darkTheme,
+            useDynamicColor = settings.useDynamicColor,
+            customSeedColor = settings.customSeedColor,
+            amoledDark = settings.amoledDark,
+            cornerRadiusDp = settings.cornerRadiusDp,
+            typographyOverride = typographyFor(settings.appFont, settings.uiPreset, preset.typography),
+            content = content,
+        )
+    }
 }
 
 val isDynamicColorSupported: Boolean

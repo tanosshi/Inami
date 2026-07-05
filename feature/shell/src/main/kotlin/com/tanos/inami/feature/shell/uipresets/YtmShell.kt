@@ -50,6 +50,8 @@ import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.AnimationSpeed
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YtmShell(
@@ -64,6 +66,7 @@ fun YtmShell(
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val atRoot = backStack.currentTabDepth <= 1
     var samplesMode by rememberSaveable { mutableStateOf(false) }
     var searchMode by rememberSaveable { mutableStateOf(false) }
@@ -81,10 +84,16 @@ fun YtmShell(
                     )
                 },
                 actions = {
-                    IconButton(onClick = { searchMode = true }) {
+                    IconButton(onClick = { 
+                        haptic.screenTransition()
+                        searchMode = true 
+                    }) {
                         Icon(Icons.Filled.Search, contentDescription = "Search")
                     }
-                    IconButton(onClick = onOpenProfile) {
+                    IconButton(onClick = {
+                        haptic.screenTransition()
+                        onOpenProfile()
+                    }) {
                         if (!avatarUrl.isNullOrBlank()) {
                             ArtworkImage(
                                 model = avatarUrl,
@@ -118,6 +127,7 @@ fun YtmShell(
                     NavigationBarItem(
                         selected = !samplesMode && !searchMode && backStack.topLevelRoute == Home,
                         onClick = {
+                            haptic.pillTabSwitch()
                             samplesMode = false
                             searchMode = false
                             backStack.switchTo(Home)
@@ -127,13 +137,17 @@ fun YtmShell(
                     )
                     NavigationBarItem(
                         selected = samplesMode,
-                        onClick = { samplesMode = true; searchMode = false },
+                        onClick = { 
+                            haptic.pillTabSwitch()
+                            samplesMode = true; searchMode = false 
+                        },
                         icon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
                         label = { Text("Samples") },
                     )
                     NavigationBarItem(
                         selected = !samplesMode && !searchMode && backStack.topLevelRoute == Genres,
                         onClick = {
+                            haptic.pillTabSwitch()
                             samplesMode = false
                             searchMode = false
                             backStack.switchTo(Genres)
@@ -144,6 +158,7 @@ fun YtmShell(
                     NavigationBarItem(
                         selected = !samplesMode && !searchMode && backStack.topLevelRoute == Playlists,
                         onClick = {
+                            haptic.pillTabSwitch()
                             samplesMode = false
                             searchMode = false
                             backStack.switchTo(Playlists)

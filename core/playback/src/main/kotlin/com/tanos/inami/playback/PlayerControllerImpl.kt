@@ -13,6 +13,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -65,6 +66,7 @@ class PlayerControllerImpl @Inject constructor(
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
+    private var wasBufferingStream: Boolean = false
 
     private val scope = appScope + mainDispatcher
 
@@ -217,9 +219,15 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    override fun play() = ensureConnected { it.play() }
+    override fun play() = ensureConnected {
+        it.play()
+        SharedHaptics.playMasterPlay(context)
+    }
 
-    override fun pause() = ensureConnected { it.pause() }
+    override fun pause() = ensureConnected {
+        it.pause()
+        SharedHaptics.playMasterPause(context)
+    }
 
     override fun seekTo(positionMs: Long) = ensureConnected { it.seekTo(positionMs) }
 
@@ -236,16 +244,26 @@ class PlayerControllerImpl @Inject constructor(
         if (index in 0 until it.mediaItemCount) it.removeMediaItem(index)
     }
 
-    override fun skipToNext() = ensureConnected { it.seekToNextMediaItem() }
+    override fun skipToNext() = ensureConnected {
+        it.seekToNextMediaItem()
+        SharedHaptics.playSkipNext(context)
+    }
 
-    override fun skipToPrevious() = ensureConnected { it.seekToPreviousMediaItem() }
+    override fun skipToPrevious() = ensureConnected {
+        it.seekToPreviousMediaItem()
+        SharedHaptics.playSkipPrev(context)
+    }
 
     override fun setRepeatMode(mode: RepeatMode) = ensureConnected {
         it.repeatMode = mode.toPlayerRepeat()
+        if (mode != RepeatMode.OFF) {
+            SharedHaptics.playRewindSlip(context)
+        }
     }
 
     override fun setShuffleEnabled(enabled: Boolean) = ensureConnected {
         it.shuffleModeEnabled = enabled
+        SharedHaptics.playSmartShuffle(context)
     }
 
     override fun setFavorite(mediaId: Long, favorite: Boolean) {
@@ -425,13 +443,20 @@ class PlayerControllerImpl @Inject constructor(
                 }
             }
         }
+        val isStream = displayedItem?.let { MediaItemMapper.sourceOf(it) == SongSource.STREAM } ?: false
+        val isBufferingNow = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
+        if (isStream && isBufferingNow && !wasBufferingStream) {
+            SharedHaptics.playBufferStutter(context)
+        }
+        wasBufferingStream = isBufferingNow && isStream
+
         _state.value = _state.value.copy(
             currentSong = displayedItem?.toSong(),
             queue = items,
             currentIndex = displayedIndex,
             playOrder = playOrder,
             isPlaying = player.isPlaying,
-            isBuffering = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING,
+            isBuffering = isBufferingNow,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.coerceAtLeast(0L),
             repeatMode = player.repeatMode.toDomainRepeat(),

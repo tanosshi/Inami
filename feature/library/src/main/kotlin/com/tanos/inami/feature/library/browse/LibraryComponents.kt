@@ -20,6 +20,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
 
@@ -124,6 +126,10 @@ fun SongRow(
     onLongClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(Unit) {
+        haptic.infiniteScrollTick()
+    }
     val subtitle = remember(artist, album) {
         when {
             artist.isBlank() -> album
@@ -132,9 +138,18 @@ fun SongRow(
         }
     }
     val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        Modifier.combinedClickable(
+            onClick = {
+                haptic.microDialPrecision()
+                onClick()
+            },
+            onLongClick = onLongClick
+        )
     } else {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable {
+            haptic.microDialPrecision()
+            onClick()
+        }
     }
     ListItem(
         modifier = modifier.then(clickModifier),

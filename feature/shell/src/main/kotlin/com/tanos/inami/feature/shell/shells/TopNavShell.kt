@@ -52,6 +52,11 @@ import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+import com.tanos.inami.designsystem.LocalHapticController
+import androidx.compose.runtime.remember
+import kotlin.math.abs
+import kotlinx.coroutines.flow.collectLatest
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopNavShell(
@@ -68,10 +73,12 @@ fun TopNavShell(
     miniPlayerActive: Boolean = false,
     miniPlayer: @Composable () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val selectedIndex = tabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
     val scope = rememberCoroutineScope()
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
+
 
     LaunchedEffect(pagerState, tabs) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { page ->
@@ -86,6 +93,7 @@ fun TopNavShell(
     }
 
     fun goToPage(index: Int) {
+        haptic.pillTabSwitch()
         scope.launch {
             when (animationSpeed) {
                 AnimationSpeed.NONE -> pagerState.scrollToPage(index)

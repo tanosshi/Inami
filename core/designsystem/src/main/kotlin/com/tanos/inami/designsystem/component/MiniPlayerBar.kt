@@ -35,6 +35,8 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @Composable
 fun MiniPlayerBar(
     state: PlaybackState,
@@ -43,6 +45,7 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -82,7 +85,13 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = { 
+                        haptic.raindropSplashClean()
+                        onPlayPause() 
+                    }, 
+                    modifier = Modifier.size(48.dp)
+                ) {
                     if (state.isBuffering && song.source == SongSource.STREAM) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),
@@ -96,7 +105,13 @@ fun MiniPlayerBar(
                         )
                     }
                 }
-                IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = { 
+                        haptic.raindropSplashClean()
+                        onSkipNext() 
+                    }, 
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         Icons.Filled.SkipNext,
                         contentDescription = "Skip to next",

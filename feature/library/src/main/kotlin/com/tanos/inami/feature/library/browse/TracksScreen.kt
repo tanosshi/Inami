@@ -27,6 +27,8 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
 
+import com.tanos.inami.designsystem.LocalHapticController
+
 @Composable
 fun TracksScreen(
     onSongClick: (Long) -> Unit,
@@ -40,12 +42,19 @@ fun TracksScreen(
     onOpenProperties: (Long) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val state by viewModel.tracks.collectAsStateWithLifecycle()
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     TracksContent(
         state = state,
-        onSongClick = onSongClick,
-        onSongOptions = { sheetSong = it },
+        onSongClick = { 
+            haptic.microDialPrecision()
+            onSongClick(it) 
+        },
+        onSongOptions = {
+            haptic.accordionUnfold()
+            sheetSong = it 
+        },
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
@@ -89,23 +98,32 @@ private fun TracksContent(
                     key = { it.id },
                     contentType = { "track" },
                 ) { song ->
-                    SongRow(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        artworkUri = song.artworkUri,
-                        onClick = { onSongClick(song.id) },
-                        onLongClick = { onSongOptions(song) },
-                        trailing = {
-                            IconButton(onClick = { onSongOptions(song) }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Song options")
-                            }
-                        },
-                    )
+                        val haptic = LocalHapticController.current
+                        val hapticRef = haptic
+                        SongRow(
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.album,
+                            artworkUri = song.artworkUri,
+                            onClick = { onSongClick(song.id) },
+                            onLongClick = { onSongOptions(song) },
+                            trailing = {
+                                IconButton(onClick = {
+                                    hapticRef.accordionUnfold()
+                                    onSongOptions(song)
+                                }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Song options")
+                                }
+                            },
+                        )
                 }
             }
+            val hapticFab = LocalHapticController.current
             FloatingActionButton(
-                onClick = onShuffle,
+                onClick = {
+                    hapticFab.successPulse()
+                    onShuffle()
+                },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = if (miniPlayerActive) 88.dp else 20.dp),

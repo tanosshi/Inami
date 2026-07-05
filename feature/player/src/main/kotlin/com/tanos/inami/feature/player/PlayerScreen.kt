@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,6 +11,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -66,6 +68,13 @@ fun PlayerScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+
+    LaunchedEffect(Unit) {
+        haptic.fadeIn()
+    }
+    LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
+    LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.elasticBounce() }
 
     PlayerScreenContent(
         uiState = uiState,
@@ -100,13 +109,13 @@ fun PlayerScreen(
         lyricsLook = lyricsLook,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
-        onPlayPause = viewModel::playPause,
-        onSkipNext = viewModel::skipToNext,
-        onSkipPrevious = viewModel::skipToPrevious,
+        onPlayPause = { haptic.successPulse(); viewModel.playPause() },
+        onSkipNext = { haptic.successPulse(); viewModel.skipToNext() },
+        onSkipPrevious = { haptic.successPulse(); viewModel.skipToPrevious() },
         onSeekFraction = viewModel::seekToFraction,
-        onToggleShuffle = viewModel::toggleShuffle,
-        onCycleRepeat = viewModel::cycleRepeatMode,
-        onToggleLike = viewModel::toggleLike,
+        onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
+        onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
+        onToggleLike = { haptic.successPulse(); viewModel.toggleLike() },
         onStartSleepTimer = viewModel::startSleepTimer,
         onStartEndOfTrack = viewModel::startSleepTimerEndOfTrack,
         onExtend = viewModel::extendSleepTimer,
