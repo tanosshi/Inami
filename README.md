@@ -13,6 +13,7 @@ _A music player that feels like home, which is entirely yours._
 </div>
 
 [//]: <todo: need to make this an image>
+
 ## How Inami will stand out from others
 
 - Everything is customizable, from every aspect of the app including the app logo. If you do not want something, toggle it off.
@@ -28,66 +29,66 @@ _A music player that feels like home, which is entirely yours._
 ---
 
 [//]: <will remove most of these later>
+
 ## 📦 Features
 
-| Feature                          | Priority       |
-| -------------------------------- | -------------- |
-| Music player                     | ✅ **Done**    |
-| Database                         | ✅ **Done**    |
-| Folder scanner                   | ✅ **Done**    |
-| Metadata reader                  | ✅ **Done**    |
-| Miniplayer                       | ✅ **Done**    |
-| Proper Landscape UI              | 🔄 **Planned** |
-| Sync colors based on album cover | 🔄 **Planned** |
-| Wallpaper accent color           | ✅ **Done**    |
-| Better Headset support           | ✅ **Done**    |
-| Gapless playback                 | ✅ **Done**    |
-| Music notification               | ✅ **Done**    |
-| Sleep timer                      | ✅ **Done**    |
-| Lyrics screen, Load lyrics       | ✅ **Done**    |
-| Edit tag/ID3 in app              | ✅ **Done**    |
-| Playlist builder                 | ✅ **Done**    |
-| Settings                         | ✅ **Done**    |
+| Feature                          | Priority     |
+| -------------------------------- | ------------ |
+| Music player                     | ✅ **Done**  |
+| Database                         | ✅ **Done**  |
+| Folder scanner                   | ✅ **Done**  |
+| Metadata reader                  | ✅ **Done**  |
+| Miniplayer                       | ✅ **Done**  |
+| Proper Landscape UI              | 🟡 **Doing** |
+| Sync colors based on album cover | ✅ **Done**  |
+| Wallpaper accent color           | ✅ **Done**  |
+| Better Headset support           | ✅ **Done**  |
+| Gapless playback                 | ✅ **Done**  |
+| Music notification               | ✅ **Done**  |
+| Sleep timer                      | ✅ **Done**  |
+| Lyrics screen, Load lyrics       | ✅ **Done**  |
+| Edit tag/ID3 in app              | ✅ **Done**  |
+| Playlist builder                 | ✅ **Done**  |
+| Settings                         | ✅ **Done**  |
 
 ## 🎯 Extra Feature Roadmap
 
 [//]: <todo: need to make this an image>
+
 <div align="center">
 
-| Feature                                                 | Importance                        | Completion     |
-| ------------------------------------------------------- | --------------------------------- | -------------- |
-| Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important**                  | ✅ **Done**    |
-| Search and stream music                                 | 🔴 **Important**                  | ✅ **Done**    |
-| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important**                  | ✅ **Done**    |
-| Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important**                  | 🔄 **Planned** |
-| Tag cloud feature (In profile)                          | 🔴 **Important**                  | 🔄 **Planned** |
-| Custom logo and app name                                | 🟡 **High**                       | 🔄 **Planned** |
-| Music recommendations, offline version after            | 🟡 **High**                       | 🔄 **Planned** |
-| Tiktok-like scroll feed for offline music recs          | 🟡 **High**                       | 🔄 **Planned** |
-| Gapless playback                                        | 🟡 **High**                       | 🔄 **Planned** |
-| (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**                       | 🔄 **Planned** |
-| Music energy score of the day / Mainstream score        | 🟡 **High**                       | 🔄 **Planned** |
-| Control music from PC/web                               | 🟡 **High**                       | 🔄 **Planned** |
-| Artist fan image board                                  | 🟡 **High**                       | 🔄 **Planned** |
-| Automatic word for word lyrics (waveform predict)       | 🟡 **High**                       | 🔄 **Planned** |
-| Volume normalizing                                      | 🟡 **High**                       | 🔄 **Planned** |
-| Smart playlists                                         | 🟢 **Low**                        | 🔄 **Planned** |
-| Integration with Last.fm                                | 🟢 **Low**                        | 🔄 **Planned** |
-| View local most played artist/track                     | 🟢 **Low**                        | 🔄 **Planned** |
-| Sync data, songs and playlists                          | 🟢 **Low**                        | 🔄 **Planned** |
-| Automatic music recommender (Bored detector)            | 🟢 **Low**                        | 🔄 **Planned** |
-| Automatic sleep timer                                   | 🟢 **Low**                        | 🔄 **Planned** |
-| Floating lyrics                                         | 🟢 **Low**                        | 🔄 **Planned** |
-| Soundcloud-like comments                                | 🟢 **Low**                        | 🔄 **Planned** |
-| Copy music link; even when offline.                     | 🟢 **Low**                        | 🔄 **Planned** |
-| Squiggly line in notification (if possible)             | 🟢 **Low**                        | 🔄 **Planned** |
-| Show last.fm stats in For You                           | 🟢 **Low**                        | 🔄 **Planned** |
-| Discord Rich Presence (Battery consuming)               | 🟢 **Low** ⁉ **Success-rate low** | 🔄 **Planned** |
-| Airbuds™ (app) support (Challenging)                    | ⁉ **Scrap?**                      | Deciding       |
-| In-app equalizer                                        | ⁉ **Scrap?**                      | Deciding       |
-| Plugins                                                 | ⁉ **Scrap?**                      | Deciding       |
-| Modify animation curves per element (Advanced)          | ⁉ **Scrap?**                      | Deciding       |
-| Directly output to DAC                                  | ⁉ **Scrap?**                      | Deciding       |
+| Feature                                                 | Importance       | Completion      |
+| ------------------------------------------------------- | ---------------- | --------------- |
+| Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**     |
+| Search and stream music                                 | 🔴 **Important** | ✅ **Done**     |
+| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**     |
+| Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**  |
+| Tag cloud feature (In profile)                          | 🔴 **Important** | 🔄 **Planned**  |
+| Custom logo and app name                                | 🟡 **High**      | 🔄 **Planned**  |
+| Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**  |
+| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🔄 **Planned**  |
+| Gapless playback                                        | 🟡 **High**      | 🔄 **Planned**  |
+| (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
+| Music energy score of the day / Mainstream score        | 🟡 **High**      | 🔄 **Planned**  |
+| Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
+| Artist fan image board                                  | 🟡 **High**      | 🔄 **Planned**  |
+| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Planned**  |
+| Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
+| Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
+| Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |
+| Integration with Last.fm                                | 🟢 **Low**       | 🔄 **Planned**  |
+| View local most played artist/track                     | 🟢 **Low**       | 🔄 **Planned**  |
+| Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**  |
+| Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**  |
+| Automatic sleep timer                                   | 🟢 **Low**       | 🟡 **Almost**   |
+| Floating lyrics                                         | 🟢 **Low**       | ✅ **Done**     |
+| Comments                                                | 🟢 **Low**       | ✅ **Done**     |
+| Copy music link; even when offline.                     | 🟢 **Low**       | 🔄 **Planned**  |
+| Squiggly line in notification                           | 🟢 **Low**       | 🔄 **Planned**  |
+| Airbuds™ (app) support (Challenging)                    | 🟢 **Low**       | 🔄 **Planned**  |
+| In-app equalizer                                        | 🟢 **Low**       | 🔄 **Planned**  |
+| Directly output to DAC                                  | 🟢 **Low**       | 🔄 **Planned**  |
+| Discord Rich Presence (Battery consuming)               | 🟢 **Lowest**    | 🔄 **Deciding** |
 
 ## </div>
 
@@ -102,8 +103,8 @@ Extremely heavy credits to the following people, as I've referenced their work a
 
 [Pano Scrobbler](https://github.com/kawaiiDango/pano-scrobbler), we have used their theming of the user modal and lightly took inspiration from their layout
 
-
 > If you do not feel comfortable with the fact that your project has been referenced in this project, please contact me or create an issue. I do not mean any harm and do not endorse any misuse of your work. Inami is an entirely free and open source project, and I do not plan to make any money from it. I am not associated with any of the projects referenced in this project.
+
 </div>
 
 ---
