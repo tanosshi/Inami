@@ -31,10 +31,14 @@ import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -55,6 +59,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
 
     private val _lastSourceReport = MutableStateFlow<LyricsSourceReport?>(null)
     override val lastSourceReport: StateFlow<LyricsSourceReport?> = _lastSourceReport.asStateFlow()
+
+    /** Fire-and-forget scope for background auto-saved translations; survives caller cancellation. */
+    private val autoSaveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
 
     override fun observeLyrics(songId: Long): Flow<Lyrics> =
         combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
@@ -176,6 +183,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     parsedLocal is Lyrics.Instrumental
                 ) {
                     publishReport(songId, localAttempts(localLyrics), chosen = localSourceLabel(localLyrics))
+                    maybeAutoSaveTranslation(songId, title, artist, settings)
                     return@runCatching parsedLocal
                 }
             }
@@ -189,6 +197,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     localAttempts(localLyrics) + LyricsSourceAttempt(SOURCE_CACHE, matched = true, accuracyPercent = 100),
                     chosen = SOURCE_CACHE,
                 )
+                maybeAutoSaveTranslation(songId, title, artist, settings)
                 return@runCatching parsedCached
             }
             val unsyncedFallback = local ?: cached
@@ -228,6 +237,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     songId, existing, title, artist, album, selectedRaw,
                     selectedOrigin, online?.normalTrackDurationMs,
                 )
+                maybeAutoSaveTranslation(songId, title, artist, settings)
             }
             LrcParser.parse(selectedRaw)
         }.fold(
@@ -315,6 +325,26 @@ internal class LyricsRepositoryImpl @Inject constructor(
             translationProvider = if (lyricsChanged) null else (current ?: existing)?.translationProvider,
         )
         dao.upsert(merged)
+    }
+
+    /**
+     * "Auto save translations": translate freshly loaded lyrics in the background so the cache
+     * is warm before the user ever opens them. [translate] already short-circuits on a cached
+     * hit for the current target language, so this never repeats provider requests.
+     */
+    private fun maybeAutoSaveTranslation(songId: Long, title: String, artist: String, settings: AppSettings) {
+        if (!settings.autoSaveTranslations) return
+        val providers = effectiveTranslationProviders(
+            settings.translationProviderOrder,
+            settings.translationProvidersEnabled,
+        )
+        if (providers.isEmpty()) return
+        autoSaveScope.launch {
+            val target = resolveTargetLanguage(settings.translationTargetLanguage, deviceLanguageCode(context))
+            val entity = dao.get(songId)
+            if (entity?.translatedLang == target && !entity.translatedLyrics.isNullOrBlank()) return@launch
+            translate(songId, title, artist)
+        }
     }
 
     private fun publishReport(songId: Long, attempts: List<LyricsSourceAttempt>, chosen: String?) {

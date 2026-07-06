@@ -157,6 +157,7 @@ import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.TranslationProvider
 import androidx.compose.foundation.horizontalScroll
 import com.tanos.inami.model.ProfileUiState
@@ -187,6 +188,7 @@ fun SettingsRoute(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
+    onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
@@ -398,6 +400,13 @@ fun SettingsRoute(
             onTranslationOrderChange = viewModel::setTranslationProviderOrder,
             onTranslationTargetLanguageChange = viewModel::setTranslationTargetLanguage,
             onAutoTranslateLyricsChange = viewModel::setAutoTranslateLyrics,
+            onAutoSaveTranslationsChange = viewModel::setAutoSaveTranslations,
+            onPlayerSwipeModeChange = viewModel::setPlayerSwipeMode,
+            onHideDuplicatesChange = viewModel::setHideDuplicatesEnabled,
+            onSaveAllTranslations = {
+                viewModel.startBatchTranslation()
+                onOpenTranslationProgress()
+            },
             onShowTranslateIconChange = viewModel::setShowTranslateIconOnLyrics,
             onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
             onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
@@ -980,6 +989,10 @@ fun SettingsScreen(
     onTranslationOrderChange: (List<TranslationProvider>) -> Unit = {},
     onTranslationTargetLanguageChange: (String) -> Unit = {},
     onAutoTranslateLyricsChange: (Boolean) -> Unit = {},
+    onAutoSaveTranslationsChange: (Boolean) -> Unit = {},
+    onPlayerSwipeModeChange: (PlayerSwipeMode) -> Unit = {},
+    onHideDuplicatesChange: (Boolean) -> Unit = {},
+    onSaveAllTranslations: () -> Unit = {},
     onShowTranslateIconChange: (Boolean) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
     onPlayerTopShowBackChange: (Boolean) -> Unit = {},
@@ -1354,6 +1367,19 @@ fun SettingsScreen(
                     }
                 }
             }
+            Column(Modifier.fillMaxWidth()) {
+                Text("Swipe to change song", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Where a left or right swipe skips to the next or previous song.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                PlayerSwipeModeSelector(
+                    selected = settings.playerSwipeMode,
+                    onSelect = onPlayerSwipeModeChange,
+                )
+            }
         }
 
         settingsSection("Library") {
@@ -1377,6 +1403,12 @@ fun SettingsScreen(
                 subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
                 checked = settings.autoEnrichEnabled,
                 onCheckedChange = onAutoEnrichChange,
+            )
+            SwitchRow(
+                title = "Remove duplicates",
+                subtitle = "Automatically hide duplicate copies of songs, keeping the best version.",
+                checked = settings.hideDuplicatesEnabled,
+                onCheckedChange = onHideDuplicatesChange,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1487,6 +1519,8 @@ fun SettingsScreen(
                 onOrderChange = onTranslationOrderChange,
                 onTargetLanguageChange = onTranslationTargetLanguageChange,
                 onAutoTranslateChange = onAutoTranslateLyricsChange,
+                onAutoSaveChange = onAutoSaveTranslationsChange,
+                onSaveAll = onSaveAllTranslations,
                 onShowIconChange = onShowTranslateIconChange,
             )
         }
@@ -2055,6 +2089,30 @@ internal fun SwitchRow(
             },
             enabled = enabled
         )
+    }
+}
+
+@Composable
+private fun PlayerSwipeModeSelector(
+    selected: PlayerSwipeMode,
+    onSelect: (PlayerSwipeMode) -> Unit,
+) {
+    val entries = listOf(PlayerSwipeMode.ARTWORK, PlayerSwipeMode.FULL_PAGE)
+    Column(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        entries.forEachIndexed { index, mode ->
+            SegmentRow(
+                shape = segmentShape(index, entries.lastIndex),
+                isSelected = mode == selected,
+                onClick = { onSelect(mode) },
+                label = when (mode) {
+                    PlayerSwipeMode.ARTWORK -> "Album art & lyrics — swipe on the cover area"
+                    PlayerSwipeMode.FULL_PAGE -> "Whole page — swipe anywhere on the player"
+                },
+            )
+        }
     }
 }
 

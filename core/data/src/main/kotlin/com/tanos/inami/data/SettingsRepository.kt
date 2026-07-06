@@ -23,6 +23,7 @@ import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
@@ -109,6 +110,12 @@ interface SettingsRepository {
     suspend fun setTranslationTargetLanguage(code: String)
 
     suspend fun setAutoTranslateLyrics(enabled: Boolean)
+
+    suspend fun setAutoSaveTranslations(enabled: Boolean)
+
+    suspend fun setPlayerSwipeMode(mode: PlayerSwipeMode)
+
+    suspend fun setHideDuplicatesEnabled(enabled: Boolean)
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setLyricsLook(look: LyricsLook)

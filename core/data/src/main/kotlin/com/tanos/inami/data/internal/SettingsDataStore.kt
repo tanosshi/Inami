@@ -31,6 +31,7 @@ import com.tanos.inami.model.repairedTranslationOrder
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
@@ -63,6 +64,9 @@ internal class SettingsDataStore(
     /** Version of the one-shot local metadata backfill already completed (0 = never ran). */
     val metadataBackfillVersion: Flow<Int> =
         dataStore.data.map { it[Keys.METADATA_BACKFILL_VERSION] ?: 0 }
+
+    val hideDuplicatesEnabled: Flow<Boolean> =
+        dataStore.data.map { it[Keys.HIDE_DUPLICATES] ?: true }
 
     val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
@@ -176,6 +180,9 @@ internal class SettingsDataStore(
         }
         fun setTranslationTargetLanguage(code: String) { prefs[Keys.TRANSLATION_TARGET_LANGUAGE] = code }
         fun setAutoTranslateLyrics(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_LYRICS] = enabled }
+        fun setAutoSaveTranslations(enabled: Boolean) { prefs[Keys.AUTO_SAVE_TRANSLATIONS] = enabled }
+        fun setHideDuplicatesEnabled(enabled: Boolean) { prefs[Keys.HIDE_DUPLICATES] = enabled }
+        fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
         fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
@@ -326,6 +333,9 @@ internal class SettingsDataStore(
         val TRANSLATION_PROVIDER_ORDER = stringPreferencesKey("translation_provider_order")
         val TRANSLATION_TARGET_LANGUAGE = stringPreferencesKey("translation_target_language")
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
+        val AUTO_SAVE_TRANSLATIONS = booleanPreferencesKey("auto_save_translations")
+        val HIDE_DUPLICATES = booleanPreferencesKey("hide_duplicates")
+        val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
@@ -513,6 +523,9 @@ internal class SettingsDataStore(
             translationTargetLanguage = this[Keys.TRANSLATION_TARGET_LANGUAGE]
                 ?: defaults.translationTargetLanguage,
             autoTranslateLyrics = this[Keys.AUTO_TRANSLATE_LYRICS] ?: defaults.autoTranslateLyrics,
+            autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
+            hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
+            playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
                 ?: defaults.showTranslateIconOnLyrics,
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),

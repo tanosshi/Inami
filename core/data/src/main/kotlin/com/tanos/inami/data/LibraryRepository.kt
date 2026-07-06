@@ -32,6 +32,12 @@ interface LibraryRepository {
 
     fun startWatchingForChanges()
 
+    /** Runs the duplicate-hiding pass immediately; returns the number of songs hidden. */
+    suspend fun removeDuplicatesNow(): Int
+
+    /** Un-hides all duplicate-hidden songs (used when the setting is turned off). */
+    suspend fun unhideDuplicates()
+
     suspend fun debugCorruptHalfLibrary(): Int
 
     suspend fun debugClearLibrary()

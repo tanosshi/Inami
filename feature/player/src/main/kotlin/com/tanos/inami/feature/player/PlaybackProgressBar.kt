@@ -110,6 +110,8 @@ fun PlaybackProgressBar(
                         onProgressChange(lastDragFraction)
                     },
                     onHorizontalDrag = { change, _ ->
+                        // Consume so page-level swipe containers never steal the scrub.
+                        change.consume()
                         lastDragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
                         interactionFraction = lastDragFraction
                         onProgressChange(lastDragFraction)

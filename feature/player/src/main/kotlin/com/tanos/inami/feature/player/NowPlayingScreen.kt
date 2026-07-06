@@ -97,6 +97,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
+import com.tanos.inami.designsystem.component.SongSwipeContainer
+import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
@@ -109,7 +111,10 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.visualNextSong
+import com.tanos.inami.model.visualPreviousSong
 import kotlinx.coroutines.delay
 
 @Composable
@@ -121,6 +126,7 @@ fun NowPlayingRoute(
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
+    playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -137,6 +143,7 @@ fun NowPlayingRoute(
         progressBarStyle = progressBarStyle,
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
+        playerSwipeMode = playerSwipeMode,
         onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
         onSkipNext = { haptic.raindropSplashClean(); viewModel.skipToNext() },
         onSkipPrevious = { haptic.raindropSplashClean(); viewModel.skipToPrevious() },
@@ -202,6 +209,7 @@ fun NowPlayingScreen(
     repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
+    playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -373,17 +381,46 @@ fun NowPlayingScreen(
                 return@Scaffold
             }
 
+            val swipeNext = state.playback.visualNextSong()
+            val swipePrevious = state.playback.visualPreviousSong()
+            val swipeWrap: @Composable (Boolean, Modifier, @Composable () -> Unit) -> Unit =
+                { active, wrapModifier, inner ->
+                    if (active) {
+                        SongSwipeContainer(
+                            nextSong = swipeNext,
+                            previousSong = swipePrevious,
+                            currentSongId = song.id,
+                            onCommit = { direction ->
+                                if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
+                            },
+                            modifier = wrapModifier,
+                            previewContent = { preview -> FullPlayerSwipePreview(preview) },
+                        ) { inner() }
+                    } else {
+                        Box(wrapModifier) { inner() }
+                    }
+                }
+
             if (landscape) {
+                swipeWrap(
+                    playerSwipeMode == PlayerSwipeMode.FULL_PAGE,
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
                         .padding(horizontal = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    swipeWrap(
+                        playerSwipeMode == PlayerSwipeMode.ARTWORK,
+                        Modifier.weight(1f).fillMaxHeight(),
+                    ) {
                     AnimatedContent(
                         targetState = showLyrics,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        modifier = Modifier.fillMaxSize(),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "landscapeArt",
                     ) { lyricsVisible ->
@@ -406,6 +443,7 @@ fun NowPlayingScreen(
                                 )
                             }
                         }
+                    }
                     }
                     Spacer(Modifier.width(24.dp))
                     Column(
@@ -476,19 +514,29 @@ fun NowPlayingScreen(
                         )
                     }
                 }
+                }
                 return@Scaffold
             }
 
+            swipeWrap(
+                playerSwipeMode == PlayerSwipeMode.FULL_PAGE,
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                swipeWrap(
+                    playerSwipeMode == PlayerSwipeMode.ARTWORK,
+                    Modifier.fillMaxWidth().weight(1f),
+                ) {
                 AnimatedContent(
                     targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "bottomPrefLyrics",
                 ) { lyricsVisible ->
@@ -521,6 +569,7 @@ fun NowPlayingScreen(
                             )
                         }
                     }
+                }
                 }
 
                 Box(
@@ -666,6 +715,7 @@ fun NowPlayingScreen(
                     Spacer(Modifier.height(88.dp))
                 }
             }
+            }
 
             if (lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
                 FullscreenLyrics(
@@ -691,6 +741,42 @@ fun NowPlayingScreen(
                 )
             }
         }
+    }
+}
+
+/** Incoming song shown while swiping the full player: big centered artwork + track info. */
+@Composable
+private fun FullPlayerSwipePreview(song: Song) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        ArtworkImage(
+            model = song.artworkUri,
+            contentDescription = "Album art for ${song.title}",
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(0.8f)
+                .aspectRatio(1f),
+            shape = RoundedCornerShape(24.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

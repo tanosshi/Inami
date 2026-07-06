@@ -22,6 +22,7 @@ fun MiniPlayer(
         state = uiState.playback,
         onPlayPause = viewModel::playPause,
         onSkipNext = viewModel::skipToNext,
+        onSkipPrevious = viewModel::skipToPrevious,
         onExpand = onExpand,
         modifier = modifier
     )
@@ -34,11 +35,13 @@ fun MiniPlayerContent(
     onSkipNext: () -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipPrevious: () -> Unit = {},
 ) {
     MiniPlayerBar(
         state = state,
         onPlayPause = onPlayPause,
         onSkipNext = onSkipNext,
+        onSkipPrevious = onSkipPrevious,
         onClick = onExpand,
         modifier = modifier,
     )

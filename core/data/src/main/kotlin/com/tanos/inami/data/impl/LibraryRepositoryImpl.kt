@@ -189,6 +189,10 @@ internal class LibraryRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun removeDuplicatesNow(): Int = indexer.hideDuplicates()
+
+    override suspend fun unhideDuplicates() = indexer.unhideDuplicates()
+
     override fun startWatchingForChanges() {
         if (!observingMediaStore.compareAndSet(false, true)) return
         context.contentResolver.registerContentObserver(

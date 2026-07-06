@@ -102,6 +102,18 @@ interface MetadataCacheDao {
 
     @Query(
         """
+        SELECT s.id AS songId, s.title AS title, s.artist AS artist,
+               m.translatedLang AS translatedLang,
+               (m.translatedLyrics IS NOT NULL AND trim(m.translatedLyrics) != '') AS hasTranslation
+        FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
+        """,
+    )
+    suspend fun songsNeedingTranslation(): List<TranslationCandidateRow>
+
+    @Query(
+        """
         SELECT s.mediaUri AS mediaUri, m.*
         FROM metadata_cache m
         INNER JOIN songs s ON s.id = m.songId
@@ -149,6 +161,14 @@ data class CachedLyricsExportRow(
     val mediaUri: String,
     val displayName: String,
     val lyrics: String,
+)
+
+data class TranslationCandidateRow(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val translatedLang: String?,
+    val hasTranslation: Boolean,
 )
 
 data class CachedGenresRow(

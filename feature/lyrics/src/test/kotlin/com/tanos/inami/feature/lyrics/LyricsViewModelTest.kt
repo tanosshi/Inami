@@ -291,6 +291,10 @@ class LyricsViewModelTest {
         ) = Unit
         override suspend fun setTranslationTargetLanguage(code: String) = Unit
         override suspend fun setAutoTranslateLyrics(enabled: Boolean) = Unit
+        override suspend fun setAutoSaveTranslations(enabled: Boolean) = Unit
+        override suspend fun setExpressiveVibrationsEnabled(enabled: Boolean) = Unit
+        override suspend fun setPlayerSwipeMode(mode: com.tanos.inami.model.PlayerSwipeMode) = Unit
+        override suspend fun setHideDuplicatesEnabled(enabled: Boolean) = Unit
         override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) = Unit
     }
 }
