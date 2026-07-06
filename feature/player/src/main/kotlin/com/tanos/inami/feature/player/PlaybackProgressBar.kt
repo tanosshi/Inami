@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.playback.analysis.placeholderWaveform
 import com.tanos.inami.model.ProgressBarStyle
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -54,6 +55,7 @@ fun PlaybackProgressBar(
     canvasHeight: Dp = 36.dp,
     roundedTrackWidth: Dp = 7.dp,
     roundedThumbRadius: Dp = 7.dp,
+    waveform: FloatArray? = null,
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
@@ -243,6 +245,36 @@ fun PlaybackProgressBar(
                     topLeft = Offset(activeX - markerWidth / 2f, centerY - 20.dp.toPx()),
                     size = Size(markerWidth, 40.dp.toPx()),
                     cornerRadius = CornerRadius(markerWidth / 2f),
+                )
+            }
+            ProgressBarStyle.WAVEFORM -> {
+                // Real per-song envelope; the deterministic placeholder shows while it computes
+                // (softened so "still loading" reads visually different from a finished bar).
+                val amps = waveform ?: placeholderWaveform()
+                val computing = waveform == null
+                val slot = size.width / amps.size
+                val barWidth = slot / 1.6f
+                val maxHalf = size.height / 2f - 2.dp.toPx()
+                amps.forEachIndexed { index, amp ->
+                    val centerX = slot * index + slot / 2f
+                    val halfHeight = amp.coerceAtLeast(0.08f) * maxHalf
+                    val played = centerX <= activeX
+                    drawRoundRect(
+                        color = when {
+                            played -> activeColor
+                            computing -> inactiveColor.copy(alpha = inactiveColor.alpha * 0.6f)
+                            else -> inactiveColor
+                        },
+                        topLeft = Offset(centerX - barWidth / 2f, centerY - halfHeight),
+                        size = Size(barWidth, halfHeight * 2f),
+                        cornerRadius = CornerRadius(barWidth / 2f),
+                    )
+                }
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(activeX - 1.5.dp.toPx(), centerY - maxHalf),
+                    size = Size(3.dp.toPx(), maxHalf * 2f),
+                    cornerRadius = CornerRadius(1.5.dp.toPx()),
                 )
             }
         }

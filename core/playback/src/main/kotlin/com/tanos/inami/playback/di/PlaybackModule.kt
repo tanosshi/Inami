@@ -4,6 +4,8 @@ import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.playback.PlayerControllerImpl
+import com.tanos.inami.playback.analysis.WaveformRepository
+import com.tanos.inami.playback.analysis.WaveformRepositoryImpl
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerControllerImpl
 import dagger.Binds
@@ -27,6 +29,10 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindSleepTimerController(impl: SleepTimerControllerImpl): SleepTimerController
+
+    @Binds
+    @Singleton
+    abstract fun bindWaveformRepository(impl: WaveformRepositoryImpl): WaveformRepository
 }
 
 @Module

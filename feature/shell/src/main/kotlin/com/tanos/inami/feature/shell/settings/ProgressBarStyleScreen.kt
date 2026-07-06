@@ -119,6 +119,7 @@ private fun ProgressBarStyleScreen(
                         style = style,
                         activeColor = MaterialTheme.colorScheme.primary,
                         inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f),
+                        waveform = if (style == ProgressBarStyle.WAVEFORM) DemoWaveform else null,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -135,4 +136,12 @@ private fun ProgressBarStyle.displayName(): String = when (this) {
     ProgressBarStyle.DOTS -> "Dots"
     ProgressBarStyle.CAPSULE -> "Thick capsule"
     ProgressBarStyle.SPLIT_MARKER -> "Split marker"
+    ProgressBarStyle.WAVEFORM -> "Waveform"
+}
+
+/** Static demo envelope so the picker shows a realistic waveform without decoding anything. */
+private val DemoWaveform: FloatArray = FloatArray(96) { index ->
+    val base = 0.35f + 0.45f * kotlin.math.abs(kotlin.math.sin(index * 0.23f))
+    val accent = if (index % 16 < 3) 0.2f else 0f
+    (base + accent).coerceIn(0.1f, 1f)
 }

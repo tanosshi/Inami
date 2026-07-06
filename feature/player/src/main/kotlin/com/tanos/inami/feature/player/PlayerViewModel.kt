@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
@@ -14,8 +15,12 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
+import com.tanos.inami.playback.analysis.WaveformRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,6 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
@@ -33,10 +39,26 @@ class PlayerViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
     private val soulseekController: SoulseekDownloadController,
+    private val waveformRepository: WaveformRepository,
 ) : ViewModel() {
 
     private val _findingDownloadSources = MutableStateFlow(false)
     val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
+
+    /** Amplitude envelope for the WAVEFORM seekbar; computed only while that style is active. */
+    val waveform: StateFlow<FloatArray?> =
+        combine(
+            playerController.state.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id },
+            settingsRepository.observeSettings().map { it.progressBarStyle }.distinctUntilChanged(),
+        ) { song, style -> song to style }
+            .flatMapLatest { (song, style) ->
+                if (style == ProgressBarStyle.WAVEFORM && song != null) {
+                    waveformRepository.waveformFor(song)
+                } else {
+                    flowOf(null)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val uiState: StateFlow<PlayerUiState> =
         combine(

@@ -131,6 +131,7 @@ fun NowPlayingRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
+    val waveform by viewModel.waveform.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
 
@@ -144,6 +145,7 @@ fun NowPlayingRoute(
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         playerSwipeMode = playerSwipeMode,
+        waveform = waveform,
         onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
         onSkipNext = { haptic.raindropSplashClean(); viewModel.skipToNext() },
         onSkipPrevious = { haptic.raindropSplashClean(); viewModel.skipToPrevious() },
@@ -210,6 +212,7 @@ fun NowPlayingScreen(
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
+    waveform: FloatArray? = null,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -483,6 +486,7 @@ fun NowPlayingScreen(
                             onSeekFraction = onSeekFraction,
                             style = progressBarStyle,
                             fluid = fluidProgressEnabled,
+                            waveform = waveform,
                         )
                         Spacer(Modifier.height(8.dp))
                         TransportControls(
@@ -665,6 +669,7 @@ fun NowPlayingScreen(
                     onSeekFraction = onSeekFraction,
                     style = progressBarStyle,
                     fluid = fluidProgressEnabled,
+                    waveform = waveform,
                 )
 
                 Spacer(Modifier.size(8.dp))
@@ -899,6 +904,7 @@ private fun SeekBar(
     style: ProgressBarStyle,
     fluid: Boolean,
     modifier: Modifier = Modifier,
+    waveform: FloatArray? = null,
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     val sliderValue = scrubFraction ?: progressFraction
@@ -911,6 +917,7 @@ private fun SeekBar(
     Column(modifier = modifier.fillMaxWidth()) {
         PlaybackProgressBar(
             progress = sliderValue,
+            waveform = waveform,
             onProgressChange = { scrubFraction = it },
             onProgressChangeFinished = {
                 onSeekFraction(it)
