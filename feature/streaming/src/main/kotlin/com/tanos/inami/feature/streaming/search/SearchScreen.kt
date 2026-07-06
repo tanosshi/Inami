@@ -196,7 +196,7 @@ private fun SearchScaffoldContent(
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search artists and tracks") },
+            placeholder = { Text("Search — try artist:, album:, year:") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {

@@ -4,6 +4,9 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.internal.SearchField
+import com.tanos.inami.data.internal.matchesSearchField
+import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
@@ -126,10 +129,29 @@ internal class MusicRepositoryImpl @Inject constructor(
             .flowOn(defaultDispatcher)
 
     override fun search(query: String): Flow<List<Song>> {
-        val queryTerms = query.searchTerms()
-        if (queryTerms.isEmpty()) return flowOf(emptyList())
+        val parsed = parseSearchQuery(query)
+        val queryTerms = parsed.text.searchTerms()
+        if (queryTerms.isEmpty() && !parsed.hasFilters) return flowOf(emptyList())
         return allSongs.map { rows ->
-            rows.filter { it.matches(queryTerms) }.map { it.toSong() }
+            // Genres live in a join table — fetched once per search, only when filtered on.
+            val genresBySong = if (SearchField.GENRE in parsed.filters) {
+                genreDao.allSongGenres().groupBy({ it.songId }, { it.name })
+            } else {
+                emptyMap()
+            }
+            rows.filter { row ->
+                parsed.filters.all { (field, value) ->
+                    matchesSearchField(
+                        field = field,
+                        value = value,
+                        title = row.title,
+                        artist = row.artist,
+                        album = row.album,
+                        year = row.year,
+                        genres = genresBySong[row.id].orEmpty(),
+                    )
+                } && (queryTerms.isEmpty() || row.matches(queryTerms))
+            }.map { it.toSong() }
         }.flowOn(defaultDispatcher)
     }
 

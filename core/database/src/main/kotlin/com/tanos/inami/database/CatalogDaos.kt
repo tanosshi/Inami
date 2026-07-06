@@ -127,6 +127,14 @@ interface GenreDao {
     @Query("DELETE FROM song_genres WHERE songId = :songId")
     suspend fun clearLinksForSong(songId: Long)
 
+    @Query(
+        """
+        SELECT sg.songId AS songId, g.name AS name
+        FROM song_genres sg JOIN genres g ON g.id = sg.genreId
+        """,
+    )
+    suspend fun allSongGenres(): List<SongGenreNameRow>
+
     @Transaction
     suspend fun tag(songId: Long, name: String): Long {
         val normalizedName = name.trim()
@@ -178,4 +186,9 @@ data class GenreWithCountRow(
     val id: Long,
     val name: String,
     val trackCount: Int,
+)
+
+data class SongGenreNameRow(
+    val songId: Long,
+    val name: String,
 )
