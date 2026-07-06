@@ -86,6 +86,7 @@ import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.ResolveProgress
+import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
@@ -328,6 +329,7 @@ fun InamiShell(
                 repeatPosition = settings.playerRepeatPosition,
                 commentsPosition = settings.playerCommentsPosition,
                 artworkTapShowsLyrics = settings.playerArtworkTapShowsLyrics,
+                playerSwipeMode = settings.playerSwipeMode,
                 alwaysShowLyrics = settings.playerAlwaysShowLyrics,
                 centerTrackInfo = settings.playerCenterTrackInfo,
                 playButtonCornerRadiusDp = settings.playerPlayButtonCornerRadiusDp,
@@ -481,6 +483,10 @@ fun InamiShell(
                     showSettings = false
                     haptic.screenTransition()
                     backStack.add(EnrichmentProgress)
+                },
+                onOpenTranslationProgress = {
+                    showSettings = false
+                    backStack.add(TranslationProgress)
                 },
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
@@ -712,16 +718,21 @@ private fun ShellMiniPlayer(
             state = state,
             onPlayPause = viewModel::playPause,
             onSkipNext = viewModel::skipNext,
+            onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
         )
         UiPreset.SPOTIFY -> SpotifyMiniPlayer(
             state = state,
             onPlayPause = viewModel::playPause,
+            onSkipNext = viewModel::skipNext,
+            onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
         )
         UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
             state = state,
             onPlayPause = viewModel::playPause,
+            onSkipNext = viewModel::skipNext,
+            onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
         )
         UiPreset.SAMSUNG_MUSIC -> SamsungMiniPlayer(

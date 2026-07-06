@@ -19,6 +19,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
@@ -53,6 +54,7 @@ fun PlayerScreen(
     repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
+    playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -99,6 +101,7 @@ fun PlayerScreen(
         repeatPosition = repeatPosition,
         commentsPosition = commentsPosition,
         artworkTapShowsLyrics = artworkTapShowsLyrics,
+        playerSwipeMode = playerSwipeMode,
         alwaysShowLyrics = alwaysShowLyrics,
         centerTrackInfo = centerTrackInfo,
         playButtonCornerRadiusDp = playButtonCornerRadiusDp,
@@ -184,6 +187,7 @@ internal fun PlayerScreenContent(
     repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
+    playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -233,6 +237,7 @@ internal fun PlayerScreenContent(
         repeatPosition = repeatPosition,
         commentsPosition = commentsPosition,
         artworkTapShowsLyrics = artworkTapShowsLyrics,
+        playerSwipeMode = playerSwipeMode,
         alwaysShowLyrics = alwaysShowLyrics,
         centerTrackInfo = centerTrackInfo,
         playButtonCornerRadiusDp = playButtonCornerRadiusDp,

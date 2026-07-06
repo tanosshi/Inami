@@ -57,4 +57,6 @@ data class SongEntity(
     val dateDeletedSec: Long? = null,
     /** Source temporarily inaccessible (e.g. media permission revoked) — NOT recycle-bin state. */
     val isUnavailable: Boolean = false,
+    /** Set when this row was hidden as a duplicate of the referenced song (never in the bin). */
+    val duplicateOfId: Long? = null,
 )

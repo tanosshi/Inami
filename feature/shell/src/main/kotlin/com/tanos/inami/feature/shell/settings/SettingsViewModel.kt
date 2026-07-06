@@ -12,6 +12,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.BackupCatalog
@@ -42,6 +43,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
@@ -78,6 +80,7 @@ class SettingsViewModel @Inject constructor(
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
     private val soulseekDownloadController: SoulseekDownloadController,
+    private val translationBatchController: TranslationBatchController,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -784,6 +787,22 @@ class SettingsViewModel @Inject constructor(
 
     fun setAutoTranslateLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoTranslateLyrics(enabled) }
+
+    fun setAutoSaveTranslations(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAutoSaveTranslations(enabled) }
+
+    fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
+        launchUpdate { settingsRepository.setPlayerSwipeMode(mode) }
+
+    /** Toggle ON hides duplicates right away; OFF restores everything the pass hid. */
+    fun setHideDuplicatesEnabled(enabled: Boolean) =
+        launchUpdate {
+            settingsRepository.setHideDuplicatesEnabled(enabled)
+            if (enabled) libraryRepository.removeDuplicatesNow() else libraryRepository.unhideDuplicates()
+        }
+
+    /** Kicks off the "save all song translations now" batch worker. */
+    fun startBatchTranslation() = translationBatchController.start(context)
 
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowTranslateIconOnLyrics(enabled) }

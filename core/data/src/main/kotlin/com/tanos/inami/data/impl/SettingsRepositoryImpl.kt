@@ -25,6 +25,7 @@ import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
@@ -139,6 +140,15 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setAutoTranslateLyrics(enabled: Boolean) =
         store.edit { it.setAutoTranslateLyrics(enabled) }
+
+    override suspend fun setAutoSaveTranslations(enabled: Boolean) =
+        store.edit { it.setAutoSaveTranslations(enabled) }
+
+    override suspend fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
+        store.edit { it.setPlayerSwipeMode(mode) }
+
+    override suspend fun setHideDuplicatesEnabled(enabled: Boolean) =
+        store.edit { it.setHideDuplicatesEnabled(enabled) }
 
     override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         store.edit { it.setShowTranslateIconOnLyrics(enabled) }

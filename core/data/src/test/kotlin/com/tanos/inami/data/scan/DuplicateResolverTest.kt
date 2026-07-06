@@ -1,0 +1,138 @@
+package com.tanos.inami.data.scan
+
+import com.tanos.inami.database.SongEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DuplicateResolverTest {
+
+    private fun song(
+        id: Long,
+        title: String = "Song",
+        artist: String = "Artist",
+        durationMs: Long = 200_000L,
+        bitrate: Int? = 320_000,
+        year: Int? = null,
+        artworkUri: String? = null,
+        album: String = "",
+    ) = SongEntity(
+        id = id,
+        mediaUri = "content://media/$id",
+        isSafSourced = false,
+        displayName = "$title.mp3",
+        title = title,
+        artist = artist,
+        album = album,
+        durationMs = durationMs,
+        year = year,
+        mimeType = "audio/mpeg",
+        sizeBytes = 1L,
+        dateAddedSec = 0L,
+        dateModifiedSec = 0L,
+        bitrate = bitrate,
+        artworkUri = artworkUri,
+    )
+
+    @Test
+    fun `same title artist and duration collapse to one keeper`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, bitrate = 128_000), song(2, bitrate = 320_000)),
+        )
+        assertEquals(1, groups.size)
+        assertEquals(2L, groups.single().keeperId)
+        assertEquals(listOf(1L), groups.single().duplicateIds)
+    }
+
+    @Test
+    fun `duration margin is inclusive at 1000ms and exclusive past it`() {
+        val within = resolveDuplicates(
+            listOf(song(1, durationMs = 200_000), song(2, durationMs = 201_000)),
+        )
+        assertEquals(1, within.size)
+
+        val outside = resolveDuplicates(
+            listOf(song(1, durationMs = 200_000), song(2, durationMs = 201_001)),
+        )
+        assertTrue(outside.isEmpty())
+    }
+
+    @Test
+    fun `different artists never group`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, artist = "A"), song(2, artist = "B")),
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `title and artist match is case and whitespace insensitive`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, title = "Hello ", artist = "world"), song(2, title = "hello", artist = " World")),
+        )
+        assertEquals(1, groups.size)
+    }
+
+    @Test
+    fun `bitrate tie falls to the copy with more metadata`() {
+        val groups = resolveDuplicates(
+            listOf(
+                song(1, bitrate = 320_000),
+                song(2, bitrate = 320_000, year = 2020, artworkUri = "art", album = "Album"),
+            ),
+        )
+        assertEquals(2L, groups.single().keeperId)
+    }
+
+    @Test
+    fun `full tie falls to the highest id deterministically`() {
+        val groups = resolveDuplicates(listOf(song(1), song(2)))
+        assertEquals(2L, groups.single().keeperId)
+        // Order-independent.
+        val reversed = resolveDuplicates(listOf(song(2), song(1)))
+        assertEquals(2L, reversed.single().keeperId)
+    }
+
+    @Test
+    fun `null bitrate loses to any bitrate`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, bitrate = 96_000), song(2, bitrate = null)),
+        )
+        assertEquals(1L, groups.single().keeperId)
+    }
+
+    @Test
+    fun `three copies keep one and hide two`() {
+        val groups = resolveDuplicates(
+            listOf(
+                song(1, bitrate = 128_000, durationMs = 200_000),
+                song(2, bitrate = 320_000, durationMs = 200_500),
+                song(3, bitrate = 192_000, durationMs = 200_900),
+            ),
+        )
+        assertEquals(1, groups.size)
+        assertEquals(2L, groups.single().keeperId)
+        assertEquals(setOf(1L, 3L), groups.single().duplicateIds.toSet())
+    }
+
+    @Test
+    fun `distant durations split into separate clusters`() {
+        val groups = resolveDuplicates(
+            listOf(
+                song(1, durationMs = 100_000),
+                song(2, durationMs = 100_400),
+                song(3, durationMs = 250_000),
+                song(4, durationMs = 250_800),
+            ),
+        )
+        assertEquals(2, groups.size)
+    }
+
+    @Test
+    fun `unique songs produce no groups`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, title = "One"), song(2, title = "Two"), song(3, title = "Three")),
+        )
+        assertTrue(groups.isEmpty())
+    }
+}

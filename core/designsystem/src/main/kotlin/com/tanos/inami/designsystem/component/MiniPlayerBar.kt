@@ -34,6 +34,8 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.visualNextSong
+import com.tanos.inami.model.visualPreviousSong
 
 import com.tanos.inami.designsystem.LocalHapticController
 
@@ -44,6 +46,7 @@ fun MiniPlayerBar(
     onSkipNext: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipPrevious: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -63,27 +66,43 @@ fun MiniPlayerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ArtworkImage(
-                    model = song.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(5.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.miniPlayerSubtitle(song.artist),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                SongSwipeContainer(
+                    nextSong = state.visualNextSong(),
+                    previousSong = state.visualPreviousSong(),
+                    currentSongId = song.id,
+                    onCommit = { direction ->
+                        if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
+                    },
+                    modifier = Modifier.weight(1f),
+                    previewContent = { preview -> MiniSongSwipePreview(preview) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ArtworkImage(
+                            model = song.artworkUri,
+                            contentDescription = null,
+                            modifier = Modifier.size(52.dp),
+                            shape = RoundedCornerShape(5.dp),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = state.miniPlayerSubtitle(song.artist),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 IconButton(
                     onClick = { 

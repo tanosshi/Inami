@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +69,8 @@ internal fun TranslationSettingsSection(
     onOrderChange: (List<TranslationProvider>) -> Unit,
     onTargetLanguageChange: (String) -> Unit,
     onAutoTranslateChange: (Boolean) -> Unit,
+    onAutoSaveChange: (Boolean) -> Unit,
+    onSaveAll: () -> Unit,
     onShowIconChange: (Boolean) -> Unit,
 ) {
     var showMusixmatchDialog by remember { mutableStateOf(false) }
@@ -203,6 +206,29 @@ internal fun TranslationSettingsSection(
             onCheckedChange = onAutoTranslateChange,
             enabled = effective.isNotEmpty(),
         )
+        SwitchRow(
+            title = "Auto save translations",
+            subtitle = "Every song will be translated in the background.",
+            checked = settings.autoSaveTranslations,
+            onCheckedChange = onAutoSaveChange,
+            enabled = effective.isNotEmpty(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Translate every song with lyrics to your selected language. " +
+                        "Already saved translations are skipped.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(onClick = onSaveAll, enabled = effective.isNotEmpty()) { Text("Save all") }
+        }
         SwitchRow(
             title = "Show translate icon on lyrics",
             subtitle = "Show a translate button in the corner of the lyrics view.",

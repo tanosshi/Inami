@@ -225,6 +225,18 @@ internal class LibraryIndexer @Inject constructor(
      * One-shot pass over already-indexed rows that predate the bitrate/sampleRate/mimeType
      * columns or have no genre links yet. Silent: does not touch [scanState].
      */
+    /** Hides duplicate copies of songs, keeping the best one. Returns how many were hidden. */
+    suspend fun hideDuplicates(): Int = withContext(ioDispatcher) {
+        val groups = resolveDuplicates(songDao.getAllActive())
+        groups.forEach { group -> songDao.markDuplicates(group.duplicateIds, group.keeperId) }
+        groups.sumOf { it.duplicateIds.size }
+    }
+
+    /** Un-hides everything previously hidden as a duplicate. */
+    suspend fun unhideDuplicates() = withContext(ioDispatcher) {
+        songDao.clearAllDuplicates()
+    }
+
     suspend fun backfillMissingMetadata(): Int = withContext(ioDispatcher) {
         val stale = songDao.getActiveMissingTechMetadata()
         if (stale.isEmpty()) return@withContext 0

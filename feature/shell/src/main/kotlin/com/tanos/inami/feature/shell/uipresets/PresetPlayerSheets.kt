@@ -124,6 +124,9 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.MiniSongSwipePreview
+import com.tanos.inami.designsystem.component.SongSwipeContainer
+import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.LyricsUiState
@@ -140,6 +143,8 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.visualNextSong
+import com.tanos.inami.model.visualPreviousSong
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
@@ -404,6 +409,19 @@ fun SpotifyPlayerSheetContent(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                SongSwipeContainer(
+                    nextSong = state.playback.visualNextSong(),
+                    previousSong = state.playback.visualPreviousSong(),
+                    currentSongId = song?.id,
+                    onCommit = { direction ->
+                        if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
+                    },
+                    modifier = Modifier.weight(1f),
+                    previewContent = { preview ->
+                        MiniSongSwipePreview(preview, color = Color.Transparent)
+                    },
+                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                 ArtworkImage(
                     model = song?.artworkUri,
                     contentDescription = null,
@@ -427,6 +445,8 @@ fun SpotifyPlayerSheetContent(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                }
                 }
                 if (showLike) {
                     IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
@@ -831,12 +851,23 @@ fun YtmPlayerSheetContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(32.dp))
-                ArtworkImage(
-                    model = song?.artworkUri,
-                    contentDescription = null,
+                SongSwipeContainer(
+                    nextSong = state.playback.visualNextSong(),
+                    previousSong = state.playback.visualPreviousSong(),
+                    currentSongId = song?.id,
+                    onCommit = { direction ->
+                        if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
+                    },
                     modifier = Modifier.size(320.dp),
-                    shape = RoundedCornerShape(12.dp),
-                )
+                    previewContent = { preview -> PresetCoverSwipePreview(preview, RoundedCornerShape(12.dp)) },
+                ) {
+                    ArtworkImage(
+                        model = song?.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(320.dp),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
 
                 Spacer(Modifier.height(34.dp))
                 Text(
@@ -1514,15 +1545,26 @@ fun SamsungPlayerSheetContent(
 
         if (!lyricsExpanded) {
             Spacer(Modifier.height(coverTopOffset))
-            ArtworkImage(
-                model = song?.artworkUri,
-                contentDescription = null,
+            SongSwipeContainer(
+                nextSong = state.playback.visualNextSong(),
+                previousSong = state.playback.visualPreviousSong(),
+                currentSongId = song?.id,
+                onCommit = { direction ->
+                    if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
+                },
                 modifier = Modifier
                     .fillMaxWidth(coverFraction)
                     .widthIn(max = 380.dp)
                     .aspectRatio(1f),
-                shape = RoundedCornerShape(26.dp),
-            )
+                previewContent = { preview -> PresetCoverSwipePreview(preview, RoundedCornerShape(26.dp)) },
+            ) {
+                ArtworkImage(
+                    model = song?.artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(26.dp),
+                )
+            }
 
             Text(
                 text = song?.title ?: "Nothing is playing",
@@ -1698,6 +1740,17 @@ fun SamsungPlayerSheetContent(
         }
     }
 }
+}
+
+/** Incoming cover shown while swiping a preset player's artwork. */
+@Composable
+private fun PresetCoverSwipePreview(song: Song, shape: RoundedCornerShape) {
+    ArtworkImage(
+        model = song.artworkUri,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize(),
+        shape = shape,
+    )
 }
 
 @Composable

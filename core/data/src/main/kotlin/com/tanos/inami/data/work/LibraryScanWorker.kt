@@ -46,6 +46,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded()
+            hideDuplicatesIfEnabled()
             return@runCatching Result.success()
         }
 
@@ -65,12 +66,18 @@ internal class LibraryScanWorker @AssistedInject constructor(
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
         }
         runMetadataBackfillIfNeeded()
+        hideDuplicatesIfEnabled()
         Result.success()
     }.getOrElse {
         indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
         // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
         // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
         if (it is Exception) Result.retry() else Result.failure()
+    }
+
+    /** Re-hides duplicates after every scan — the indexer's REPLACE upserts resurrect hidden rows. */
+    private suspend fun hideDuplicatesIfEnabled() {
+        if (settingsStore.hideDuplicatesEnabled.first()) indexer.hideDuplicates()
     }
 
     /** One-shot per [CURRENT_METADATA_BACKFILL_VERSION]; version saved only after completion so it is retried if interrupted. */

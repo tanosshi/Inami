@@ -72,7 +72,10 @@ data class AppSettings(
     /** ISO-639-1 target language; empty = follow the device language. */
     val translationTargetLanguage: String = "",
     val autoTranslateLyrics: Boolean = false,
+    val autoSaveTranslations: Boolean = false,
     val showTranslateIconOnLyrics: Boolean = true,
+    val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
+    val hideDuplicatesEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
     val playerTopShowSleepTimer: Boolean = true,
@@ -250,6 +253,15 @@ enum class AppFont {
 }
 
 @Serializable
+/** Where a horizontal song-change swipe is recognized in the full player. */
+enum class PlayerSwipeMode {
+    /** Only the album art / lyrics pane reacts to the swipe. */
+    ARTWORK,
+
+    /** The whole player page reacts to the swipe. */
+    FULL_PAGE,
+}
+
 enum class ProgressBarStyle {
     ROUNDED,
     WAVY,

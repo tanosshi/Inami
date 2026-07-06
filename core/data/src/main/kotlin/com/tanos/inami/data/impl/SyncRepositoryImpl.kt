@@ -354,6 +354,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setTranslationProviderOrder(s.translationProviderOrder)
                 settingsRepository.setTranslationTargetLanguage(s.translationTargetLanguage)
                 settingsRepository.setAutoTranslateLyrics(s.autoTranslateLyrics)
+                settingsRepository.setAutoSaveTranslations(s.autoSaveTranslations)
                 settingsRepository.setShowTranslateIconOnLyrics(s.showTranslateIconOnLyrics)
             }
             BackupSettingsGroup.CUSTOM_PROVIDERS ->
@@ -421,7 +422,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "autoEnrichEnabled", "metadataEnricherOptions",
             "floatingLyricsEnabled", "lyricsSource",
             "translationProvidersEnabled", "translationProviderOrder",
-            "translationTargetLanguage", "autoTranslateLyrics", "showTranslateIconOnLyrics",
+            "translationTargetLanguage", "autoTranslateLyrics", "autoSaveTranslations", "showTranslateIconOnLyrics",
         )
         BackupSettingsGroup.CUSTOM_PROVIDERS -> setOf("customMetadataProviders")
         BackupSettingsGroup.DOWNLOADS -> setOf(

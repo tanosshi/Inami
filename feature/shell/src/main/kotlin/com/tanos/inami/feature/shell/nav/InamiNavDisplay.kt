@@ -49,6 +49,7 @@ import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
 import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
+import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
@@ -263,6 +264,7 @@ fun InamiNavDisplay(
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
+                    onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenCrossSyncing = { backStack.add(CrossSyncing) },
@@ -299,6 +301,9 @@ fun InamiNavDisplay(
             }
             entry<ResolveProgress> {
                 ResolveProgressScreen(onNavigateUp = { backStack.removeLast() })
+            }
+            entry<TranslationProgress> {
+                TranslationProgressScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<Search> {
                 StreamingScreen(

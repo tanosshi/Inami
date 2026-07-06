@@ -125,6 +125,14 @@ interface SongDao {
     @Query("UPDATE songs SET isDeleted = 1 WHERE id IN (:songIds)")
     suspend fun softDelete(songIds: List<Long>)
 
+    /** Hides duplicate rows without recycling them (dateDeletedSec stays NULL → not in the bin). */
+    @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = NULL, duplicateOfId = :keeperId WHERE id IN (:songIds)")
+    suspend fun markDuplicates(songIds: List<Long>, keeperId: Long)
+
+    /** Un-hides every duplicate-hidden row (recycled rows are untouched). */
+    @Query("UPDATE songs SET isDeleted = 0, duplicateOfId = NULL WHERE duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL")
+    suspend fun clearAllDuplicates()
+
     @Query("UPDATE songs SET isDeleted = 0 WHERE mediaUri = :mediaUri")
     suspend fun undelete(mediaUri: String)
 

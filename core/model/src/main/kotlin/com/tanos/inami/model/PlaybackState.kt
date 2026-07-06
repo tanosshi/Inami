@@ -21,6 +21,25 @@ enum class RepeatMode {
     ALL,
 }
 
+/** The song a forward swipe reveals — playOrder-aware so shuffle shows the real next track. */
+fun PlaybackState.visualNextSong(): Song? = adjacentSong(step = 1)
+
+/** The song a backward swipe reveals. */
+fun PlaybackState.visualPreviousSong(): Song? = adjacentSong(step = -1)
+
+private fun PlaybackState.adjacentSong(step: Int): Song? {
+    if (queue.isEmpty() || currentIndex !in queue.indices) return null
+    val order = playOrder.takeIf { it.isNotEmpty() && currentIndex in it } ?: queue.indices.toList()
+    val position = order.indexOf(currentIndex)
+    val rawTarget = position + step
+    val target = when {
+        rawTarget in order.indices -> order[rawTarget]
+        repeatMode != RepeatMode.OFF -> order[(rawTarget % order.size + order.size) % order.size]
+        else -> return null
+    }
+    return queue.getOrNull(target)
+}
+
 data class MediaItemSpec(
     val id: String,
     val uri: String,

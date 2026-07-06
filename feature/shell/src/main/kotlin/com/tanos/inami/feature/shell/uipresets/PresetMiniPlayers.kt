@@ -34,9 +34,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.RowScope
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.MiniSongSwipePreview
+import com.tanos.inami.designsystem.component.SongSwipeContainer
+import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.model.visualNextSong
+import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
@@ -52,6 +58,8 @@ fun SpotifyMiniPlayer(
     onPlayPause: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipNext: () -> Unit = {},
+    onSkipPrevious: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -65,27 +73,36 @@ fun SpotifyMiniPlayer(
                 modifier = Modifier.fillMaxWidth().padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ArtworkImage(
-                    model = song.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(4.dp),
-                )
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.miniPlayerSubtitle(song.artist),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                MiniSwipeRegion(
+                    state = state,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    previewColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ArtworkImage(
+                            model = song.artworkUri,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                            Text(
+                                text = song.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = state.miniPlayerSubtitle(song.artist),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 Icon(
                     painter = painterResource(R.drawable.spotify_connect_to_a_device),
@@ -125,6 +142,8 @@ fun YtmMiniPlayer(
     onPlayPause: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onSkipNext: () -> Unit = {},
+    onSkipPrevious: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -137,27 +156,36 @@ fun YtmMiniPlayer(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ArtworkImage(
-                model = song.artworkUri,
-                contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(2.dp),
-            )
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = state.miniPlayerSubtitle(song.artist),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            MiniSwipeRegion(
+                state = state,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                previewColor = MaterialTheme.colorScheme.background,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ArtworkImage(
+                        model = song.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(44.dp),
+                        shape = RoundedCornerShape(2.dp),
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = state.miniPlayerSubtitle(song.artist),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             IconButton(onClick = { 
                 haptic.raindropSplashClean()
@@ -189,28 +217,37 @@ fun SamsungMiniPlayer(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ArtworkImage(
-                model = song.artworkUri,
-                contentDescription = null,
-                modifier = Modifier.size(38.dp),
-                shape = CircleShape,
-            )
-            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(
-                    text = song.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFAFAFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = state.miniPlayerSubtitle(song.artist),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Color(0xFFFAFAFF),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            MiniSwipeRegion(
+                state = state,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                previewColor = Color(0xFF1A3341),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ArtworkImage(
+                        model = song.artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(38.dp),
+                        shape = CircleShape,
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text(
+                            text = song.title,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFAFAFF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = state.miniPlayerSubtitle(song.artist),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                            color = Color(0xFFFAFAFF),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             IconButton(onClick = { 
                 haptic.raindropSplashClean()
@@ -235,6 +272,27 @@ fun SamsungMiniPlayer(
             }
         }
     }
+}
+
+/** Shared swipe wrapper for the artwork+text region of every preset miniplayer. */
+@Composable
+private fun RowScope.MiniSwipeRegion(
+    state: PlaybackState,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    previewColor: Color,
+    content: @Composable () -> Unit,
+) {
+    SongSwipeContainer(
+        nextSong = state.visualNextSong(),
+        previousSong = state.visualPreviousSong(),
+        currentSongId = state.currentSong?.id,
+        onCommit = { direction ->
+            if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
+        },
+        modifier = Modifier.weight(1f),
+        previewContent = { preview -> MiniSongSwipePreview(preview, color = previewColor) },
+    ) { content() }
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
