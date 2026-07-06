@@ -81,6 +81,7 @@ import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.ResolveIndicator
+import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
@@ -156,6 +157,7 @@ fun InamiShell(
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
+    var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
@@ -199,7 +201,8 @@ fun InamiShell(
         onNotificationActionConsumed()
     }
 
-    val showProfileAction = settings.scrobblingEnabled && profileState.isLoggedIn
+    // Scrobbling ON shows the avatar even before sign-in (a default icon stands in).
+    val showProfileAction = settings.scrobblingEnabled
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
 
     val shellContent: @Composable () -> Unit = {
@@ -490,6 +493,7 @@ fun InamiShell(
                 },
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
+                onOpenBpmPredictor = { showBpmPredictor = true },
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                 onOpenCrossSyncing = { showCrossSyncing = true },
                 onOpenRecyclingBin = { showRecyclingBin = true },
@@ -578,6 +582,12 @@ fun InamiShell(
         }
     }
 
+    AnimatedScreen(visible = showBpmPredictor) {
+        FullScreenOverlay(title = "BPM predictor", onBack = { showBpmPredictor = false }) { padding ->
+            BpmPredictorRoute(contentPadding = padding)
+        }
+    }
+
     AnimatedScreen(visible = showDebug) {
         FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
             DebugRoute(contentPadding = padding)
@@ -645,6 +655,7 @@ fun InamiShell(
                 showPlayerPresets = false
                 showLogs = false
                 showDebug = false
+                showBpmPredictor = false
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
@@ -670,6 +681,7 @@ fun InamiShell(
                 showPlayerPresets = false
                 showLogs = false
                 showDebug = false
+                showBpmPredictor = false
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false

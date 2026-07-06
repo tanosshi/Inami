@@ -191,6 +191,7 @@ fun SettingsRoute(
     onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
+    onOpenBpmPredictor: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
@@ -368,6 +369,7 @@ fun SettingsRoute(
             onOpenPlayerLook = onOpenPlayerLook,
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
+            onOpenBpmPredictor = onOpenBpmPredictor,
             onOpenLibrarySources = onOpenLibrarySources,
             onOpenEnrichmentProgress = {
                 haptic.screenTransition()
@@ -959,6 +961,7 @@ fun SettingsScreen(
     onOpenPlayerLook: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
+    onOpenBpmPredictor: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
@@ -1906,6 +1909,12 @@ fun SettingsScreen(
                     )
                 }
                 Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
+            }
+            OutlinedButton(
+                onClick = { haptic.quickClick(); onOpenBpmPredictor() },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Predict song BPM")
             }
             OutlinedButton(onClick = { haptic.quickClick(); onOpenLogs() }, modifier = Modifier.fillMaxWidth()) {
                 Text("View logs")
