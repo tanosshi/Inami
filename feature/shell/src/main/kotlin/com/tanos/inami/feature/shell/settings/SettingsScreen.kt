@@ -103,6 +103,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -192,6 +193,7 @@ fun SettingsRoute(
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
+    onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
@@ -325,6 +327,9 @@ fun SettingsRoute(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
+        CompositionLocalProvider(
+            LocalSettingsSectionTelemetry provides viewModel::recordSectionOpened,
+        ) {
         SettingsScreen(
             settings = settings,
             profile = profileState,
@@ -370,6 +375,8 @@ fun SettingsRoute(
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenBpmPredictor = onOpenBpmPredictor,
+            onOpenTelemetry = onOpenTelemetry,
+            onTelemetryChange = viewModel::setTelemetryEnabled,
             onOpenLibrarySources = onOpenLibrarySources,
             onOpenEnrichmentProgress = {
                 haptic.screenTransition()
@@ -445,6 +452,7 @@ fun SettingsRoute(
             onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
             onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
         )
+        }
     }
 
     if (showOverlayPermissionDialog) {
@@ -962,6 +970,7 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
+    onOpenTelemetry: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
@@ -995,6 +1004,7 @@ fun SettingsScreen(
     onAutoSaveTranslationsChange: (Boolean) -> Unit = {},
     onPlayerSwipeModeChange: (PlayerSwipeMode) -> Unit = {},
     onHideDuplicatesChange: (Boolean) -> Unit = {},
+    onTelemetryChange: (Boolean) -> Unit = {},
     onSaveAllTranslations: () -> Unit = {},
     onShowTranslateIconChange: (Boolean) -> Unit = {},
     onPlayerCommentButtonChange: (Boolean) -> Unit = {},
@@ -1146,6 +1156,10 @@ fun SettingsScreen(
             OutlinedButton(onClick = { haptic.quickClick(); showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Manage tabs")
             }
+            TelemetrySettingRow(
+                checked = settings.telemetryEnabled,
+                onChange = onTelemetryChange,
+            )
         }
 
         settingsSection("Playback") {
@@ -1910,6 +1924,21 @@ fun SettingsScreen(
                 }
                 Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("View Telemetry", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "The local behavioural data Inami has collected on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenTelemetry() }) { Text("View") }
+            }
             OutlinedButton(
                 onClick = { haptic.quickClick(); onOpenBpmPredictor() },
                 modifier = Modifier.fillMaxWidth(),
@@ -2002,10 +2031,58 @@ private fun LazyListScope.settingsSection(
     }
 }
 
+/**
+ * Telemetry toggle with the "turning it off won't delete anything" warning dialog.
+ * Data is only wiped from Diagnostics → View Telemetry.
+ */
+@Composable
+private fun TelemetrySettingRow(
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    var showDisableDialog by remember { mutableStateOf(false) }
+    SwitchRow(
+        title = "Telemetry",
+        subtitle = "Extends the local-only logs of your listening behaviour used for stats. " +
+            "Nothing ever leaves your device.",
+        checked = checked,
+        onCheckedChange = { enabled ->
+            if (enabled) onChange(true) else showDisableDialog = true
+        },
+    )
+    if (showDisableDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisableDialog = false },
+            title = { Text("Turn off telemetry?") },
+            text = {
+                Text(
+                    "Turning telemetry off won't delete the data already collected — " +
+                        "to wipe it, scroll down to Diagnostics and open View Telemetry.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDisableDialog = false
+                        onChange(false)
+                    },
+                ) { Text("Turn off") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisableDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+/** "Most opened settings section" telemetry hook; a no-op unless the route provides it. */
+internal val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
+
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
     val haptic = LocalHapticController.current
+    val onSectionOpened = LocalSettingsSectionTelemetry.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
@@ -2014,6 +2091,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
                 .clickable {
                     if (expanded) haptic.sectionClose() else haptic.sectionOpen()
                     expanded = !expanded
+                    if (expanded) onSectionOpened(title)
                 }
                 .padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

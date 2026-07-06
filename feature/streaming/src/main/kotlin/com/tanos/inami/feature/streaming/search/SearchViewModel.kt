@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -48,6 +49,7 @@ class SearchViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val soulseekController: SoulseekDownloadController,
+    private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -139,6 +141,24 @@ class SearchViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    init {
+        // Telemetry: total time spent waiting for online results to appear.
+        viewModelScope.launch {
+            var loadingSince = 0L
+            phase.collect { current ->
+                if (current is SearchPhase.Loading) {
+                    if (loadingSince == 0L) loadingSince = android.os.SystemClock.elapsedRealtime()
+                } else if (loadingSince != 0L) {
+                    telemetryRepository.recordDuration(
+                        "wait", "searchMs",
+                        android.os.SystemClock.elapsedRealtime() - loadingSince,
+                    )
+                    loadingSince = 0L
+                }
+            }
+        }
+    }
 
     private val libraryState = combine(localResults, playerController.state) { local, playback ->
         SearchLibraryState(

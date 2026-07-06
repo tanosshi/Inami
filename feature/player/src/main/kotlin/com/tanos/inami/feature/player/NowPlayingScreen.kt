@@ -153,7 +153,11 @@ fun NowPlayingRoute(
         onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
         onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
         onToggleLike = { haptic.raindropSplashClean(); viewModel.toggleLike() },
-        onOpenSleepTimer = { haptic.raindropSplashClean(); showSleepSheet = true },
+        onOpenSleepTimer = {
+            haptic.raindropSplashClean()
+            viewModel.onSleepTimerOpened()
+            showSleepSheet = true
+        },
         modifier = modifier,
     )
 

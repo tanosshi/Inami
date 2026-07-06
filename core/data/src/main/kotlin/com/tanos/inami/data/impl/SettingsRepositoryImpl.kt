@@ -150,6 +150,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setHideDuplicatesEnabled(enabled: Boolean) =
         store.edit { it.setHideDuplicatesEnabled(enabled) }
 
+    override suspend fun setTelemetryEnabled(enabled: Boolean) =
+        store.edit { it.setTelemetryEnabled(enabled) }
+
     override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         store.edit { it.setShowTranslateIconOnLyrics(enabled) }
     override suspend fun setLyricsLook(look: LyricsLook) = store.edit { it.setLyricsLook(look) }

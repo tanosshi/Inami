@@ -12,6 +12,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
@@ -81,6 +82,7 @@ class SettingsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     private val soulseekDownloadController: SoulseekDownloadController,
     private val translationBatchController: TranslationBatchController,
+    private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -793,6 +795,12 @@ class SettingsViewModel @Inject constructor(
 
     fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
         launchUpdate { settingsRepository.setPlayerSwipeMode(mode) }
+
+    fun setTelemetryEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setTelemetryEnabled(enabled) }
+
+    /** "Most opened settings section" counter. */
+    fun recordSectionOpened(title: String) = telemetryRepository.record("settingsSection", title)
 
     /** Toggle ON hides duplicates right away; OFF restores everything the pass hid. */
     fun setHideDuplicatesEnabled(enabled: Boolean) =
