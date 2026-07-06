@@ -34,6 +34,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.ProgressBarStyle
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -90,6 +91,8 @@ fun PlaybackProgressBar(
     }
 
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
+    val haptics = LocalHapticController.current
+    var lastHapticBucket by remember { mutableStateOf(-1) }
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -99,6 +102,7 @@ fun PlaybackProgressBar(
                     val selected = (offset.x / size.width).coerceIn(0f, 1f)
                     interactionFraction = selected
                     lastDragFraction = selected
+                    haptics.quickClick()
                     onProgressChangeFinished(selected)
                 }
             }
@@ -114,9 +118,18 @@ fun PlaybackProgressBar(
                         change.consume()
                         lastDragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
                         interactionFraction = lastDragFraction
+                        // One soft pulse per 5% step, not per pixel.
+                        val bucket = (lastDragFraction * 20).toInt()
+                        if (bucket != lastHapticBucket) {
+                            lastHapticBucket = bucket
+                            haptics.microDialPrecision()
+                        }
                         onProgressChange(lastDragFraction)
                     },
-                    onDragEnd = { onProgressChangeFinished(lastDragFraction) },
+                    onDragEnd = {
+                        haptics.quickClick()
+                        onProgressChangeFinished(lastDragFraction)
+                    },
                 )
             },
     ) {

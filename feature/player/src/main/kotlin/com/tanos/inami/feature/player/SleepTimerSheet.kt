@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.time.Duration.Companion.minutes
 
@@ -110,6 +111,7 @@ private fun SleepTimerSheetContent(
             )
         }
 
+        val haptics = LocalHapticController.current
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -117,7 +119,7 @@ private fun SleepTimerSheetContent(
         ) {
             for (minutes in PRESET_MINUTES) {
                 AssistChip(
-                    onClick = { onStartDuration(minutes.minutes.inWholeMilliseconds) },
+                    onClick = { haptics.successPulse(); onStartDuration(minutes.minutes.inWholeMilliseconds) },
                     label = { Text("$minutes min") },
                 )
             }
@@ -125,7 +127,7 @@ private fun SleepTimerSheetContent(
 
         FilterChip(
             selected = state is SleepTimerState.EndOfTrack,
-            onClick = onStartEndOfTrack,
+            onClick = { haptics.successPulse(); onStartEndOfTrack() },
             label = { Text("End of current track") },
             modifier = Modifier.wrapContentWidth(),
         )
@@ -136,13 +138,13 @@ private fun SleepTimerSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 FilledTonalButton(
-                    onClick = { onExtend(5.minutes.inWholeMilliseconds) },
+                    onClick = { haptics.quickClick(); onExtend(5.minutes.inWholeMilliseconds) },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("+5 min")
                 }
                 FilledTonalButton(
-                    onClick = { onExtend(15.minutes.inWholeMilliseconds) },
+                    onClick = { haptics.quickClick(); onExtend(15.minutes.inWholeMilliseconds) },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("+15 min")
@@ -152,7 +154,7 @@ private fun SleepTimerSheetContent(
 
         if (state !is SleepTimerState.Inactive) {
             OutlinedButton(
-                onClick = onCancel,
+                onClick = { haptics.quickClick(); onCancel() },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
