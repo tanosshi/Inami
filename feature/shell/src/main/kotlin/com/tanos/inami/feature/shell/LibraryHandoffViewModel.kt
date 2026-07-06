@@ -51,6 +51,19 @@ class LibraryHandoffViewModel @Inject constructor(
         }
     }
 
+    /** Queues ONLY the playlist's tracks, starting at [songId] (or the first track). */
+    fun playPlaylist(tracks: List<Song>, songId: Long? = null) {
+        val start = songId?.let { id -> tracks.indexOfFirst { it.id == id } } ?: 0
+        playFrom(tracks, start)
+    }
+
+    /** Shuffles within the playlist — the queue never leaves its tracks. */
+    fun shufflePlaylist(tracks: List<Song>) {
+        if (tracks.isEmpty()) return
+        playFrom(tracks.shuffled(), 0)
+        playerController.setShuffleEnabled(true)
+    }
+
     fun shuffleAll() {
         viewModelScope.launch {
             val songs = musicRepository.observeSongs(SortOrder.TITLE_ASC).first().shuffled()

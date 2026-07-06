@@ -21,6 +21,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -116,21 +117,31 @@ fun TopNavShell(
                 TopAppBar(
                     title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
+                        // Profile sits LEFT of the search icon; a default icon stands in
+                        // until the user signs in to Last.fm.
+                        if (showProfileAction) {
+                            IconButton(onClick = onOpenProfile) {
+                                if (avatarUrl.isNullOrEmpty()) {
+                                    Icon(
+                                        Icons.Filled.AccountCircle,
+                                        contentDescription = "Profile",
+                                        modifier = Modifier.size(32.dp),
+                                    )
+                                } else {
+                                    ArtworkImage(
+                                        model = avatarUrl,
+                                        contentDescription = "Profile",
+                                        modifier = Modifier.size(32.dp),
+                                        shape = CircleShape,
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = onOpenSearch) {
                             Icon(Icons.Filled.Search, contentDescription = "Search")
                         }
                         IconButton(onClick = onOpenSettings) {
                             Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                        }
-                        if (showProfileAction) {
-                            IconButton(onClick = onOpenProfile) {
-                                ArtworkImage(
-                                    model = avatarUrl?.takeUnless { it.isEmpty() },
-                                    contentDescription = "Profile",
-                                    modifier = Modifier.size(32.dp),
-                                    shape = CircleShape,
-                                )
-                            }
                         }
                     },
                 )

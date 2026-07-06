@@ -111,6 +111,8 @@ fun PlaylistBuilderScreen(
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onPlaySongInPlaylist: ((tracks: List<Song>, songId: Long) -> Unit)? = null,
+    onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
     onOpenArtist: (Long) -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenOnlineArtist: (String) -> Unit = {},
@@ -137,7 +139,11 @@ fun PlaylistBuilderScreen(
         showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,
         onNavigateUp = onNavigateUp,
-        onSongClick = onSongClick,
+        // Songs opened from a playlist queue ONLY that playlist's tracks.
+        onSongClick = { songId ->
+            onPlaySongInPlaylist?.invoke(detail.tracks, songId) ?: onSongClick(songId)
+        },
+        onShufflePlaylistTracks = onShufflePlaylistTracks,
         onMoveTrack = viewModel::moveTrack,
         onCommitReorder = viewModel::commitReorder,
         onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },
@@ -272,6 +278,7 @@ private fun PlaylistBuilderContent(
     isOnlineOnly: Boolean = false,
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
+    onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
     resolveLogs: List<ResolveLogEntry> = emptyList(),
     onResolveNotFound: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -347,6 +354,10 @@ private fun PlaylistBuilderContent(
                         ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
                 },
                 onShuffle = onShuffleAllOverride ?: fun() {
+                    if (detail.tracks.isNotEmpty() && onShufflePlaylistTracks != null) {
+                        onShufflePlaylistTracks(detail.tracks)
+                        return
+                    }
                     detail.tracks.randomOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.randomOrNull()?.let(onOnlineTrackClick)
                 },

@@ -84,12 +84,7 @@ fun YtmShell(
                     )
                 },
                 actions = {
-                    IconButton(onClick = { 
-                        haptic.screenTransition()
-                        searchMode = true 
-                    }) {
-                        Icon(Icons.Filled.Search, contentDescription = "Search")
-                    }
+                    // Profile sits LEFT of the search icon.
                     IconButton(onClick = {
                         haptic.screenTransition()
                         onOpenProfile()
@@ -116,6 +111,12 @@ fun YtmShell(
                                 }
                             }
                         }
+                    }
+                    IconButton(onClick = {
+                        haptic.screenTransition()
+                        searchMode = true
+                    }) {
+                        Icon(Icons.Filled.Search, contentDescription = "Search")
                     }
                 },
             )

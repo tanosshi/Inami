@@ -336,6 +336,8 @@ fun PlaylistDetailScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
             onSongClick = { songId -> handoff.playSong(songId) },
+            onPlaySongInPlaylist = { tracks, songId -> handoff.playPlaylist(tracks, songId) },
+            onShufflePlaylistTracks = { tracks -> handoff.shufflePlaylist(tracks) },
             onOpenArtist = onOpenArtist,
             onOpenAlbum = onOpenAlbum,
             onOpenOnlineArtist = onOpenOnlineArtist,
