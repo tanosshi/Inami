@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.internal.SearchField
+import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
@@ -83,9 +85,19 @@ class SearchViewModel @Inject constructor(
             if (q.length < MIN_QUERY_LENGTH) {
                 flowOf(SearchPhase.Idle)
             } else {
+                val parsed = parseSearchQuery(q)
+                // Filters are stripped from the provider query; their values still seed it
+                // when no free text remains, then results are matched against their tags.
+                val remoteQuery = parsed.text.ifBlank { parsed.filters.values.joinToString(" ") }
                 val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
                     if (providers.tracksEnabled) {
-                        streamingRepository.search(q, TRACK_RESULT_LIMIT)
+                        streamingRepository.search(remoteQuery, TRACK_RESULT_LIMIT).map { result ->
+                            if (result is InamiResult.Success && parsed.hasFilters) {
+                                InamiResult.Success(result.data.filter { it.matchesFilters(parsed.filters) })
+                            } else {
+                                result
+                            }
+                        }
                     } else {
                         flowOf(InamiResult.Success(emptyList()))
                     }
@@ -410,3 +422,13 @@ class SearchViewModel @Inject constructor(
         val favoriteSongIds: Set<Long>,
     )
 }
+
+/** Remote results only carry title/artist tags — album/genre/year fall back to that text. */
+internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
+    filters.all { (field, value) ->
+        when (field) {
+            SearchField.ARTIST -> artist.orEmpty().contains(value, ignoreCase = true)
+            SearchField.TITLE -> title.contains(value, ignoreCase = true)
+            else -> "$title ${artist.orEmpty()}".contains(value, ignoreCase = true)
+        }
+    }
