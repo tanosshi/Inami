@@ -76,6 +76,7 @@ data class AppSettings(
     val showTranslateIconOnLyrics: Boolean = true,
     val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     val hideDuplicatesEnabled: Boolean = true,
+    val telemetryEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
     val playerTopShowSleepTimer: Boolean = true,

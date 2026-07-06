@@ -6,6 +6,7 @@ import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
@@ -40,6 +41,7 @@ class PlayerViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekController: SoulseekDownloadController,
     private val waveformRepository: WaveformRepository,
+    private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
 
     private val _findingDownloadSources = MutableStateFlow(false)
@@ -163,9 +165,26 @@ class PlayerViewModel @Inject constructor(
     }
 
 
-    fun startSleepTimer(durationMs: Long) = sleepTimerController.start(durationMs, fadeOut = true)
+    /** Telemetry: what time of day the sleep timer sheet gets opened. */
+    fun onSleepTimerOpened() {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        telemetryRepository.record("sleepTimer", "openHour:%02d".format(hour))
+    }
 
-    fun startSleepTimerEndOfTrack() = sleepTimerController.startEndOfTrack()
+    private fun recordSleepTimerGenre() {
+        val genre = playerController.state.value.currentSong?.genres?.firstOrNull() ?: "Unknown"
+        telemetryRepository.record("sleepTimer", "genre:$genre")
+    }
+
+    fun startSleepTimer(durationMs: Long) {
+        recordSleepTimerGenre()
+        sleepTimerController.start(durationMs, fadeOut = true)
+    }
+
+    fun startSleepTimerEndOfTrack() {
+        recordSleepTimerGenre()
+        sleepTimerController.startEndOfTrack()
+    }
 
     fun extendSleepTimer(extraMs: Long) = sleepTimerController.extend(extraMs)
 

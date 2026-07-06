@@ -32,6 +32,10 @@ class TopLevelBackStack(
     val currentTabDepth: Int
         get() = stacks[topLevelRoute]?.size ?: 1
 
+    /** The screen currently visible on the active tab's stack. */
+    val currentTop: NavKey?
+        get() = stacks[topLevelRoute]?.lastOrNull()
+
     fun switchTo(route: NavKey) {
         if (stacks[route] == null) {
             stacks[route] = mutableStateListOf(route)

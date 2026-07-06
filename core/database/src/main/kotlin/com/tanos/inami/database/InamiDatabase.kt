@@ -23,8 +23,9 @@ import androidx.room.TypeConverters
         CommentEntity::class,
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
+        TelemetryCounterEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
@@ -39,6 +40,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun commentDao(): CommentDao
     abstract fun metadataCacheDao(): MetadataCacheDao
     abstract fun providerCommentsDao(): ProviderCommentsDao
+    abstract fun telemetryDao(): TelemetryDao
 
     companion object {
         const val NAME = "inami.db"

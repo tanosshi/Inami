@@ -82,7 +82,10 @@ fun PlayerScreen(
     PlayerScreenContent(
         uiState = uiState,
         showSleepSheet = showSleepSheet,
-        onShowSleepSheetChange = { showSleepSheet = it },
+        onShowSleepSheetChange = {
+            if (it) viewModel.onSleepTimerOpened()
+            showSleepSheet = it
+        },
         commentButtonEnabled = commentButtonEnabled,
         onOpenComments = onOpenComments,
         showBack = showBack,

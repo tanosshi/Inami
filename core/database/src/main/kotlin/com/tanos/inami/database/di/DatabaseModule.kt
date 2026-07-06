@@ -14,6 +14,7 @@ import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.TelemetryDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -46,6 +47,7 @@ object DatabaseModule {
     @Provides fun provideSmartPlaylistDao(db: InamiDatabase): SmartPlaylistDao = db.smartPlaylistDao()
 
     @Provides fun providePlayStatsDao(db: InamiDatabase): PlayStatsDao = db.playStatsDao()
+    @Provides fun provideTelemetryDao(db: InamiDatabase): TelemetryDao = db.telemetryDao()
 
     @Provides fun provideCommentDao(db: InamiDatabase): CommentDao = db.commentDao()
 

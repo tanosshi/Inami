@@ -82,6 +82,8 @@ import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.ResolveIndicator
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
+import com.tanos.inami.feature.shell.settings.TelemetryRoute
+import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
@@ -89,7 +91,10 @@ import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
+import android.os.SystemClock
+import androidx.compose.runtime.snapshotFlow
 import com.tanos.inami.feature.shell.nav.ArtistDetail
+import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
@@ -158,6 +163,7 @@ fun InamiShell(
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
+    var showTelemetry by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
@@ -203,6 +209,38 @@ fun InamiShell(
 
     // Scrobbling ON shows the avatar even before sign-in (a default icon stands in).
     val showProfileAction = settings.scrobblingEnabled
+
+    // Local telemetry: page opens, tab residency and overlay screens. All counters stay on-device.
+    val telemetryViewModel: TelemetryViewModel = hiltViewModel()
+    LaunchedEffect(Unit) {
+        var lastTab: String? = null
+        var lastAt = SystemClock.elapsedRealtime()
+        snapshotFlow { backStack.topLevelRoute }.collect { route ->
+            val now = SystemClock.elapsedRealtime()
+            lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
+            lastTab = route::class.simpleName ?: "Tab"
+            lastAt = now
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { backStack.currentTop }.collect { top ->
+            when {
+                top == null || top == backStack.topLevelRoute -> Unit // tab roots aren't pages
+                top is ArtistDetail -> {
+                    telemetryViewModel.pageOpened("ArtistDetail")
+                    telemetryViewModel.artistViewed(top.artistName ?: top.artistId)
+                }
+                top is PlaylistDetail -> {
+                    telemetryViewModel.pageOpened("PlaylistDetail")
+                    telemetryViewModel.playlistOpened(top.id.toString())
+                }
+                else -> telemetryViewModel.pageOpened(top::class.simpleName ?: "Screen")
+            }
+        }
+    }
+    LaunchedEffect(showSettings) { if (showSettings) telemetryViewModel.pageOpened("Settings") }
+    LaunchedEffect(showSearch) { if (showSearch) telemetryViewModel.pageOpened("Search") }
+    LaunchedEffect(showFullPlayer) { if (showFullPlayer) telemetryViewModel.pageOpened("Player") }
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
 
     val shellContent: @Composable () -> Unit = {
@@ -494,6 +532,7 @@ fun InamiShell(
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
                 onOpenBpmPredictor = { showBpmPredictor = true },
+                onOpenTelemetry = { showTelemetry = true },
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                 onOpenCrossSyncing = { showCrossSyncing = true },
                 onOpenRecyclingBin = { showRecyclingBin = true },
@@ -588,6 +627,12 @@ fun InamiShell(
         }
     }
 
+    AnimatedScreen(visible = showTelemetry) {
+        FullScreenOverlay(title = "Telemetry", onBack = { showTelemetry = false }) { padding ->
+            TelemetryRoute(contentPadding = padding)
+        }
+    }
+
     AnimatedScreen(visible = showDebug) {
         FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
             DebugRoute(contentPadding = padding)
@@ -656,6 +701,7 @@ fun InamiShell(
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
+                showTelemetry = false
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
@@ -682,6 +728,7 @@ fun InamiShell(
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
+                showTelemetry = false
                 showLastFmConnect = false
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false

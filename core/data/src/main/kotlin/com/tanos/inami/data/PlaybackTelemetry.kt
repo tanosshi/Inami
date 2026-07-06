@@ -20,6 +20,7 @@ class PlaybackTelemetry @Inject constructor(
     private val playerController: PlayerController,
     private val playStatsRepository: PlayStatsRepository,
     private val lastFmRepository: LastFmRepository,
+    private val telemetryRepository: TelemetryRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -37,7 +38,9 @@ class PlaybackTelemetry @Inject constructor(
     fun attach(scope: CoroutineScope) {
         scope.launch(ioDispatcher) {
             playerController.state
-                .map { state -> Snapshot(state.currentSong, state.positionMs, state.durationMs, state.isPlaying) }
+                .map { state ->
+                    Snapshot(state.currentSong, state.positionMs, state.durationMs, state.isPlaying, state.isBuffering)
+                }
                 .distinctUntilChanged()
                 .collect { snapshot -> onSnapshot(scope, snapshot) }
         }
@@ -48,9 +51,20 @@ class PlaybackTelemetry @Inject constructor(
         val positionMs: Long,
         val durationMs: Long,
         val isPlaying: Boolean,
+        val isBuffering: Boolean,
     )
 
+    private var bufferingSinceMs = 0L
+
     private suspend fun onSnapshot(scope: CoroutineScope, snapshot: Snapshot) {
+        // Telemetry: total time spent waiting on stream buffering.
+        if (snapshot.isBuffering && bufferingSinceMs == 0L) {
+            bufferingSinceMs = System.currentTimeMillis()
+        } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
+            telemetryRepository.recordDuration("wait", "bufferMs", System.currentTimeMillis() - bufferingSinceMs)
+            bufferingSinceMs = 0L
+        }
+
         val current = tracking
         val song = snapshot.song
 
@@ -82,6 +96,14 @@ class PlaybackTelemetry @Inject constructor(
         val completed = passedThreshold(playedMs, duration)
         if (playedMs <= 0L) return
         track.recorded = true
+
+        // Local telemetry: quick skips read as dislikes, full plays as likes.
+        telemetryRepository.recordDuration("listen", "totalMs", playedMs)
+        if (completed) {
+            telemetryRepository.record("fullPlay", "song:${track.song.id}")
+        } else if (playedMs < SKIP_DISLIKE_MS) {
+            telemetryRepository.record("skip15", "song:${track.song.id}")
+        }
 
         runCatching {
             playStatsRepository.record(
@@ -123,5 +145,6 @@ class PlaybackTelemetry @Inject constructor(
     private companion object {
         const val FOUR_MINUTES_MS = 4 * 60 * 1000L
         const val MIN_THRESHOLD_MS = 30 * 1000L
+        const val SKIP_DISLIKE_MS = 15_000L
     }
 }

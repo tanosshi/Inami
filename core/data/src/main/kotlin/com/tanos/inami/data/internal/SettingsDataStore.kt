@@ -51,6 +51,9 @@ internal class SettingsDataStore(
 ) {
     val settings: Flow<AppSettings> = dataStore.data.map { it.toAppSettings() }
 
+    /** Raw preference snapshots — the telemetry diff collector counts per-key changes here. */
+    val rawPreferences: Flow<Preferences> = dataStore.data
+
     /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
     val safTrees: Flow<Set<String>> = dataStore.data.map { it[Keys.SAF_TREES] ?: emptySet() }
 
@@ -182,6 +185,7 @@ internal class SettingsDataStore(
         fun setAutoTranslateLyrics(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_LYRICS] = enabled }
         fun setAutoSaveTranslations(enabled: Boolean) { prefs[Keys.AUTO_SAVE_TRANSLATIONS] = enabled }
         fun setHideDuplicatesEnabled(enabled: Boolean) { prefs[Keys.HIDE_DUPLICATES] = enabled }
+        fun setTelemetryEnabled(enabled: Boolean) { prefs[Keys.TELEMETRY_ENABLED] = enabled }
         fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
         fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
@@ -335,6 +339,7 @@ internal class SettingsDataStore(
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
         val AUTO_SAVE_TRANSLATIONS = booleanPreferencesKey("auto_save_translations")
         val HIDE_DUPLICATES = booleanPreferencesKey("hide_duplicates")
+        val TELEMETRY_ENABLED = booleanPreferencesKey("telemetry_enabled")
         val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
@@ -525,6 +530,7 @@ internal class SettingsDataStore(
             autoTranslateLyrics = this[Keys.AUTO_TRANSLATE_LYRICS] ?: defaults.autoTranslateLyrics,
             autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
+            telemetryEnabled = this[Keys.TELEMETRY_ENABLED] ?: defaults.telemetryEnabled,
             playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
                 ?: defaults.showTranslateIconOnLyrics,

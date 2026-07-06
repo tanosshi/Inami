@@ -100,13 +100,15 @@ class TranslateIconVisibilityTest {
 
     @Test
     fun `undetected language keeps the icon for plain lyrics`() {
+        // English-looking lyrics with an English target hide the icon (heuristic), so an
+        // undetected script only keeps it when the target is another language.
         assertTrue(
             translateIconVisible(
                 showIconSetting = true,
                 hasProviders = true,
                 lyrics = Lyrics.Plain("hello there"),
                 detectedLang = null,
-                targetLang = "en",
+                targetLang = "de",
                 hasTranslation = false,
             ),
         )

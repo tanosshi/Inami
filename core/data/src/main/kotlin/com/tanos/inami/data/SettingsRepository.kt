@@ -117,6 +117,8 @@ interface SettingsRepository {
 
     suspend fun setHideDuplicatesEnabled(enabled: Boolean)
 
+    suspend fun setTelemetryEnabled(enabled: Boolean)
+
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setLyricsLook(look: LyricsLook)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)

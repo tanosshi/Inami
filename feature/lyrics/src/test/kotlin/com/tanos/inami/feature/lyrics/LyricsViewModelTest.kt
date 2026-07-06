@@ -295,6 +295,7 @@ class LyricsViewModelTest {
         override suspend fun setExpressiveVibrationsEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerSwipeMode(mode: com.tanos.inami.model.PlayerSwipeMode) = Unit
         override suspend fun setHideDuplicatesEnabled(enabled: Boolean) = Unit
+        override suspend fun setTelemetryEnabled(enabled: Boolean) = Unit
         override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) = Unit
     }
 }
