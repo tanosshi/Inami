@@ -68,6 +68,7 @@ fun PlayerScreen(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val waveform by viewModel.waveform.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
@@ -102,6 +103,7 @@ fun PlayerScreen(
         commentsPosition = commentsPosition,
         artworkTapShowsLyrics = artworkTapShowsLyrics,
         playerSwipeMode = playerSwipeMode,
+        waveform = waveform,
         alwaysShowLyrics = alwaysShowLyrics,
         centerTrackInfo = centerTrackInfo,
         playButtonCornerRadiusDp = playButtonCornerRadiusDp,
@@ -188,6 +190,7 @@ internal fun PlayerScreenContent(
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
+    waveform: FloatArray? = null,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -238,6 +241,7 @@ internal fun PlayerScreenContent(
         commentsPosition = commentsPosition,
         artworkTapShowsLyrics = artworkTapShowsLyrics,
         playerSwipeMode = playerSwipeMode,
+        waveform = waveform,
         alwaysShowLyrics = alwaysShowLyrics,
         centerTrackInfo = centerTrackInfo,
         playButtonCornerRadiusDp = playButtonCornerRadiusDp,

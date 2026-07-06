@@ -270,6 +270,7 @@ enum class ProgressBarStyle {
     DOTS,
     CAPSULE,
     SPLIT_MARKER,
+    WAVEFORM,
 }
 
 @Serializable
