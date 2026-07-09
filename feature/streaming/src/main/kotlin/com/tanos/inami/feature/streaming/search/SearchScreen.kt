@@ -191,12 +191,25 @@ private fun SearchScaffoldContent(
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
+    val availableFilters = remember(state.soulseekFilterEnabled, state.youtubeMusicFilterEnabled) {
+        SearchFilter.entries.filter { filter ->
+            when (filter) {
+                SearchFilter.Soulseek -> state.soulseekFilterEnabled
+                SearchFilter.YouTubeMusic -> state.youtubeMusicFilterEnabled
+                else -> true
+            }
+        }
+    }
+
+    LaunchedEffect(availableFilters, selectedFilter) {
+        if (selectedFilter !in availableFilters) selectedFilter = SearchFilter.All
+    }
 
     Column(modifier = modifier) {
         OutlinedTextField(
             value = state.query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search — try artist:, album:, year:") },
+            placeholder = { Text("Search for tracks, artists etc.") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.query.isNotEmpty()) {
@@ -222,6 +235,7 @@ private fun SearchScaffoldContent(
         SearchFilters(
             selected = selectedFilter,
             onSelected = { selectedFilter = it },
+            filters = availableFilters,
         )
         state.activityStatus?.let { status ->
             ActionStatusText(status)
@@ -257,6 +271,7 @@ private fun SearchScaffoldContent(
                     modifier = Modifier.fillMaxSize(),
                     showBackendBadge = showBackendBadge,
                     filter = filter,
+                    searchQuery = state.query,
                     lyricsQuery = state.lyricsQuery,
                     matchedLyrics = state.matchedLyrics,
                 )
@@ -270,18 +285,21 @@ enum class SearchFilter(val label: String) {
     Songs("Songs"),
     Artists("Artists"),
     Library("Library"),
+    Soulseek("Soulseek"),
+    YouTubeMusic("YTM"),
 }
 
 @Composable
 private fun SearchFilters(
     selected: SearchFilter,
     onSelected: (SearchFilter) -> Unit,
+    filters: List<SearchFilter>,
 ) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(SearchFilter.entries) { filter ->
+        items(filters) { filter ->
             val isSelected = selected == filter
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) {

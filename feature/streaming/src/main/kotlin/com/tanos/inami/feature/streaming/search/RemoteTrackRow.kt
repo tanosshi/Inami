@@ -52,6 +52,7 @@ fun RemoteTrackRow(
     onDownload: (DownloadFormat) -> Unit,
     modifier: Modifier = Modifier,
     showBackendBadge: Boolean = false,
+    searchQuery: String = "",
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val isSoulseek = track.backend == StreamSource.SOULSEEK
@@ -83,7 +84,7 @@ fun RemoteTrackRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = track.title,
+                text = highlightSearchMatch(track.title, searchQuery),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
@@ -95,9 +96,12 @@ fun RemoteTrackRow(
             ) {
                 TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
                 Text(
-                    text = listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.formatDuration())
-                        .joinToString(" · ")
-                        .ifBlank { "Unknown artist" },
+                    text = highlightSearchMatch(
+                        listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.formatDuration())
+                            .joinToString(" · ")
+                            .ifBlank { "Unknown artist" },
+                        searchQuery,
+                    ),
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
