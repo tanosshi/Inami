@@ -77,24 +77,25 @@ internal class MusicRepositoryImpl @Inject constructor(
     override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
         combine(allSongs, metadataCacheDao.observeArtistImages()) { rows, enrichedImages ->
             val enrichedImageByArtist = enrichedImages
-                .associate { it.artist.trim().lowercase() to it.imageUrl }
+                .associate { it.artist.artistKey() to it.imageUrl }
             // Deterministic pool for artists with no image of their own: sorted so the
             // seeded pick is stable across DB emissions (no flicker).
             val libraryCovers = rows
                 .mapNotNull { it.artworkUri?.takeIf(String::isNotBlank) }
                 .distinct()
                 .sorted()
-            rows.groupBy { it.artist.ifBlank { "Unknown Artist" } }
-                .map { (name, tracks) ->
+            rows.groupBy { it.artist.artistKey() }
+                .map { (key, tracks) ->
+                    val name = tracks.displayArtistName()
                     Artist(
-                        id = name.hashCode().toLong(),
+                        id = key.artistId(),
                         name = name,
-                        albumCount = tracks.map { it.album }.distinct().size,
+                        albumCount = tracks.map { it.album.trim().lowercase() }.distinct().size,
                         trackCount = tracks.size,
-                        imageUri = enrichedImageByArtist[name.trim().lowercase()]
+                        imageUri = enrichedImageByArtist[key]
                             ?: tracks.firstNotNullOfOrNull { it.artworkUri }
                             ?: libraryCovers.takeIf { it.isNotEmpty() }
-                                ?.let { it[name.hashCode().mod(it.size)] },
+                                ?.let { it[key.hashCode().mod(it.size)] },
                     )
                 }
                 .sortedBy { it.name.lowercase() }
@@ -125,7 +126,7 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
         allSongs.map { rows ->
-            rows.filter { it.artist.ifBlank { "Unknown Artist" }.hashCode().toLong() == artistId }
+            rows.filter { it.artist.artistKey().artistId() == artistId }
                 .map { it.toSong() }
         }.flowOn(defaultDispatcher)
 
@@ -259,3 +260,13 @@ internal fun matchesSongQuery(title: String, artist: String, album: String, quer
     val queryTerms = query.searchTerms()
     return queryTerms.isNotEmpty() && matchesSongQuery(title, artist, album, queryTerms)
 }
+
+internal fun String.artistKey(): String =
+    trim().lowercase().ifBlank { UNKNOWN_ARTIST.lowercase() }
+
+internal fun String.artistId(): Long = hashCode().toLong()
+
+internal fun List<SongEntity>.displayArtistName(): String =
+    firstNotNullOfOrNull { it.artist.trim().takeIf(String::isNotBlank) } ?: UNKNOWN_ARTIST
+
+private const val UNKNOWN_ARTIST = "Unknown Artist"
