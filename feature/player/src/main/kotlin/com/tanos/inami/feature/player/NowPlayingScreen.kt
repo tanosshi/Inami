@@ -391,21 +391,29 @@ fun NowPlayingScreen(
 
             val swipeNext = state.playback.visualNextSong()
             val swipePrevious = state.playback.visualPreviousSong()
-            val swipeWrap: @Composable (Boolean, Modifier, @Composable (Song) -> Unit) -> Unit =
-                { active, wrapModifier, inner ->
+            val swipeWrap: @Composable (
+                Boolean,
+                Modifier,
+                Song,
+                Boolean,
+                @Composable (Song, Boolean) -> Unit,
+            ) -> Unit =
+                { active, wrapModifier, renderedSong, inheritedPreview, inner ->
                     if (active) {
                         SongSwipeContainer(
                             nextSong = swipeNext,
                             previousSong = swipePrevious,
-                            currentSong = song,
+                            currentSong = renderedSong,
                             onCommit = { direction ->
                                 if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                             },
                             modifier = wrapModifier,
-                            previewContent = { preview -> FullPlayerSwipePreview(preview) },
-                        ) { displayedSong -> inner(displayedSong ?: song) }
+                            previewContent = { previewSong -> inner(previewSong, true) },
+                        ) { displayedSong ->
+                            inner(displayedSong ?: renderedSong, inheritedPreview)
+                        }
                     } else {
-                        Box(wrapModifier) { inner(song) }
+                        Box(wrapModifier) { inner(renderedSong, inheritedPreview) }
                     }
                 }
 
@@ -415,7 +423,9 @@ fun NowPlayingScreen(
                     Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                ) { song ->
+                    song,
+                    false,
+                ) { song, isPreview ->
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -425,9 +435,11 @@ fun NowPlayingScreen(
                     swipeWrap(
                         playerSwipeMode == PlayerSwipeMode.ARTWORK,
                         Modifier.weight(1f).fillMaxHeight(),
-                    ) { song ->
+                        song,
+                        isPreview,
+                    ) { song, artworkPreview ->
                     AnimatedContent(
-                        targetState = showLyrics,
+                        targetState = showLyrics && !artworkPreview,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "landscapeArt",
@@ -525,7 +537,9 @@ fun NowPlayingScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            ) { song ->
+                song,
+                false,
+            ) { song, isPreview ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -535,9 +549,11 @@ fun NowPlayingScreen(
                 swipeWrap(
                     playerSwipeMode == PlayerSwipeMode.ARTWORK,
                     Modifier.fillMaxWidth().weight(1f),
-                ) { song ->
+                    song,
+                    isPreview,
+                ) { song, artworkPreview ->
                 AnimatedContent(
-                    targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
+                    targetState = showLyrics && !artworkPreview && lyricsLook != LyricsLook.FULLSCREEN,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                     label = "bottomPrefLyrics",
@@ -579,45 +595,50 @@ fun NowPlayingScreen(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(top = 5.dp),
                     contentAlignment = Alignment.BottomStart,
                 ) {
-                    var visibleLyric by remember { mutableStateOf<String?>(null) }
-                    LaunchedEffect(currentLyricLine) {
-                        if (currentLyricLine != null) {
-                            visibleLyric = null
-                            delay(50)
-                            visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
-                        } else {
-                            visibleLyric = null
+                    if (!isPreview) {
+                        var visibleLyric by remember { mutableStateOf<String?>(null) }
+                        LaunchedEffect(currentLyricLine) {
+                            if (currentLyricLine != null) {
+                                visibleLyric = null
+                                delay(50)
+                                visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
+                            } else {
+                                visibleLyric = null
+                            }
                         }
-                    }
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        AnimatedContent(
-                            targetState = visibleLyric.orEmpty(),
-                            transitionSpec = {
-                                (slideInVertically { height -> height } + fadeIn()) togetherWith
-                                    (slideOutVertically { height -> -height } + fadeOut())
-                            },
-                            label = "bottomPrefLyric",
-                        ) { lyric ->
-                            val lyricScale by animateFloatAsState(
-                                targetValue = if (lyric.length > 40) {
-                                    (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
-                                } else {
-                                    1f
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            AnimatedContent(
+                                targetState = visibleLyric.orEmpty(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { actionClick(PlayerCustomAction.LYRICS) },
+                                transitionSpec = {
+                                    (slideInVertically { height -> height } + fadeIn()) togetherWith
+                                        (slideOutVertically { height -> -height } + fadeOut())
                                 },
-                                animationSpec = tween(durationMillis = 220),
-                                label = "bottomPrefLyricScale",
-                            )
-                            Text(
-                                text = lyric,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                                label = "bottomPrefLyric",
+                            ) { lyric ->
+                                val lyricScale by animateFloatAsState(
+                                    targetValue = if (lyric.length > 40) {
+                                        (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
+                                    } else {
+                                        1f
+                                    },
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "bottomPrefLyricScale",
+                                )
+                                Text(
+                                    text = lyric,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
                 }
@@ -766,43 +787,6 @@ private fun TrackInfo(
         )
     }
 }
-/** Incoming song shown while swiping the full player: big centered artwork + track info. */
-@Composable
-private fun FullPlayerSwipePreview(song: Song) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        ArtworkImage(
-            model = song.artworkUri,
-            contentDescription = "Album art for ${song.title}",
-            modifier = Modifier
-                .widthIn(max = 420.dp)
-                .fillMaxWidth(0.8f)
-                .aspectRatio(1f),
-            shape = RoundedCornerShape(24.dp),
-            crossfade = false,
-        )
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
 @Composable
 private fun FullscreenLyrics(
     song: Song,
