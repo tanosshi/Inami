@@ -128,6 +128,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -1018,7 +1019,7 @@ private fun LyricsIndexCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild index") }
+                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild") }
                         OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
                     }
                 }
@@ -1171,11 +1172,11 @@ fun SettingsScreen(
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
 ) {
-    var showLayoutMenu by remember { mutableStateOf(false) }
+    var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
 
-    LaunchedEffect(showLayoutMenu) { if (showLayoutMenu) haptic.sectionOpen() }
+    LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
     LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
 
     var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
@@ -1275,9 +1276,6 @@ fun SettingsScreen(
                 checked = settings.expressiveVibrationsEnabled,
                 onCheckedChange = onExpressiveVibrationsEnabledChange,
             )
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Progress bar style")
-            }
             Text("Corner radius", style = MaterialTheme.typography.titleSmall)
             CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
             Text("Tab indicator", style = MaterialTheme.typography.titleSmall)
@@ -1285,13 +1283,27 @@ fun SettingsScreen(
                 selected = settings.tabIndicatorStyle,
                 onSelect = onTabIndicatorStyleChange,
             )
-            OutlinedButton(onClick = { haptic.quickClick(); showLayoutMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    haptic.quickClick()
+                    showManageTabs = !showManageTabs
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Text("Manage tabs")
             }
-            TelemetrySettingRow(
-                checked = settings.telemetryEnabled,
-                onChange = onTelemetryChange,
-            )
+            AnimatedVisibility(
+                visible = showManageTabs,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
+                ManageTabs(
+                    enabled = settings.enabledTabs,
+                    onChange = onEnabledTabsChange,
+                )
+            }
         }
 
         settingsSection("Playback") {
@@ -1475,6 +1487,9 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Change") }
             }
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Progress bar style")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1505,13 +1520,13 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LyricsLook.entries.forEach { option ->
-                        AnimatedSettingsChip(
+                        FilterChip(
                             selected = settings.lyricsLook == option,
                             onClick = { 
                                 haptic.quickClick()
                                 onLyricsLookChange(option) 
                             },
-                            label = option.label,
+                            label = { Text(option.label) },
                         )
                     }
                 }
@@ -1658,6 +1673,20 @@ fun SettingsScreen(
         }
 
         settingsSection("Search") {
+            if (settings.streamingEnabled) {
+                SwitchRow(
+                    title = "Strict search",
+                    subtitle = "After the first 3 results, searching becomes stricter.",
+                    checked = settings.strictYouTubeSearchEnabled,
+                    onCheckedChange = onStrictYouTubeSearchChange,
+                )
+                SwitchRow(
+                    title = "Ensure results are music",
+                    subtitle = "Hide YouTube Music results marked as videos or non-song categories.",
+                    checked = settings.ensureYouTubeMusicResults,
+                    onCheckedChange = onEnsureYouTubeMusicResultsChange,
+                )
+            }
             SwitchRow(
                 title = "Search by lyrics",
                 subtitle = "Search through cached lyrics to find songs by their words",
@@ -1840,18 +1869,6 @@ fun SettingsScreen(
                     isUpdating = isStreamingEngineUpdating,
                     onUpdate = onUpdateEngine,
                 )
-                SwitchRow(
-                    title = "Strict search",
-                    subtitle = "After the first 3 results, searching becomes stricter.",
-                    checked = settings.strictYouTubeSearchEnabled,
-                    onCheckedChange = onStrictYouTubeSearchChange,
-                )
-                SwitchRow(
-                    title = "Ensure results are music",
-                    subtitle = "Hide YouTube Music results marked as videos or non-song categories.",
-                    checked = settings.ensureYouTubeMusicResults,
-                    onCheckedChange = onEnsureYouTubeMusicResultsChange,
-                )
             }
         }
 
@@ -1907,18 +1924,23 @@ fun SettingsScreen(
                 when (val connection = youtubeMusicConnection) {
                     YouTubeMusicConnection.Disconnected -> {
                         Text("Link your account to show its playlists in the Playlists tab.")
-                        Button(
-                            onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Log in with browser")
+                            Button(
+                                onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text("Log in with browser")
+                            }
+                            OutlinedButton(
+                                onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Choose cookies file") }
                         }
-                        OutlinedButton(
-                            onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Choose cookies file") }
                     }
                     YouTubeMusicConnection.Loading -> Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2033,8 +2055,12 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f)) { Text("Export backup") }
-                OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f)) { Text("Import backup") }
+                Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f)) {
+                    Text("Export", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f)) {
+                    Text("Import", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                }
             }
         }
 
@@ -2073,6 +2099,25 @@ fun SettingsScreen(
                 value = settings.newPipeResolveAmount,
                 onChange = onNewPipeResolveAmountChange,
             )
+            TelemetrySettingRow(
+                checked = settings.telemetryEnabled,
+                onChange = onTelemetryChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("View Telemetry", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "The local behavioural data Inami has collected on this device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenTelemetry() }) { Text("View") }
+            }
             SwitchRow(
                 title = "Show extra search information",
                 subtitle = "Show the small playback and resolution status text.",
@@ -2096,21 +2141,6 @@ fun SettingsScreen(
                     )
                 }
                 Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("View Telemetry", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "The local behavioural data Inami has collected on this device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenTelemetry() }) { Text("View") }
             }
             OutlinedButton(
                 onClick = { haptic.quickClick(); onOpenBpmPredictor() },
@@ -2388,15 +2418,90 @@ private fun TabIndicatorStyleSelector(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         entries.forEachIndexed { index, style ->
-            SegmentRow(
+            TabIndicatorStyleRow(
                 shape = segmentShape(index, entries.lastIndex),
                 isSelected = style == selected,
                 onClick = { haptic.quickClick(); onSelect(style) },
                 label = when (style) {
-                    TabIndicatorStyle.UNDERLINE -> "Compact pill — under text (default)"
-                    TabIndicatorStyle.PILL -> "Wide pill — fills the tab"
+                    TabIndicatorStyle.UNDERLINE -> "Under pill"
+                    TabIndicatorStyle.PILL -> "Filled indicator"
                 },
+                style = style,
             )
+        }
+    }
+}
+
+@Composable
+private fun TabIndicatorStyleRow(
+    shape: RoundedCornerShape,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    style: TabIndicatorStyle,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+                color = contentColor,
+            )
+            TabIndicatorSample(style = style, color = contentColor)
+        }
+    }
+}
+
+@Composable
+private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
+    when (style) {
+        TabIndicatorStyle.UNDERLINE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
+            Spacer(Modifier.height(3.dp))
+            Box(
+                Modifier
+                    .size(width = 34.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(color),
+            )
+        }
+        TabIndicatorStyle.PILL -> Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(color.copy(alpha = 0.16f))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
         }
     }
 }
@@ -2467,11 +2572,11 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
 
 private fun settingsSectionDescription(title: String): String = when (title) {
     "Theme" -> "Colours, light and dark mode, and accents"
-    "Personalization" -> "Layout, fonts, motion and progress bars"
+    "Personalization" -> "Layout, fonts, motion and tabs"
     "Playback" -> "Sleep timer and listening behaviour"
     "Player" -> "Customise the now-playing controls"
     "Library" -> "Music folders, metadata and lyrics"
-    "Search" -> "Find songs by their lyrics"
+    "Search" -> "Lyrics search and online result filtering"
     "Playlists" -> "How playlists list and show songs"
     "Translation" -> "Translate lyrics into your language"
     "Last.fm" -> "Account and scrobbling preferences"
