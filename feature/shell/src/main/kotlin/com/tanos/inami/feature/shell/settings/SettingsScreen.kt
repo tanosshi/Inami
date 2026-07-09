@@ -137,6 +137,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
@@ -2182,7 +2183,7 @@ internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
             ) {
                 Text(
                     text = appFontLabel(selected),
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = appFontFamily(selected)),
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
             }
@@ -2191,8 +2192,14 @@ internal fun FontPicker(selected: AppFont, onSelect: (AppFont) -> Unit) {
                 onDismissRequest = { expanded = false },
             ) {
                 options.forEach { font ->
+                    val label = appFontLabel(font)
                     DropdownMenuItem(
-                        text = { Text(appFontLabel(font)) },
+                        text = {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily(font)),
+                            )
+                        },
                         leadingIcon = if (font == selected) {
                             { Icon(Icons.Filled.Check, contentDescription = null) }
                         } else {
