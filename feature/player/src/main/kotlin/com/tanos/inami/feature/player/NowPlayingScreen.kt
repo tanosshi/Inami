@@ -148,8 +148,8 @@ fun NowPlayingRoute(
         playerSwipeMode = playerSwipeMode,
         waveform = waveform,
         onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
-        onSkipNext = { haptic.raindropSplashClean(); viewModel.skipToNext() },
-        onSkipPrevious = { haptic.raindropSplashClean(); viewModel.skipToPrevious() },
+        onSkipNext = viewModel::skipToNext,
+        onSkipPrevious = viewModel::skipToPrevious,
         onSeekFraction = viewModel::seekToFraction,
         onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
         onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
@@ -391,21 +391,21 @@ fun NowPlayingScreen(
 
             val swipeNext = state.playback.visualNextSong()
             val swipePrevious = state.playback.visualPreviousSong()
-            val swipeWrap: @Composable (Boolean, Modifier, @Composable () -> Unit) -> Unit =
+            val swipeWrap: @Composable (Boolean, Modifier, @Composable (Song) -> Unit) -> Unit =
                 { active, wrapModifier, inner ->
                     if (active) {
                         SongSwipeContainer(
                             nextSong = swipeNext,
                             previousSong = swipePrevious,
-                            currentSongId = song.id,
+                            currentSong = song,
                             onCommit = { direction ->
                                 if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                             },
                             modifier = wrapModifier,
                             previewContent = { preview -> FullPlayerSwipePreview(preview) },
-                        ) { inner() }
+                        ) { displayedSong -> inner(displayedSong ?: song) }
                     } else {
-                        Box(wrapModifier) { inner() }
+                        Box(wrapModifier) { inner(song) }
                     }
                 }
 
@@ -415,7 +415,7 @@ fun NowPlayingScreen(
                     Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
-                ) {
+                ) { song ->
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -425,7 +425,7 @@ fun NowPlayingScreen(
                     swipeWrap(
                         playerSwipeMode == PlayerSwipeMode.ARTWORK,
                         Modifier.weight(1f).fillMaxHeight(),
-                    ) {
+                    ) { song ->
                     AnimatedContent(
                         targetState = showLyrics,
                         modifier = Modifier.fillMaxSize(),
@@ -448,6 +448,7 @@ fun NowPlayingScreen(
                                     contentDescription = "Album art for ${song.title}",
                                     modifier = Modifier.fillMaxHeight().aspectRatio(1f),
                                     shape = RoundedCornerShape(24.dp),
+                                    crossfade = false,
                                 )
                             }
                         }
@@ -461,24 +462,16 @@ fun NowPlayingScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
                                 .forEach { actionButton(it.first) }
-                            Column(
+                            TrackInfo(
+                                song = song,
                                 modifier = Modifier.weight(1f),
-                                horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
-                            ) {
-                                TaggedTitle(
-                                    title = song.title,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    maxLines = 2,
-                                )
-                                Text(
-                                    text = song.artist,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                                horizontalAlignment = if (centerTrackInfo) {
+                                    Alignment.CenterHorizontally
+                                } else {
+                                    Alignment.Start
+                                },
+                                textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
+                            )
                             configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
                                 .forEach { actionButton(it.first) }
                         }
@@ -532,7 +525,7 @@ fun NowPlayingScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
-            ) {
+            ) { song ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -542,7 +535,7 @@ fun NowPlayingScreen(
                 swipeWrap(
                     playerSwipeMode == PlayerSwipeMode.ARTWORK,
                     Modifier.fillMaxWidth().weight(1f),
-                ) {
+                ) { song ->
                 AnimatedContent(
                     targetState = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
                     modifier = Modifier.fillMaxSize(),
@@ -575,6 +568,7 @@ fun NowPlayingScreen(
                                     .aspectRatio(1f)
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                                 shape = RoundedCornerShape(24.dp),
+                                crossfade = false,
                             )
                         }
                     }
@@ -636,24 +630,16 @@ fun NowPlayingScreen(
                 ) {
                     configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
                         .forEach { actionButton(it.first) }
-                    Column(
+                    TrackInfo(
+                        song = song,
                         modifier = Modifier.weight(1f),
-                        horizontalAlignment = if (centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
-                    ) {
-                        TaggedTitle(
-                            title = song.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 2,
-                        )
-                        Text(
-                            text = song.artist,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        horizontalAlignment = if (centerTrackInfo) {
+                            Alignment.CenterHorizontally
+                        } else {
+                            Alignment.Start
+                        },
+                        textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
+                    )
                     configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
                         .forEach { actionButton(it.first) }
                 }
@@ -754,6 +740,32 @@ fun NowPlayingScreen(
     }
 }
 
+@Composable
+private fun TrackInfo(
+    song: Song,
+    modifier: Modifier = Modifier,
+    horizontalAlignment: Alignment.Horizontal,
+    textAlign: TextAlign,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = horizontalAlignment,
+    ) {
+        TaggedTitle(
+            title = song.title,
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 2,
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            textAlign = textAlign,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 /** Incoming song shown while swiping the full player: big centered artwork + track info. */
 @Composable
 private fun FullPlayerSwipePreview(song: Song) {
@@ -770,6 +782,7 @@ private fun FullPlayerSwipePreview(song: Song) {
                 .fillMaxWidth(0.8f)
                 .aspectRatio(1f),
             shape = RoundedCornerShape(24.dp),
+            crossfade = false,
         )
         Spacer(Modifier.height(20.dp))
         Text(
@@ -838,6 +851,7 @@ private fun FullscreenLyrics(
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
                     shape = RoundedCornerShape(10.dp),
+                    crossfade = false,
                 )
                 Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(

@@ -412,7 +412,7 @@ fun SpotifyPlayerSheetContent(
                 SongSwipeContainer(
                     nextSong = state.playback.visualNextSong(),
                     previousSong = state.playback.visualPreviousSong(),
-                    currentSongId = song?.id,
+                    currentSong = song,
                     onCommit = { direction ->
                         if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                     },
@@ -420,7 +420,7 @@ fun SpotifyPlayerSheetContent(
                     previewContent = { preview ->
                         MiniSongSwipePreview(preview, color = Color.Transparent)
                     },
-                ) {
+                ) { song ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 ArtworkImage(
                     model = song?.artworkUri,
@@ -854,13 +854,13 @@ fun YtmPlayerSheetContent(
                 SongSwipeContainer(
                     nextSong = state.playback.visualNextSong(),
                     previousSong = state.playback.visualPreviousSong(),
-                    currentSongId = song?.id,
+                    currentSong = song,
                     onCommit = { direction ->
                         if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                     },
                     modifier = Modifier.size(320.dp),
                     previewContent = { preview -> PresetCoverSwipePreview(preview, RoundedCornerShape(12.dp)) },
-                ) {
+                ) { song ->
                     ArtworkImage(
                         model = song?.artworkUri,
                         contentDescription = null,
@@ -1548,7 +1548,7 @@ fun SamsungPlayerSheetContent(
             SongSwipeContainer(
                 nextSong = state.playback.visualNextSong(),
                 previousSong = state.playback.visualPreviousSong(),
-                currentSongId = song?.id,
+                currentSong = song,
                 onCommit = { direction ->
                     if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                 },
@@ -1557,7 +1557,7 @@ fun SamsungPlayerSheetContent(
                     .widthIn(max = 380.dp)
                     .aspectRatio(1f),
                 previewContent = { preview -> PresetCoverSwipePreview(preview, RoundedCornerShape(26.dp)) },
-            ) {
+            ) { song ->
                 ArtworkImage(
                     model = song?.artworkUri,
                     contentDescription = null,
@@ -1750,6 +1750,7 @@ private fun PresetCoverSwipePreview(song: Song, shape: RoundedCornerShape) {
         contentDescription = null,
         modifier = Modifier.fillMaxSize(),
         shape = shape,
+        crossfade = false,
     )
 }
 

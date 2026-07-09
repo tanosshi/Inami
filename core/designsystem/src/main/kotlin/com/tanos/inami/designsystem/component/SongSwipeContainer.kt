@@ -1,9 +1,5 @@
 package com.tanos.inami.designsystem.component
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -22,7 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,10 +28,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 enum class SwipeSkipDirection { NEXT, PREVIOUS }
@@ -45,44 +39,62 @@ enum class SwipeSkipDirection { NEXT, PREVIOUS }
  * adjacent song's [previewContent] follows into view; releasing past the threshold (or a
  * fling) commits the skip via [onCommit]. Directions without an adjacent song are walls.
  *
- * The commit dance avoids a double-jump: the skip fires while the old content animates
- * off-screen (the preview — already showing the incoming song — is what's visible), then
- * the offset snaps back to zero the moment [currentSongId] changes and the content
- * recomposes as that same song.
+ * The visible and incoming songs stay snapshotted through a commit so queue updates cannot
+ * replace either side during handoff.
  */
 @Composable
 fun SongSwipeContainer(
     nextSong: Song?,
     previousSong: Song?,
-    currentSongId: Long?,
+    currentSong: Song?,
     onCommit: (SwipeSkipDirection) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     previewContent: @Composable (Song) -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (Song?) -> Unit,
 ) {
-    val haptics = LocalHapticController.current
-    val scope = rememberCoroutineScope()
     var widthPx by remember { mutableFloatStateOf(0f) }
-    val offsetX = remember { Animatable(0f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    val latestCurrentSong by rememberUpdatedState(currentSong)
+    var displayedSong by remember { mutableStateOf(currentSong) }
     var pendingCommit by remember { mutableStateOf<SwipeSkipDirection?>(null) }
-    var thresholdCrossed by remember { mutableStateOf(false) }
+    var pendingSong by remember { mutableStateOf<Song?>(null) }
+    var dragDirection by remember { mutableStateOf<SwipeSkipDirection?>(null) }
 
-    // The song changed while a commit was in flight: the preview already showed it, so the
-    // new content can appear at rest with no visible jump.
-    LaunchedEffect(currentSongId) {
-        if (pendingCommit != null) {
-            offsetX.snapTo(0f)
+    suspend fun settleIfReady() {
+        val target = pendingSong ?: return
+        val landed = latestCurrentSong
+        if (isSongSwipeTargetCurrent(target.id, landed?.id)) {
+            displayedSong = landed
+            offsetX = 0f
             pendingCommit = null
+            pendingSong = null
+            dragDirection = null
         }
     }
-    // Skip never landed (end of queue race, player error) — glide back and re-enable input.
+
+    LaunchedEffect(currentSong) {
+        if (pendingCommit == null) {
+            displayedSong = currentSong
+        } else {
+            settleIfReady()
+        }
+    }
+
     LaunchedEffect(pendingCommit) {
         val inFlight = pendingCommit ?: return@LaunchedEffect
         delay(COMMIT_TIMEOUT_MS)
         if (pendingCommit == inFlight) {
-            offsetX.animateTo(0f, tween(220))
-            pendingCommit = null
+            val landed = latestCurrentSong
+            if (isSongSwipeTargetCurrent(pendingSong?.id, landed?.id)) {
+                settleIfReady()
+            } else {
+                offsetX = 0f
+                displayedSong = landed
+                pendingCommit = null
+                pendingSong = null
+                dragDirection = null
+            }
         }
     }
 
@@ -92,64 +104,70 @@ fun SongSwipeContainer(
             .clipToBounds()
             .draggable(
                 orientation = Orientation.Horizontal,
-                enabled = enabled && pendingCommit == null && (nextSong != null || previousSong != null),
+                enabled = enabled && currentSong != null && pendingCommit == null &&
+                    (nextSong != null || previousSong != null),
                 state = rememberDraggableState { delta ->
                     val min = if (nextSong != null) -widthPx else 0f
                     val max = if (previousSong != null) widthPx else 0f
-                    val target = (offsetX.value + delta).coerceIn(min, max)
-                    if (widthPx > 0f) {
-                        val progress = abs(target) / widthPx
-                        val crossed = progress > COMMIT_FRACTION
-                        if (crossed && !thresholdCrossed) haptics.dockIconMagnetismSoft(progress)
-                        thresholdCrossed = crossed
+                    val target = (offsetX + delta).coerceIn(min, max)
+                    val direction = when {
+                        target < 0f -> SwipeSkipDirection.NEXT
+                        target > 0f -> SwipeSkipDirection.PREVIOUS
+                        else -> null
                     }
-                    scope.launch { offsetX.snapTo(target) }
-                },
-                onDragStarted = {
-                    thresholdCrossed = false
-                    haptics.quickClick()
+                    if (dragDirection != direction) dragDirection = direction
+                    offsetX = target
                 },
                 onDragStopped = { velocity ->
                     val width = widthPx
-                    val offset = offsetX.value
+                    val offset = offsetX
                     val commitNext = nextSong != null && offset < 0f &&
                         (abs(offset) > width * COMMIT_FRACTION || velocity < -COMMIT_VELOCITY_PX_S)
                     val commitPrevious = previousSong != null && offset > 0f &&
                         (abs(offset) > width * COMMIT_FRACTION || velocity > COMMIT_VELOCITY_PX_S)
                     when {
-                        width <= 0f -> offsetX.snapTo(0f)
+                        width <= 0f -> {
+                            offsetX = 0f
+                            dragDirection = null
+                        }
                         commitNext -> {
                             pendingCommit = SwipeSkipDirection.NEXT
-                            haptics.successPulse()
+                            pendingSong = nextSong
+                            offsetX = -width
                             onCommit(SwipeSkipDirection.NEXT)
-                            offsetX.animateTo(-width, tween(200))
+                            settleIfReady()
                         }
                         commitPrevious -> {
                             pendingCommit = SwipeSkipDirection.PREVIOUS
-                            haptics.successPulse()
+                            pendingSong = previousSong
+                            offsetX = width
                             onCommit(SwipeSkipDirection.PREVIOUS)
-                            offsetX.animateTo(width, tween(200))
+                            settleIfReady()
                         }
-                        else -> offsetX.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                        else -> {
+                            offsetX = 0f
+                            dragDirection = null
+                        }
                     }
                 },
             ),
     ) {
-        Box(Modifier.graphicsLayer { translationX = offsetX.value }) { content() }
-        val next = nextSong
-        if (next != null && offsetX.value < 0f) {
+        Box(Modifier.graphicsLayer { translationX = offsetX }) { content(displayedSong) }
+        val previewDirection = pendingCommit ?: dragDirection
+        val next = if (pendingCommit == SwipeSkipDirection.NEXT) pendingSong else nextSong
+        if (next != null && previewDirection == SwipeSkipDirection.NEXT) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer { translationX = offsetX.value + widthPx },
+                    .graphicsLayer { translationX = offsetX + widthPx },
             ) { previewContent(next) }
         }
-        val previous = previousSong
-        if (previous != null && offsetX.value > 0f) {
+        val previous = if (pendingCommit == SwipeSkipDirection.PREVIOUS) pendingSong else previousSong
+        if (previous != null && previewDirection == SwipeSkipDirection.PREVIOUS) {
             Box(
                 Modifier
                     .matchParentSize()
-                    .graphicsLayer { translationX = offsetX.value - widthPx },
+                    .graphicsLayer { translationX = offsetX - widthPx },
             ) { previewContent(previous) }
         }
     }
@@ -170,6 +188,7 @@ fun MiniSongSwipePreview(
                 modifier = Modifier
                     .padding(start = 12.dp)
                     .size(52.dp),
+                crossfade = false,
             )
             Column(Modifier.padding(horizontal = 12.dp)) {
                 Text(
@@ -189,6 +208,9 @@ fun MiniSongSwipePreview(
         }
     }
 }
+
+internal fun isSongSwipeTargetCurrent(targetSongId: Long?, currentSongId: Long?): Boolean =
+    targetSongId != null && targetSongId == currentSongId
 
 private const val COMMIT_FRACTION = 0.35f
 private const val COMMIT_VELOCITY_PX_S = 2200f

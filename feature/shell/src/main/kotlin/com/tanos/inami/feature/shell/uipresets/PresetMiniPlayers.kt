@@ -78,13 +78,14 @@ fun SpotifyMiniPlayer(
                     onSkipNext = onSkipNext,
                     onSkipPrevious = onSkipPrevious,
                     previewColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
+                ) { song ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ArtworkImage(
                             model = song.artworkUri,
                             contentDescription = null,
                             modifier = Modifier.size(40.dp),
                             shape = RoundedCornerShape(4.dp),
+                            crossfade = false,
                         )
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                             Text(
@@ -168,6 +169,7 @@ fun YtmMiniPlayer(
                         contentDescription = null,
                         modifier = Modifier.size(44.dp),
                         shape = RoundedCornerShape(2.dp),
+                        crossfade = false,
                     )
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(
@@ -229,6 +231,7 @@ fun SamsungMiniPlayer(
                         contentDescription = null,
                         modifier = Modifier.size(38.dp),
                         shape = CircleShape,
+                        crossfade = false,
                     )
                     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(
@@ -281,18 +284,20 @@ private fun RowScope.MiniSwipeRegion(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     previewColor: Color,
-    content: @Composable () -> Unit,
+    content: @Composable (Song) -> Unit,
 ) {
     SongSwipeContainer(
         nextSong = state.visualNextSong(),
         previousSong = state.visualPreviousSong(),
-        currentSongId = state.currentSong?.id,
+        currentSong = state.currentSong,
         onCommit = { direction ->
             if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
         },
         modifier = Modifier.weight(1f),
         previewContent = { preview -> MiniSongSwipePreview(preview, color = previewColor) },
-    ) { content() }
+    ) { displayedSong ->
+        if (displayedSong != null) content(displayedSong)
+    }
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
