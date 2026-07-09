@@ -69,33 +69,35 @@ fun MiniPlayerBar(
                 SongSwipeContainer(
                     nextSong = state.visualNextSong(),
                     previousSong = state.visualPreviousSong(),
-                    currentSongId = song.id,
+                    currentSong = song,
                     onCommit = { direction ->
                         if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                     },
                     modifier = Modifier.weight(1f),
                     previewContent = { preview -> MiniSongSwipePreview(preview) },
-                ) {
+                ) { displayedSong ->
+                    val visibleSong = displayedSong ?: song
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         ArtworkImage(
-                            model = song.artworkUri,
+                            model = visibleSong.artworkUri,
                             contentDescription = null,
                             modifier = Modifier.size(52.dp),
                             shape = RoundedCornerShape(5.dp),
+                            crossfade = false,
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = song.title,
+                                text = visibleSong.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = state.miniPlayerSubtitle(song.artist),
+                                text = state.miniPlayerSubtitle(visibleSong.artist),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -125,10 +127,7 @@ fun MiniPlayerBar(
                     }
                 }
                 IconButton(
-                    onClick = { 
-                        haptic.raindropSplashClean()
-                        onSkipNext() 
-                    }, 
+                    onClick = onSkipNext,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
