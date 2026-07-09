@@ -24,6 +24,7 @@ import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
+import com.tanos.inami.playback.analysis.WaveformData
 
 @Composable
 fun PlayerScreen(
@@ -193,7 +194,7 @@ internal fun PlayerScreenContent(
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
-    waveform: FloatArray? = null,
+    waveform: WaveformData? = null,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,

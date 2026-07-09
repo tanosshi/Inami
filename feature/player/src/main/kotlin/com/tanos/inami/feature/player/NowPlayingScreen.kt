@@ -115,6 +115,7 @@ import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
+import com.tanos.inami.playback.analysis.WaveformData
 import kotlinx.coroutines.delay
 
 @Composable
@@ -216,7 +217,7 @@ fun NowPlayingScreen(
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
-    waveform: FloatArray? = null,
+    waveform: WaveformData? = null,
     alwaysShowLyrics: Boolean = false,
     centerTrackInfo: Boolean = false,
     playButtonCornerRadiusDp: Int = 36,
@@ -908,7 +909,7 @@ private fun SeekBar(
     style: ProgressBarStyle,
     fluid: Boolean,
     modifier: Modifier = Modifier,
-    waveform: FloatArray? = null,
+    waveform: WaveformData? = null,
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     val sliderValue = scrubFraction ?: progressFraction

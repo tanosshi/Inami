@@ -10,8 +10,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Semaphore
@@ -24,8 +24,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface WaveformRepository {
-    /** Emits null immediately (draw the placeholder), then the cached/computed envelope. Stays null for streams. */
-    fun waveformFor(song: Song): Flow<FloatArray?>
+    /** Emits null immediately, then partial and final waveform data. Stays null for streams. */
+    fun waveformFor(song: Song): Flow<WaveformData?>
 }
 
 @Singleton
@@ -40,32 +40,36 @@ class WaveformRepositoryImpl @Inject constructor(
     // One decode at a time — skipping quickly through the queue must not stack decoders.
     private val decodeGate = Semaphore(1)
 
-    override fun waveformFor(song: Song): Flow<FloatArray?> {
+    override fun waveformFor(song: Song): Flow<WaveformData?> {
         if (song.source == SongSource.STREAM || song.sourceUri.isBlank()) return flowOf(null)
-        return flow {
+        return channelFlow {
             memoryCache.get(song.id)?.let {
-                emit(it)
-                return@flow
+                send(WaveformData(it))
+                return@channelFlow
             }
-            emit(null)
-            if (song.id in failed) return@flow
+            send(null)
+            if (song.id in failed) return@channelFlow
             readCacheFile(song)?.let { cached ->
                 memoryCache.put(song.id, cached)
-                emit(cached)
-                return@flow
+                send(WaveformData(cached))
+                return@channelFlow
             }
             val computed = decodeGate.withPermit {
-                runCatching { extractor.extract(Uri.parse(song.sourceUri), song.durationMs) }
+                runCatching {
+                    extractor.extract(Uri.parse(song.sourceUri), song.durationMs) { progress ->
+                        trySend(progress)
+                    }
+                }
                     .onFailure { Log.w(TAG, "Waveform failed for ${song.title}", it) }
                     .getOrNull()
             }
             if (computed == null) {
                 failed += song.id
-                return@flow
+                return@channelFlow
             }
             memoryCache.put(song.id, computed)
             writeCacheFile(song, computed)
-            emit(computed)
+            send(WaveformData(computed))
         }.flowOn(ioDispatcher)
     }
 
