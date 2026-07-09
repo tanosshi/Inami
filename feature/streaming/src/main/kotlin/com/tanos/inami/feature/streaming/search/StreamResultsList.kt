@@ -36,9 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +67,7 @@ fun StreamResultsList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showBackendBadge: Boolean = false,
     filter: SearchFilter = SearchFilter.All,
+    searchQuery: String = "",
     lyricsQuery: String? = null,
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
 ) {
@@ -99,6 +97,7 @@ fun StreamResultsList(
                                 isLiked = song.id in favoriteSongIds,
                                 isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                 onPlay = { onPlayLocal(song) },
+                                searchQuery = searchQuery,
                                 lyricsQuery = lyricsQuery,
                                 matchedLyrics = matchedLyrics[song.id].orEmpty(),
                             )
@@ -121,6 +120,7 @@ fun StreamResultsList(
                                 isLiked = song.id in favoriteSongIds,
                                 isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                 onPlay = { onPlayLocal(song) },
+                                searchQuery = searchQuery,
                                 lyricsQuery = lyricsQuery,
                                 matchedLyrics = matchedLyrics[song.id].orEmpty(),
                             )
@@ -143,22 +143,32 @@ fun StreamResultsList(
                     is SearchPhase.Error -> item { InlineMessage("Online search failed: ${phase.reason}") }
                     is SearchPhase.Results -> {
                         val showArtists = filter == SearchFilter.All || filter == SearchFilter.Artists
-                        val showRemoteTracks = filter == SearchFilter.All || filter == SearchFilter.Songs
+                        val showRemoteTracks = filter == SearchFilter.All ||
+                            filter == SearchFilter.Songs ||
+                            filter == SearchFilter.Soulseek ||
+                            filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
                         val dedupedTracks = dedupeRemoteTracks(phase.tracks, localResults)
+                        val sourceFilteredTracks = dedupedTracks.filter { track ->
+                            when (filter) {
+                                SearchFilter.Soulseek -> track.backend == StreamSource.SOULSEEK
+                                SearchFilter.YouTubeMusic -> track.backend != StreamSource.SOULSEEK
+                                else -> true
+                            }
+                        }
 
                         if (showArtists && phase.artists.isNotEmpty()) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
                             if (filter == SearchFilter.All) {
                                 item(key = "top:${phase.artists.first().sourceId}") {
                                     AnimatedResultItem(index = 0) {
-                                        RemoteArtistRow(phase.artists.first(), onOpenArtist)
+                                        RemoteArtistRow(phase.artists.first(), onOpenArtist, searchQuery)
                                     }
                                 }
                             } else {
                                 itemsIndexed(items = phase.artists, key = { _, artist -> artist.sourceId }) { index, artist ->
                                     AnimatedResultItem(index = index) {
-                                        RemoteArtistRow(artist, onOpenArtist)
+                                        RemoteArtistRow(artist, onOpenArtist, searchQuery)
                                     }
                                 }
                             }
@@ -172,16 +182,25 @@ fun StreamResultsList(
                                         isLiked = song.id in favoriteSongIds,
                                         isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                         onPlay = { onPlayLocal(song) },
+                                        searchQuery = searchQuery,
                                         lyricsQuery = lyricsQuery,
                                         matchedLyrics = matchedLyrics[song.id].orEmpty(),
                                     )
                                 }
                             }
                         }
-                        if (showRemoteTracks && dedupedTracks.isNotEmpty()) {
-                            item { SectionLabel("Songs") }
+                        if (showRemoteTracks && sourceFilteredTracks.isNotEmpty()) {
+                            item {
+                                SectionLabel(
+                                    when (filter) {
+                                        SearchFilter.Soulseek -> "Soulseek"
+                                        SearchFilter.YouTubeMusic -> "YTM"
+                                        else -> "Songs"
+                                    },
+                                )
+                            }
                             itemsIndexed(
-                                items = dedupedTracks,
+                                items = sourceFilteredTracks,
                                 key = { _, track -> track.backend.name + ":" + track.sourceId },
                             ) { index, track ->
                                 val matchingSong = localResults.firstOrNull { song -> track.matches(song) }
@@ -195,6 +214,7 @@ fun StreamResultsList(
                                         onEnqueue = { onEnqueue(track) },
                                         onDownload = { format -> onDownload(track, format) },
                                         showBackendBadge = showBackendBadge,
+                                        searchQuery = searchQuery,
                                     )
                                 }
                             }
@@ -202,7 +222,9 @@ fun StreamResultsList(
                         if (
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                             (filter == SearchFilter.Library && localResults.isEmpty()) ||
-                            (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty())
+                            (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty()) ||
+                            (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
+                            (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty())
                         ) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }
                         }
@@ -256,7 +278,11 @@ private fun InlineMessage(text: String) {
 }
 
 @Composable
-private fun RemoteArtistRow(artist: RemoteArtist, onClick: (RemoteArtist) -> Unit) {
+private fun RemoteArtistRow(
+    artist: RemoteArtist,
+    onClick: (RemoteArtist) -> Unit,
+    searchQuery: String,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable { onClick(artist) }.padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -270,7 +296,7 @@ private fun RemoteArtistRow(artist: RemoteArtist, onClick: (RemoteArtist) -> Uni
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = artist.name,
+                text = highlightSearchMatch(artist.name, searchQuery),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -291,6 +317,7 @@ private fun LocalSongRow(
     isLiked: Boolean,
     isDownloaded: Boolean,
     onPlay: () -> Unit,
+    searchQuery: String = "",
     lyricsQuery: String? = null,
     matchedLyrics: List<String> = emptyList(),
 ) {
@@ -312,7 +339,7 @@ private fun LocalSongRow(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    song.title,
+                    text = highlightSearchMatch(song.title, searchQuery),
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -323,7 +350,10 @@ private fun LocalSongRow(
                 ) {
                     TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
                     Text(
-                        text = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                        text = highlightSearchMatch(
+                            listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                            searchQuery,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -337,7 +367,7 @@ private fun LocalSongRow(
         if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
             matchedLyrics.forEach { line ->
                 val highlightedText = if (lyricsQuery.isNotBlank()) {
-                    highlightMatch(line, lyricsQuery)
+                    highlightSearchMatch(line, lyricsQuery)
                 } else {
                     AnnotatedString(line)
                 }
@@ -350,33 +380,6 @@ private fun LocalSongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-    }
-}
-
-private fun highlightMatch(text: String, query: String): AnnotatedString {
-    if (query.isBlank()) return AnnotatedString(text)
-    
-    val normalizedText = text.lowercase()
-    val normalizedQuery = query.trim().lowercase()
-    
-    return buildAnnotatedString {
-        var currentIndex = 0
-        var matchIndex = normalizedText.indexOf(normalizedQuery, currentIndex)
-        
-        while (matchIndex != -1) {
-            append(text.substring(currentIndex, matchIndex))
-            
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                append(text.substring(matchIndex, matchIndex + normalizedQuery.length))
-            }
-            
-            currentIndex = matchIndex + normalizedQuery.length
-            matchIndex = normalizedText.indexOf(normalizedQuery, currentIndex)
-        }
-        
-        if (currentIndex < text.length) {
-            append(text.substring(currentIndex))
         }
     }
 }

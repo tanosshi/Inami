@@ -1731,7 +1731,7 @@ fun SettingsScreen(
             )
             SwitchRow(
                 title = "Enable Soulseek Engine",
-                subtitle = "Shows Soulseek results in search and uses Soulseek for direct downloads from other users.",
+                subtitle = "Shows the Soulseek search chip and uses Soulseek for direct downloads from other users.",
                 checked = settings.soulseekSearchEnabled,
                 onCheckedChange = onSoulseekSearchEnabledChange,
             )
@@ -1825,7 +1825,7 @@ fun SettingsScreen(
             }
             SwitchRow(
                 title = "Enable YouTube (NewPipe) engine",
-                subtitle = "Required for online search and streaming. You are responsible for complying with the laws in your region.",
+                subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
                 checked = settings.streamingEnabled,
                 onCheckedChange = { wantOn ->
                     if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)

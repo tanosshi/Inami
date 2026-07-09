@@ -12,6 +12,8 @@ data class SearchUiState(
     val resolvingIds: Set<String> = emptySet(),
     val disclaimerAccepted: Boolean = true,
     val hasEnabledOnlineSearch: Boolean = false,
+    val soulseekFilterEnabled: Boolean = false,
+    val youtubeMusicFilterEnabled: Boolean = false,
     val message: String? = null,
     val activityStatus: String? = null,
     val lyricsQuery: String? = null,

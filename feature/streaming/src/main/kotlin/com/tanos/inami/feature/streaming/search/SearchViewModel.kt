@@ -224,6 +224,8 @@ class SearchViewModel @Inject constructor(
                     hasEnabledOnlineSearch = settings.streamingEnabled ||
                         settings.soulseekSearchEnabled ||
                         settings.deezerArtistSearchEnabled,
+                    soulseekFilterEnabled = settings.soulseekSearchEnabled,
+                    youtubeMusicFilterEnabled = settings.streamingEnabled,
                 )
             },
         ) { args ->
@@ -243,6 +245,8 @@ class SearchViewModel @Inject constructor(
                 resolvingIds = resolving,
                 disclaimerAccepted = disclosure.accepted,
                 hasEnabledOnlineSearch = disclosure.hasEnabledOnlineSearch,
+                soulseekFilterEnabled = disclosure.soulseekFilterEnabled,
+                youtubeMusicFilterEnabled = disclosure.youtubeMusicFilterEnabled,
                 lyricsQuery = lq,
                 matchedLyrics = ml,
                 isLyricsSearchLoading = ill,
@@ -300,6 +304,8 @@ class SearchViewModel @Inject constructor(
     private data class SearchDisclosureState(
         val accepted: Boolean,
         val hasEnabledOnlineSearch: Boolean,
+        val soulseekFilterEnabled: Boolean,
+        val youtubeMusicFilterEnabled: Boolean,
     )
 
     private fun prefetchTopResults(tracks: List<RemoteTrack>, resolveAmount: Int) {
