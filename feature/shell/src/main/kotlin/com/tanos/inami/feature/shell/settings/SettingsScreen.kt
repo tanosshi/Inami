@@ -391,6 +391,7 @@ fun SettingsRoute(
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
+            onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,
             onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
             onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
@@ -1101,6 +1102,7 @@ fun SettingsScreen(
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
+    onEnsureYouTubeMusicResultsChange: (Boolean) -> Unit = {},
     onNewPipeResolveAmountChange: (Int) -> Unit = {},
     onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
@@ -1843,6 +1845,12 @@ fun SettingsScreen(
                     subtitle = "After the first 3 results, searching becomes stricter.",
                     checked = settings.strictYouTubeSearchEnabled,
                     onCheckedChange = onStrictYouTubeSearchChange,
+                )
+                SwitchRow(
+                    title = "Ensure results are music",
+                    subtitle = "Hide YouTube Music results marked as videos or non-song categories.",
+                    checked = settings.ensureYouTubeMusicResults,
+                    onCheckedChange = onEnsureYouTubeMusicResultsChange,
                 )
             }
         }

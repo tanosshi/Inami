@@ -121,6 +121,7 @@ data class AppSettings(
     val soulseekSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
+    val ensureYouTubeMusicResults: Boolean = false,
     val youtubeMusicLightMetadata: Boolean = false,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,

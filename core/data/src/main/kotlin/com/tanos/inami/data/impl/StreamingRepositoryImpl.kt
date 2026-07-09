@@ -58,8 +58,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             size > SEARCH_CACHE_CAP
     }
 
-    private fun searchCacheKey(query: String, limit: Int, strict: Boolean): String =
-        "${query.trim().lowercase()}#$limit#strict=$strict"
+    private fun searchCacheKey(query: String, limit: Int, strict: Boolean, musicOnly: Boolean): String =
+        "${query.trim().lowercase()}#$limit#strict=$strict#musicOnly=$musicOnly"
 
     private fun cachedSearch(key: String): List<RemoteTrack>? = synchronized(searchCache) {
         searchCache[key]
@@ -97,7 +97,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return@flow
         }
 
-        val cacheKey = searchCacheKey(query, limit, settings.strictYouTubeSearchEnabled)
+        val cacheKey = searchCacheKey(
+            query = query,
+            limit = limit,
+            strict = settings.strictYouTubeSearchEnabled,
+            musicOnly = settings.ensureYouTubeMusicResults,
+        )
         cachedSearch(cacheKey)?.let { cached ->
             emit(InamiResult.Success(cached))
             return@flow
@@ -113,7 +118,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         query = query,
                         tracks = it,
                         enabled = settings.strictYouTubeSearchEnabled,
-                    ).map { track -> track.withNormalizedDisplay() }
+                    )
+                        .filterYouTubeMusicResults(settings.ensureYouTubeMusicResults)
+                        .map { track -> track.withNormalizedDisplay() }
                 }
                 .onFailure { lastError = it }
             if (hits.isNotEmpty()) {
@@ -437,6 +444,22 @@ internal fun applyStrictYouTubeSearch(
             "${track.title} ${track.artist.orEmpty()}".lowercase(),
         ).map { it.value }.toSet()
         requiredTokens.all(resultTokens::contains)
+    }
+}
+
+internal fun List<RemoteTrack>.filterYouTubeMusicResults(enabled: Boolean): List<RemoteTrack> {
+    if (!enabled) return this
+    return filter { track ->
+        if (track.backend == StreamSource.SOULSEEK) return@filter true
+        val info = track.youtubeInfo
+        val resultType = info?.resultType?.trim()?.lowercase()
+        val category = info?.category?.trim()?.lowercase()
+        when {
+            resultType != null -> resultType == "song"
+            category != null -> category == "songs"
+            info?.videoId?.isNotBlank() == true -> true
+            else -> false
+        }
     }
 }
 

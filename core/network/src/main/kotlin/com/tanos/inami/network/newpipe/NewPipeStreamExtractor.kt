@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
@@ -72,8 +73,14 @@ class NewPipeStreamExtractor @Inject constructor(
             durationMs = durationMs,
             thumbnailUrl = thumbnails.maxByOrNull { it.width }?.url,
             backend = StreamSource.NEWPIPE,
+            youtubeInfo = YouTubeMusicResultInfo(videoId = url.videoIdOrNull()),
         )
     }
+
+    private fun String.videoIdOrNull(): String? =
+        substringAfter("v=", "")
+            .substringBefore('&')
+            .takeIf { it.isNotBlank() }
 
     private companion object {
         @Suppress("unused")
