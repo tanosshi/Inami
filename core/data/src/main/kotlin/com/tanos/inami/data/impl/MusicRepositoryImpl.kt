@@ -59,13 +59,14 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
         allSongs.map { rows ->
-            rows.groupBy { it.album.ifBlank { "Unknown Album" } }
-                .map { (name, tracks) ->
+            rows.groupBy { it.album.albumKey() }
+                .map { (key, tracks) ->
+                    val name = tracks.displayAlbumName()
                     Album(
-                        id = name.hashCode().toLong(),
+                        id = key.albumId(),
                         name = name,
                         artistId = null,
-                        artistName = tracks.firstOrNull()?.artist.orEmpty(),
+                        artistName = tracks.displayAlbumArtistName(),
                         year = tracks.firstOrNull { (it.year ?: 0) > 0 }?.year,
                         artworkUri = tracks.firstNotNullOfOrNull { it.artworkUri },
                         trackCount = tracks.size,
@@ -120,7 +121,7 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
         allSongs.map { rows ->
-            rows.filter { it.album.ifBlank { "Unknown Album" }.hashCode().toLong() == albumId }
+            rows.filter { it.album.albumKey().albumId() == albumId }
                 .map { it.toSong() }
         }.flowOn(defaultDispatcher)
 
@@ -269,4 +270,16 @@ internal fun String.artistId(): Long = hashCode().toLong()
 internal fun List<SongEntity>.displayArtistName(): String =
     firstNotNullOfOrNull { it.artist.trim().takeIf(String::isNotBlank) } ?: UNKNOWN_ARTIST
 
+internal fun String.albumKey(): String =
+    trim().lowercase().ifBlank { UNKNOWN_ALBUM.lowercase() }
+
+internal fun String.albumId(): Long = hashCode().toLong()
+
+internal fun List<SongEntity>.displayAlbumName(): String =
+    firstNotNullOfOrNull { it.album.trim().takeIf(String::isNotBlank) } ?: UNKNOWN_ALBUM
+
+internal fun List<SongEntity>.displayAlbumArtistName(): String =
+    firstNotNullOfOrNull { it.artist.trim().takeIf(String::isNotBlank) }.orEmpty()
+
 private const val UNKNOWN_ARTIST = "Unknown Artist"
+private const val UNKNOWN_ALBUM = "Unknown Album"
