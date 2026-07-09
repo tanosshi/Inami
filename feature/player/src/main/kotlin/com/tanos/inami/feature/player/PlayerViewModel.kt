@@ -16,6 +16,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
+import com.tanos.inami.playback.analysis.WaveformData
 import com.tanos.inami.playback.analysis.WaveformRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,7 +49,7 @@ class PlayerViewModel @Inject constructor(
     val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
 
     /** Amplitude envelope for the WAVEFORM seekbar; computed only while that style is active. */
-    val waveform: StateFlow<FloatArray?> =
+    val waveform: StateFlow<WaveformData?> =
         combine(
             playerController.state.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id },
             settingsRepository.observeSettings().map { it.progressBarStyle }.distinctUntilChanged(),

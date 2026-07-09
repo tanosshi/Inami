@@ -5,12 +5,24 @@ import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.sqrt
 
+data class WaveformData(
+    val amplitudes: FloatArray,
+    val loadedFraction: Float = 1f,
+    val complete: Boolean = true,
+)
+
 /** Extracts a coarse per-song amplitude envelope for the waveform seekbar. */
 class WaveformExtractor @Inject constructor(private val decoder: PcmDecoder) {
 
-    suspend fun extract(uri: Uri, durationMs: Long, buckets: Int = WAVEFORM_BUCKETS): FloatArray {
+    suspend fun extract(
+        uri: Uri,
+        durationMs: Long,
+        buckets: Int = WAVEFORM_BUCKETS,
+        onProgress: (WaveformData) -> Unit = {},
+    ): FloatArray {
         val accumulator = WaveformAccumulator(buckets)
         var totalSamples = 0L
+        var lastProgressBucket = -1
         decoder.decode(
             uri = uri,
             onFormat = { format ->
@@ -18,7 +30,20 @@ class WaveformExtractor @Inject constructor(private val decoder: PcmDecoder) {
                 totalSamples = effectiveDurationUs * format.sampleRate / 1_000_000L * format.channels
                 accumulator.expectTotal(totalSamples)
             },
-            onSamples = { samples, count -> accumulator.add(samples, count) },
+            onSamples = { samples, count ->
+                accumulator.add(samples, count)
+                val loadedBucket = (accumulator.loadedFraction * buckets).toInt()
+                if (loadedBucket > lastProgressBucket) {
+                    lastProgressBucket = loadedBucket
+                    onProgress(
+                        WaveformData(
+                            amplitudes = accumulator.snapshot(),
+                            loadedFraction = accumulator.loadedFraction,
+                            complete = false,
+                        ),
+                    )
+                }
+            },
         )
         return accumulator.finish()
     }
@@ -33,6 +58,9 @@ class WaveformAccumulator(private val buckets: Int) {
     private val counts = LongArray(buckets)
     private var expectedTotal = 1L
     private var position = 0L
+
+    val loadedFraction: Float
+        get() = (position.toDouble() / expectedTotal.toDouble()).coerceIn(0.0, 1.0).toFloat()
 
     fun expectTotal(totalSamples: Long) {
         expectedTotal = totalSamples.coerceAtLeast(1L)
@@ -49,6 +77,10 @@ class WaveformAccumulator(private val buckets: Int) {
     }
 
     fun finish(): FloatArray {
+        return snapshot()
+    }
+
+    fun snapshot(): FloatArray {
         val rms = FloatArray(buckets) { index ->
             if (counts[index] == 0L) 0f else sqrt(sumSquares[index] / counts[index]).toFloat()
         }

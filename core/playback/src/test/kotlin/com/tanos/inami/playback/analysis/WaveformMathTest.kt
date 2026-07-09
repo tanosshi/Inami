@@ -28,6 +28,19 @@ class WaveformMathTest {
     }
 
     @Test
+    fun `accumulator exposes partial waveform while loading`() {
+        val accumulator = WaveformAccumulator(buckets = 4)
+        accumulator.expectTotal(8)
+        accumulator.add(shortArrayOf(16384, 16384), 2)
+
+        val snapshot = accumulator.snapshot()
+
+        assertEquals(0.25f, accumulator.loadedFraction, 0.0001f)
+        assertTrue(snapshot[0] > 0f)
+        assertEquals(0f, snapshot[2], 0.0001f)
+    }
+
+    @Test
     fun `normalization hits one at the 95th percentile and clamps outliers`() {
         val rms = FloatArray(100) { 0.1f }
         rms[99] = 10f // huge transient
