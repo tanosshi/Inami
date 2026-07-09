@@ -115,7 +115,9 @@ class ArtistDetailViewModel @Inject constructor(
                 when (result) {
                     InamiResult.Loading -> _state.update { it.copy(isLoading = true, message = null) }
                     is InamiResult.Success -> {
-                        val songs = result.data.filter { track -> track.matchesArtist(name) }
+                        val songs = result.data
+                            .filter { track -> track.matchesArtist(name) }
+                            .dedupeArtistTracks()
                         enrichMetadata(songs)
                         prefetchStreams(songs)
                         _state.update { it.copy(isLoading = false, songs = songs) }
@@ -228,7 +230,7 @@ class ArtistDetailViewModel @Inject constructor(
                         runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
                     }
                 }.awaitAll()
-            }
+            }.dedupeArtistTracks()
             _state.update { current ->
                 if (current.songs.map(RemoteTrack::sourceId) == songs.map(RemoteTrack::sourceId)) {
                     current.copy(songs = cleaned)
@@ -268,9 +270,20 @@ class ArtistDetailViewModel @Inject constructor(
         .trim()
 
     private companion object {
-        const val ONLINE_SONG_LIMIT = 12
+        const val ONLINE_SONG_LIMIT = ARTIST_PAGE_SIZE
         const val MAX_ONLINE_SONG_LIMIT = 50
         const val PRERESOLVE_COUNT = 1
         val METADATA_DISPATCHER = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(2)
     }
 }
+
+internal fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
+    distinctBy { track ->
+        listOf(
+            track.title.normalizedArtistTrackKey(),
+            track.artist.orEmpty().normalizedArtistTrackKey(),
+        )
+    }
+
+private fun String.normalizedArtistTrackKey(): String =
+    lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()

@@ -190,10 +190,9 @@ class HapticController(context: Context) {
 
     fun playerOpen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Quicker opening player haptic
             play(
                 VibrationEffect.startComposition()
-                    .addPrimitive(Composition.PRIMITIVE_QUICK_RISE, 0.5f)
+                    .addPrimitive(Composition.PRIMITIVE_CLICK, 0.55f)
                     .compose()
             )
         }

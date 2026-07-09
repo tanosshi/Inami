@@ -174,7 +174,6 @@ fun InamiShell(
 
     LaunchedEffect(showSettings) { if (showSettings) haptic.screenTransition() }
     LaunchedEffect(showSearch) { if (showSearch) haptic.screenTransition() }
-    LaunchedEffect(showFullPlayer) { if (showFullPlayer) haptic.playerOpen() }
     LaunchedEffect(showProfileSheet) { if (showProfileSheet) haptic.screenTransition() }
     LaunchedEffect(showLibrarySources) { if (showLibrarySources) haptic.screenTransition() }
     LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
@@ -242,6 +241,10 @@ fun InamiShell(
     LaunchedEffect(showSearch) { if (showSearch) telemetryViewModel.pageOpened("Search") }
     LaunchedEffect(showFullPlayer) { if (showFullPlayer) telemetryViewModel.pageOpened("Player") }
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
+    val openFullPlayer = {
+        haptic.playerOpen()
+        showFullPlayer = true
+    }
 
     val shellContent: @Composable () -> Unit = {
         when (settings.uiPreset) {
@@ -258,7 +261,7 @@ fun InamiShell(
                 onOpenSearch = { showSearch = true },
                 miniPlayerActive = miniPlayerActive,
                 miniPlayer = {
-                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) { showFullPlayer = true }
+                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
                 },
             )
 
@@ -271,7 +274,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel) { showFullPlayer = true }
+                    ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel, openFullPlayer)
                 },
             )
 
@@ -286,7 +289,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel) { showFullPlayer = true }
+                    ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel, openFullPlayer)
                 },
             )
 
@@ -297,7 +300,7 @@ fun InamiShell(
                 onOpenSettings = { showSettings = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
-                    ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel) { showFullPlayer = true }
+                    ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel, openFullPlayer)
                 },
             )
         }
@@ -653,11 +656,11 @@ fun InamiShell(
                         },
                     )
                 },
-                bottomBar = {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) { showFullPlayer = true }
-                    }
-                },
+            bottomBar = {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
+                }
+            },
             ) { padding ->
                 StreamingScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),

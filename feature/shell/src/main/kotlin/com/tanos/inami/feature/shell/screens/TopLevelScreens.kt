@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.ui.draw.clip
@@ -52,6 +54,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import androidx.compose.ui.Alignment
@@ -91,8 +94,10 @@ import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as Librar
 import com.tanos.inami.feature.library.stats.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.ARTIST_PAGE_SIZE
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
+import com.tanos.inami.feature.shell.artistSongPages
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
@@ -113,6 +118,7 @@ import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TagEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
+import kotlinx.coroutines.launch
 
 
 @Composable
@@ -938,9 +944,18 @@ private fun ArtistHero(
     onNavigateUp: (() -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.background
-    val librarySongs = remember(songs, favoriteSongIds) {
-        songs.filter { it.id in favoriteSongIds }
+    val songPages = remember(songs, favoriteSongIds) {
+        songs.artistSongPages(favoriteSongIds)
     }
+    val songPagerState = rememberPagerState(pageCount = { songPages.size })
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(songPages.size) {
+        if (songPages.isNotEmpty() && songPagerState.currentPage > songPages.lastIndex) {
+            songPagerState.scrollToPage(songPages.lastIndex)
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
@@ -1027,29 +1042,58 @@ private fun ArtistHero(
                 }
             }
         }
-        if (librarySongs.isNotEmpty()) {
-            item {
-                ArtistSectionHeader(title = "From your library")
-            }
-            items(librarySongs, key = { "library:${it.id}" }) { song ->
-                ArtistSongRow(
-                    song = song,
-                    isFavorite = true,
-                    onClick = { onSongClick(song.id) },
-                    onOptions = { onSongOptions(song) },
-                )
-            }
-        }
         if (songs.isNotEmpty()) {
             item { ArtistSectionHeader(title = "Songs") }
-        }
-        items(songs, key = { it.id }) { song ->
-            ArtistSongRow(
-                song = song,
-                isFavorite = song.id in favoriteSongIds,
-                onClick = { onSongClick(song.id) },
-                onOptions = { onSongOptions(song) },
-            )
+            item {
+                HorizontalPager(
+                    state = songPagerState,
+                    modifier = Modifier.fillMaxWidth().height((ARTIST_PAGE_SIZE * 78).dp),
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    Column(Modifier.fillMaxWidth()) {
+                        songPages.getOrNull(page).orEmpty().forEach { song ->
+                            ArtistSongRow(
+                                song = song,
+                                isFavorite = song.id in favoriteSongIds,
+                                onClick = { onSongClick(song.id) },
+                                onOptions = { onSongOptions(song) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (songPages.size > 1) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        IconButton(
+                            enabled = songPagerState.currentPage > 0,
+                            onClick = {
+                                scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage - 1) }
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous songs")
+                        }
+                        Text(
+                            text = "${songPagerState.currentPage + 1}/${songPages.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                        IconButton(
+                            enabled = songPagerState.currentPage < songPages.lastIndex,
+                            onClick = {
+                                scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage + 1) }
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next songs")
+                        }
+                    }
+                }
+            }
         }
         if (onlineLoading) {
             item {
@@ -1059,7 +1103,7 @@ private fun ArtistHero(
             }
         } else if (onlineSongs.isNotEmpty()) {
             item { ArtistSectionHeader(title = "Online songs", onClick = onOpenOnlineSongs) }
-            items(onlineSongs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+            items(onlineSongs.take(ARTIST_PAGE_SIZE), key = { "online:${it.backend}:${it.sourceId}" }) { track ->
                 OnlineArtistSongRow(track = track, onClick = { onOnlineSongClick(track) })
             }
         }
