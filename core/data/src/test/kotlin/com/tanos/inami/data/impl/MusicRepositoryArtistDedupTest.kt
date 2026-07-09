@@ -28,12 +28,37 @@ class MusicRepositoryArtistDedupTest {
         assertEquals("adele", rows.displayArtistName())
     }
 
-    private fun song(artist: String) = SongEntity(
-        mediaUri = "content://song/$artist",
-        displayName = "$artist.mp3",
+    @Test
+    fun `album keys ignore case and surrounding whitespace`() {
+        assertEquals("hello", " Hello ".albumKey())
+        assertEquals("hello".albumId(), "HELLO".albumKey().albumId())
+    }
+
+    @Test
+    fun `blank album uses unknown album key`() {
+        assertEquals("unknown album", " ".albumKey())
+        assertEquals("Unknown Album", listOf(song(album = " ")).displayAlbumName())
+    }
+
+    @Test
+    fun `display album keeps first non-blank casing`() {
+        val rows = listOf(
+            song(album = "hello"),
+            song(album = "Hello"),
+        )
+
+        assertEquals("hello", rows.displayAlbumName())
+    }
+
+    private fun song(
+        artist: String = "Artist",
+        album: String = "Album",
+    ) = SongEntity(
+        mediaUri = "content://song/$artist/$album",
+        displayName = "$artist-$album.mp3",
         title = "Hello",
         artist = artist,
-        album = "Album",
+        album = album,
         durationMs = 1,
     )
 }

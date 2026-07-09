@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -76,6 +77,7 @@ private fun AlbumsContent(
 @Composable
 private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticController.current
+    val shape = RoundedCornerShape(12.dp)
     LaunchedEffect(Unit) {
         haptic.infiniteScrollTick()
     }
@@ -83,6 +85,7 @@ private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Mo
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(1f)
+            .clip(shape)
             .clickable {
                 haptic.microDialPrecision()
                 onClick()
@@ -92,7 +95,7 @@ private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Mo
             model = album.artworkUri,
             contentDescription = album.name,
             contentScale = ContentScale.Crop,
-            shape = RoundedCornerShape(12.dp),
+            shape = shape,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
