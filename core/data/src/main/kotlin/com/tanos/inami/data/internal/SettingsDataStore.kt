@@ -14,6 +14,7 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
@@ -267,6 +268,11 @@ internal class SettingsDataStore(
             prefs[Keys.FIND_MISSING_ALBUM_SONGS] = enabled
         }
         fun setProcessLyrics(enabled: Boolean) { prefs[Keys.PROCESS_LYRICS] = enabled }
+        fun setSearchByLyricsEnabled(enabled: Boolean) { prefs[Keys.SEARCH_BY_LYRICS_ENABLED] = enabled }
+        fun setLyricsPreIndexEnabled(enabled: Boolean) { prefs[Keys.LYRICS_PRE_INDEX_ENABLED] = enabled }
+        fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot) {
+            prefs[Keys.LYRICS_INDEX_SNAPSHOT] = settingsJson.encodeToString(snapshot)
+        }
         fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
             if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
             if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
@@ -393,6 +399,9 @@ internal class SettingsDataStore(
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val FIND_MISSING_ALBUM_SONGS = booleanPreferencesKey("find_missing_album_songs")
         val PROCESS_LYRICS = booleanPreferencesKey("process_lyrics")
+        val SEARCH_BY_LYRICS_ENABLED = booleanPreferencesKey("search_by_lyrics_enabled")
+        val LYRICS_PRE_INDEX_ENABLED = booleanPreferencesKey("lyrics_pre_index_enabled")
+        val LYRICS_INDEX_SNAPSHOT = stringPreferencesKey("lyrics_index_snapshot")
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
@@ -608,6 +617,11 @@ internal class SettingsDataStore(
                 ?: defaults.deezerArtistSearchEnabled,
             findMissingAlbumSongs = this[Keys.FIND_MISSING_ALBUM_SONGS] ?: defaults.findMissingAlbumSongs,
             processLyrics = this[Keys.PROCESS_LYRICS] ?: defaults.processLyrics,
+            searchByLyricsEnabled = this[Keys.SEARCH_BY_LYRICS_ENABLED] ?: defaults.searchByLyricsEnabled,
+            lyricsPreIndexEnabled = this[Keys.LYRICS_PRE_INDEX_ENABLED] ?: defaults.lyricsPreIndexEnabled,
+            lyricsIndexSnapshot = this[Keys.LYRICS_INDEX_SNAPSHOT]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<LyricsIndexSnapshot>(encoded) }.getOrNull() }
+                ?: defaults.lyricsIndexSnapshot,
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,

@@ -19,6 +19,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.EnrichmentStatus
@@ -44,10 +45,14 @@ class BatchMetadataWorker @AssistedInject constructor(
     private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
 
     override suspend fun doWork(): Result {
-        if (!settings.observeAutoEnrichEnabled().first()) return Result.success()
+        val manualRun = inputData.getBoolean(KEY_MANUAL_RUN, false)
+        if (!manualRun && !settings.observeAutoEnrichEnabled().first()) return Result.success()
         val options = settings.observeOptions().first()
         val hasCustomProviders = settings.observeCustomProviders().first().any { it.enabled }
-        if (options.isEmpty() && !hasCustomProviders) return Result.success()
+        if (options.isEmpty() && !hasCustomProviders) {
+            repository.updateEnrichmentStatus(EnrichmentStatus.Failed("Choose at least one metadata provider first"))
+            return Result.success()
+        }
 
         ensureChannels()
         setForeground(foregroundInfo("Preparing your library", "Metadata enrichment is starting", 0, 0))
@@ -267,12 +272,15 @@ class BatchMetadataWorker @AssistedInject constructor(
         private const val NOTIFICATION_ID = 7_201
         private const val ALERT_NOTIFICATION_ID = 7_202
 
-        fun enqueue(context: Context) {
+        private const val KEY_MANUAL_RUN = "manual_run"
+
+        fun enqueue(context: Context, manualRun: Boolean = false) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .build()
             val request = OneTimeWorkRequestBuilder<BatchMetadataWorker>()
+                .setInputData(workDataOf(KEY_MANUAL_RUN to manualRun))
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()

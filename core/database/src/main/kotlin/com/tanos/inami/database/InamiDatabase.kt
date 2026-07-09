@@ -24,8 +24,10 @@ import androidx.room.TypeConverters
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
         TelemetryCounterEntity::class,
+        LyricsSearchIndexEntity::class,
+        LyricsIndexStateEntity::class,
     ],
-    version = 15,
+    version = 17,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)

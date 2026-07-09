@@ -1,6 +1,8 @@
 package com.tanos.inami.database
 
 import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -114,6 +116,56 @@ interface MetadataCacheDao {
 
     @Query(
         """
+        SELECT s.*, m.lyrics AS lyrics
+        FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
+        ORDER BY s.id ASC
+        """,
+    )
+    suspend fun getAllWithLyrics(): List<SongWithLyricsRow>
+
+    @Insert
+    suspend fun insertIndexEntries(entries: List<LyricsSearchIndexEntity>)
+
+    @Query("DELETE FROM lyrics_search_index")
+    suspend fun clearLyricsIndex()
+
+    @Query("SELECT COUNT(*) FROM lyrics_search_index")
+    fun observeLyricsIndexSize(): Flow<Int>
+
+    @Query("SELECT COUNT(DISTINCT songId) FROM lyrics_search_index")
+    suspend fun getIndexedSongCount(): Int
+
+    @Query("SELECT * FROM lyrics_search_index WHERE word IN (:words)")
+    suspend fun searchByWords(words: List<String>): List<LyricsSearchIndexEntity>
+
+    @Query("SELECT DISTINCT songId FROM lyrics_search_index ORDER BY songId ASC")
+    fun observeIndexedSongIds(): Flow<List<Long>>
+
+    @Query("SELECT DISTINCT songId FROM lyrics_search_index")
+    suspend fun getIndexedSongIds(): List<Long>
+
+    @Query("DELETE FROM lyrics_search_index WHERE songId = :songId")
+    suspend fun clearLyricsIndexForSong(songId: Long)
+
+    @Upsert
+    suspend fun upsertIndexState(state: LyricsIndexStateEntity)
+
+    @Query("SELECT songId FROM lyrics_index_state")
+    suspend fun getProcessedSongIds(): List<Long>
+
+    @Query("SELECT COUNT(*) FROM lyrics_index_state")
+    suspend fun getProcessedCount(): Int
+
+    @Query("DELETE FROM lyrics_index_state WHERE songId = :songId")
+    suspend fun clearIndexStateForSong(songId: Long)
+
+    @Query("DELETE FROM lyrics_index_state")
+    suspend fun clearAllIndexState()
+
+    @Query(
+        """
         SELECT s.mediaUri AS mediaUri, m.*
         FROM metadata_cache m
         INNER JOIN songs s ON s.id = m.songId
@@ -179,4 +231,9 @@ data class CachedGenresRow(
 data class ArtistImageRow(
     val artist: String,
     val imageUrl: String,
+)
+
+data class SongWithLyricsRow(
+    @Embedded val song: SongEntity,
+    val lyrics: String,
 )

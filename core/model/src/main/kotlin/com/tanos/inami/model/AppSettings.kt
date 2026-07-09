@@ -129,6 +129,9 @@ data class AppSettings(
     val deezerArtistSearchEnabled: Boolean = false,
     val findMissingAlbumSongs: Boolean = true,
     val processLyrics: Boolean = true,
+    val searchByLyricsEnabled: Boolean = false,
+    val lyricsPreIndexEnabled: Boolean = false,
+    val lyricsIndexSnapshot: LyricsIndexSnapshot = LyricsIndexSnapshot(),
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",
@@ -203,6 +206,27 @@ enum class CrossSyncMethod {
     METHOD_A,
     METHOD_B,
 }
+
+@Serializable
+enum class LyricsIndexStatus {
+    IDLE,
+    INDEXING,
+    PAUSED,
+    COMPLETED,
+    ERROR,
+}
+
+@Serializable
+data class LyricsIndexSnapshot(
+    val status: LyricsIndexStatus = LyricsIndexStatus.IDLE,
+    val currentSong: String = "",
+    val progress: Float = 0f,
+    val indexedCount: Int = 0,
+    val totalCount: Int = 0,
+    val estimatedTimeRemainingMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val error: String? = null,
+)
 
 @Serializable
 enum class CrossfadeCurve {

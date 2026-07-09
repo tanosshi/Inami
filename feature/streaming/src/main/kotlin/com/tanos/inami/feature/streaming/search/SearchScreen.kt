@@ -257,6 +257,8 @@ private fun SearchScaffoldContent(
                     modifier = Modifier.fillMaxSize(),
                     showBackendBadge = showBackendBadge,
                     filter = filter,
+                    lyricsQuery = state.lyricsQuery,
+                    matchedLyrics = state.matchedLyrics,
                 )
             }
         }

@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
@@ -78,6 +79,7 @@ class StreamingViewModelsTest {
         advanceUntilIdle()
         coVerify { downloads.cancel("job") }
         viewModel.consumeMessage()
+        advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.message)
     }
 
@@ -143,7 +145,8 @@ class StreamingViewModelsTest {
         every { settingsRepository.observeSettings() } returns settings
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true)
         every { soulseek.status } returns MutableStateFlow(null)
-        val viewModel = SearchViewModel(streaming, music, player, settingsRepository, soulseek)
+        val telemetry = mockk<TelemetryRepository>(relaxed = true)
+        val viewModel = SearchViewModel(streaming, music, player, settingsRepository, soulseek, telemetry)
         viewModel.uiState.launchIn(backgroundScope)
 
         viewModel.acceptDisclaimer()
@@ -159,6 +162,7 @@ class StreamingViewModelsTest {
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.message.orEmpty().contains("missing Soulseek"))
         viewModel.consumeMessage()
+        advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.message)
     }
 
@@ -172,7 +176,7 @@ class StreamingViewModelsTest {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class MainDispatcherRule(
+class MainDispatcherRule(
     private val dispatcher: TestDispatcher = StandardTestDispatcher(),
 ) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)

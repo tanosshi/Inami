@@ -13,7 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-internal class LocalLyricsReader @Inject constructor(
+class LocalLyricsReader @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 

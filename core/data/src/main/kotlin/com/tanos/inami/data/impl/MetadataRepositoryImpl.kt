@@ -10,6 +10,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LyricsExportSummary
+import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
@@ -75,6 +76,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
+    private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {
 
@@ -131,6 +133,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val fetchedIsSynced = LrcParser.parse(result.lyrics) is Lyrics.Synced
             val keepLocalLyrics = existingLocalLyrics != null && (existingLocalIsSynced || !fetchedIsSynced)
             val finalResult = if (keepLocalLyrics) result.copy(lyrics = existing.lyrics) else result
+            val lyricsChanged = finalResult.lyrics != existing?.lyrics
 
             dao.upsert(
                 finalResult.toEntity(
@@ -138,6 +141,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
                     lyricsOrigin = if (keepLocalLyrics) "LOCAL" else finalResult.lyrics?.let { "ONLINE" },
                 ),
             )
+            if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
+                runCatching { lyricsIndexController.onLyricsChanged(songId) }
+            }
             genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
@@ -228,7 +234,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
 
     override fun triggerEnrichment() {
-        BatchMetadataWorker.enqueue(context)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Queued", System.currentTimeMillis())
+        BatchMetadataWorker.enqueue(context, manualRun = true)
     }
 
     private suspend fun persistProviderComments(
@@ -301,7 +308,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override fun restartEnrichment() {
         androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        BatchMetadataWorker.enqueue(context)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
+        BatchMetadataWorker.enqueue(context, manualRun = true)
     }
 
     override suspend fun resetEnrichmentQueue() = withContext(ioDispatcher) {
@@ -309,8 +317,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
         currentEnrichJob?.cancel()
         dao.markAllNeedsEnrichment()
-        _enrichmentStatus.value = EnrichmentStatus.Idle
-        BatchMetadataWorker.enqueue(context)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
+        BatchMetadataWorker.enqueue(context, manualRun = true)
     }
 
     override fun updateEnrichmentStatus(status: EnrichmentStatus) {
@@ -355,7 +363,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
         val songIds = _enrichmentRetries.value.keys.toList()
         if (songIds.isEmpty()) return@withContext
         dao.markNeedsEnrichment(songIds)
-        BatchMetadataWorker.enqueue(context)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Retrying failed songs", System.currentTimeMillis())
+        BatchMetadataWorker.enqueue(context, manualRun = true)
     }
 
     override suspend fun exportCachedSyncedLyrics(

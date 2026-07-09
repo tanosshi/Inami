@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
@@ -33,6 +34,9 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var recyclingBin: Lazy<RecyclingBinRepository>
 
+    @Inject
+    lateinit var lyricsIndexController: Lazy<LyricsIndexController>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -48,6 +52,8 @@ class InamiApplication : Application(), Configuration.Provider {
                 .onFailure { Log.w(TAG, "Floating lyrics startup failed", it) }
             runCatching { recyclingBin.get().scheduleCleanup() }
                 .onFailure { Log.w(TAG, "Recycling bin cleanup startup failed", it) }
+            runCatching { lyricsIndexController.get().scheduleIfEnabled(this@InamiApplication) }
+                .onFailure { Log.w(TAG, "Lyrics index startup failed", it) }
         }
     }
 

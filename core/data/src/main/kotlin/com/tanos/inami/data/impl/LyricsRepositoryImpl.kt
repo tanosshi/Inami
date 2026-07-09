@@ -5,6 +5,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.deviceLanguageCode
+import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
@@ -54,6 +55,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val musicRepository: MusicRepository,
     private val localLyricsReader: LocalLyricsReader,
+    private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LyricsRepository {
 
@@ -325,6 +327,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
             translationProvider = if (lyricsChanged) null else (current ?: existing)?.translationProvider,
         )
         dao.upsert(merged)
+        if (lyricsChanged) {
+            autoSaveScope.launch {
+                runCatching { lyricsIndexController.onLyricsChanged(songId) }
+            }
+        }
     }
 
     /**

@@ -14,6 +14,9 @@ data class SearchUiState(
     val hasEnabledOnlineSearch: Boolean = false,
     val message: String? = null,
     val activityStatus: String? = null,
+    val lyricsQuery: String? = null,
+    val matchedLyrics: Map<Long, List<String>> = emptyMap(),
+    val isLyricsSearchLoading: Boolean = false,
 )
 
 sealed interface SearchPhase {
