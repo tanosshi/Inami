@@ -170,6 +170,7 @@ interface SettingsRepository {
     suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean)
+    suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit

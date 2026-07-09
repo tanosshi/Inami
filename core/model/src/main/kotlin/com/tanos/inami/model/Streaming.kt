@@ -18,6 +18,13 @@ data class RemoteTrack(
     val thumbnailUrl: String? = null,
     val backend: StreamSource,
     val soulseekItem: SoulseekSearchItem? = null,
+    val youtubeInfo: YouTubeMusicResultInfo? = null,
+)
+
+data class YouTubeMusicResultInfo(
+    val resultType: String? = null,
+    val category: String? = null,
+    val videoId: String? = null,
 )
 
 data class RemoteArtist(

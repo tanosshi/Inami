@@ -246,6 +246,7 @@ internal class SettingsDataStore(
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
+        fun setEnsureYouTubeMusicResults(enabled: Boolean) { prefs[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS] = enabled }
         fun setYouTubeMusicLightMetadata(enabled: Boolean) {
             prefs[Keys.YOUTUBE_MUSIC_LIGHT_METADATA] = enabled
         }
@@ -389,6 +390,7 @@ internal class SettingsDataStore(
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
+        val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
         val YOUTUBE_MUSIC_LIGHT_METADATA = booleanPreferencesKey("youtube_music_light_metadata")
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS =
             booleanPreferencesKey("youtube_music_auto_download_playlists")
@@ -603,6 +605,8 @@ internal class SettingsDataStore(
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
+            ensureYouTubeMusicResults = this[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS]
+                ?: defaults.ensureYouTubeMusicResults,
             youtubeMusicLightMetadata = this[Keys.YOUTUBE_MUSIC_LIGHT_METADATA]
                 ?: defaults.youtubeMusicLightMetadata,
             youtubeMusicAutoDownloadPlaylists = this[Keys.YOUTUBE_MUSIC_AUTO_DOWNLOAD_PLAYLISTS]

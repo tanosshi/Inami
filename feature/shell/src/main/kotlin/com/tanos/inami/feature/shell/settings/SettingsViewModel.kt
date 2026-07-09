@@ -476,6 +476,9 @@ class SettingsViewModel @Inject constructor(
     fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }
 
+    fun setEnsureYouTubeMusicResults(enabled: Boolean) =
+        launchUpdate { settingsRepository.setEnsureYouTubeMusicResults(enabled) }
+
     fun setYouTubeMusicLightMetadata(enabled: Boolean) =
         launchUpdate { settingsRepository.setYouTubeMusicLightMetadata(enabled) }
 

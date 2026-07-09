@@ -2,6 +2,7 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,11 +36,53 @@ class StrictYouTubeSearchTest {
         assertEquals(tracks, applyStrictYouTubeSearch("missing words", tracks, enabled = false))
     }
 
-    private fun track(title: String, artist: String? = null) = RemoteTrack(
+    @Test
+    fun `enabled music filter keeps songs and drops non songs`() {
+        val songByType = track(
+            title = "typed song",
+            youtubeInfo = YouTubeMusicResultInfo(resultType = "song"),
+        )
+        val songByCategory = track(
+            title = "category song",
+            youtubeInfo = YouTubeMusicResultInfo(category = "songs"),
+        )
+        val videoFallback = track(
+            title = "video id only",
+            youtubeInfo = YouTubeMusicResultInfo(videoId = "abc123"),
+        )
+        val video = track(
+            title = "video",
+            youtubeInfo = YouTubeMusicResultInfo(resultType = "video", category = "videos", videoId = "bad"),
+        )
+        val unknown = track("unknown")
+
+        val filtered = listOf(songByType, songByCategory, videoFallback, video, unknown)
+            .filterYouTubeMusicResults(enabled = true)
+
+        assertEquals(listOf(songByType, songByCategory, videoFallback), filtered)
+    }
+
+    @Test
+    fun `disabled music filter returns all results unchanged`() {
+        val tracks = listOf(
+            track("song", youtubeInfo = YouTubeMusicResultInfo(resultType = "song")),
+            track("video", youtubeInfo = YouTubeMusicResultInfo(resultType = "video")),
+            track("unknown"),
+        )
+
+        assertEquals(tracks, tracks.filterYouTubeMusicResults(enabled = false))
+    }
+
+    private fun track(
+        title: String,
+        artist: String? = null,
+        youtubeInfo: YouTubeMusicResultInfo? = null,
+    ) = RemoteTrack(
         sourceId = title,
         sourceUrl = "https://youtube.test/$title",
         title = title,
         artist = artist,
         backend = StreamSource.NEWPIPE,
+        youtubeInfo = youtubeInfo,
     )
 }

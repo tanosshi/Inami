@@ -3,6 +3,7 @@ package com.tanos.inami.network.ytdlp
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicResultInfo
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
@@ -56,6 +57,13 @@ class YtDlpStreamExtractor @Inject constructor(
             durationMs = (durationSec ?: 0L) * 1000L,
             thumbnailUrl = thumbnailUrl,
             backend = StreamSource.YT_DLP,
+            youtubeInfo = YouTubeMusicResultInfo(videoId = (url ?: sourceUrl).videoIdOrNull()),
         )
     }
+
+    private fun String.videoIdOrNull(): String? = when {
+        "v=" in this -> substringAfter("v=").substringBefore('&')
+        "youtu.be/" in this -> substringAfter("youtu.be/").substringBefore('?').substringBefore('/')
+        else -> null
+    }?.takeIf { it.isNotBlank() }
 }
