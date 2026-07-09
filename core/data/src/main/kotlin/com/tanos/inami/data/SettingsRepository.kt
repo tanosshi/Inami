@@ -19,6 +19,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
@@ -179,6 +180,9 @@ interface SettingsRepository {
     suspend fun setFindMissingAlbumSongs(enabled: Boolean)
 
     suspend fun setProcessLyrics(enabled: Boolean)
+    suspend fun setSearchByLyricsEnabled(enabled: Boolean)
+    suspend fun setLyricsPreIndexEnabled(enabled: Boolean)
+    suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot)
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)

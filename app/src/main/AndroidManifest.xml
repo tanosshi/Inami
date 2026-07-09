@@ -28,6 +28,8 @@
          in :feature:lyrics). FOREGROUND_SERVICE is already declared above; the API 34+ subtype below
          is required so the merged manifest's specialUse service is permitted. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Lyrics pre-index worker (LyricsIndexWorker in :core:data). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:name=".InamiApplication"

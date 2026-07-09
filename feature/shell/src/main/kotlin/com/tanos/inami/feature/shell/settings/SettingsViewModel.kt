@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LyricsIndexController
+import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.MetadataRepository
@@ -53,6 +55,8 @@ import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.LyricsIndexSnapshot
+import com.tanos.inami.model.LyricsIndexStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
@@ -82,6 +86,7 @@ class SettingsViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     private val soulseekDownloadController: SoulseekDownloadController,
     private val translationBatchController: TranslationBatchController,
+    private val lyricsIndexController: LyricsIndexController,
     private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
@@ -100,6 +105,15 @@ class SettingsViewModel @Inject constructor(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = ScanState.Idle,
+            )
+
+    val lyricsIndexState: StateFlow<IndexState> =
+        settingsRepository.observeSettings()
+            .map { it.lyricsIndexSnapshot.toIndexState() }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = AppSettings().lyricsIndexSnapshot.toIndexState(),
             )
 
     private val _userMessage = MutableStateFlow<String?>(null)
@@ -540,6 +554,38 @@ class SettingsViewModel @Inject constructor(
 
     fun setProcessLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setProcessLyrics(enabled) }
+
+    fun setSearchByLyricsEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSearchByLyricsEnabled(enabled) }
+
+    fun setLyricsPreIndexEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setLyricsPreIndexEnabled(enabled)
+            if (enabled) {
+                lyricsIndexController.start(context, rebuild = true)
+            } else {
+                lyricsIndexController.stop(context)
+            }
+        }
+    }
+
+    fun startIndexing() = lyricsIndexController.start(context, rebuild = true)
+
+    fun pauseIndexing() = lyricsIndexController.pauseIndexing()
+
+    fun resumeIndexing() = lyricsIndexController.resumeIndexing()
+
+    fun cancelIndexing() {
+        viewModelScope.launch {
+            lyricsIndexController.cancelIndexing(context)
+        }
+    }
+
+    fun clearLyricsIndex() {
+        viewModelScope.launch {
+            lyricsIndexController.clearLyricsIndex()
+        }
+    }
 
     fun loginSoulseek(username: String, password: String) {
         if (username.isBlank() || password.isEmpty()) {
@@ -986,6 +1032,27 @@ class SettingsViewModel @Inject constructor(
 
     private fun Throwable.readableMessage(): String =
         message?.takeIf(String::isNotBlank) ?: javaClass.simpleName
+}
+
+private fun LyricsIndexSnapshot.toIndexState(): IndexState = when (status) {
+    LyricsIndexStatus.IDLE -> IndexState.Idle
+    LyricsIndexStatus.INDEXING -> IndexState.Indexing(
+        currentSong = currentSong,
+        progress = progress,
+        indexedCount = indexedCount,
+        totalCount = totalCount,
+        estimatedTimeRemainingMs = estimatedTimeRemainingMs,
+    )
+    LyricsIndexStatus.PAUSED -> IndexState.Paused(
+        progress = progress,
+        indexedCount = indexedCount,
+        totalCount = totalCount,
+    )
+    LyricsIndexStatus.COMPLETED -> IndexState.Completed(
+        indexedCount = indexedCount,
+        durationMs = durationMs,
+    )
+    LyricsIndexStatus.ERROR -> IndexState.Error(error ?: "Lyrics indexing failed")
 }
 
 sealed interface LyricsExportUiState {

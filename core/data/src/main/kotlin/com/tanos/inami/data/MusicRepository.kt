@@ -26,5 +26,12 @@ interface MusicRepository {
 
     fun search(query: String): Flow<List<Song>>
 
+    suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics>
+
     suspend fun getSong(songId: Long): Song?
 }
+
+data class SongWithMatchedLyrics(
+    val song: Song,
+    val matchedLyrics: List<String>,
+)

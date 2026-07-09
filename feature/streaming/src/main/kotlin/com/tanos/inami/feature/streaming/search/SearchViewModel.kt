@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.PlayerController
@@ -56,6 +57,10 @@ class SearchViewModel @Inject constructor(
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
+    private val lyricsQuery = MutableStateFlow<String?>(null)
+    private val lyricsMatches = MutableStateFlow<List<SongWithMatchedLyrics>>(emptyList())
+    private val matchedLyrics = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
+    private val isLyricsSearchLoading = MutableStateFlow(false)
     private var prefetchJob: Job? = null
 
     private val searchProviders = settingsRepository.observeSettings()
@@ -64,6 +69,7 @@ class SearchViewModel @Inject constructor(
                 tracksEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
+                searchByLyricsEnabled = settings.searchByLyricsEnabled,
             )
         }
         .distinctUntilChanged()
@@ -142,6 +148,19 @@ class SearchViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
+    private val displayedLocalResults: StateFlow<List<Song>> = combine(
+        localResults,
+        lyricsMatches,
+        searchProviders,
+    ) { local, lyricsResults, providers ->
+        if (!providers.searchByLyricsEnabled || lyricsResults.isEmpty()) {
+            local
+        } else {
+            val lyricsSongs = lyricsResults.map { it.song }
+            (lyricsSongs + local).distinctBy { it.id }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     init {
         // Telemetry: total time spent waiting for online results to appear.
         viewModelScope.launch {
@@ -158,9 +177,32 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
+
+        // Perform lyrics search when enabled and query changes
+        viewModelScope.launch {
+            combine(query, searchProviders) { q, providers ->
+                q.trim() to providers.searchByLyricsEnabled
+            }
+                .debounce { (q, _) -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+                .distinctUntilChanged()
+                .collect { (q, enabled) ->
+                    if (enabled && q.length >= MIN_QUERY_LENGTH) {
+                        lyricsQuery.value = q
+                        isLyricsSearchLoading.value = true
+                        val results = musicRepository.searchByLyrics(q)
+                        lyricsMatches.value = results
+                        matchedLyrics.value = results.associate { it.song.id to it.matchedLyrics }
+                        isLyricsSearchLoading.value = false
+                    } else {
+                        lyricsQuery.value = null
+                        lyricsMatches.value = emptyList()
+                        matchedLyrics.value = emptyMap()
+                    }
+                }
+        }
     }
 
-    private val libraryState = combine(localResults, playerController.state) { local, playback ->
+    private val libraryState = combine(displayedLocalResults, playerController.state) { local, playback ->
         SearchLibraryState(
             localResults = local,
             favoriteSongIds = playback.favoriteSongIds,
@@ -173,6 +215,9 @@ class SearchViewModel @Inject constructor(
             phase,
             resolvingIds,
             libraryState,
+            lyricsQuery,
+            matchedLyrics,
+            isLyricsSearchLoading,
             settingsRepository.observeSettings().map { settings ->
                 SearchDisclosureState(
                     accepted = settings.legalDisclaimerAccepted,
@@ -181,7 +226,15 @@ class SearchViewModel @Inject constructor(
                         settings.deezerArtistSearchEnabled,
                 )
             },
-        ) { q, ph, resolving, library, disclosure ->
+        ) { args ->
+            val q = args[0] as String
+            val ph = args[1] as SearchPhase
+            val resolving = args[2] as Set<String>
+            val library = args[3] as SearchLibraryState
+            val lq = args[4] as String?
+            val ml = args[5] as Map<Long, List<String>>
+            val ill = args[6] as Boolean
+            val disclosure = args[7] as SearchDisclosureState
             SearchUiState(
                 query = q,
                 phase = ph,
@@ -190,6 +243,9 @@ class SearchViewModel @Inject constructor(
                 resolvingIds = resolving,
                 disclaimerAccepted = disclosure.accepted,
                 hasEnabledOnlineSearch = disclosure.hasEnabledOnlineSearch,
+                lyricsQuery = lq,
+                matchedLyrics = ml,
+                isLyricsSearchLoading = ill,
             )
         }
 
@@ -430,6 +486,7 @@ class SearchViewModel @Inject constructor(
         val tracksEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
+        val searchByLyricsEnabled: Boolean,
     )
 
     private data class AdvancedSearchSettings(

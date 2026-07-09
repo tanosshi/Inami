@@ -21,6 +21,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NavMode
@@ -246,6 +247,12 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setProcessLyrics(enabled: Boolean) =
         store.edit { it.setProcessLyrics(enabled) }
+    override suspend fun setSearchByLyricsEnabled(enabled: Boolean) =
+        store.edit { it.setSearchByLyricsEnabled(enabled) }
+    override suspend fun setLyricsPreIndexEnabled(enabled: Boolean) =
+        store.edit { it.setLyricsPreIndexEnabled(enabled) }
+    override suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot) =
+        store.edit { it.setLyricsIndexSnapshot(snapshot) }
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
         store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }

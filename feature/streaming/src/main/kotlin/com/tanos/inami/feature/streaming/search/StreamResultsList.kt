@@ -35,6 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +70,8 @@ fun StreamResultsList(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showBackendBadge: Boolean = false,
     filter: SearchFilter = SearchFilter.All,
+    lyricsQuery: String? = null,
+    matchedLyrics: Map<Long, List<String>> = emptyMap(),
 ) {
     val normalizedDownloadedTitles = remember(downloadedTitles) {
         downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
@@ -93,6 +99,8 @@ fun StreamResultsList(
                                 isLiked = song.id in favoriteSongIds,
                                 isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                 onPlay = { onPlayLocal(song) },
+                                lyricsQuery = lyricsQuery,
+                                matchedLyrics = matchedLyrics[song.id].orEmpty(),
                             )
                         }
                     }
@@ -113,6 +121,8 @@ fun StreamResultsList(
                                 isLiked = song.id in favoriteSongIds,
                                 isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                 onPlay = { onPlayLocal(song) },
+                                lyricsQuery = lyricsQuery,
+                                matchedLyrics = matchedLyrics[song.id].orEmpty(),
                             )
                         }
                     }
@@ -135,6 +145,7 @@ fun StreamResultsList(
                         val showArtists = filter == SearchFilter.All || filter == SearchFilter.Artists
                         val showRemoteTracks = filter == SearchFilter.All || filter == SearchFilter.Songs
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
+                        val dedupedTracks = dedupeRemoteTracks(phase.tracks, localResults)
 
                         if (showArtists && phase.artists.isNotEmpty()) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
@@ -161,14 +172,16 @@ fun StreamResultsList(
                                         isLiked = song.id in favoriteSongIds,
                                         isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
                                         onPlay = { onPlayLocal(song) },
+                                        lyricsQuery = lyricsQuery,
+                                        matchedLyrics = matchedLyrics[song.id].orEmpty(),
                                     )
                                 }
                             }
                         }
-                        if (showRemoteTracks && phase.tracks.isNotEmpty()) {
+                        if (showRemoteTracks && dedupedTracks.isNotEmpty()) {
                             item { SectionLabel("Songs") }
                             itemsIndexed(
-                                items = phase.tracks,
+                                items = dedupedTracks,
                                 key = { _, track -> track.backend.name + ":" + track.sourceId },
                             ) { index, track ->
                                 val matchingSong = localResults.firstOrNull { song -> track.matches(song) }
@@ -189,7 +202,7 @@ fun StreamResultsList(
                         if (
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                             (filter == SearchFilter.Library && localResults.isEmpty()) ||
-                            (filter == SearchFilter.Songs && phase.tracks.isEmpty() && localResults.isEmpty())
+                            (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty())
                         ) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }
                         }
@@ -278,35 +291,62 @@ private fun LocalSongRow(
     isLiked: Boolean,
     isDownloaded: Boolean,
     onPlay: () -> Unit,
+    lyricsQuery: String? = null,
+    matchedLyrics: List<String> = emptyList(),
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onPlay).padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        ArtworkImage(
-            model = song.artworkUri,
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(8.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                song.title,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ArtworkImage(
+                model = song.artworkUri,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(8.dp),
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    song.title,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
+                    Text(
+                        text = listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        
+        // Display matched lyrics below the song card
+        if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
+            matchedLyrics.forEach { line ->
+                val highlightedText = if (lyricsQuery.isNotBlank()) {
+                    highlightMatch(line, lyricsQuery)
+                } else {
+                    AnnotatedString(line)
+                }
+                Text(
+                    text = highlightedText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, start = 60.dp),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -314,16 +354,32 @@ private fun LocalSongRow(
     }
 }
 
-private fun RemoteTrack.matches(song: Song): Boolean {
-    if (title.normalizedTrackText() != song.title.normalizedTrackText()) return false
-    val remoteArtist = artist?.normalizedTrackText().orEmpty()
-    return remoteArtist.isEmpty() || remoteArtist == song.artist.normalizedTrackText()
+private fun highlightMatch(text: String, query: String): AnnotatedString {
+    if (query.isBlank()) return AnnotatedString(text)
+    
+    val normalizedText = text.lowercase()
+    val normalizedQuery = query.trim().lowercase()
+    
+    return buildAnnotatedString {
+        var currentIndex = 0
+        var matchIndex = normalizedText.indexOf(normalizedQuery, currentIndex)
+        
+        while (matchIndex != -1) {
+            append(text.substring(currentIndex, matchIndex))
+            
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                append(text.substring(matchIndex, matchIndex + normalizedQuery.length))
+            }
+            
+            currentIndex = matchIndex + normalizedQuery.length
+            matchIndex = normalizedText.indexOf(normalizedQuery, currentIndex)
+        }
+        
+        if (currentIndex < text.length) {
+            append(text.substring(currentIndex))
+        }
+    }
 }
-
-private fun String.normalizedTrackText(): String =
-    trim().lowercase().replace(WHITESPACE, " ")
-
-private val WHITESPACE = Regex("\\s+")
 
 @Composable
 private fun EmptyState(

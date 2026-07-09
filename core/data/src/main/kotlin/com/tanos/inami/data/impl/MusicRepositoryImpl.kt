@@ -4,6 +4,9 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SongWithMatchedLyrics
+import com.tanos.inami.data.internal.LyricsSearchUtils
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.matchesSearchField
 import com.tanos.inami.data.internal.parseSearchQuery
@@ -17,6 +20,7 @@ import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.data.metadata.LrcParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
@@ -37,6 +42,7 @@ internal class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     private val metadataCacheDao: MetadataCacheDao,
     private val genreDao: GenreDao,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : MusicRepository {
@@ -157,6 +163,61 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override suspend fun getSong(songId: Long): Song? = withContext(defaultDispatcher) {
         songDao.getById(songId)?.toSong()
+    }
+
+    override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = withContext(defaultDispatcher) {
+        if (query.isBlank()) return@withContext emptyList()
+
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.lyricsPreIndexEnabled) {
+            return@withContext searchByLyricsFullScan(query)
+        }
+
+        val indexedResults = searchByLyricsIndexed(query)
+        if (indexedResults.isEmpty()) {
+            return@withContext searchByLyricsFullScan(query)
+        }
+
+        val indexedSongIds = indexedResults.map { it.song.id }.toSet()
+        val fallbackResults = searchByLyricsFullScan(query)
+            .filterNot { it.song.id in indexedSongIds }
+        (indexedResults + fallbackResults).take(20)
+    }
+
+    private suspend fun searchByLyricsIndexed(query: String): List<SongWithMatchedLyrics> {
+        val words = LyricsSearchUtils.tokenizeQuery(query)
+        if (words.isEmpty()) return emptyList()
+
+        val hits = metadataCacheDao.searchByWords(words)
+        if (hits.isEmpty()) return emptyList()
+
+        return hits.groupBy { it.songId }
+            .mapNotNull { (songId, entries) ->
+                val matchedLines = LyricsSearchUtils.collectIndexedLineMatches(entries, words)
+                if (matchedLines.isEmpty()) return@mapNotNull null
+                val song = songDao.getById(songId)?.toSong() ?: return@mapNotNull null
+                SongWithMatchedLyrics(
+                    song = song,
+                    matchedLyrics = matchedLines.take(3),
+                )
+            }
+            .take(20)
+    }
+
+    private suspend fun searchByLyricsFullScan(query: String): List<SongWithMatchedLyrics> {
+        val cachedLyrics = metadataCacheDao.getAllWithLyrics()
+        val results = mutableListOf<SongWithMatchedLyrics>()
+
+        for (cached in cachedLyrics) {
+            val lyrics = LrcParser.parse(cached.lyrics)
+            val matchedLines = LyricsSearchUtils.findMatchingLines(lyrics, query)
+
+            if (matchedLines.isNotEmpty()) {
+                results.add(SongWithMatchedLyrics(cached.song.toSong(), matchedLines.take(3)))
+            }
+        }
+
+        return results.take(20)
     }
 
     private fun comparator(sortOrder: SortOrder): Comparator<Song> = when (sortOrder) {

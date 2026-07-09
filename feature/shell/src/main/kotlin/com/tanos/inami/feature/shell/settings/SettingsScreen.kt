@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Recycling
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BugReport
@@ -89,6 +90,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -140,6 +142,7 @@ import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPreview
 import com.tanos.inami.data.BackupSettingsGroup
+import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.isDynamicColorSupported
 import com.tanos.inami.designsystem.theme.ThemePresets
@@ -209,6 +212,7 @@ fun SettingsRoute(
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
+    val lyricsIndexState by viewModel.lyricsIndexState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
@@ -337,6 +341,7 @@ fun SettingsRoute(
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
             lyricsExportState = lyricsExportState,
+            lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() +
@@ -404,6 +409,13 @@ fun SettingsRoute(
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
             onProcessLyricsChange = viewModel::setProcessLyrics,
+            onSearchByLyricsChange = viewModel::setSearchByLyricsEnabled,
+            onLyricsPreIndexChange = viewModel::setLyricsPreIndexEnabled,
+            onStartLyricsIndex = viewModel::startIndexing,
+            onPauseLyricsIndex = viewModel::pauseIndexing,
+            onResumeLyricsIndex = viewModel::resumeIndexing,
+            onCancelLyricsIndex = viewModel::cancelIndexing,
+            onClearLyricsIndex = viewModel::clearLyricsIndex,
             onTranslationProviderToggle = viewModel::setTranslationProviderEnabled,
             onConfirmMusixmatchTranslation = viewModel::enableMusixmatchTranslationWithLyrics,
             onTranslationOrderChange = viewModel::setTranslationProviderOrder,
@@ -927,7 +939,117 @@ private fun BackupChoice(label: String, checked: Boolean, onClick: () -> Unit) {
 @Composable
 private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
+@Composable
+private fun LyricsIndexCard(
+    state: IndexState,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onCancel: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (state) {
+                IndexState.Idle -> {
+                    Text("Index not built", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Build the lyrics index once to keep search results fast and persistent.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Build index now") }
+                }
+
+                is IndexState.Indexing -> {
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Processing ${state.indexedCount} of ${state.totalCount} songs",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    if (state.currentSong.isNotBlank()) {
+                        Text(
+                            "Current: ${state.currentSong}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        "Estimated time: ${formatDurationMs(state.estimatedTimeRemainingMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) { Text("Pause") }
+                        Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    }
+                }
+
+                is IndexState.Paused -> {
+                    LinearProgressIndicator(
+                        progress = { state.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Paused at ${state.indexedCount} of ${state.totalCount} songs",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = onResume, modifier = Modifier.weight(1f)) { Text("Resume") }
+                        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    }
+                }
+
+                is IndexState.Completed -> {
+                    Text("Index built successfully", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "${state.indexedCount} songs indexed • Took ${formatDurationMs(state.durationMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild index") }
+                        OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                    }
+                }
+
+                is IndexState.Error -> {
+                    Text("Indexing failed", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        state.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Try again") }
+                        OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
+
+private fun formatDurationMs(durationMs: Long): String {
+    val totalSec = (durationMs / 1_000L).coerceAtLeast(0)
+    val minutes = totalSec / 60
+    val seconds = totalSec % 60
+    return when {
+        minutes > 0 -> "${minutes}m ${seconds}s"
+        else -> "${seconds}s"
+    }
+}
 
 @Composable
 fun SettingsScreen(
@@ -938,6 +1060,7 @@ fun SettingsScreen(
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     isStreamingEngineUpdating: Boolean = false,
     lyricsExportState: LyricsExportUiState = LyricsExportUiState.Idle,
+    lyricsIndexState: IndexState = IndexState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
     contentPadding: PaddingValues = PaddingValues(),
     onThemeModeChange: (ThemeMode) -> Unit = {},
@@ -982,6 +1105,13 @@ fun SettingsScreen(
     onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onFindMissingAlbumSongsChange: (Boolean) -> Unit = {},
+    onSearchByLyricsChange: (Boolean) -> Unit = {},
+    onLyricsPreIndexChange: (Boolean) -> Unit = {},
+    onStartLyricsIndex: () -> Unit = {},
+    onPauseLyricsIndex: () -> Unit = {},
+    onResumeLyricsIndex: () -> Unit = {},
+    onCancelLyricsIndex: () -> Unit = {},
+    onClearLyricsIndex: () -> Unit = {},
     onUpdateEngine: () -> Unit = {},
     onSoulseekLogin: (String, String) -> Unit = { _, _ -> },
     onSoulseekSignOut: () -> Unit = {},
@@ -1522,6 +1652,41 @@ fun SettingsScreen(
                         "Export synced lyrics to .lrc"
                     },
                 )
+            }
+        }
+
+        settingsSection("Search") {
+            SwitchRow(
+                title = "Search by lyrics",
+                subtitle = "Search through cached lyrics to find songs by their words",
+                checked = settings.searchByLyricsEnabled,
+                onCheckedChange = onSearchByLyricsChange,
+            )
+            AnimatedVisibility(
+                visible = settings.searchByLyricsEnabled,
+                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
+                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
+                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            ) {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                    SwitchRow(
+                        title = "Pre-index lyrics",
+                        subtitle = "Build a search index for faster lyrics search (uses more storage)",
+                        checked = settings.lyricsPreIndexEnabled,
+                        onCheckedChange = onLyricsPreIndexChange,
+                    )
+                    AnimatedVisibility(visible = settings.lyricsPreIndexEnabled) {
+                        LyricsIndexCard(
+                            state = lyricsIndexState,
+                            onStart = onStartLyricsIndex,
+                            onPause = onPauseLyricsIndex,
+                            onResume = onResumeLyricsIndex,
+                            onCancel = onCancelLyricsIndex,
+                            onClear = onClearLyricsIndex,
+                        )
+                    }
+                }
             }
         }
 
@@ -2278,6 +2443,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
     "Library" -> Icons.Filled.LibraryMusic
+    "Search" -> Icons.Filled.Search
     "Playlists" -> Icons.AutoMirrored.Filled.QueueMusic
     "Translation" -> Icons.Filled.Translate
     "Last.fm" -> Icons.Filled.Person
@@ -2297,6 +2463,7 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Playback" -> "Sleep timer and listening behaviour"
     "Player" -> "Customise the now-playing controls"
     "Library" -> "Music folders, metadata and lyrics"
+    "Search" -> "Find songs by their lyrics"
     "Playlists" -> "How playlists list and show songs"
     "Translation" -> "Translate lyrics into your language"
     "Last.fm" -> "Account and scrobbling preferences"

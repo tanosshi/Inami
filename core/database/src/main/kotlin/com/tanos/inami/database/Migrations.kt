@@ -191,6 +191,40 @@ val MIGRATION_14_15: Migration = object : Migration(14, 15) {
     }
 }
 
+val MIGRATION_15_16: Migration = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lyrics_search_index (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                word TEXT NOT NULL,
+                songId INTEGER NOT NULL,
+                lineNumber INTEGER NOT NULL,
+                lineText TEXT NOT NULL,
+                FOREIGN KEY(songId) REFERENCES songs(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lyrics_search_index_word ON lyrics_search_index(word)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lyrics_search_index_songId ON lyrics_search_index(songId)")
+    }
+}
+
+val MIGRATION_16_17: Migration = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lyrics_index_state (
+                songId INTEGER PRIMARY KEY NOT NULL,
+                hasLyrics INTEGER NOT NULL,
+                indexedAtMs INTEGER NOT NULL,
+                FOREIGN KEY(songId) REFERENCES songs(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -206,6 +240,8 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_12_13,
     MIGRATION_13_14,
     MIGRATION_14_15,
+    MIGRATION_15_16,
+    MIGRATION_16_17,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
