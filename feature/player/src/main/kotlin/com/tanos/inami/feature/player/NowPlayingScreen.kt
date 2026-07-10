@@ -226,6 +226,7 @@ fun NowPlayingScreen(
     playButtonPlayingRadiusDp: Int = 12,
     showOneLineLyric: Boolean = true,
     lyricsLook: LyricsLook = LyricsLook.DEFAULT,
+    lyricsFontScale: Float = 1f,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
@@ -449,6 +450,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
                                 containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
                                 look = lyricsLook,
+                                fontScale = lyricsFontScale,
                             )
                         } else {
                             Box(
@@ -569,6 +571,7 @@ fun NowPlayingScreen(
                                 MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f)
                             },
                             look = lyricsLook,
+                            fontScale = lyricsFontScale,
                         )
                     } else {
                         Box(
@@ -754,6 +757,7 @@ fun NowPlayingScreen(
                     playButtonWide = playButtonWide,
                     playButtonAnimateRadius = playButtonAnimateRadius,
                     playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+                    lyricsFontScale = lyricsFontScale,
                     onClose = { showLyrics = false },
                 )
             }
@@ -807,6 +811,7 @@ private fun FullscreenLyrics(
     playButtonWide: Boolean,
     playButtonAnimateRadius: Boolean,
     playButtonPlayingRadiusDp: Int,
+    lyricsFontScale: Float,
     onClose: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -860,6 +865,7 @@ private fun FullscreenLyrics(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 containerColor = Color.Transparent,
                 look = LyricsLook.FULLSCREEN,
+                fontScale = lyricsFontScale,
             )
             SeekBar(
                 progressFraction = state.progressFraction,

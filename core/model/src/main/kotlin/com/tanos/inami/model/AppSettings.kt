@@ -106,6 +106,7 @@ data class AppSettings(
     val playerPlayButtonPlayingRadiusDp: Int = 12,
     val playerShowOneLineLyric: Boolean = true,
     val lyricsLook: LyricsLook = LyricsLook.DEFAULT,
+    val playerLyricsFontScalePercent: Int = DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT,
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
@@ -312,6 +313,16 @@ enum class LyricsLook(val label: String) {
     FULLSCREEN("Fullscreen"),
     CIRCLE("Circle"),
 }
+
+const val PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT = 70
+const val PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT = 160
+const val DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT = 100
+
+fun playerLyricsFontScale(percent: Int): Float =
+    percent.coerceIn(
+        PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+        PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+    ) / 100f
 
 @Serializable
 enum class PlayerTopBarStyle {

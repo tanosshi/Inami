@@ -122,6 +122,7 @@ interface SettingsRepository {
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setLyricsLook(look: LyricsLook)
+    suspend fun setPlayerLyricsFontScalePercent(percent: Int)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)
     suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)

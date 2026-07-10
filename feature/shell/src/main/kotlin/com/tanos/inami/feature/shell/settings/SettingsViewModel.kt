@@ -786,6 +786,9 @@ class SettingsViewModel @Inject constructor(
     fun setLyricsLook(look: LyricsLook) =
         launchUpdate { settingsRepository.setLyricsLook(look) }
 
+    fun setPlayerLyricsFontScalePercent(percent: Int) =
+        launchUpdate { settingsRepository.setPlayerLyricsFontScalePercent(percent) }
+
     fun setPlayerCommentButtonEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerCommentButtonEnabled(enabled) }
 

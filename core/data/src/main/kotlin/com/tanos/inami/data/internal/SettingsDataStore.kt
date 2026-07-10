@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
@@ -27,6 +28,8 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.repairedTranslationOrder
 import com.tanos.inami.model.MetadataEnricherOption
@@ -190,6 +193,12 @@ internal class SettingsDataStore(
         fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
         fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
+        fun setPlayerLyricsFontScalePercent(percent: Int) {
+            prefs[Keys.PLAYER_LYRICS_FONT_SCALE] = percent.coerceIn(
+                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+            )
+        }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
         fun setPlayerTopSleep(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SLEEP] = enabled }
@@ -350,6 +359,7 @@ internal class SettingsDataStore(
         val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
+        val PLAYER_LYRICS_FONT_SCALE = intPreferencesKey("player_lyrics_font_scale_percent")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
         val PLAYER_TOP_SLEEP = booleanPreferencesKey("player_top_sleep")
@@ -546,6 +556,11 @@ internal class SettingsDataStore(
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
                 ?: defaults.showTranslateIconOnLyrics,
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
+            playerLyricsFontScalePercent = (this[Keys.PLAYER_LYRICS_FONT_SCALE]
+                ?: defaults.playerLyricsFontScalePercent).coerceIn(
+                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+            ),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,
             playerTopShowSleepTimer = this[Keys.PLAYER_TOP_SLEEP] ?: defaults.playerTopShowSleepTimer,

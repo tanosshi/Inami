@@ -111,6 +111,7 @@ import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
@@ -382,6 +383,7 @@ fun InamiShell(
                 playButtonPlayingRadiusDp = settings.playerPlayButtonPlayingRadiusDp,
                 showOneLineLyric = settings.playerShowOneLineLyric,
                 lyricsLook = settings.lyricsLook,
+                lyricsFontScale = playerLyricsFontScale(settings.playerLyricsFontScalePercent),
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),

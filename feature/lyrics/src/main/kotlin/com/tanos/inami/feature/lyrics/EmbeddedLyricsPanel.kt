@@ -15,6 +15,7 @@ fun EmbeddedLyricsPanel(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
     look: com.tanos.inami.model.LyricsLook = com.tanos.inami.model.LyricsLook.DEFAULT,
+    fontScale: Float = 1f,
     viewModel: LyricsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -30,6 +31,7 @@ fun EmbeddedLyricsPanel(
         accentColor = accentColor,
         containerColor = containerColor,
         look = look,
+        fontScale = fontScale,
         modifier = modifier
     )
 }
