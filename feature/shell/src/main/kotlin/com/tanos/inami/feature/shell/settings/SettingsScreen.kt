@@ -958,86 +958,102 @@ private fun LyricsIndexCard(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            when (state) {
-                IndexState.Idle -> {
-                    Text("Index not built", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Build the lyrics index once to keep search results fast and persistent.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Build index now") }
-                }
-
-                is IndexState.Indexing -> {
-                    LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "Processing ${state.indexedCount} of ${state.totalCount} songs",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    if (state.currentSong.isNotBlank()) {
+        AnimatedContent(
+            targetState = state,
+            transitionSpec = { fadeThroughTransition() },
+            contentKey = { it::class },
+            modifier = Modifier.fillMaxWidth(),
+            label = "Lyrics index state",
+        ) { displayedState ->
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (displayedState) {
+                    IndexState.Idle -> {
+                        Text("Index not built", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Current: ${state.currentSong}",
+                            "Build the lyrics index once to keep search results fast and persistent.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Build index now") }
                     }
-                    Text(
-                        "Estimated time: ${formatDurationMs(state.estimatedTimeRemainingMs)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) { Text("Pause") }
-                        Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                    }
-                }
 
-                is IndexState.Paused -> {
-                    LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "Paused at ${state.indexedCount} of ${state.totalCount} songs",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = onResume, modifier = Modifier.weight(1f)) { Text("Resume") }
-                        OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    is IndexState.Indexing -> {
+                        LinearProgressIndicator(
+                            progress = { displayedState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Processing ${displayedState.indexedCount} of ${displayedState.totalCount} songs",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        AnimatedContent(
+                            targetState = displayedState.currentSong,
+                            transitionSpec = { fadeThroughTransition() },
+                            contentKey = { it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "Current indexed song",
+                        ) { currentSong ->
+                            if (currentSong.isNotBlank()) {
+                                Text(
+                                    "Current: $currentSong",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Text(
+                            "Estimated time: ${formatDurationMs(displayedState.estimatedTimeRemainingMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) { Text("Pause") }
+                            Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        }
                     }
-                }
 
-                is IndexState.Completed -> {
-                    Text("Index built successfully", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "${state.indexedCount} songs indexed • Took ${formatDurationMs(state.durationMs)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild") }
-                        OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                    is IndexState.Paused -> {
+                        LinearProgressIndicator(
+                            progress = { displayedState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            "Paused at ${displayedState.indexedCount} of ${displayedState.totalCount} songs",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = onResume, modifier = Modifier.weight(1f)) { Text("Resume") }
+                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                        }
                     }
-                }
 
-                is IndexState.Error -> {
-                    Text("Indexing failed", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        state.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Try again") }
-                        OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                    is IndexState.Completed -> {
+                        Text("Index built successfully", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "${displayedState.indexedCount} songs indexed • Took ${formatDurationMs(displayedState.durationMs)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                        }
+                    }
+
+                    is IndexState.Error -> {
+                        Text("Indexing failed", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            displayedState.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Try again") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                        }
                     }
                 }
             }

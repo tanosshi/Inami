@@ -7,6 +7,7 @@ import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.LyricsIndexSnapshot
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -139,6 +140,20 @@ class LyricsIndexerTest {
 
         coEvery { metadataCacheDao.getProcessedCount() } returns 7
         assertTrue(indexer.hasPendingWork())
+    }
+
+    @Test
+    fun `clear index resets database state and persisted snapshot`() = runTest {
+        val metadataCacheDao = mockk<MetadataCacheDao>(relaxed = true)
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+        val indexer = indexer(mockk(), metadataCacheDao, mockk(), settingsRepository)
+
+        indexer.clearIndex()
+
+        coVerify(exactly = 1) { metadataCacheDao.clearLyricsIndex() }
+        coVerify(exactly = 1) { metadataCacheDao.clearAllIndexState() }
+        coVerify(exactly = 1) { settingsRepository.setLyricsIndexSnapshot(LyricsIndexSnapshot()) }
+        assertEquals(IndexState.Idle, indexer.snapshotState())
     }
 
     private fun indexer(
