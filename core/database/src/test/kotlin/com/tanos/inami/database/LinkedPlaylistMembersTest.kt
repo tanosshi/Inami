@@ -78,6 +78,42 @@ class LinkedPlaylistMembersTest {
         )
     }
 
+    @Test
+    fun `online replacement restores remote order and timestamp`() {
+        val planned = planOnlineTrackReplacement(
+            playlistId = 7,
+            existing = listOf(
+                PlaylistSongEntity(7, 1, 0, addedAtSec = 10),
+                PlaylistSongEntity(7, 3, 1, addedAtSec = 30),
+                PlaylistSongEntity(7, 2, 2, addedAtSec = 200),
+            ),
+            localSongId = 2,
+            targetPosition = 1,
+            addedAtSec = 20,
+        )
+
+        assertEquals(listOf(1L, 2L, 3L), planned.map { it.songId })
+        assertEquals(listOf(0, 1, 2), planned.map { it.position })
+        assertEquals(listOf(10L, 20L, 30L), planned.map { it.addedAtSec })
+    }
+
+    @Test
+    fun `resolved replacement appends when remote position exceeds local tracks`() {
+        val planned = planOnlineTrackReplacement(
+            playlistId = 7,
+            existing = listOf(
+                PlaylistSongEntity(7, 1, 0, addedAtSec = 10),
+                PlaylistSongEntity(7, 2, 1, addedAtSec = 20),
+            ),
+            localSongId = 3,
+            targetPosition = Int.MAX_VALUE,
+            addedAtSec = 30,
+        )
+
+        assertEquals(listOf(1L, 2L, 3L), planned.map { it.songId })
+        assertEquals(listOf(0, 1, 2), planned.map { it.position })
+    }
+
     private fun remoteItem(id: String) = CrossSyncRemoteItemEntity(
         provider = "YOUTUBE_MUSIC",
         remotePlaylistId = "PL1",

@@ -95,6 +95,63 @@ interface PlaylistDao {
     )
     suspend fun maxResolvedPosition(key: String): Int
 
+    @Query(
+        """
+        SELECT items.* FROM cross_sync_remote_items AS items
+        WHERE items.remoteTrackId = :remoteTrackId
+          AND (
+              (items.provider = 'RESOLVED' AND items.remotePlaylistId = :resolvedKey)
+              OR (
+                  items.provider = 'YOUTUBE_MUSIC'
+                  AND EXISTS (
+                      SELECT 1 FROM cross_sync_playlist_links AS links
+                      WHERE links.localPlaylistId = :playlistId
+                        AND links.provider = items.provider
+                        AND links.remotePlaylistId = items.remotePlaylistId
+                  )
+              )
+          )
+        ORDER BY CASE WHEN items.provider = 'RESOLVED' THEN 0 ELSE 1 END
+        LIMIT 1
+        """,
+    )
+    suspend fun onlineItemForPlaylist(
+        playlistId: Long,
+        resolvedKey: String,
+        remoteTrackId: String,
+    ): CrossSyncRemoteItemEntity?
+
+    @Delete
+    suspend fun deleteRemoteItem(item: CrossSyncRemoteItemEntity)
+
+    @Transaction
+    suspend fun replaceOnlineTrackWithLocal(
+        playlistId: Long,
+        resolvedKey: String,
+        remoteTrackId: String,
+        localSongId: Long,
+    ): Boolean {
+        val remoteItem = onlineItemForPlaylist(playlistId, resolvedKey, remoteTrackId) ?: return false
+        val existing = playlistMembers(playlistId)
+        val targetPosition = if (remoteItem.provider == "YOUTUBE_MUSIC") {
+            remoteItem.position
+        } else {
+            existing.size
+        }
+        deleteRemoteItem(remoteItem)
+        clearMembers(playlistId)
+        insertMembers(
+            planOnlineTrackReplacement(
+                playlistId = playlistId,
+                existing = existing,
+                localSongId = localSongId,
+                targetPosition = targetPosition,
+                addedAtSec = remoteItem.addedAtSec,
+            ),
+        )
+        return true
+    }
+
     /** Fills a discovered artist into online rows that have none; preserves position/addedAtSec. */
     @Query(
         "UPDATE cross_sync_remote_items SET artist = :artist " +
@@ -246,6 +303,32 @@ interface PlaylistDao {
                     position = index,
                     addedAtSec = existing[songId]?.addedAtSec?.takeIf { it > 0 } ?: now,
                 )
+            },
+        )
+    }
+}
+
+internal fun planOnlineTrackReplacement(
+    playlistId: Long,
+    existing: List<PlaylistSongEntity>,
+    localSongId: Long,
+    targetPosition: Int,
+    addedAtSec: Long,
+): List<PlaylistSongEntity> {
+    val existingBySong = existing.associateBy { it.songId }
+    val orderedSongIds = existing.map { it.songId }
+        .filterNot { it == localSongId }
+        .toMutableList()
+        .apply { add(targetPosition.coerceIn(0, size), localSongId) }
+    return orderedSongIds.mapIndexed { position, songId ->
+        PlaylistSongEntity(
+            playlistId = playlistId,
+            songId = songId,
+            position = position,
+            addedAtSec = if (songId == localSongId) {
+                addedAtSec
+            } else {
+                existingBySong[songId]?.addedAtSec?.takeIf { it > 0 } ?: addedAtSec
             },
         )
     }

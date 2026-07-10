@@ -129,6 +129,20 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))
     }
 
+    override suspend fun replaceOnlineTrackWithLocal(
+        playlistId: Long,
+        remoteTrackId: String,
+        localSongId: Long,
+    ): Boolean = withContext(ioDispatcher) {
+        if (remoteTrackId.isBlank()) return@withContext false
+        playlistDao.replaceOnlineTrackWithLocal(
+            playlistId = playlistId,
+            resolvedKey = resolvedKey(playlistId),
+            remoteTrackId = remoteTrackId,
+            localSongId = localSongId,
+        )
+    }
+
     override suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String): Unit =
         withContext(ioDispatcher) {
             if (remoteTrackId.isBlank() || artist.isBlank()) return@withContext

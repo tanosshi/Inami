@@ -380,7 +380,12 @@ class PlaylistResolveController @Inject constructor(
             state is DownloadState.Completed || state is DownloadState.Failed || state is DownloadState.Cancelled
         }
         if (terminal is DownloadState.Completed) {
-            mergeDownloadedIntoPlaylist(playlistId, item, locationLine = track.sourceUrl)
+            mergeDownloadedIntoPlaylist(
+                playlistId = playlistId,
+                item = item,
+                locationLine = track.sourceUrl,
+                resolvedSourceId = track.sourceId,
+            )
             updateItem(item.id) { ResolveItemState.Downloaded }
             log("Downloaded: ${item.displayTitle}")
         } else {
@@ -408,11 +413,15 @@ class PlaylistResolveController @Inject constructor(
     }
 
     /** Rescans the download tree, then merge-syncs a one-song M3U so the new file joins the playlist. */
-    private suspend fun mergeDownloadedIntoPlaylist(playlistId: Long, item: ResolveItem, locationLine: String) {
-        // Await the scan so the merge below can actually find the freshly downloaded file.
+    private suspend fun mergeDownloadedIntoPlaylist(
+        playlistId: Long,
+        item: ResolveItem,
+        locationLine: String,
+        resolvedSourceId: String? = null,
+    ) {
         rescanAndAwaitSettled(ScanSource.SAF_TREE)
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
-        runCatching {
+        val syncResult = runCatching {
             playlists.syncLinkedPlaylist(
                 playlistId = playlistId,
                 m3uContent = buildString {
@@ -428,6 +437,20 @@ class PlaylistResolveController @Inject constructor(
                 softDeleteRemovals = false,
             )
         }.onFailure { Log.w(TAG, "playlist merge failed for ${item.displayTitle}", it) }
+        val localSongId = syncResult.getOrNull()?.added?.singleOrNull()?.matchedSongId ?: return
+        val existingOnlineTracks = playlists.observeResolvedOnlineTracks(playlistId).first()
+        val existingOnlineTrack = existingOnlineTracks
+            .firstOrNull { resolvedSourceId != null && it.sourceId == resolvedSourceId }
+            ?: existingOnlineTracks
+                .maxByOrNull { matchScore(parsed, it) }
+                ?.takeIf { matchScore(parsed, it) >= MIN_MATCH_SCORE }
+        if (existingOnlineTrack != null) {
+            playlists.replaceOnlineTrackWithLocal(
+                playlistId = playlistId,
+                remoteTrackId = existingOnlineTrack.sourceId,
+                localSongId = localSongId,
+            )
+        }
     }
 
     private suspend fun addOnlineRow(playlistId: Long, item: ResolveItem, track: RemoteTrack) {
