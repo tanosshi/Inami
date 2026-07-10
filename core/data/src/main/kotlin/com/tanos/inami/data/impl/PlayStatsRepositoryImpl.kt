@@ -33,6 +33,12 @@ internal class PlayStatsRepositoryImpl @Inject constructor(
     override fun observeTopArtists(limit: Int): Flow<List<ArtistPlayCount>> =
         dao.topArtists(limit).map { rows -> rows.map { it.toModel() } }
 
+    override fun observeTotalListeningMs(): Flow<Long> = dao.totalListeningMs()
+
+    override fun observeTotalPlayCount(): Flow<Long> = dao.totalPlayCount()
+
+    override fun observePlayedArtistCount(): Flow<Int> = dao.playedArtistCount()
+
     override fun observeGenreHistogram(): Flow<List<GenrePlayCount>> =
         dao.genreHistogram().map { rows -> rows.map { it.toModel() } }
 

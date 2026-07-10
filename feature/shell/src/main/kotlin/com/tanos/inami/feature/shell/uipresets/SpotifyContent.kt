@@ -74,6 +74,7 @@ private enum class LibraryFilter(val label: String) {
 fun SpotifyLibraryScreen(
     profileLetter: String,
     onOpenProfile: () -> Unit,
+    showProfileAction: Boolean = true,
     onOpenPlaylist: (Long) -> Unit,
     onOpenSmartPlaylist: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -112,20 +113,22 @@ fun SpotifyLibraryScreen(
             .padding(start = 4.dp, end = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                    .clickable(onClick = onOpenProfile),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (showProfileAction) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                        .clickable(onClick = onOpenProfile),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
             }
             Text(
                 text = "Your Library",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 12.dp),
+                modifier = Modifier.padding(start = if (showProfileAction) 12.dp else 0.dp),
             )
             Box(Modifier.weight(1f))
             Icon(Icons.Filled.Search, contentDescription = "Search library", modifier = Modifier.size(28.dp))
@@ -264,6 +267,7 @@ fun SpotifyLibraryScreen(
 fun SpotifySearchScreen(
     profileLetter: String,
     onOpenProfile: () -> Unit,
+    showProfileAction: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
@@ -279,20 +283,22 @@ fun SpotifySearchScreen(
             .padding(horizontal = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                    .clickable(onClick = onOpenProfile),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (showProfileAction) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                        .clickable(onClick = onOpenProfile),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
             }
             Text(
                 text = "Search",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 12.dp).weight(1f),
+                modifier = Modifier.padding(start = if (showProfileAction) 12.dp else 0.dp).weight(1f),
             )
             Icon(Icons.Filled.CameraAlt, contentDescription = "Scan", modifier = Modifier.size(30.dp))
         }

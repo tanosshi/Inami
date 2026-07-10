@@ -332,6 +332,8 @@ fun InamiNavDisplay(
             entry<ProfileFull> {
                 ProfileScreen(
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                    onNavigateUp = { backStack.removeLast() },
                     onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
                     onConnectLastFm = onOpenSettings,
                     onArtistClick = { artistId -> backStack.add(ArtistDetail(artistId)) },

@@ -11,11 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -51,7 +51,7 @@ fun ProfileSheet(
     onSupport: () -> Unit = {},
     onConfigure: () -> Unit = {},
     onSearch: () -> Unit = {},
-    onHelp: () -> Unit = {},
+    onViewProfile: () -> Unit = {},
     onSignIn: () -> Unit = {},
 ) {
     ModalBottomSheet(
@@ -65,7 +65,7 @@ fun ProfileSheet(
             onSupport = onSupport,
             onConfigure = onConfigure,
             onSearch = onSearch,
-            onHelp = onHelp,
+            onViewProfile = onViewProfile,
             onSignIn = onSignIn,
         )
     }
@@ -79,7 +79,6 @@ fun ProfileSheetContent(
     onSupport: () -> Unit = {},
     onConfigure: () -> Unit = {},
     onSearch: () -> Unit = {},
-    onHelp: () -> Unit = {},
     onSignIn: () -> Unit = {},
     onViewProfile: () -> Unit = {},
 ) {
@@ -96,7 +95,7 @@ fun ProfileSheetContent(
             contentDescription = "Avatar",
             modifier = Modifier
                 .size(220.dp)
-                .clickable(enabled = state.isLoggedIn, onClick = onViewProfile),
+                .clickable(onClick = onViewProfile),
             shape = RoundedCornerShape(24.dp),
         )
 
@@ -157,14 +156,14 @@ fun ProfileSheetContent(
                 Spacer(Modifier.width(8.dp))
                 Text("Configure")
             }
-            OutlinedButton(onClick = onHelp, shape = RoundedCornerShape(24.dp)) {
+            OutlinedButton(onClick = onViewProfile, shape = RoundedCornerShape(24.dp)) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                    imageVector = Icons.Filled.Person,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Help")
+                Text("Profile")
             }
         }
     }

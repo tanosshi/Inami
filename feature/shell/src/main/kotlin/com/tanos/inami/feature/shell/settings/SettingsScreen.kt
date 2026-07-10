@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -2201,20 +2202,92 @@ fun SettingsScreen(
                 }
                 Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
             }
-            OutlinedButton(
-                onClick = { haptic.quickClick(); onOpenBpmPredictor() },
+            Column(
                 modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Predict song BPM")
-            }
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenLogs() }, modifier = Modifier.fillMaxWidth()) {
-                Text("View logs")
-            }
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenDebug() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Debug")
+                OutlinedButton(
+                    onClick = { haptic.quickClick(); onOpenBpmPredictor() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Predict song BPM")
+                }
+                DiagnosticsSplitButton(
+                    onOpenLogs = onOpenLogs,
+                    onOpenDebug = onOpenDebug,
+                )
             }
         }
     }
+    }
+}
+
+internal enum class DiagnosticsAction(val label: String) {
+    VIEW_LOGS("View logs"),
+    DEBUG("Debug"),
+}
+
+@Composable
+private fun DiagnosticsSplitButton(
+    onOpenLogs: () -> Unit,
+    onOpenDebug: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+    val runAction: (DiagnosticsAction) -> Unit = { action ->
+        expanded = false
+        haptic.quickClick()
+        when (action) {
+            DiagnosticsAction.VIEW_LOGS -> onOpenLogs()
+            DiagnosticsAction.DEBUG -> onOpenDebug()
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        OutlinedButton(
+            onClick = { runAction(DiagnosticsAction.VIEW_LOGS) },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            shape = RoundedCornerShape(
+                topStart = 24.dp,
+                bottomStart = 24.dp,
+                topEnd = 4.dp,
+                bottomEnd = 4.dp,
+            ),
+        ) {
+            Text(DiagnosticsAction.VIEW_LOGS.label)
+        }
+        Box {
+            OutlinedButton(
+                onClick = {
+                    haptic.quickClick()
+                    expanded = true
+                },
+                modifier = Modifier.width(56.dp).heightIn(min = 48.dp),
+                contentPadding = PaddingValues(0.dp),
+                shape = RoundedCornerShape(
+                    topStart = 4.dp,
+                    bottomStart = 4.dp,
+                    topEnd = 24.dp,
+                    bottomEnd = 24.dp,
+                ),
+            ) {
+                Icon(Icons.Filled.ExpandMore, contentDescription = "Open diagnostics menu")
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                DiagnosticsAction.entries.forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        onClick = { runAction(action) },
+                    )
+                }
+            }
+        }
     }
 }
 

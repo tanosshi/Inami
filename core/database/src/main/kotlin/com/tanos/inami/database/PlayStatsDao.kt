@@ -39,6 +39,23 @@ interface PlayStatsDao {
     )
     fun topArtists(limit: Int): Flow<List<ArtistPlayCountRow>>
 
+    @Query("SELECT COALESCE(SUM(msPlayed), 0) FROM play_events")
+    fun totalListeningMs(): Flow<Long>
+
+    @Query("SELECT COUNT(*) FROM play_events WHERE completed = 1")
+    fun totalPlayCount(): Flow<Long>
+
+    @Query(
+        """
+        SELECT COUNT(DISTINCT a.id)
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN artists a ON a.id = s.artistId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+        """,
+    )
+    fun playedArtistCount(): Flow<Int>
+
     @Query(
         """
         SELECT g.name AS tag, COUNT(p.id) AS playCount
