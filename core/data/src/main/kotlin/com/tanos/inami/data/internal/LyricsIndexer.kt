@@ -56,7 +56,7 @@ class LyricsIndexer @Inject constructor(
     private suspend fun publishState(state: IndexState) {
         _state.value = state
         when (state) {
-            is IndexState.Idle -> Unit
+            is IndexState.Idle -> settingsRepository.setLyricsIndexSnapshot(LyricsIndexSnapshot())
             is IndexState.Indexing -> settingsRepository.setLyricsIndexSnapshot(
                 LyricsIndexSnapshot(
                     status = LyricsIndexStatus.INDEXING,
@@ -105,7 +105,7 @@ class LyricsIndexer @Inject constructor(
         pauseRequested = false
         metadataCacheDao.clearLyricsIndex()
         metadataCacheDao.clearAllIndexState()
-        _state.value = IndexState.Idle
+        publishState(IndexState.Idle)
         resumeFromIndex = 0
         cancelRequested = false
     }
