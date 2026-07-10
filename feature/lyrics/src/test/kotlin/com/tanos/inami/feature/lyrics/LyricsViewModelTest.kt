@@ -179,6 +179,11 @@ class LyricsViewModelTest {
         override suspend fun setPlaylistShowCovers(enabled: Boolean) = Unit
         override suspend fun setFindMissingAlbumSongs(enabled: Boolean) = Unit
         override suspend fun setProcessLyrics(enabled: Boolean) = Unit
+        override suspend fun setSearchByLyricsEnabled(enabled: Boolean) = Unit
+        override suspend fun setLyricsPreIndexEnabled(enabled: Boolean) = Unit
+        override suspend fun setLyricsIndexSnapshot(
+            snapshot: com.tanos.inami.model.LyricsIndexSnapshot,
+        ) = Unit
         override suspend fun setPlayerActionOrder(order: List<com.tanos.inami.model.PlayerCustomAction>) = Unit
         override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) = Unit
@@ -247,6 +252,7 @@ class LyricsViewModelTest {
         override suspend fun setFloatingLyricsAutoContrast(value: Boolean) = Unit
         override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
         override suspend fun setLyricsLook(look: com.tanos.inami.model.LyricsLook) = Unit
+        override suspend fun setPlayerLyricsFontScalePercent(percent: Int) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit

@@ -161,6 +161,8 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
+import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PlayerSwipeMode
@@ -411,6 +413,7 @@ fun SettingsRoute(
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
+            onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
             onProcessLyricsChange = viewModel::setProcessLyrics,
             onSearchByLyricsChange = viewModel::setSearchByLyricsEnabled,
             onLyricsPreIndexChange = viewModel::setLyricsPreIndexEnabled,
@@ -1129,6 +1132,7 @@ fun SettingsScreen(
     onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
+    onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
     onConfirmMusixmatchTranslation: () -> Unit = {},
@@ -1507,6 +1511,9 @@ fun SettingsScreen(
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
             }
             Column(Modifier.fillMaxWidth()) {
+                var lyricsFontScaleSlider by remember(settings.playerLyricsFontScalePercent) {
+                    mutableFloatStateOf(settings.playerLyricsFontScalePercent.toFloat())
+                }
                 Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
                 Text(
                     "How synced lyrics appear in the player. Swipe them left on the player to reveal.",
@@ -1531,6 +1538,41 @@ fun SettingsScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Lyrics font size", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${lyricsFontScaleSlider.roundToInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = lyricsFontScaleSlider,
+                    onValueChange = { raw ->
+                        val stepped = ((raw / 5f).roundToInt() * 5)
+                            .coerceIn(
+                                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+                                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+                            )
+                            .toFloat()
+                        if (stepped != lyricsFontScaleSlider) haptic.infiniteScrollTick()
+                        lyricsFontScaleSlider = stepped
+                    },
+                    onValueChangeFinished = {
+                        onPlayerLyricsFontScaleChange(lyricsFontScaleSlider.roundToInt())
+                    },
+                    valueRange = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT.toFloat()..
+                        PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT.toFloat(),
+                    steps = (
+                        PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT - PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
+                    ) / 5 - 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             Column(Modifier.fillMaxWidth()) {
                 Text("Swipe to change song", style = MaterialTheme.typography.bodyLarge)

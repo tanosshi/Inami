@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ fun EmbeddedLyricsContent(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
     look: LyricsLook = LyricsLook.DEFAULT,
+    fontScale: Float = 1f,
 ) {
     val bleed = look == LyricsLook.FADED || look == LyricsLook.FULLSCREEN
     Surface(
@@ -72,6 +74,7 @@ fun EmbeddedLyricsContent(
                     accentColor = accentColor,
                     onSeek = onSeek,
                     look = look,
+                    fontScale = fontScale,
                 )
 
                 is Lyrics.Plain -> Column(
@@ -82,7 +85,7 @@ fun EmbeddedLyricsContent(
                 ) {
                     Text(
                         text = lyrics.text,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.scaledLyrics(fontScale),
                         color = textColor,
                     )
                 }
@@ -173,6 +176,7 @@ private fun SyncedPanel(
     accentColor: Color,
     onSeek: (Long) -> Unit,
     look: LyricsLook = LyricsLook.DEFAULT,
+    fontScale: Float = 1f,
 ) {
     val listState = rememberLazyListState()
     val activeIndex = remember(lines, positionMs) {
@@ -207,7 +211,9 @@ private fun SyncedPanel(
             }
             Text(
                 text = text.ifBlank { "♪" },
-                style = if (bleed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+                style = (
+                    if (bleed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+                ).scaledLyrics(fontScale),
                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                 color = if (isActive) textColor else textColor.copy(alpha = 0.45f),
                 textAlign = if (bleed) TextAlign.Center else TextAlign.Start,
@@ -219,6 +225,14 @@ private fun SyncedPanel(
             )
         }
     }
+}
+
+private fun TextStyle.scaledLyrics(scale: Float): TextStyle {
+    val safeScale = scale.coerceIn(0.7f, 1.6f)
+    return copy(
+        fontSize = fontSize * safeScale,
+        lineHeight = lineHeight * safeScale,
+    )
 }
 
 @Composable
