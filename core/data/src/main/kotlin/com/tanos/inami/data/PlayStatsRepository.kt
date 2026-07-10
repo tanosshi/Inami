@@ -13,6 +13,12 @@ interface PlayStatsRepository {
 
     fun observeTopArtists(limit: Int = 50): Flow<List<ArtistPlayCount>>
 
+    fun observeTotalListeningMs(): Flow<Long>
+
+    fun observeTotalPlayCount(): Flow<Long>
+
+    fun observePlayedArtistCount(): Flow<Int>
+
     fun observeGenreHistogram(): Flow<List<GenrePlayCount>>
 
     suspend fun playCount(songId: Long): Int

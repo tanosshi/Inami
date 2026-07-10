@@ -26,6 +26,23 @@ class NavigationLogicTest {
     }
 
     @Test
+    fun `profile full route codec round trips`() {
+        assertEquals("profileFull", keyId(ProfileFull))
+        assertEquals(ProfileFull, resolveKey(keyId(ProfileFull)))
+    }
+
+    @Test
+    fun `profile full survives saver restoration`() {
+        val original = TopLevelBackStack(Home).apply { add(ProfileFull) }
+        val saver = TopLevelBackStack.saver(Home, ::resolveKey)
+        val saved = with(saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(original) }
+        val restored = saver.restore(saved!!)
+
+        assertEquals(ProfileFull, restored!!.currentTop)
+        assertEquals(original.snapshotStacks(), restored.snapshotStacks())
+    }
+
+    @Test
     fun `multi back stack preserves tabs handles back and removes details`() {
         val stack = TopLevelBackStack(Home)
         stack.add(AlbumDetail("a"))

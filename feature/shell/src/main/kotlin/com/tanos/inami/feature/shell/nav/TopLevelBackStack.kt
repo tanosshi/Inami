@@ -119,6 +119,7 @@ fun keyId(key: NavKey): String = when (key) {
     Genres -> "genres"
     Favourites -> "favourites"
     Profile -> "profile"
+    ProfileFull -> "profileFull"
     Settings -> "settings"
     Search -> "search"
     Help -> "help"
@@ -152,6 +153,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "genres" -> Genres
     id == "favourites" -> Favourites
     id == "profile" -> Profile
+    id == "profileFull" -> ProfileFull
     id == "settings" -> Settings
     id == "search" -> Search
     id == "help" -> Help

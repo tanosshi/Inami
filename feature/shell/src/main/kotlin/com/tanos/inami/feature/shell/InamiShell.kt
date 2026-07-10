@@ -61,7 +61,6 @@ import com.tanos.inami.designsystem.component.ProfileSheetContent
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
-import com.tanos.inami.feature.shell.nav.Help
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
 import com.tanos.inami.feature.shell.nav.ProfileFull
@@ -270,6 +269,7 @@ fun InamiShell(
                 backStack = backStack,
                 profileLetter = profileLetter,
                 onOpenProfile = { showProfileSheet = true },
+                showProfileAction = showProfileAction,
                 modifier = modifier.fillMaxSize(),
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
@@ -313,16 +313,26 @@ fun InamiShell(
 
     if (showProfileSheet) {
         val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val profileSheetScope = rememberCoroutineScope()
+        var profileNavigationInProgress by remember { mutableStateOf(false) }
         ModalBottomSheet(
-            onDismissRequest = { showProfileSheet = false },
+            onDismissRequest = {
+                if (!profileNavigationInProgress) showProfileSheet = false
+            },
             sheetState = profileSheetState,
         ) {
             ProfileSheetContent(
                 state = profileState,
                 onViewProfile = {
-                    showProfileSheet = false
-                    haptic.screenTransition()
-                    backStack.add(ProfileFull)
+                    if (!profileNavigationInProgress) {
+                        profileNavigationInProgress = true
+                        backStack.add(ProfileFull)
+                        haptic.screenTransition()
+                        profileSheetScope.launch {
+                            profileSheetState.hide()
+                            showProfileSheet = false
+                        }
+                    }
                 },
                 onSwitchAccount = { /* TODO: account switcher. */ },
                 onSupport = { /* TODO: in-app support / donate sheet. */ },
@@ -333,10 +343,6 @@ fun InamiShell(
                 onSearch = {
                     showProfileSheet = false
                     showSearch = true
-                },
-                onHelp = {
-                    showProfileSheet = false
-                    backStack.add(Help)
                 },
                 onSignIn = {
                     profileViewModel.requestSignIn { _ ->

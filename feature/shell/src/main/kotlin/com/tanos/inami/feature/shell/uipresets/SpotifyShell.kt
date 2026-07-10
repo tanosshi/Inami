@@ -78,6 +78,7 @@ fun SpotifyShell(
     backStack: TopLevelBackStack,
     profileLetter: String,
     onOpenProfile: () -> Unit,
+    showProfileAction: Boolean = true,
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
@@ -188,11 +189,13 @@ fun SpotifyShell(
                 key == "search" -> SpotifySearchScreen(
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
+                    showProfileAction = showProfileAction,
                     contentPadding = innerPadding,
                 )
                 key == Home -> SpotifyHomeScreen(
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
+                    showProfileAction = showProfileAction,
                     onOpenSettings = onOpenSettings,
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
@@ -202,6 +205,7 @@ fun SpotifyShell(
                 key == Tracks -> SpotifyLibraryScreen(
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
+                    showProfileAction = showProfileAction,
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id)) },
@@ -228,6 +232,7 @@ fun SpotifyShell(
 private fun SpotifyHomeScreen(
     profileLetter: String,
     onOpenProfile: () -> Unit,
+    showProfileAction: Boolean,
     onOpenSettings: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onOpenSmartPlaylist: (Long) -> Unit,
@@ -256,28 +261,30 @@ private fun SpotifyHomeScreen(
                 .padding(start = 16.dp, top = 16.dp)
                 .horizontalScroll(rememberScrollState()),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                    .clickable(onClick = {
-                        haptic.screenTransition()
-                        onOpenProfile()
-                    }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = profileLetter,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
+            if (showProfileAction) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                        .clickable(onClick = {
+                            haptic.screenTransition()
+                            onOpenProfile()
+                        }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = profileLetter,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
             Text(
                 text = "All",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
-                    .padding(start = 12.dp)
+                    .padding(start = if (showProfileAction) 12.dp else 0.dp)
                     .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 6.dp),
             )
