@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.data.CrossSyncTrackDownloader
+import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.DownloadRepository
@@ -16,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Singleton
 internal class CrossSyncTrackDownloaderImpl @Inject constructor(
@@ -52,9 +54,8 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     }
 
     private suspend fun addDownloadedTrackToPlaylist(playlistId: Long, track: RemoteTrack) {
-        libraryRepository.rescan(ScanSource.SAF_TREE)
-        val now = Instant.now().epochSecond
-        playlistRepository.syncLinkedPlaylist(
+        rescanAndAwaitSettled()
+        val importLog = playlistRepository.syncLinkedPlaylist(
             playlistId = playlistId,
             m3uContent = buildString {
                 appendLine("#EXTM3U")
@@ -65,8 +66,30 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
             },
             replaceExisting = false,
             firstSync = false,
-            syncedAtSec = now,
+            syncedAtSec = Instant.now().epochSecond,
             softDeleteRemovals = false,
         )
+        val localSongId = importLog.added.singleOrNull()?.matchedSongId ?: return
+        playlistRepository.replaceOnlineTrackWithLocal(
+            playlistId = playlistId,
+            remoteTrackId = track.sourceId,
+            localSongId = localSongId,
+        )
+    }
+
+    private suspend fun rescanAndAwaitSettled() {
+        val states = libraryRepository.observeScanState()
+        libraryRepository.rescan(ScanSource.SAF_TREE)
+        withTimeoutOrNull(SCAN_SETTLE_TIMEOUT_MS) {
+            val started = withTimeoutOrNull(SCAN_START_TIMEOUT_MS) {
+                states.first { it is ScanState.Scanning }
+            } != null
+            if (started) states.first { it is ScanState.Done || it is ScanState.Error }
+        }
+    }
+
+    private companion object {
+        const val SCAN_START_TIMEOUT_MS = 10_000L
+        const val SCAN_SETTLE_TIMEOUT_MS = 180_000L
     }
 }

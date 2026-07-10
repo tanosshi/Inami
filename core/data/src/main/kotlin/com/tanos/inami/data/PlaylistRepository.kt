@@ -24,6 +24,12 @@ interface PlaylistRepository {
 
     suspend fun clearResolvedOnlineTracks(playlistId: Long)
 
+    suspend fun replaceOnlineTrackWithLocal(
+        playlistId: Long,
+        remoteTrackId: String,
+        localSongId: Long,
+    ): Boolean
+
     /** Fills a discovered artist into stored online rows that have none. */
     suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String)
 

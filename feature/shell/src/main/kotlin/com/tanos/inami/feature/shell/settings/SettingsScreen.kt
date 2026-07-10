@@ -1952,7 +1952,7 @@ fun SettingsScreen(
             )
             SwitchRow(
                 title = "Download resolved songs",
-                subtitle = "When resolving playlist imports, download matches into your library instead of adding online entries.",
+                subtitle = "Download resolved online songs into your library and replace their temporary online entries.",
                 checked = settings.resolveImportDownloadsEnabled,
                 onCheckedChange = onResolveImportDownloadsChange,
             )
