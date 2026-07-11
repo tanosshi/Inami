@@ -234,10 +234,12 @@ fun SettingsRoute(
     var showSleepSheet by remember { mutableStateOf(false) }
     var showYouTubeMusicBrowser by remember { mutableStateOf(false) }
     var showDownloadFolderPrompt by remember { mutableStateOf(false) }
+    var showLastFmLogout by remember { mutableStateOf(false) }
 
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.sectionOpen() }
     LaunchedEffect(showYouTubeMusicBrowser) { if (showYouTubeMusicBrowser) haptic.sectionOpen() }
     LaunchedEffect(showDownloadFolderPrompt) { if (showDownloadFolderPrompt) haptic.sectionOpen() }
+    LaunchedEffect(showLastFmLogout) { if (showLastFmLogout) haptic.sectionOpen() }
     LaunchedEffect(showEnrichModal) { if (showEnrichModal) haptic.sectionOpen() }
     LaunchedEffect(showBackupSheet) { if (showBackupSheet) haptic.sectionOpen() }
 
@@ -405,7 +407,7 @@ fun SettingsRoute(
             onSoulseekLogin = viewModel::loginSoulseek,
             onSoulseekSignOut = viewModel::logoutSoulseek,
             onConnectLastFm = onConnectLastFm,
-            onSignOutLastFm = profileViewModel::signOut,
+            onSignOutLastFm = { showLastFmLogout = true },
             onFloatingLyricsChange = onFloatingLyricsToggle,
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
             onOpenRecyclingBin = { haptic.quickClick(); onOpenRecyclingBin() },
@@ -567,6 +569,46 @@ fun SettingsRoute(
                     onClick = { haptic.quickClick(); showDownloadFolderPrompt = false },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Not now") }
+            }
+        }
+    }
+
+    if (showLastFmLogout) {
+        ModalBottomSheet(
+            onDismissRequest = { showLastFmLogout = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Logout of Last.fm?", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Profile data and scrobbling will disconnect from this device.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        haptic.quickClick()
+                        showLastFmLogout = false
+                        profileViewModel.signOut()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Logout")
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.quickClick()
+                        showLastFmLogout = false
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Cancel")
+                }
             }
         }
     }
@@ -2097,7 +2139,7 @@ fun SettingsScreen(
                     )
                 }
                 if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Sign out") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
                 } else {
                     Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
                 }

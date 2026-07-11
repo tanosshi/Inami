@@ -72,6 +72,7 @@ private enum class LibraryFilter(val label: String) {
 
 @Composable
 fun SpotifyLibraryScreen(
+    avatarUrl: String?,
     profileLetter: String,
     onOpenProfile: () -> Unit,
     showProfileAction: Boolean = true,
@@ -114,15 +115,21 @@ fun SpotifyLibraryScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
             if (showProfileAction) {
-                Box(
+                ArtworkImage(
+                    model = avatarUrl,
+                    contentDescription = "Last.fm profile",
                     modifier = Modifier
                         .size(34.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                         .clickable(onClick = onOpenProfile),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
+                    shape = CircleShape,
+                    fallbackIcon = {
+                        Text(
+                            profileLetter,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                )
             }
             Text(
                 text = "Your Library",
@@ -265,6 +272,7 @@ fun SpotifyLibraryScreen(
 
 @Composable
 fun SpotifySearchScreen(
+    avatarUrl: String?,
     profileLetter: String,
     onOpenProfile: () -> Unit,
     showProfileAction: Boolean = true,
@@ -284,15 +292,21 @@ fun SpotifySearchScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
             if (showProfileAction) {
-                Box(
+                ArtworkImage(
+                    model = avatarUrl,
+                    contentDescription = "Last.fm profile",
                     modifier = Modifier
                         .size(34.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                         .clickable(onClick = onOpenProfile),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
+                    shape = CircleShape,
+                    fallbackIcon = {
+                        Text(
+                            profileLetter,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                )
             }
             Text(
                 text = "Search",

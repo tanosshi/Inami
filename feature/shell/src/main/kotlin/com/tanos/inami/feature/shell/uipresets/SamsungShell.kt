@@ -82,6 +82,7 @@ fun SamsungShell(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
+    onConnectLastFm: () -> Unit = onOpenSettings,
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -293,6 +294,7 @@ fun SamsungShell(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = bodyPadding,
                         onOpenSettings = onOpenSettings,
+                        onConnectLastFm = onConnectLastFm,
                     )
                 }
             }

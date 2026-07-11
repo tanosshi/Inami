@@ -1,6 +1,7 @@
 package com.tanos.inami.network.di
 
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.network.BuildConfig
 import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.StreamResolver
@@ -9,8 +10,8 @@ import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.lastfm.LastFmApiFactory
-import com.tanos.inami.network.lastfm.LastFmConfig
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
+import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
 import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
 import com.tanos.inami.network.resolver.CircuitBreaker
 import com.tanos.inami.network.resolver.FallbackStreamResolver
@@ -40,8 +41,15 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideLastFmConfigProvider(): LastFmConfigProvider =
-        LastFmConfigProvider { LastFmConfig.EMPTY }
+    fun provideMutableLastFmConfigProvider(): MutableLastFmConfigProvider =
+        MutableLastFmConfigProvider(
+            apiKey = BuildConfig.LASTFM_API_KEY,
+            sharedSecret = BuildConfig.LASTFM_SHARED_SECRET,
+        )
+
+    @Provides
+    @Singleton
+    fun provideLastFmConfigProvider(provider: MutableLastFmConfigProvider): LastFmConfigProvider = provider
 
     @Provides
     @Singleton

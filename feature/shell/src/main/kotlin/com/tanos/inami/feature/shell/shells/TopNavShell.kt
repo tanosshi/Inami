@@ -75,6 +75,7 @@ fun TopNavShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     onOpenSettings: () -> Unit = {},
+    onConnectLastFm: () -> Unit = onOpenSettings,
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
     miniPlayer: @Composable () -> Unit = {},
@@ -185,6 +186,7 @@ fun TopNavShell(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = innerPadding,
                 onOpenSettings = onOpenSettings,
+                onConnectLastFm = onConnectLastFm,
             )
         }
     }

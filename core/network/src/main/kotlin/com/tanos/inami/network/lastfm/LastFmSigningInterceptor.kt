@@ -1,12 +1,13 @@
 package com.tanos.inami.network.lastfm
 
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Request
-import okhttp3.RequestBody
 import okhttp3.Response
-import java.security.MessageDigest
 
 class LastFmSigningInterceptor(
     private val configProvider: LastFmConfigProvider,
@@ -15,26 +16,69 @@ class LastFmSigningInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val config = configProvider.current()
         val original = chain.request()
+        val unsignedParams = collectParams(original)
+        val apiMethod = unsignedParams["method"].orEmpty().ifBlank { "unknown" }
 
-        // Without credentials we cannot sign; pass through unchanged (the call will 4xx upstream,
-        if (!config.isConfigured) return chain.proceed(original)
+        if (!config.isConfigured) {
+            LastFmDebugLog.e(
+                stage = "http/$apiMethod",
+                message = "Request blocked because API credentials were not loaded. " +
+                    "apiKey=${LastFmDebugLog.fingerprint(config.apiKey)}, " +
+                    "sharedSecretSet=${config.sharedSecret.isNotBlank()}",
+            )
+            throw IOException("Last.fm API credentials are missing from this build")
+        }
 
-        val params = collectParams(original)
-            .toMutableMap()
-            .apply {
-                put("api_key", config.apiKey)
-                // auth.getToken / auth.getSession must NOT carry an sk (no session yet).
-                val method = this["method"].orEmpty()
-                if (config.sessionKey != null && method != AUTH_GET_SESSION && method != AUTH_GET_TOKEN) {
-                    put("sk", config.sessionKey)
-                }
+        val params = unsignedParams.toMutableMap().apply {
+            put("api_key", config.apiKey)
+            if (config.sessionKey != null && requiresSessionKey(apiMethod)) {
+                put("sk", config.sessionKey)
             }
-
+        }
         val signature = LastFmSigner.signature(params, config.sharedSecret)
         params["api_sig"] = signature
-
         val signed = rebuildRequest(original, params)
-        return chain.proceed(signed)
+
+        LastFmDebugLog.d(
+            stage = "http/$apiMethod",
+            message = "--> ${signed.method} ${signed.url.scheme}://${signed.url.host}${signed.url.encodedPath} " +
+                "params=${LastFmDebugLog.safeParams(params)} " +
+                "sessionAttached=${"sk" in params}",
+        )
+
+        val startedNanos = System.nanoTime()
+        val response = try {
+            chain.proceed(signed)
+        } catch (error: Throwable) {
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
+            LastFmDebugLog.e("http/$apiMethod", "<-- network failure after ${elapsedMs}ms", error)
+            throw error
+        }
+
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
+        val peek = runCatching { response.peekBody(MAX_LOG_BODY_BYTES).string() }
+            .onFailure { LastFmDebugLog.w("http/$apiMethod", "Could not read response preview", it) }
+            .getOrDefault("")
+
+        LastFmDebugLog.d(
+            stage = "http/$apiMethod",
+            message = "<-- HTTP ${response.code} in ${elapsedMs}ms " +
+                "contentType=${response.body?.contentType()} body=${LastFmDebugLog.safeBody(peek)}",
+        )
+
+        val lastFmError = LastFmDebugLog.parseApiError(peek)
+        if (lastFmError != null) {
+            response.close()
+            val exception = LastFmApiException(
+                code = lastFmError.code,
+                apiMethod = apiMethod,
+                apiMessage = lastFmError.message,
+            )
+            LastFmDebugLog.e("http/$apiMethod", "Last.fm returned an API error", exception)
+            throw exception
+        }
+
+        return response
     }
 
     private fun collectParams(request: Request): Map<String, String> {
@@ -57,50 +101,64 @@ class LastFmSigningInterceptor(
     }
 
     private fun rebuildRequest(original: Request, signedParams: Map<String, String>): Request {
-        val isPost = !original.method.equals("GET", ignoreCase = true)
+        val isPost = original.method.equals("POST", ignoreCase = true)
         return if (isPost) {
             val form = FormBody.Builder().apply {
-                signedParams.forEach { (k, v) -> add(k, v) }
+                signedParams.forEach { (key, value) -> add(key, value) }
                 add("format", "json")
             }.build()
             val cleanUrl = original.url.newBuilder().apply {
-                val names = original.url.queryParameterNames.toList()
-                names.forEach { removeAllQueryParameters(it) }
+                original.url.queryParameterNames.forEach(::removeAllQueryParameters)
             }.build()
-            original.newBuilder().url(cleanUrl).method("POST", form as RequestBody).build()
+            original.newBuilder()
+                .url(cleanUrl)
+                .post(form)
+                .build()
         } else {
             val builder: HttpUrl.Builder = original.url.newBuilder()
-            original.url.queryParameterNames.toList().forEach { builder.removeAllQueryParameters(it) }
-            signedParams.forEach { (k, v) -> builder.addQueryParameter(k, v) }
+            original.url.queryParameterNames.forEach(builder::removeAllQueryParameters)
+            signedParams.forEach { (key, value) -> builder.addQueryParameter(key, value) }
             builder.addQueryParameter("format", "json")
             original.newBuilder().url(builder.build()).build()
         }
     }
 
-    private companion object {
-        const val AUTH_GET_TOKEN = "auth.getToken"
-        const val AUTH_GET_SESSION = "auth.getSession"
-        val EXCLUDED_FROM_SIGNATURE = setOf("format", "callback", "api_sig")
+    internal companion object {
+        private const val MAX_LOG_BODY_BYTES = 64L * 1024L
+        private val SESSION_REQUIRED_METHODS = setOf(
+            "track.scrobble",
+            "track.updateNowPlaying",
+        )
+        private val EXCLUDED_FROM_SIGNATURE = setOf("format", "callback", "api_sig")
+
+        fun requiresSessionKey(method: String): Boolean = method in SESSION_REQUIRED_METHODS
     }
 }
+
+class LastFmApiException(
+    val code: Int,
+    val apiMethod: String,
+    val apiMessage: String,
+) : IOException("Last.fm error $code during $apiMethod: $apiMessage")
 
 object LastFmSigner {
     private val HEX = "0123456789abcdef".toCharArray()
 
     fun signature(params: Map<String, String>, sharedSecret: String): String {
-        val sb = StringBuilder()
-        params.toSortedMap().forEach { (k, v) -> sb.append(k).append(v) }
-        sb.append(sharedSecret)
-        return md5Hex(sb.toString())
+        val input = buildString {
+            params.toSortedMap().forEach { (key, value) -> append(key).append(value) }
+            append(sharedSecret)
+        }
+        return md5Hex(input)
     }
 
     fun md5Hex(input: String): String {
         val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-        val hex = StringBuilder(digest.size * 2)
-        for (b in digest) {
-            val v = b.toInt() and 0xFF
-            hex.append(HEX[v ushr 4]).append(HEX[v and 0x0F])
+        return buildString(digest.size * 2) {
+            for (byte in digest) {
+                val value = byte.toInt() and 0xFF
+                append(HEX[value ushr 4]).append(HEX[value and 0x0F])
+            }
         }
-        return hex.toString()
     }
 }

@@ -119,6 +119,17 @@ Extremely heavy credits to the following people, as I've referenced their work a
 
 </div>
 
+## Last.fm setup
+
+Provide credentials through user-level Gradle properties:
+
+```properties
+lastfm.apiKey=YOUR_API_KEY
+lastfm.sharedSecret=YOUR_SHARED_SECRET
+```
+
+Environment variables `INAMI_LASTFM_API_KEY` and `INAMI_LASTFM_SHARED_SECRET` are also supported. Keep credentials outside repository files.
+
 ## 🗂️ License
 
 Inami is released under the GNU General Public License v3.0

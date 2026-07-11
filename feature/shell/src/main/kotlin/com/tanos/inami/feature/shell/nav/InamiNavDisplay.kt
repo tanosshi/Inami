@@ -67,6 +67,7 @@ fun InamiNavDisplay(
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
     onOpenSettings: () -> Unit = {},
+    onConnectLastFm: () -> Unit = onOpenSettings,
 ) {
     val twoPane = supportsTwoPane()
     NavDisplay(
@@ -335,7 +336,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onNavigateUp = { backStack.removeLast() },
                     onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
-                    onConnectLastFm = onOpenSettings,
+                    onConnectLastFm = onConnectLastFm,
                     onArtistClick = { artistId -> backStack.add(ArtistDetail(artistId)) },
                 )
             }

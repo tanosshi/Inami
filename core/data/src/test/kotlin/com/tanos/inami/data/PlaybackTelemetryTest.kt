@@ -1,0 +1,87 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.Song
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlaybackTelemetryTest {
+
+    @Test
+    fun `disabled Last fm never sends playback data`() = runTest {
+        val fixture = fixture(false, UnconfinedTestDispatcher(testScheduler))
+        fixture.telemetry.attach(backgroundScope)
+        advanceUntilIdle()
+
+        fixture.playerState.value = playingState(positionMs = 31_000L)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { fixture.lastFm.updateNowPlaying(any()) }
+        coVerify(exactly = 0) { fixture.lastFm.scrobble(any()) }
+    }
+
+    @Test
+    fun `enabled Last fm sends now playing and completed scrobble`() = runTest {
+        val fixture = fixture(true, UnconfinedTestDispatcher(testScheduler))
+        fixture.telemetry.attach(backgroundScope)
+        advanceUntilIdle()
+
+        fixture.playerState.value = playingState(positionMs = 0L)
+        advanceUntilIdle()
+        fixture.playerState.value = playingState(positionMs = 31_000L)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { fixture.lastFm.updateNowPlaying(any()) }
+        coVerify(exactly = 1) { fixture.lastFm.scrobble(any()) }
+    }
+
+    private fun fixture(scrobblingEnabled: Boolean, dispatcher: TestDispatcher): Fixture {
+        val playerState = MutableStateFlow(PlaybackState())
+        val settings = MutableStateFlow(AppSettings(scrobblingEnabled = scrobblingEnabled))
+        val player = mockk<PlayerController> {
+            every { state } returns playerState
+        }
+        val lastFm = mockk<LastFmRepository>(relaxed = true)
+        val telemetry = PlaybackTelemetry(
+            playerController = player,
+            playStatsRepository = mockk(relaxed = true),
+            lastFmRepository = lastFm,
+            settingsRepository = mockk {
+                every { observeSettings() } returns settings
+            },
+            telemetryRepository = mockk(relaxed = true),
+            ioDispatcher = dispatcher,
+        )
+        return Fixture(telemetry, playerState, lastFm)
+    }
+
+    private fun playingState(positionMs: Long) = PlaybackState(
+        currentSong = Song(
+            id = 1L,
+            title = "Track",
+            artist = "Artist",
+            album = "Album",
+            durationMs = 60_000L,
+            sourceUri = "content://song/1",
+        ),
+        isPlaying = true,
+        positionMs = positionMs,
+        durationMs = 60_000L,
+    )
+
+    private data class Fixture(
+        val telemetry: PlaybackTelemetry,
+        val playerState: MutableStateFlow<PlaybackState>,
+        val lastFm: LastFmRepository,
+    )
+}

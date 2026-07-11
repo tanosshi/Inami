@@ -63,6 +63,7 @@ fun YtmShell(
     showProfileAction: Boolean = true,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
+    onConnectLastFm: () -> Unit = onOpenSettings,
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -216,6 +217,7 @@ fun YtmShell(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
+                    onConnectLastFm = onConnectLastFm,
                 )
             }
         }

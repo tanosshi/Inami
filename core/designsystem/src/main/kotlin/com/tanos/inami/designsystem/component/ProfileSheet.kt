@@ -97,26 +97,45 @@ fun ProfileSheetContent(
                 .size(220.dp)
                 .clickable(onClick = onViewProfile),
             shape = RoundedCornerShape(24.dp),
+            fallbackIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Person,
+                    contentDescription = "Default profile avatar",
+                    modifier = Modifier.size(72.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
         )
 
         if (state.isLoggedIn) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = state.username,
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleLarge,
                 )
-                Spacer(Modifier.width(16.dp))
-                Icon(
-                    imageVector = Icons.Filled.CalendarMonth,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = "${state.scrobblesToday} today",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (state.realName.isNotBlank() && !state.realName.equals(state.username, ignoreCase = true)) {
+                    Text(
+                        text = state.realName,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${state.scrobblesToday} today",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
 
             Row(

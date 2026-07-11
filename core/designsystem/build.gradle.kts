@@ -21,6 +21,7 @@ dependencies {
     implementation(libs.palette)
     implementation(libs.material.kolor)
     api(libs.coil.compose)
+    implementation(libs.coil.gif)
 
     implementation(libs.androidx.core.ktx)
 
