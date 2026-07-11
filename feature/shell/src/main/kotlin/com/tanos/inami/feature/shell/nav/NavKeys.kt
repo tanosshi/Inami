@@ -41,7 +41,13 @@ data object PlayerPresets : NavKey
 data object PlayerLook : NavKey
 
 @Serializable
+data object NotificationStyle : NavKey
+
+@Serializable
 data object ProgressBarStyles : NavKey
+
+@Serializable
+data object Downloads : NavKey
 
 @Serializable
 data object Search : NavKey

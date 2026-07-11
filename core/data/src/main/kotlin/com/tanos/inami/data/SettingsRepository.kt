@@ -29,6 +29,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -159,10 +160,12 @@ interface SettingsRepository {
     suspend fun setPlayerFloatingCard(enabled: Boolean)
     suspend fun setPlayerShowSectionSeparator(enabled: Boolean)
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
+    suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)
+    suspend fun setMaxConcurrentDownloads(value: Int)
     suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource)
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
 

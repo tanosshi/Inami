@@ -3,7 +3,9 @@ package com.tanos.inami.data.work
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -16,6 +18,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.model.DownloadFormat
@@ -47,7 +50,7 @@ internal class DownloadWorker @AssistedInject constructor(
         val processId = id.toString()
 
         Log.i(TAG, "Starting $format download $processId for $sourceUrl")
-        setForeground(foregroundInfo(0f))
+        setForeground(foregroundInfo(0f, title))
 
         // Ensure the native runtime is up (idempotent). TODO: YoutubeDL.init(context) must
         if (!ytDlpEngine.isInitialized) {
@@ -74,6 +77,7 @@ internal class DownloadWorker @AssistedInject constructor(
             embedThumbnail = embedThumb,
         ) { progress, eta, line ->
             setProgressAsync(workDataOf(KEY_PROGRESS to progress, KEY_ETA to eta, KEY_LINE to line))
+            setForegroundAsync(foregroundInfo(progress, title))
         }
 
         when (downloaded) {
@@ -124,23 +128,38 @@ internal class DownloadWorker @AssistedInject constructor(
         return Result.failure(workDataOf(KEY_FAILURE to reason))
     }
 
-    private fun foregroundInfo(progress: Float): ForegroundInfo {
+    private fun foregroundInfo(progress: Float, title: String): ForegroundInfo {
         val manager = appContext.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW),
             )
         }
+        val openDownloadsIntent = appContext.packageManager
+            .getLaunchIntentForPackage(appContext.packageName)
+            ?.apply { action = ACTION_OPEN_DOWNLOADS }
+            ?: Intent()
+        val contentIntent = PendingIntent.getActivity(
+            appContext,
+            OPEN_DOWNLOADS_REQUEST_CODE,
+            openDownloadsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val percent = (progress.coerceIn(0f, 1f) * 100).toInt()
         val notification: Notification = Notification.Builder(appContext, CHANNEL_ID)
-            .setContentTitle("Downloading")
-            .setContentText("${(progress * 100).toInt()}%")
+            .setContentTitle("Downloads are in progress")
+            .setContentText(title.takeIf(String::isNotBlank)?.let { "$it · $percent%" } ?: "$percent%")
+            .setProgress(100, percent, false)
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(contentIntent)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
+        val notificationId = NOTIFICATION_ID_BASE + (id.hashCode() and 0x0fff)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ForegroundInfo(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
+            ForegroundInfo(notificationId, notification)
         }
     }
 
@@ -161,6 +180,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_FAILURE = "failure"
 
         const val CHANNEL_ID = "inami_downloads"
-        const val NOTIFICATION_ID = 4201
+        private const val NOTIFICATION_ID_BASE = 4201
+        private const val OPEN_DOWNLOADS_REQUEST_CODE = 4
     }
 }

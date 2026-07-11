@@ -31,6 +31,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -215,11 +216,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerShowSectionSeparator(enabled) }
     override suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>) =
         store.edit { it.setPlayerActionOrder(order) }
+    override suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) =
+        store.edit { it.setNotificationPlayerActions(actions) }
     override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         store.edit { it.setSamsungShrinkCoverOnPause(enabled) }
 
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }
+    override suspend fun setMaxConcurrentDownloads(value: Int) = store.edit { it.setMaxConcurrentDownloads(value) }
     override suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         store.edit { it.setStreamLikeDownloadSource(source) }
     override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }

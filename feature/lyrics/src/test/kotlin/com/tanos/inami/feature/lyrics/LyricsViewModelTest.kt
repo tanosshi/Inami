@@ -185,6 +185,7 @@ class LyricsViewModelTest {
             snapshot: com.tanos.inami.model.LyricsIndexSnapshot,
         ) = Unit
         override suspend fun setPlayerActionOrder(order: List<com.tanos.inami.model.PlayerCustomAction>) = Unit
+        override suspend fun setNotificationPlayerActions(actions: List<com.tanos.inami.model.NotificationPlayerAction>) = Unit
         override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerCenterTrackInfo(enabled: Boolean) = Unit
@@ -260,6 +261,7 @@ class LyricsViewModelTest {
         override suspend fun setPlayerTopShowQueue(enabled: Boolean) = Unit
         override suspend fun setDownloadTreeUri(uri: String?) = Unit
         override suspend fun setDefaultDownloadFormat(format: com.tanos.inami.model.DownloadFormat) = Unit
+        override suspend fun setMaxConcurrentDownloads(value: Int) = Unit
         override suspend fun setStreamLikeDownloadSource(
             source: com.tanos.inami.model.StreamLikeDownloadSource,
         ) = Unit

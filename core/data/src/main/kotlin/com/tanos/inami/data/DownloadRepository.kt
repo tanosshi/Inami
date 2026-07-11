@@ -4,6 +4,8 @@ import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import kotlinx.coroutines.flow.Flow
 
+const val ACTION_OPEN_DOWNLOADS = "com.tanos.inami.OPEN_DOWNLOADS"
+
 data class DownloadRecord(
     val id: String,
     val title: String,
@@ -18,6 +20,8 @@ interface DownloadRepository {
     fun observeAllDownloads(): Flow<List<DownloadRecord>>
 
     suspend fun cancel(downloadId: String)
+
+    suspend fun clearCompleted()
 
     suspend fun updateYtDlp(): DownloadState
 }

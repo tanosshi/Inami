@@ -9,6 +9,7 @@ object InamiCommands {
     const val ACTION_SLEEP_EXTEND = "com.tanos.inami.SLEEP_EXTEND"
     const val ACTION_SLEEP_CANCEL = "com.tanos.inami.SLEEP_CANCEL"
     const val ACTION_TOGGLE_NORMALIZE = "com.tanos.inami.TOGGLE_NORMALIZE"
+    const val ACTION_TOGGLE_SHUFFLE = "com.tanos.inami.TOGGLE_SHUFFLE"
 
     const val KEY_DURATION_MS = "duration_ms"
     const val KEY_FADE_OUT = "fade_out"
@@ -19,7 +20,8 @@ object InamiCommands {
     val SLEEP_EXTEND = SessionCommand(ACTION_SLEEP_EXTEND, Bundle.EMPTY)
     val SLEEP_CANCEL = SessionCommand(ACTION_SLEEP_CANCEL, Bundle.EMPTY)
     val TOGGLE_NORMALIZE = SessionCommand(ACTION_TOGGLE_NORMALIZE, Bundle.EMPTY)
+    val TOGGLE_SHUFFLE = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
 
     val ALL: List<SessionCommand> =
-        listOf(SLEEP_START, SLEEP_END_OF_TRACK, SLEEP_EXTEND, SLEEP_CANCEL, TOGGLE_NORMALIZE)
+        listOf(SLEEP_START, SLEEP_END_OF_TRACK, SLEEP_EXTEND, SLEEP_CANCEL, TOGGLE_NORMALIZE, TOGGLE_SHUFFLE)
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
@@ -20,20 +21,30 @@ import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 internal class DownloadRepositoryImpl @Inject constructor(
+    @ApplicationContext context: Context,
     private val workManager: WorkManager,
     private val ytDlpEngine: YtDlpEngine,
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
+
+    private val historyPreferences = context.getSharedPreferences(HISTORY_PREFERENCES, Context.MODE_PRIVATE)
+    private val clearedIds = MutableStateFlow(
+        historyPreferences.getStringSet(KEY_CLEARED_IDS, emptySet()).orEmpty().toSet(),
+    )
 
     override suspend fun enqueue(request: DownloadRequest): String = withContext(ioDispatcher) {
         val downloadId = UUID.randomUUID().toString()
@@ -54,7 +65,13 @@ internal class DownloadRepositoryImpl @Inject constructor(
             .addTag(downloadTitleTag(request.track.title))
             .addTag(ALL_DOWNLOADS_TAG)
             .build()
-        workManager.enqueueUniqueWork(downloadId, ExistingWorkPolicy.KEEP, work)
+        val maxConcurrentDownloads = settingsRepository.observeSettings().first().maxConcurrentDownloads
+        val lane = nextDownloadLane(maxConcurrentDownloads)
+        workManager.beginUniqueWork(
+            downloadQueueName(lane),
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            work,
+        ).enqueue()
         downloadId
     }
 
@@ -64,11 +81,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
         }
 
     override fun observeAllDownloads(): Flow<List<DownloadRecord>> =
-        workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG).map { infos ->
-            infos.map { info ->
-                val id = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TAG_PREFIX) }
-                    ?.removePrefix(DOWNLOAD_TAG_PREFIX)
-                    ?: info.id.toString()
+        combine(workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG), clearedIds) { infos, hiddenIds ->
+            infos.filterNot { info -> info.inamiDownloadId() in hiddenIds }.map { info ->
+                val id = info.inamiDownloadId()
                 val title = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TITLE_TAG_PREFIX) }
                     ?.removePrefix(DOWNLOAD_TITLE_TAG_PREFIX)
                     ?.takeIf(String::isNotBlank)
@@ -79,8 +94,20 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     override suspend fun cancel(downloadId: String) = withContext(ioDispatcher) {
         ytDlpEngine.cancel(downloadId)
-        workManager.cancelUniqueWork(downloadId)
+        workManager.cancelAllWorkByTag(downloadTag(downloadId))
         Unit
+    }
+
+    override suspend fun clearCompleted() = withContext(ioDispatcher) {
+        val completedIds = workManager.getWorkInfosByTag(ALL_DOWNLOADS_TAG).get()
+            .filter { it.state.isFinished }
+            .map { it.inamiDownloadId() }
+            .toSet()
+        if (completedIds.isNotEmpty()) {
+            val updated = clearedIds.value + completedIds
+            historyPreferences.edit().putStringSet(KEY_CLEARED_IDS, updated).apply()
+            clearedIds.value = updated
+        }
     }
 
     override suspend fun updateYtDlp(): DownloadState = withContext(ioDispatcher) {
@@ -111,6 +138,20 @@ internal class DownloadRepositoryImpl @Inject constructor(
         WorkInfo.State.CANCELLED -> DownloadState.Cancelled
     }
 
+    private fun nextDownloadLane(maxConcurrentDownloads: Int): Int = synchronized(historyPreferences) {
+        val cursor = historyPreferences.getInt(KEY_NEXT_QUEUE_LANE, 0)
+        val lane = downloadQueueLane(cursor, maxConcurrentDownloads)
+        historyPreferences.edit().putInt(KEY_NEXT_QUEUE_LANE, cursor + 1).apply()
+        lane
+    }
+
+    private fun downloadQueueName(lane: Int): String = "$DOWNLOAD_QUEUE_PREFIX$lane"
+
+    private fun WorkInfo.inamiDownloadId(): String =
+        tags.firstOrNull { it.startsWith(DOWNLOAD_TAG_PREFIX) }
+            ?.removePrefix(DOWNLOAD_TAG_PREFIX)
+            ?: id.toString()
+
     private fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
     private fun downloadTitleTag(title: String) =
@@ -121,5 +162,9 @@ internal class DownloadRepositoryImpl @Inject constructor(
         const val DOWNLOAD_TAG_PREFIX = "inami_download_id:"
         const val DOWNLOAD_TITLE_TAG_PREFIX = "inami_download_title:"
         const val MAX_TITLE_TAG_LENGTH = 180
+        const val HISTORY_PREFERENCES = "download_history"
+        const val KEY_CLEARED_IDS = "cleared_ids"
+        const val KEY_NEXT_QUEUE_LANE = "next_queue_lane"
+        const val DOWNLOAD_QUEUE_PREFIX = "inami_download_queue:"
     }
 }

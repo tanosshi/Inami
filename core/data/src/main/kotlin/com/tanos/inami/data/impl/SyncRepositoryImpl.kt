@@ -343,6 +343,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerPlayButtonCornerRadiusDp(s.playerPlayButtonCornerRadiusDp)
                 settingsRepository.setPlayerShowSectionSeparator(s.playerShowSectionSeparator)
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
+                settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
                 settingsRepository.setSamsungShrinkCoverOnPause(s.samsungShrinkCoverOnPause)
             }
             BackupSettingsGroup.METADATA_AND_LYRICS -> {
@@ -362,6 +363,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             BackupSettingsGroup.DOWNLOADS -> {
                 settingsRepository.setDownloadTreeUri(s.downloadTreeUri)
                 settingsRepository.setDefaultDownloadFormat(s.defaultDownloadFormat)
+                settingsRepository.setMaxConcurrentDownloads(s.maxConcurrentDownloads)
                 settingsRepository.setStreamLikeDownloadSource(s.streamLikeDownloadSource)
                 settingsRepository.setLegalDisclaimerAccepted(s.legalDisclaimerAccepted)
             }
@@ -417,6 +419,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "playerArtworkTapShowsLyrics", "playerAlwaysShowLyrics",
             "playerCenterTrackInfo", "playerPlayButtonCornerRadiusDp", "playerShowSectionSeparator",
             "playerActionOrder",
+            "notificationPlayerActions",
             "samsungShrinkCoverOnPause",
         )
         BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
@@ -427,7 +430,7 @@ internal class SyncRepositoryImpl @Inject constructor(
         )
         BackupSettingsGroup.CUSTOM_PROVIDERS -> setOf("customMetadataProviders")
         BackupSettingsGroup.DOWNLOADS -> setOf(
-            "downloadTreeUri", "defaultDownloadFormat", "streamLikeDownloadSource",
+            "downloadTreeUri", "defaultDownloadFormat", "maxConcurrentDownloads", "streamLikeDownloadSource",
             "legalDisclaimerAccepted",
         )
         BackupSettingsGroup.SERVICES -> setOf(

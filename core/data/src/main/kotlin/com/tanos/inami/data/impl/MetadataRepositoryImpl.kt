@@ -113,7 +113,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
             )
             val customProviders = settingsRepository.observeSettings().first().customMetadataProviders
-            val result = fetcher.fetch(input, existingResult, options, customProviders) { step ->
+            val reportProgress: (String) -> Unit = { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
                 if (song != null) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
@@ -124,6 +124,15 @@ internal class MetadataRepositoryImpl @Inject constructor(
                     )
                     onProgress(song, step)
                 }
+            }
+            val result = fetchMetadataWithPrimaryArtistRetry(
+                input = input,
+                existing = existingResult,
+                onRetry = { primaryArtist ->
+                    reportProgress("Retrying failed sources with $primaryArtist...")
+                },
+            ) { retryInput, retryExisting ->
+                fetcher.fetch(retryInput, retryExisting, options, customProviders, reportProgress)
             }
 
             // Lyrics preservation logic

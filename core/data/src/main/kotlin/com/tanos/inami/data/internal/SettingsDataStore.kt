@@ -40,6 +40,9 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.normalizeNotificationPlayerActions
+import com.tanos.inami.model.normalizeMaxConcurrentDownloads
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -238,6 +241,10 @@ internal class SettingsDataStore(
         fun setPlayerActionOrder(order: List<PlayerCustomAction>) {
             prefs[Keys.PLAYER_ACTION_ORDER] = order.distinct().joinToString(",") { it.name }
         }
+        fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) {
+            prefs[Keys.NOTIFICATION_PLAYER_ACTIONS] =
+                normalizeNotificationPlayerActions(actions).joinToString(",") { it.name }
+        }
         fun setSamsungShrinkCoverOnPause(enabled: Boolean) {
             prefs[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE] = enabled
         }
@@ -246,6 +253,9 @@ internal class SettingsDataStore(
             if (uri == null) prefs.remove(Keys.DOWNLOAD_TREE) else prefs[Keys.DOWNLOAD_TREE] = uri
         }
         fun setDefaultDownloadFormat(format: DownloadFormat) { prefs[Keys.DOWNLOAD_FORMAT] = format.name }
+        fun setMaxConcurrentDownloads(value: Int) {
+            prefs[Keys.MAX_CONCURRENT_DOWNLOADS] = normalizeMaxConcurrentDownloads(value)
+        }
         fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
@@ -391,9 +401,11 @@ internal class SettingsDataStore(
         val PLAYER_FLOATING_CARD = androidx.datastore.preferences.core.booleanPreferencesKey("player_floating_card")
         val PLAYER_SHOW_SEPARATOR = booleanPreferencesKey("player_show_separator")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
+        val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
+        val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
@@ -605,10 +617,18 @@ internal class SettingsDataStore(
                 ?.mapNotNull { name -> runCatching { PlayerCustomAction.valueOf(name) }.getOrNull() }
                 ?.let { saved -> saved + PlayerCustomAction.entries.filterNot(saved::contains) }
                 ?: defaults.playerActionOrder,
+            notificationPlayerActions = this[Keys.NOTIFICATION_PLAYER_ACTIONS]
+                ?.split(",")
+                ?.mapNotNull { name -> runCatching { NotificationPlayerAction.valueOf(name) }.getOrNull() }
+                ?.let(::normalizeNotificationPlayerActions)
+                ?: defaults.notificationPlayerActions,
             samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]
                 ?: defaults.samsungShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
+            maxConcurrentDownloads = normalizeMaxConcurrentDownloads(
+                this[Keys.MAX_CONCURRENT_DOWNLOADS] ?: defaults.maxConcurrentDownloads,
+            ),
             streamLikeDownloadSource = enumOrDefault(
                 this[Keys.STREAM_LIKE_DOWNLOAD_SOURCE],
                 defaults.streamLikeDownloadSource,

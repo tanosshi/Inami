@@ -57,7 +57,9 @@ import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
+import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
+import com.tanos.inami.feature.streaming.download.DownloadsScreen
 
 @Composable
 fun InamiNavDisplay(
@@ -267,6 +269,8 @@ fun InamiNavDisplay(
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
+                    onOpenNotificationStyle = { backStack.add(NotificationStyle) },
+                    onOpenDownloads = { backStack.add(Downloads) },
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenCrossSyncing = { backStack.add(CrossSyncing) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
@@ -285,8 +289,14 @@ fun InamiNavDisplay(
             entry<PlayerLook> {
                 PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })
             }
+            entry<NotificationStyle> {
+                NotificationStyleRoute(contentPadding = contentPadding)
+            }
             entry<ProgressBarStyles> {
                 ProgressBarStyleRoute()
+            }
+            entry<Downloads> {
+                DownloadsScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<MetadataInspector> {
                 MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })
