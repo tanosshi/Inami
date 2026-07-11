@@ -115,6 +115,7 @@ import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.playerLyricsFontScale
@@ -155,6 +156,7 @@ fun InamiShell(
         ProfileUiState()
     }
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
+    val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
@@ -163,6 +165,27 @@ fun InamiShell(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
+    var viewedDownloadIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val activeDownloads = remember(downloadsState.items) {
+        downloadsState.items.filter { it.state is DownloadState.Queued || it.state is DownloadState.Running }
+    }
+    val terminalDownloadIds = remember(downloadsState.items) {
+        downloadsState.items
+            .filter {
+                it.state is DownloadState.Completed ||
+                    it.state is DownloadState.Failed ||
+                    it.state is DownloadState.Cancelled
+            }
+            .map { it.id }
+    }
+    val hasUnseenDownloads = activeDownloads.isNotEmpty() ||
+        terminalDownloadIds.any { it !in viewedDownloadIds }
+
+    LaunchedEffect(showDownloads, terminalDownloadIds) {
+        if (showDownloads) {
+            viewedDownloadIds = ArrayList((viewedDownloadIds + terminalDownloadIds).distinct())
+        }
+    }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
@@ -335,11 +358,17 @@ fun InamiShell(
 
     Box(modifier = modifier.fillMaxSize()) {
         shellContent()
-        SmallFloatingActionButton(
-            onClick = { showDownloads = true },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 96.dp),
+        AnimatedVisibility(
+            visible = hasUnseenDownloads,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 24.dp, bottom = 104.dp),
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut(),
         ) {
-            Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+            SmallFloatingActionButton(onClick = { showDownloads = true }) {
+                Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+            }
         }
     }
 
@@ -732,6 +761,10 @@ fun InamiShell(
                         showSearch = false
                         haptic.screenTransition()
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                    onOpenDownloads = {
+                        showSearch = false
+                        showDownloads = true
                     },
                 )
             }
