@@ -14,13 +14,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,7 +74,7 @@ private fun NotificationStyleScreen(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text("Notification player", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Choose up to five actions. Their order is their left-to-right notification position.",
+                    "Choose up to four actions. Their order is their left-to-right notification position.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -88,7 +89,7 @@ private fun NotificationStyleScreen(
                 modifier = Modifier
                     .padding(horizontal = 20.dp)
                     .fillMaxWidth()
-                    .clickable {
+                    .clickable(enabled = checked || enabled.size < 4) {
                         val updated = if (checked) enabled - action else enabled + action
                         onActionsChanged(normalizeNotificationPlayerActions(updated))
                     },
@@ -120,6 +121,7 @@ private fun NotificationStyleScreen(
                     }
                     Checkbox(
                         checked = checked,
+                        enabled = checked || enabled.size < 4,
                         onCheckedChange = {
                             val updated = if (checked) enabled - action else enabled + action
                             onActionsChanged(normalizeNotificationPlayerActions(updated))
@@ -164,7 +166,7 @@ private fun NotificationPlayerAction.label(): String = when (this) {
     NotificationPlayerAction.PREVIOUS -> "Back"
     NotificationPlayerAction.STOP -> "Stop"
     NotificationPlayerAction.NEXT -> "Forward"
-    NotificationPlayerAction.AUTO -> "Auto"
+    NotificationPlayerAction.AUTOPLAY -> "Autoplay"
 }
 
 private fun NotificationPlayerAction.description(): String = when (this) {
@@ -172,13 +174,13 @@ private fun NotificationPlayerAction.description(): String = when (this) {
     NotificationPlayerAction.PREVIOUS -> "Go to the previous song"
     NotificationPlayerAction.STOP -> "Stop playback"
     NotificationPlayerAction.NEXT -> "Go to the next song"
-    NotificationPlayerAction.AUTO -> "Automatic play and pause control"
+    NotificationPlayerAction.AUTOPLAY -> "Cycle autoplay off, on, and loop one"
 }
 
 private fun NotificationPlayerAction.icon(): ImageVector = when (this) {
     NotificationPlayerAction.SHUFFLE -> Icons.Default.Shuffle
     NotificationPlayerAction.PREVIOUS -> Icons.Default.SkipPrevious
-    NotificationPlayerAction.STOP -> Icons.Default.Stop
+    NotificationPlayerAction.STOP -> Icons.Default.Close
     NotificationPlayerAction.NEXT -> Icons.Default.SkipNext
-    NotificationPlayerAction.AUTO -> Icons.Default.PlayArrow
+    NotificationPlayerAction.AUTOPLAY -> Icons.Default.Repeat
 }

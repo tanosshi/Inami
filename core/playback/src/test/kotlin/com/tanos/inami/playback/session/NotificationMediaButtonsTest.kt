@@ -6,23 +6,26 @@ import org.junit.Test
 
 class NotificationMediaButtonsTest {
     @Test
-    fun `five controls fill notification slots from left to right`() {
+    fun `four controls fill notification slots around transport`() {
         assertEquals(
             listOf(
                 CommandButton.SLOT_BACK_SECONDARY,
                 CommandButton.SLOT_BACK,
-                CommandButton.SLOT_CENTRAL,
                 CommandButton.SLOT_FORWARD,
                 CommandButton.SLOT_FORWARD_SECONDARY,
             ),
-            NotificationMediaButtons.slotsFor(5),
+            NotificationMediaButtons.slotsFor(4),
         )
     }
 
     @Test
-    fun `three controls use back central and forward slots`() {
+    fun `three controls keep first action left of back`() {
         assertEquals(
-            listOf(CommandButton.SLOT_BACK, CommandButton.SLOT_CENTRAL, CommandButton.SLOT_FORWARD),
+            listOf(
+                CommandButton.SLOT_BACK_SECONDARY,
+                CommandButton.SLOT_BACK,
+                CommandButton.SLOT_FORWARD,
+            ),
             NotificationMediaButtons.slotsFor(3),
         )
     }

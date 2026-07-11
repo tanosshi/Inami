@@ -19,10 +19,18 @@ class NotificationPlayerActionTest {
     }
 
     @Test
-    fun `normalization keeps automatic control when list is empty`() {
+    fun `normalization keeps autoplay control when list is empty`() {
         assertEquals(
-            listOf(NotificationPlayerAction.AUTO),
+            listOf(NotificationPlayerAction.AUTOPLAY),
             normalizeNotificationPlayerActions(emptyList()),
+        )
+    }
+
+    @Test
+    fun `normalization caps controls at four`() {
+        assertEquals(
+            NotificationPlayerAction.entries.take(4),
+            normalizeNotificationPlayerActions(NotificationPlayerAction.entries),
         )
     }
 }

@@ -619,7 +619,13 @@ internal class SettingsDataStore(
                 ?: defaults.playerActionOrder,
             notificationPlayerActions = this[Keys.NOTIFICATION_PLAYER_ACTIONS]
                 ?.split(",")
-                ?.mapNotNull { name -> runCatching { NotificationPlayerAction.valueOf(name) }.getOrNull() }
+                ?.mapNotNull { name ->
+                    if (name == "AUTO") {
+                        NotificationPlayerAction.AUTOPLAY
+                    } else {
+                        runCatching { NotificationPlayerAction.valueOf(name) }.getOrNull()
+                    }
+                }
                 ?.let(::normalizeNotificationPlayerActions)
                 ?: defaults.notificationPlayerActions,
             samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]

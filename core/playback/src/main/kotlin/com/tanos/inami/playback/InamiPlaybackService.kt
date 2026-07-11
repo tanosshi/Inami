@@ -14,6 +14,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
+import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
@@ -47,6 +48,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var gainProcessor: GainAudioProcessor? = null
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
+    private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var becomingNoisy: BecomingNoisyReceiver? = null
 
@@ -153,6 +155,25 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     }
 
+    override fun onCycleAutoplay() {
+        player?.let { current ->
+            current.repeatMode = when (current.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+        }
+    }
+
+    private fun updateNotificationButtons(player: Player) {
+        session?.setMediaButtonPreferences(
+            NotificationMediaButtons.create(
+                actions = notificationActions,
+                shuffleEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+            ),
+        )
+    }
 
     private fun observeSettings(player: ExoPlayer) {
         settingsRepository.observeSettings()
@@ -171,7 +192,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         settingsRepository.observeSettings()
             .map { it.notificationPlayerActions }
             .distinctUntilChanged()
-            .onEach { actions -> session?.setMediaButtonPreferences(NotificationMediaButtons.create(actions)) }
+            .onEach { actions ->
+                notificationActions = actions
+                updateNotificationButtons(player)
+            }
             .launchIn(serviceScope)
     }
 
@@ -184,6 +208,14 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             crossfade?.onPrimaryPlaybackStateChanged(playbackState)
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            player?.let(::updateNotificationButtons)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            player?.let(::updateNotificationButtons)
         }
     }
 

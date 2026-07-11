@@ -361,15 +361,21 @@ enum class NotificationPlayerAction {
     PREVIOUS,
     STOP,
     NEXT,
-    AUTO,
+    AUTOPLAY,
 }
 
-val DEFAULT_NOTIFICATION_PLAYER_ACTIONS: List<NotificationPlayerAction> =
-    NotificationPlayerAction.entries
+val DEFAULT_NOTIFICATION_PLAYER_ACTIONS: List<NotificationPlayerAction> = listOf(
+    NotificationPlayerAction.SHUFFLE,
+    NotificationPlayerAction.PREVIOUS,
+    NotificationPlayerAction.NEXT,
+    NotificationPlayerAction.AUTOPLAY,
+)
 
 fun normalizeNotificationPlayerActions(
     actions: List<NotificationPlayerAction>,
-): List<NotificationPlayerAction> = actions.distinct().ifEmpty { listOf(NotificationPlayerAction.AUTO) }
+): List<NotificationPlayerAction> = actions.distinct().take(4).ifEmpty {
+    listOf(NotificationPlayerAction.AUTOPLAY)
+}
 
 const val DEFAULT_MAX_CONCURRENT_DOWNLOADS = 4
 const val MIN_CONCURRENT_DOWNLOADS = 1

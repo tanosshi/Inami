@@ -5,51 +5,78 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.normalizeNotificationPlayerActions
+import com.tanos.inami.playback.R
 
 @UnstableApi
 internal object NotificationMediaButtons {
-    fun create(actions: List<NotificationPlayerAction>): List<CommandButton> {
+    fun create(
+        actions: List<NotificationPlayerAction>,
+        shuffleEnabled: Boolean = false,
+        repeatMode: Int = Player.REPEAT_MODE_OFF,
+    ): List<CommandButton> {
         val normalized = normalizeNotificationPlayerActions(actions)
         val slots = slotsFor(normalized.size)
-        return normalized.mapIndexed { index, action -> action.toButton(slots[index]) }
+        return normalized.mapIndexed { index, action ->
+            action.toButton(
+                slot = slots[index],
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+            )
+        }
     }
 
-    internal fun slotsFor(count: Int): List<Int> = when (count.coerceIn(1, 5)) {
+    internal fun slotsFor(count: Int): List<Int> = when (count.coerceIn(1, 4)) {
         1 -> listOf(CommandButton.SLOT_CENTRAL)
         2 -> listOf(CommandButton.SLOT_BACK, CommandButton.SLOT_FORWARD)
-        3 -> listOf(CommandButton.SLOT_BACK, CommandButton.SLOT_CENTRAL, CommandButton.SLOT_FORWARD)
-        4 -> listOf(
+        3 -> listOf(
             CommandButton.SLOT_BACK_SECONDARY,
             CommandButton.SLOT_BACK,
             CommandButton.SLOT_FORWARD,
-            CommandButton.SLOT_FORWARD_SECONDARY,
         )
         else -> listOf(
             CommandButton.SLOT_BACK_SECONDARY,
             CommandButton.SLOT_BACK,
-            CommandButton.SLOT_CENTRAL,
             CommandButton.SLOT_FORWARD,
             CommandButton.SLOT_FORWARD_SECONDARY,
         )
     }
 
-    private fun NotificationPlayerAction.toButton(slot: Int): CommandButton {
+    private fun NotificationPlayerAction.toButton(
+        slot: Int,
+        shuffleEnabled: Boolean,
+        repeatMode: Int,
+    ): CommandButton {
         val builder = when (this) {
-            NotificationPlayerAction.SHUFFLE -> CommandButton.Builder(CommandButton.ICON_SHUFFLE_ON)
-                .setDisplayName("Shuffle")
+            NotificationPlayerAction.SHUFFLE -> CommandButton.Builder(
+                if (shuffleEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF,
+            )
+                .setDisplayName(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
                 .setSessionCommand(InamiCommands.TOGGLE_SHUFFLE)
             NotificationPlayerAction.PREVIOUS -> CommandButton.Builder(CommandButton.ICON_PREVIOUS)
                 .setDisplayName("Previous")
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
-            NotificationPlayerAction.STOP -> CommandButton.Builder(CommandButton.ICON_STOP)
+            NotificationPlayerAction.STOP -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(R.drawable.ic_notification_stop)
                 .setDisplayName("Stop")
                 .setPlayerCommand(Player.COMMAND_STOP)
             NotificationPlayerAction.NEXT -> CommandButton.Builder(CommandButton.ICON_NEXT)
                 .setDisplayName("Next")
                 .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
-            NotificationPlayerAction.AUTO -> CommandButton.Builder(CommandButton.ICON_PLAY)
-                .setDisplayName("Automatic play/pause")
-                .setPlayerCommand(Player.COMMAND_PLAY_PAUSE)
+            NotificationPlayerAction.AUTOPLAY -> CommandButton.Builder(
+                when (repeatMode) {
+                    Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+                    Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+                    else -> CommandButton.ICON_REPEAT_OFF
+                },
+            )
+                .setDisplayName(
+                    when (repeatMode) {
+                        Player.REPEAT_MODE_ONE -> "Autoplay loop one"
+                        Player.REPEAT_MODE_ALL -> "Autoplay on"
+                        else -> "Autoplay off"
+                    },
+                )
+                .setSessionCommand(InamiCommands.CYCLE_AUTOPLAY)
         }
         return builder.setSlots(slot, CommandButton.SLOT_OVERFLOW).build()
     }
