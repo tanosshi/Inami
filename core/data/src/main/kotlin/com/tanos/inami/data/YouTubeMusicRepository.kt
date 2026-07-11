@@ -18,6 +18,7 @@ interface YouTubeMusicRepository {
     suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>>
     suspend fun removeFromPlaylist(remotePlaylistId: String, setVideoIdByVideoId: Map<String, String>): Result<Int>
     suspend fun diagnosticReport(): String
+    suspend fun exportSession(): String? = null
     suspend fun disconnect()
 }
 

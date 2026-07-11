@@ -373,6 +373,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun exportSession(): String? = withContext(ioDispatcher) { savedCookies() }
+
     override suspend fun disconnect() = withContext(ioDispatcher) {
         preferences.edit()
             .remove(COOKIES_KEY)

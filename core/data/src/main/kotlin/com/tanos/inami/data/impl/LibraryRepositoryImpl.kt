@@ -150,22 +150,11 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun refreshOnLaunch(): InamiResult<Unit> = withContext(ioDispatcher) {
         onAudioPermissionState(audioPermissionChecker.isGranted())
-        // Permission granted but no MediaStore songs indexed: the count checkpoint may be stale
-        // (e.g. permission was granted while the app was dead) — force a full scan.
-        if (audioPermissionChecker.isGranted() && songDao.mediaStoreActiveCount() == 0) {
-            return@withContext enqueueScan(source = ScanSource.MEDIA_STORE, removeMissing = true)
-        }
-        val databaseHasSongs = songDao.activeCount() > 0
-        val backfillPending = settingsStore.metadataBackfillVersion.first() <
-            LibraryScanWorker.CURRENT_METADATA_BACKFILL_VERSION
-        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs) && !backfillPending) {
-            return@withContext InamiResult.Success(Unit)
-        }
         enqueueScan(
-            source = ScanSource.MEDIA_STORE,
+            source = null,
             removeMissing = true,
-            quickLaunch = true,
-            replaceExisting = false,
+            quickLaunch = false,
+            replaceExisting = true,
         )
     }
 
