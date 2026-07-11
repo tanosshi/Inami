@@ -119,6 +119,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -289,11 +290,6 @@ fun SettingsRoute(
         }
     }
 
-    val youtubeMusicDiagnosticsExporter = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri: Uri? ->
-        if (uri != null) viewModel.exportYouTubeMusicDiagnostics(uri.toString())
-    }
 
     var backupOptions by remember { mutableStateOf(BackupExportSelection()) }
 
@@ -469,10 +465,6 @@ fun SettingsRoute(
             onYouTubeMusicCookieFile = { haptic.quickClick(); youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
             onYouTubeMusicRefresh = { haptic.quickClick(); viewModel.refreshYouTubeMusic() },
             onYouTubeMusicDisconnect = { haptic.quickClick(); viewModel.disconnectYouTubeMusic() },
-            onYouTubeMusicExportDiagnostics = {
-                haptic.quickClick()
-                youtubeMusicDiagnosticsExporter.launch("inami-youtube-music-diagnostics.json")
-            },
             onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
@@ -774,9 +766,16 @@ private fun ExportBackupContent(
             catalog.smartPlaylists.forEach { item -> BackupChoice("${item.name} • Smart", item.id in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(item.id) } }
             if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
         }
-        BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { 
-            haptic.microDialPrecision()
-            stats = !stats 
+        BackupGroup(
+            title = "Telemetry data",
+            subtitle = if (stats) "Included" else "Not included",
+            selectedCount = if (stats) 1 else 0,
+            totalCount = 1,
+        ) {
+            BackupChoice("Counters, listening history and play statistics", stats) {
+                haptic.microDialPrecision()
+                stats = !stats
+            }
         }
         BackupGroup(
             title = "Metadata cache",
@@ -847,7 +846,17 @@ private fun ImportBackupContent(
             preview.playlists.forEachIndexed { i, name -> BackupChoice(name, i in playlists) { haptic.microDialPrecision(); playlists = playlists.toggle(i) } }
             preview.smartPlaylists.forEachIndexed { i, name -> BackupChoice("$name • Smart", i in smartPlaylists) { haptic.microDialPrecision(); smartPlaylists = smartPlaylists.toggle(i) } }
         }
-        if (preview.hasStats) BackupChoiceCard("Play statistics", "All play counts and last-played dates", stats) { haptic.microDialPrecision(); stats = !stats }
+        if (preview.hasStats) BackupGroup(
+            title = "Telemetry data",
+            subtitle = if (stats) "Included" else "Not included",
+            selectedCount = if (stats) 1 else 0,
+            totalCount = 1,
+        ) {
+            BackupChoice("Counters, listening history and play statistics", stats) {
+                haptic.microDialPrecision()
+                stats = !stats
+            }
+        }
         if (preview.metadataFields.isNotEmpty()) BackupGroup(
             title = "Metadata cache",
             subtitle = "${metadata.size} selected",
@@ -964,26 +973,6 @@ private fun BackupGroup(
     }
 }
 
-@Composable
-private fun BackupChoiceCard(title: String, subtitle: String, checked: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Checkbox(checked, onCheckedChange = { onClick() })
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
 
 @Composable
 private fun BackupChoice(label: String, checked: Boolean, onClick: () -> Unit) {
@@ -1239,7 +1228,6 @@ fun SettingsScreen(
     onYouTubeMusicCookieFile: () -> Unit = {},
     onYouTubeMusicRefresh: () -> Unit = {},
     onYouTubeMusicDisconnect: () -> Unit = {},
-    onYouTubeMusicExportDiagnostics: () -> Unit = {},
     onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
@@ -2114,8 +2102,11 @@ fun SettingsScreen(
             }
         }
 
-        if (settings.streamingEnabled) {
-            settingsSection("YouTube Music") {
+        settingsSection(
+            title = "YouTube Music",
+            enabled = settings.streamingEnabled,
+            description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
+        ) {
                 Text(
                     "Manage everything related to YouTube Music.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -2206,7 +2197,6 @@ fun SettingsScreen(
                     Spacer(Modifier.size(8.dp))
                     Text("Start all downloads now")
                 }
-            }
         }
 
         settingsSection("Last.fm") {
@@ -2505,10 +2495,17 @@ private val RadiusPresets = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
 
 private fun LazyListScope.settingsSection(
     title: String,
+    enabled: Boolean = true,
+    description: String? = null,
     content: @Composable () -> Unit,
 ) {
     item(key = title) {
-        SettingsSection(title = title, content = content)
+        SettingsSection(
+            title = title,
+            enabled = enabled,
+            description = description,
+            content = content,
+        )
     }
 }
 
@@ -2560,16 +2557,23 @@ private fun TelemetrySettingRow(
 internal val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+private fun SettingsSection(
+    title: String,
+    enabled: Boolean,
+    description: String?,
+    content: @Composable () -> Unit,
+) {
     var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
     val haptic = LocalHapticController.current
     val onSectionOpened = LocalSettingsSectionTelemetry.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.45f)
                 .clip(RoundedCornerShape(20.dp))
-                .clickable {
+                .clickable(enabled = enabled) {
                     if (expanded) haptic.sectionClose() else haptic.sectionOpen()
                     expanded = !expanded
                     if (expanded) onSectionOpened(title)
@@ -2596,7 +2600,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = settingsSectionDescription(title),
+                    text = description ?: settingsSectionDescription(title),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

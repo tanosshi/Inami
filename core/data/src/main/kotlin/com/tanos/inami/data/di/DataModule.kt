@@ -7,6 +7,7 @@ import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
@@ -28,6 +29,7 @@ import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncTrackDownloaderImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
+import com.tanos.inami.data.impl.LoginTransferRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
 import com.tanos.inami.data.impl.LastFmRepositoryImpl
 import com.tanos.inami.data.impl.LibraryRepositoryImpl
@@ -62,6 +64,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds @Singleton
+    fun bindLoginTransferRepository(impl: LoginTransferRepositoryImpl): LoginTransferRepository
 
     @Binds @Singleton
     fun bindRecyclingBinRepository(impl: RecyclingBinRepositoryImpl): RecyclingBinRepository

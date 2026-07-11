@@ -8,6 +8,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.BackupMetadata
 import com.tanos.inami.data.BackupMetadataField
 import com.tanos.inami.data.BackupPlayStat
+import com.tanos.inami.data.BackupTelemetryCounter
 import com.tanos.inami.data.BackupPlaylist
 import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupCatalogItem
@@ -29,6 +30,8 @@ import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistSongEntity
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartPlaylistEntity
+import com.tanos.inami.database.TelemetryCounterEntity
+import com.tanos.inami.database.TelemetryDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -49,6 +52,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val smartPlaylistDao: SmartPlaylistDao,
     private val playStatsDao: PlayStatsDao,
+    private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -154,6 +158,10 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         } else null
 
+        val telemetry = if (selection.includeStats) {
+            telemetryDao.all().map { BackupTelemetryCounter(it.category, it.key, it.value) }
+        } else null
+
         val metadata = selection.metadataFields.takeIf { it.isNotEmpty() }?.let { fields ->
             metadataDao.allForBackup().map { entity ->
                 BackupMetadata(
@@ -192,6 +200,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             playlists = playlists,
             smartPlaylists = smart,
             playStats = stats,
+            telemetryCounters = telemetry,
             metadata = metadata,
             metadataFields = selection.metadataFields,
         )
@@ -206,7 +215,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsGroups = availableSettingsGroups(backup),
                 playlists = backup.playlists.orEmpty().map { it.name },
                 smartPlaylists = backup.smartPlaylists.orEmpty().map { it.name },
-                hasStats = backup.playStats != null,
+                hasStats = backup.playStats != null || backup.telemetryCounters != null,
                 metadataFields = availableMetadataFields(backup),
             ),
         )
@@ -266,6 +275,15 @@ internal class SyncRepositoryImpl @Inject constructor(
                         ),
                     )
                 }
+                statsRestored++
+            }
+        }
+
+        if (selection.includeStats) {
+            backup.telemetryCounters.orEmpty().forEach { counter ->
+                telemetryDao.upsert(
+                    TelemetryCounterEntity(counter.category, counter.key, counter.value),
+                )
                 statsRestored++
             }
         }
