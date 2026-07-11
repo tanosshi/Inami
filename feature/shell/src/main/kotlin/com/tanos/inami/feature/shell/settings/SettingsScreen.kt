@@ -1255,6 +1255,35 @@ fun SettingsScreen(
     LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
     LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
 
+    if (showStreamingDialog) {
+        AlertDialog(
+            onDismissRequest = { showStreamingDialog = false },
+            title = { Text("Enable YouTube engine?") },
+            text = {
+                Text(
+                    "Online search and streaming use YouTube through NewPipe. " +
+                        "Only enable this where your use complies with applicable laws and YouTube's terms.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        showStreamingDialog = false
+                        onStreamingEnabledChange(true)
+                    },
+                ) {
+                    Text("Enable")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStreamingDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
     var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
         mutableStateOf(settings.soulseekUsername)
     }
