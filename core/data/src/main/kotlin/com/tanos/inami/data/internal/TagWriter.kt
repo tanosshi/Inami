@@ -24,6 +24,7 @@ internal data class TagEdit(
     val genre: String? = null,
     val year: Int? = null,
     val trackNumber: Int? = null,
+    val lyrics: String? = null,
 )
 
 internal sealed interface TagWriteOutcome {
@@ -43,7 +44,11 @@ internal class JAudioTaggerTagWriter @Inject constructor(
             val tag = audioFile.tagOrCreateAndSetDefault
             if (title.isNotBlank()) tag.setField(FieldKey.TITLE, title)
             if (artist.isNotBlank()) tag.setField(FieldKey.ARTIST, artist)
-            if (!album.isNullOrBlank()) tag.setField(FieldKey.ALBUM, album)
+            if (album.isNullOrBlank()) {
+                tag.deleteField(FieldKey.ALBUM)
+            } else {
+                tag.setField(FieldKey.ALBUM, album)
+            }
             AudioFileIO.write(audioFile)
         }
         // TODO: embed artwork from the Coil disk cache (MetadataRepository.cachedArtworkUri)
@@ -106,6 +111,7 @@ internal class JAudioTaggerTagWriter @Inject constructor(
         edit.genre?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.GENRE, it) }
         edit.year?.takeIf { it > 0 }?.let { tag.setField(FieldKey.YEAR, it.toString()) }
         edit.trackNumber?.takeIf { it > 0 }?.let { tag.setField(FieldKey.TRACK, it.toString()) }
+        edit.lyrics?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.LYRICS, it) }
     }
 
     private fun reindexPath(path: String) {

@@ -20,14 +20,20 @@ import androidx.work.workDataOf
 import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriter
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 @HiltWorker
@@ -37,6 +43,8 @@ internal class DownloadWorker @AssistedInject constructor(
     private val ytDlpEngine: YtDlpEngine,
     private val tagWriter: TagWriter,
     private val libraryRepository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
+    private val metadataFetcher: MetadataFetcher,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -87,7 +95,45 @@ internal class DownloadWorker @AssistedInject constructor(
                 if (!cacheFile.exists()) return@withContext fail("download produced no file")
 
                 setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Writing tags"))
-                runCatching { tagWriter.writeBasicTags(cacheFile, title, artist) }
+                val settings = settingsRepository.observeSettings().first()
+                val enriched = if (settings.autoEnrichEnabled) {
+                    val options = settings.metadataEnricherOptions.ifEmpty {
+                        MetadataEnricherOption.entries.toSet()
+                    }
+                    runCatching {
+                        metadataFetcher.fetch(
+                            input = MetadataInput(title = title, artist = artist, album = "", sourceUrl = sourceUrl),
+                            options = options,
+                            customProviders = settings.customMetadataProviders.filter { it.enabled },
+                            onProgress = { step ->
+                                setProgressAsync(
+                                    workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Enriching metadata: $step"),
+                                )
+                            },
+                        )
+                    }.onFailure { error ->
+                        Log.w(TAG, "Download metadata enrichment failed for $title", error)
+                    }.getOrNull()
+                } else {
+                    null
+                }
+                if (enriched == null) {
+                    runCatching { tagWriter.writeBasicTags(cacheFile, title, artist) }
+                } else {
+                    tagWriter.writeBasicTags(cacheFile, title, artist, enriched.album)
+                    tagWriter.writeTags(
+                        TagEdit(
+                            sourceUri = cacheFile.toURI().toString(),
+                            isSafSourced = false,
+                            title = enriched.title ?: title,
+                            artist = enriched.artist ?: artist,
+                            album = enriched.album,
+                            genre = enriched.genres.joinToString(", ").ifBlank { null },
+                            year = enriched.releaseDate?.take(4)?.toIntOrNull(),
+                            lyrics = enriched.lyrics,
+                        ),
+                    )
+                }
 
                 setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Copying into the music library"))
                 val libraryUri = copyIntoTree(destTreeUri, cacheFile, format)
