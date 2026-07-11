@@ -10,6 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,13 +35,17 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +62,10 @@ data class SongPropertiesState(
     val enriched: MetadataResult? = null,
     val enrichedRows: List<Triple<String, String, String>> = emptyList(),
     val fetching: Boolean = false,
+    val isLocalFile: Boolean = false,
+    val selectiveEnriching: Boolean = false,
+    val selectiveMessage: String? = null,
+    val selectiveFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -75,6 +88,7 @@ class SongPropertiesViewModel @Inject constructor(
                 album = song.album,
                 artworkModel = song.artworkUri,
                 details = song.detailRows(),
+                isLocalFile = song.source == SongSource.LOCAL,
             )
             runCatching { metadataRepository.observe(songId).first() }
                 .getOrNull()
@@ -84,6 +98,78 @@ class SongPropertiesViewModel @Inject constructor(
                         enrichedRows = enrichedRows(song, result),
                     )
                 }
+        }
+    }
+
+    fun enrichLocal(songId: Long) {
+        if (_state.value.selectiveEnriching) return
+        viewModelScope.launch {
+            val song = musicRepository.getSong(songId)
+            if (song == null || song.source != SongSource.LOCAL) {
+                _state.value = _state.value.copy(
+                    selectiveMessage = "Metadata download is only available for local files",
+                    selectiveFailed = true,
+                )
+                return@launch
+            }
+            val settings = settingsRepository.observeSettings().first()
+            val options = settings.metadataEnricherOptions
+            val hasCustomProvider = settings.customMetadataProviders.any { it.enabled }
+            if (options.isEmpty() && !hasCustomProvider) {
+                _state.value = _state.value.copy(
+                    selectiveMessage = "Customize the metadata enricher before downloading metadata",
+                    selectiveFailed = true,
+                )
+                return@launch
+            }
+
+            _state.value = _state.value.copy(
+                selectiveEnriching = true,
+                selectiveMessage = "Preparing metadata download…",
+                selectiveFailed = false,
+            )
+            try {
+                val (result, differences) = metadataRepository.enrich(
+                    songId = song.id,
+                    input = MetadataInput(
+                        title = song.title,
+                        artist = song.artist,
+                        album = song.album,
+                        durationMs = song.durationMs,
+                        sourceUrl = song.streamSourceUrl,
+                    ),
+                    options = options,
+                    onProgress = { _, step ->
+                        _state.value = _state.value.copy(selectiveMessage = step)
+                    },
+                )
+                val refreshed = musicRepository.getSong(songId) ?: song
+                _state.value = _state.value.copy(
+                    title = refreshed.title,
+                    artist = refreshed.artist,
+                    album = refreshed.album,
+                    artworkModel = refreshed.artworkUri ?: result.artworkUrl,
+                    details = refreshed.detailRows(),
+                    enriched = result,
+                    enrichedRows = enrichedRows(refreshed, result),
+                    selectiveEnriching = false,
+                    selectiveMessage = if (differences.isEmpty()) {
+                        "Metadata is already up to date"
+                    } else {
+                        "Metadata downloaded"
+                    },
+                    selectiveFailed = false,
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                _state.value = _state.value.copy(
+                    selectiveEnriching = false,
+                    selectiveMessage = error.message?.takeIf { it.isNotBlank() }
+                        ?: "Metadata download failed",
+                    selectiveFailed = true,
+                )
+            }
         }
     }
 
@@ -193,6 +279,7 @@ fun SongPropertiesScreen(
     viewModel: SongPropertiesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
     LaunchedEffect(songId, onlineSourceUrl) {
         when {
             songId != null -> viewModel.loadLocal(songId)
@@ -208,7 +295,35 @@ fun SongPropertiesScreen(
 
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Song properties", onNavigateUp = onNavigateUp) },
+        topBar = {
+            InamiTopBar(
+                title = "Song properties",
+                onNavigateUp = onNavigateUp,
+                actions = {
+                    if (state.isLocalFile && songId != null) {
+                        IconButton(
+                            onClick = {
+                                haptic.quickClick()
+                                viewModel.enrichLocal(songId)
+                            },
+                            enabled = !state.selectiveEnriching,
+                        ) {
+                            if (state.selectiveEnriching) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Download,
+                                    contentDescription = "Download metadata",
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
@@ -251,6 +366,19 @@ fun SongPropertiesScreen(
                             }
                         }
                     }
+                }
+            }
+            state.selectiveMessage?.let { message ->
+                item(key = "selective-enrichment-status") {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.selectiveFailed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
             }
             if (state.details.isNotEmpty()) {
