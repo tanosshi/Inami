@@ -347,7 +347,14 @@ fun InamiNavDisplay(
                     onNavigateUp = { backStack.removeLast() },
                     onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
                     onConnectLastFm = onConnectLastFm,
-                    onArtistClick = { artistId -> backStack.add(ArtistDetail(artistId)) },
+                    onArtistClick = { artistName ->
+                        backStack.add(
+                            ArtistDetail(
+                                artistId = "remote:${artistName}",
+                                artistName = artistName,
+                            ),
+                        )
+                    },
                 )
             }
 

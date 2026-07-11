@@ -5,14 +5,17 @@ import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ArtistPlayCount
 import com.tanos.inami.model.BoredSignal
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.RecCandidate
+import com.tanos.inami.model.SongPlayCount
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -61,7 +64,7 @@ class ProfileViewModelsTest {
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns settings
         }
-        val viewModel = ProfileViewModel(lastFm, settingsRepository)
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats())
         viewModel.uiState.launchIn(backgroundScope)
 
         advanceUntilIdle()
@@ -84,7 +87,7 @@ class ProfileViewModelsTest {
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(AppSettings(scrobblingEnabled = true))
         }
-        val viewModel = ProfileViewModel(lastFm, settingsRepository)
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats())
         viewModel.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
 
@@ -254,6 +257,40 @@ class ProfileViewModelsTest {
         assertTrue(viewModel.uiState.value.durationMs > 0)
     }
 
+    @Test
+    fun `profile exposes local telemetry without last fm`() = runTest {
+        val lastFm = mockk<LastFmRepository> {
+            every { observeProfile() } returns flowOf(ProfileUiState())
+        }
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings(scrobblingEnabled = false))
+        }
+        val stats = mockk<PlayStatsRepository> {
+            every { observeTopSongs(any()) } returns flowOf(listOf(SongPlayCount(7L, "Local song", 4, 10L)))
+            every { observeTopArtists(any()) } returns flowOf(listOf(ArtistPlayCount(9L, "Local artist", 6)))
+            every { observeTotalListeningMs() } returns flowOf(3_600_000L)
+            every { observeTotalPlayCount() } returns flowOf(12L)
+            every { observePlayedArtistCount() } returns flowOf(3)
+        }
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, stats)
+        viewModel.uiState.launchIn(backgroundScope)
+
+        advanceUntilIdle()
+
+        assertEquals(12L, viewModel.uiState.value.localPlayCount)
+        assertEquals("Local artist", viewModel.uiState.value.topArtists.single().name)
+        assertEquals("Local song", viewModel.uiState.value.topTracks.single().title)
+        assertEquals(3_600_000L, viewModel.uiState.value.totalListeningMs)
+    }
+
+}
+
+private fun emptyPlayStats() = mockk<PlayStatsRepository> {
+    every { observeTopSongs(any()) } returns flowOf(emptyList())
+    every { observeTopArtists(any()) } returns flowOf(emptyList())
+    every { observeTotalListeningMs() } returns flowOf(0L)
+    every { observeTotalPlayCount() } returns flowOf(0L)
+    every { observePlayedArtistCount() } returns flowOf(0)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

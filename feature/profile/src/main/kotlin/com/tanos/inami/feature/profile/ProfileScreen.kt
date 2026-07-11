@@ -2,7 +2,6 @@ package com.tanos.inami.feature.profile
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,7 +27,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,15 +38,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.theme.ThemePresets
-import com.tanos.inami.feature.profile.viewmodel.AvatarPaletteViewModel
 import com.tanos.inami.feature.profile.viewmodel.ProfileScreenUiState
 import com.tanos.inami.feature.profile.viewmodel.ProfileViewModel
+import com.tanos.inami.model.ArtistPlayCount
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.SongPlayCount
 import java.text.NumberFormat
 
 @Suppress("UNUSED_PARAMETER")
@@ -62,50 +60,30 @@ fun ProfileScreen(
     onTagClick: (String) -> Unit = {},
     onArtistClick: (String) -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
-    paletteViewModel: AvatarPaletteViewModel = hiltViewModel(),
 ) {
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
-    val seedColor by paletteViewModel.seedColor.collectAsStateWithLifecycle()
 
-    val themedAvatarUrl = uiState.profile.avatarUrl.takeIf {
-        uiState.lastFmEnabled && uiState.profile.isLoggedIn
-    }
-    LaunchedEffect(themedAvatarUrl) {
-        paletteViewModel.setAvatarUrl(themedAvatarUrl)
-    }
-
-    val baseColors = MaterialTheme.colorScheme
-    val profileColors = seedColor?.let {
-        ThemePresets.schemeFromSeed(it, dark = isSystemInDarkTheme())
-    } ?: baseColors
-
-    MaterialTheme(
-        colorScheme = profileColors,
-        typography = MaterialTheme.typography,
-        shapes = MaterialTheme.shapes,
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        Surface(
-            modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.surface,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding)
+                .consumeWindowInsets(contentPadding),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .consumeWindowInsets(contentPadding),
-            ) {
-                InamiTopBar(
-                    title = "Profile",
-                    onNavigateUp = onNavigateUp,
-                )
-                ProfileContent(
-                    uiState = uiState,
-                    onRefresh = profileViewModel::refresh,
-                    onConnectLastFm = onConnectLastFm,
-                    onArtistClick = onArtistClick,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            InamiTopBar(
+                title = "Profile",
+                onNavigateUp = onNavigateUp,
+            )
+            ProfileContent(
+                uiState = uiState,
+                onRefresh = profileViewModel::refresh,
+                onConnectLastFm = onConnectLastFm,
+                onArtistClick = onArtistClick,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -138,45 +116,180 @@ private fun ProfileContent(
                 }
             }
 
-            when {
-                !uiState.lastFmEnabled -> {
-                    item {
-                        EmptyProfile(
-                            title = "Last.fm is disabled",
-                            message = "Enable Last.fm to load account profile and listening history.",
-                            actionLabel = "Open Last.fm",
-                            onAction = onConnectLastFm,
-                        )
-                    }
+            if (uiState.lastFmEnabled && uiState.profile.isLoggedIn) {
+                item { ProfileHeader(uiState.profile) }
+                item { ProfileStats(uiState.profile) }
+                item { RecentTracks(uiState.profile.recentTracks.take(4)) }
+                item {
+                    TopArtists(
+                        items = uiState.profile.topArtists,
+                        onArtistClick = onArtistClick,
+                    )
                 }
-
-                !uiState.profile.isLoggedIn -> {
-                    item {
-                        EmptyProfile(
-                            title = "Not signed in",
-                            message = "Sign in to show profile data from Last.fm.",
-                            actionLabel = "Sign in to Last.fm",
-                            onAction = onConnectLastFm,
-                        )
-                    }
+                item { TopTracks(uiState.profile.topTracks) }
+                item { TopAlbums(uiState.profile.topAlbums) }
+            } else {
+                item { LocalProfileHeader() }
+                item {
+                    LocalProfileStats(
+                        playCount = uiState.localPlayCount,
+                        artistCount = uiState.localArtistCount,
+                        listeningMs = uiState.totalListeningMs,
+                    )
                 }
-
-                else -> {
-                    item { ProfileHeader(uiState.profile) }
-                    item { ProfileStats(uiState.profile) }
-                    item { RecentTracks(uiState.profile.recentTracks.take(4)) }
-                    item {
-                        TopArtists(
-                            items = uiState.profile.topArtists,
-                            onArtistClick = onArtistClick,
-                        )
-                    }
-                    item { TopTracks(uiState.profile.topTracks) }
-                    item { TopAlbums(uiState.profile.topAlbums) }
+                item {
+                    LocalTopArtists(
+                        items = uiState.topArtists,
+                        onArtistClick = onArtistClick,
+                    )
+                }
+                item { LocalTopTracks(uiState.topTracks) }
+                item {
+                    EmptyProfile(
+                        title = if (uiState.lastFmEnabled) "Last.fm not connected" else "Local listening profile",
+                        message = if (uiState.lastFmEnabled) {
+                            "Connect Last.fm to add account scrobbles and recent listening history."
+                        } else {
+                            "Your profile uses local telemetry. Last.fm is optional."
+                        },
+                        actionLabel = if (uiState.lastFmEnabled) "Connect Last.fm" else "Open Last.fm",
+                        onAction = onConnectLastFm,
+                    )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LocalProfileHeader() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.AccountCircle,
+                contentDescription = null,
+                modifier = Modifier.size(72.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Your local profile",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Built from listening telemetry stored on this device",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalProfileStats(
+    playCount: Long,
+    artistCount: Int,
+    listeningMs: Long,
+) {
+    SectionCard(title = "Listening stats") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            ProfileStat(formatCount(playCount), "Plays", Modifier.weight(1f))
+            ProfileStat(formatCount(artistCount.toLong()), "Artists", Modifier.weight(1f))
+            ProfileStat(formatListeningTime(listeningMs), "Listening", Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun LocalTopArtists(
+    items: List<ArtistPlayCount>,
+    onArtistClick: (String) -> Unit,
+) {
+    SectionCard(title = "Top artists") {
+        if (items.isEmpty()) {
+            Text(
+                text = "No local artist plays yet",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            items.take(8).forEach { artist ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onArtistClick(artist.name) }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = artist.name,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${formatCount(artist.playCount.toLong())} plays",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalTopTracks(items: List<SongPlayCount>) {
+    SectionCard(title = "Top tracks") {
+        if (items.isEmpty()) {
+            Text(
+                text = "No local track plays yet",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            items.take(8).forEach { track ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = track.title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${formatCount(track.playCount.toLong())} plays",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatListeningTime(milliseconds: Long): String {
+    val totalMinutes = milliseconds.coerceAtLeast(0L) / 60_000L
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
 }
 
 @Composable
