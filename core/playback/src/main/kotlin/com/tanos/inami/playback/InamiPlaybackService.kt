@@ -12,12 +12,14 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
+import com.tanos.inami.playback.session.NotificationMediaButtons
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         session = MediaLibrarySession.Builder(this, exo, callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
+            .setMediaButtonPreferences(NotificationMediaButtons.create(DEFAULT_NOTIFICATION_PLAYER_ACTIONS))
             .build()
 
         becomingNoisy = BecomingNoisyReceiver(this) {
@@ -146,6 +149,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         player?.let { applyGainFor(it.currentMediaItem) }
     }
 
+    override fun onToggleShuffle() {
+        player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
+    }
+
 
     private fun observeSettings(player: ExoPlayer) {
         settingsRepository.observeSettings()
@@ -159,6 +166,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 loudnessEnhancer.setEnabled(mode != NormalizationMode.OFF || preAmp != 0f)
                 applyGainFor(player.currentMediaItem)
             }
+            .launchIn(serviceScope)
+
+        settingsRepository.observeSettings()
+            .map { it.notificationPlayerActions }
+            .distinctUntilChanged()
+            .onEach { actions -> session?.setMediaButtonPreferences(NotificationMediaButtons.create(actions)) }
             .launchIn(serviceScope)
     }
 

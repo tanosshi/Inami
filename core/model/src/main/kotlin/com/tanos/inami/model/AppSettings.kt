@@ -110,6 +110,7 @@ data class AppSettings(
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
+    val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
     val samsungShrinkCoverOnPause: Boolean = true,
 
     val downloadTreeUri: String? = null,
@@ -117,6 +118,7 @@ data class AppSettings(
     val streamLikeDownloadSource: StreamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC,
     val resolveImportDownloadsEnabled: Boolean = false,
     val allowLossyToFlac: Boolean = false,
+    val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
     val legalDisclaimerAccepted: Boolean = false,
 
     val soulseekSearchEnabled: Boolean = false,
@@ -352,6 +354,29 @@ enum class PlayerCustomAction {
     REPEAT,
     COMMENTS,
 }
+
+@Serializable
+enum class NotificationPlayerAction {
+    SHUFFLE,
+    PREVIOUS,
+    STOP,
+    NEXT,
+    AUTO,
+}
+
+val DEFAULT_NOTIFICATION_PLAYER_ACTIONS: List<NotificationPlayerAction> =
+    NotificationPlayerAction.entries
+
+fun normalizeNotificationPlayerActions(
+    actions: List<NotificationPlayerAction>,
+): List<NotificationPlayerAction> = actions.distinct().ifEmpty { listOf(NotificationPlayerAction.AUTO) }
+
+const val DEFAULT_MAX_CONCURRENT_DOWNLOADS = 4
+const val MIN_CONCURRENT_DOWNLOADS = 1
+const val MAX_CONCURRENT_DOWNLOADS = 16
+
+fun normalizeMaxConcurrentDownloads(value: Int): Int =
+    value.coerceIn(MIN_CONCURRENT_DOWNLOADS, MAX_CONCURRENT_DOWNLOADS)
 
 @Serializable
 enum class StreamLikeDownloadSource {

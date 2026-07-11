@@ -133,7 +133,9 @@ fun keyId(key: NavKey): String = when (key) {
     is GenreDetail -> "genre:${key.genreId}:${android.net.Uri.encode(key.genreName)}"
     PlayerPresets -> "playerPresets"
     PlayerLook -> "playerLook"
+    NotificationStyle -> "notificationStyle"
     ProgressBarStyles -> "progressStyles"
+    Downloads -> "downloads"
     is TagEditor -> "tagEditor:${key.songId}"
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
     MostPlayed -> "mostPlayed"
@@ -188,7 +190,9 @@ fun resolveKey(id: String): NavKey? = when {
     }
     id == "playerPresets" -> PlayerPresets
     id == "playerLook" -> PlayerLook
+    id == "notificationStyle" -> NotificationStyle
     id == "progressStyles" -> ProgressBarStyles
+    id == "downloads" -> Downloads
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id.startsWith("smartEditor:") ->
         SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())

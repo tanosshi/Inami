@@ -251,82 +251,93 @@ class LyricsFetcher internal constructor(
     }
 
     private fun getVocaDb(artist: String, track: String, ua: String): LyricsCandidate? {
-        if (artist.isBlank() || track.isBlank()) return null
-        val artistUrl = "https://vocadb.net/api/artists?query=${artist.metaEncoded()}&allowBaseVoicebanks=true&maxResults=10&preferAccurateMatches=false"
-        val artistJson = http.getJson(artistUrl, mapOf("User-Agent" to ua), LYRIC_CALL_TIMEOUT_MS) ?: return null
-        val artistItems = artistJson.optJSONArray("items") ?: return null
-        val artistIds = mutableListOf<Int>()
-        for (i in 0 until artistItems.length()) {
-            val item = artistItems.optJSONObject(i) ?: continue
-            val id = item.optInt("id", -1)
-            if (id != -1) {
-                artistIds.add(id)
+        if (track.isBlank()) return null
+        val searches = buildList<Pair<String?, String>> {
+            if (artist.isNotBlank()) {
+                add(artist to track)
+                add(track to artist)
             }
+            add(null to track)
+        }.distinct()
+        return searches.firstNotNullOfOrNull { (searchArtist, searchTrack) ->
+            getVocaDbAttempt(searchArtist, searchTrack, ua)
         }
-        if (artistIds.isEmpty()) return null
+    }
+
+    internal fun fetchVocaDbLyrics(artist: String, track: String, userAgent: String): String? =
+        getVocaDb(artist, track, userAgent)?.lyrics
+
+    private fun getVocaDbAttempt(artist: String?, track: String, ua: String): LyricsCandidate? {
+        if (track.isBlank()) return null
+        val headers = mapOf("User-Agent" to ua)
+        val artistIds: List<Int?> = if (artist.isNullOrBlank()) {
+            listOf(null)
+        } else {
+            val artistUrl = "https://vocadb.net/api/artists?query=${artist.metaEncoded()}&allowBaseVoicebanks=true&maxResults=10&preferAccurateMatches=false"
+            val artistJson = http.getJson(artistUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
+            val artistItems = artistJson.optJSONArray("items") ?: return null
+            buildList {
+                for (i in 0 until artistItems.length()) {
+                    val id = artistItems.optJSONObject(i)?.optInt("id", -1) ?: continue
+                    if (id != -1) add(id)
+                }
+            }.ifEmpty { return null }
+        }
 
         var songId = -1
         var matchedTitle: String? = null
-        for (id in artistIds) {
-            val songUrl = "https://vocadb.net/api/songs?query=${track.metaEncoded()}&start=0&maxResults=10&artistId%5B%5D=$id"
-            val songJson = http.getJson(songUrl, mapOf("User-Agent" to ua), LYRIC_CALL_TIMEOUT_MS) ?: continue
-            val songItems = songJson.optJSONArray("items") ?: continue
-            if (songItems.length() > 0) {
-                val songItem = songItems.optJSONObject(0) ?: continue
-                songId = songItem.optInt("id", -1)
-                matchedTitle = songItem.optStr("name")
-                if (songId != -1) break
-            }
+        for (artistId in artistIds) {
+            val artistConstraint = artistId?.let { "&artistId%5B%5D=$it" }.orEmpty()
+            val songUrl = "https://vocadb.net/api/songs?query=${track.metaEncoded()}&start=0&maxResults=10$artistConstraint"
+            val songJson = http.getJson(songUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: continue
+            val songItem = songJson.optJSONArray("items")?.optJSONObject(0) ?: continue
+            songId = songItem.optInt("id", -1)
+            matchedTitle = songItem.optStr("name")
+            if (songId != -1) break
         }
         if (songId == -1) return null
 
         val lyricsUrl = "https://vocadb.net/api/songs/$songId?fields=Lyrics"
-        val lyricsJson = http.getJson(lyricsUrl, mapOf("User-Agent" to ua), LYRIC_CALL_TIMEOUT_MS) ?: return null
+        val lyricsJson = http.getJson(lyricsUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
         val lyricsArray = lyricsJson.optJSONArray("lyrics") ?: return null
         if (lyricsArray.length() == 0) return null
 
         val lyricsList = mutableListOf<JSONObject>()
         for (i in 0 until lyricsArray.length()) {
-            val item = lyricsArray.optJSONObject(i) ?: continue
-            lyricsList.add(item)
+            lyricsArray.optJSONObject(i)?.let(lyricsList::add)
         }
 
         val parts = mutableListOf<JSONObject>()
-        val original = lyricsList.firstOrNull {
+        lyricsList.firstOrNull {
             it.optString("translationType").equals("Original", ignoreCase = true)
-        }
-        original?.let { parts.add(it) }
-
-        val romanized = lyricsList.firstOrNull {
+        }?.let(parts::add)
+        lyricsList.firstOrNull {
             it.optString("translationType").contains("Romanized", ignoreCase = true)
-        }
-        romanized?.let { parts.add(it) }
-
-        val translations = lyricsList.filter {
-            it.optString("translationType").contains("Translation", ignoreCase = true)
-        }
-        parts.addAll(translations)
-
+        }?.let(parts::add)
+        parts.addAll(
+            lyricsList.filter {
+                it.optString("translationType").contains("Translation", ignoreCase = true)
+            },
+        )
         if (parts.isEmpty()) return null
 
         val lyrics = parts.mapNotNull { item ->
-            val transType = item.optString("translationType", "Lyrics")
-            val valText = item.optString("value")
-            if (valText.isBlank()) return@mapNotNull null
-
-            val cultureCodesArray = item.optJSONArray("cultureCodes")
+            val value = item.optString("value").takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
             val cultureCodes = mutableListOf<String>()
-            if (cultureCodesArray != null) {
-                for (j in 0 until cultureCodesArray.length()) {
-                    val code = cultureCodesArray.optString(j)
-                    if (!code.isNullOrBlank()) {
-                        cultureCodes.add(code)
-                    }
+            val codes = item.optJSONArray("cultureCodes")
+            if (codes != null) {
+                for (i in 0 until codes.length()) {
+                    codes.optString(i).takeIf { it.isNotBlank() }?.let(cultureCodes::add)
                 }
             }
-            val cultureStr = if (cultureCodes.isNotEmpty()) " (${cultureCodes.joinToString(", ")})" else ""
-            "=== $transType$cultureStr ===\n${valText.cleanLyricsText()}"
+            val culture = cultureCodes.takeIf { it.isNotEmpty() }
+                ?.joinToString(", ", prefix = " (", postfix = ")")
+                .orEmpty()
+            "=== ${item.optString("translationType", "Lyrics")}$culture ===\n${value.cleanLyricsText()}"
         }.joinToString("\n\n\n")
+        if (lyrics.isBlank()) return null
+
         return LyricsCandidate(
             lyrics = lyrics,
             title = matchedTitle ?: track,

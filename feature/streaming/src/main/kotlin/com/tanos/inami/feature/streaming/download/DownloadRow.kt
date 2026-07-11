@@ -71,7 +71,7 @@ fun DownloadRow(
                 }
 
                 is DownloadState.Completed ->
-                    StatusLine("Saved to library", MaterialTheme.colorScheme.primary)
+                    StatusLine("Saved to ${state.libraryUri}", MaterialTheme.colorScheme.primary)
 
                 is DownloadState.Failed ->
                     StatusLine("Failed: ${state.reason}", MaterialTheme.colorScheme.error)

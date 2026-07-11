@@ -152,12 +152,14 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.LibraryTab
@@ -193,6 +195,8 @@ fun SettingsRoute(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenPlayerPresets: () -> Unit = {},
+    onOpenNotificationStyle: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     onOpenPlayerLook: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
@@ -347,6 +351,7 @@ fun SettingsRoute(
             soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
             isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
+            downloadItems = downloadsState.items,
             lyricsExportState = lyricsExportState,
             lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
@@ -383,6 +388,8 @@ fun SettingsRoute(
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenPlayerPresets = onOpenPlayerPresets,
+            onOpenNotificationStyle = onOpenNotificationStyle,
+            onOpenDownloads = onOpenDownloads,
             onOpenPlayerLook = onOpenPlayerLook,
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
@@ -455,6 +462,7 @@ fun SettingsRoute(
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
+            onMaxConcurrentDownloadsChange = viewModel::setMaxConcurrentDownloads,
             onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
             onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(null) },
             onYouTubeMusicBrowserLogin = { haptic.quickClick(); showYouTubeMusicBrowser = true },
@@ -1124,6 +1132,7 @@ fun SettingsScreen(
     soulseekState: SoulseekSettingsUiState = SoulseekSettingsUiState(),
     sleepTimerState: SleepTimerState = SleepTimerState.Inactive,
     isStreamingEngineUpdating: Boolean = false,
+    downloadItems: List<DownloadItem> = emptyList(),
     lyricsExportState: LyricsExportUiState = LyricsExportUiState.Idle,
     lyricsIndexState: IndexState = IndexState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
@@ -1154,6 +1163,8 @@ fun SettingsScreen(
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenPlayerPresets: () -> Unit = {},
+    onOpenNotificationStyle: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
     onOpenPlayerLook: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
@@ -1221,6 +1232,7 @@ fun SettingsScreen(
     onOpenEnricherSettings: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
+    onMaxConcurrentDownloadsChange: (Int) -> Unit = {},
     onResolveImportDownloadsChange: (Boolean) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     onYouTubeMusicBrowserLogin: () -> Unit = {},
@@ -1283,10 +1295,31 @@ fun SettingsScreen(
                         "The metadata enricher must be customized for comments to be loaded"
                 else -> null
             }
+            val activeDownloads = downloadItems.filter {
+                it.state is DownloadState.Queued || it.state is DownloadState.Running
+            }
+            val downloadProgress = activeDownloads.map { item ->
+                (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f
+            }.average().let { if (it.isNaN()) 0f else it.toFloat() }
             SettingsIntroCard(
-                title = warning?.first ?: "Things have changed here",
-                subtitle = warning?.second ?: "Getting cleaner and cleaner, Inami is entirely yours.",
-                onClick = if (warning != null) onOpenEnricherSettings else null,
+                title = if (activeDownloads.isNotEmpty()) {
+                    "Downloads are in progress"
+                } else {
+                    warning?.first ?: "Things have changed here"
+                },
+                subtitle = if (activeDownloads.isNotEmpty()) {
+                    "${activeDownloads.size} active · ${(downloadProgress * 100).toInt()}% overall"
+                } else {
+                    warning?.second ?: "Getting cleaner and cleaner, Inami is entirely yours."
+                },
+                onClick = if (activeDownloads.isNotEmpty()) {
+                    onOpenDownloads
+                } else if (warning != null) {
+                    onOpenEnricherSettings
+                } else {
+                    null
+                },
+                progress = downloadProgress.takeIf { activeDownloads.isNotEmpty() },
             )
         }
         settingsSection("Theme") {
@@ -1568,6 +1601,21 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Change notification style", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Pick notification actions and arrange their left-to-right order.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenNotificationStyle() }) { Text("Change") }
             }
             Column(Modifier.fillMaxWidth()) {
                 var lyricsFontScaleSlider by remember(settings.playerLyricsFontScalePercent) {
@@ -1986,6 +2034,27 @@ fun SettingsScreen(
         }
 
         settingsSection("Downloads") {
+            var concurrencySlider by remember(settings.maxConcurrentDownloads) {
+                mutableFloatStateOf(settings.maxConcurrentDownloads.toFloat())
+            }
+            Text("Concurrent downloads", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "${concurrencySlider.roundToInt()} downloads at once · default is 4",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Slider(
+                value = concurrencySlider,
+                onValueChange = { concurrencySlider = it },
+                valueRange = com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS.toFloat()..
+                    com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS.toFloat(),
+                steps = com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS -
+                    com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS - 1,
+                onValueChangeFinished = {
+                    haptic.quickClick()
+                    onMaxConcurrentDownloadsChange(concurrencySlider.roundToInt())
+                },
+            )
             Text("Download source", style = MaterialTheme.typography.titleSmall)
             StreamLikeDownloadSourceSelector(
                 selected = settings.streamLikeDownloadSource,
@@ -2691,6 +2760,7 @@ private fun SettingsIntroCard(
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
+    progress: Float? = null,
 ) {
     val haptic = LocalHapticController.current
     Surface(
@@ -2712,7 +2782,11 @@ private fun SettingsIntroCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        if (onClick != null) Icons.Filled.Info else Icons.Filled.Tune,
+                        when {
+                            progress != null -> Icons.Filled.Download
+                            onClick != null -> Icons.Filled.Info
+                            else -> Icons.Filled.Tune
+                        },
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimary,
                     )
@@ -2725,6 +2799,12 @@ private fun SettingsIntroCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
             }
         }
     }

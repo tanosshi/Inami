@@ -330,6 +330,8 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerFloatingCard(enabled) }
     fun setPlayerShowSectionSeparator(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowSectionSeparator(enabled) }
+    fun setNotificationPlayerActions(actions: List<com.tanos.inami.model.NotificationPlayerAction>) =
+        launchUpdate { settingsRepository.setNotificationPlayerActions(actions) }
     fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {
         val current = settings.value
         val order = current.playerActionOrder.toMutableList()
@@ -913,6 +915,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setDownloadTreeUri(uri: String?) =
         launchUpdate { settingsRepository.setDownloadTreeUri(uri) }
+
+    fun setMaxConcurrentDownloads(value: Int) =
+        launchUpdate { settingsRepository.setMaxConcurrentDownloads(value) }
 
     fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         launchUpdate { settingsRepository.setStreamLikeDownloadSource(source) }

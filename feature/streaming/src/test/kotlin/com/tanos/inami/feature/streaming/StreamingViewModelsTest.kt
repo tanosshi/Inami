@@ -78,6 +78,9 @@ class StreamingViewModelsTest {
         viewModel.cancel("job")
         advanceUntilIdle()
         coVerify { downloads.cancel("job") }
+        viewModel.clearCompleted()
+        advanceUntilIdle()
+        coVerify { downloads.clearCompleted() }
         viewModel.consumeMessage()
         advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.message)

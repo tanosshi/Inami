@@ -21,6 +21,7 @@ class InamiLibrarySessionCallback(
         fun onSleepExtend(extraMs: Long)
         fun onSleepCancel()
         fun onToggleNormalize(enabled: Boolean)
+        fun onToggleShuffle()
     }
 
     override fun onConnect(
@@ -57,6 +58,7 @@ class InamiLibrarySessionCallback(
             InamiCommands.ACTION_TOGGLE_NORMALIZE -> handler.onToggleNormalize(
                 args.getBoolean(InamiCommands.KEY_ENABLED, true),
             )
+            InamiCommands.ACTION_TOGGLE_SHUFFLE -> handler.onToggleShuffle()
             else -> return Futures.immediateFuture(
                 SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED),
             )

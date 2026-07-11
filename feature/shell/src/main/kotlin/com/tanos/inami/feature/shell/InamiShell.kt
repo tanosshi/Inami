@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -76,6 +78,7 @@ import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
+import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
@@ -107,7 +110,10 @@ import com.tanos.inami.feature.shell.uipresets.YtmMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.YtmPlayerSheet
 import com.tanos.inami.feature.shell.uipresets.YtmShell
 import com.tanos.inami.feature.streaming.StreamingScreen
+import com.tanos.inami.feature.streaming.download.DownloadsScreen
+import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
+import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
@@ -125,6 +131,7 @@ fun InamiShell(
     onAudioPermissionGranted: () -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
+    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
     val startRoute = tabs.firstOrNull() ?: Tracks
@@ -155,11 +162,13 @@ fun InamiShell(
     var playerCardHidden by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showPlayerPresets by rememberSaveable { mutableStateOf(false) }
     var showPlayerLook by rememberSaveable { mutableStateOf(false) }
+    var showNotificationStyle by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
@@ -207,6 +216,11 @@ fun InamiShell(
             RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
                 showSettings = false
                 showRecyclingBin = true
+            }
+            ACTION_OPEN_DOWNLOADS -> {
+                showSettings = false
+                showSearch = false
+                showDownloads = true
             }
             null -> return@LaunchedEffect
         }
@@ -321,6 +335,12 @@ fun InamiShell(
 
     Box(modifier = modifier.fillMaxSize()) {
         shellContent()
+        SmallFloatingActionButton(
+            onClick = { showDownloads = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 96.dp),
+        ) {
+            Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+        }
     }
 
     if (showProfileSheet) {
@@ -546,6 +566,8 @@ fun InamiShell(
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                 onOpenPlayerPresets = { showPlayerPresets = true },
+                onOpenNotificationStyle = { showNotificationStyle = true },
+                onOpenDownloads = { showSettings = false; showDownloads = true },
                 onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
@@ -631,6 +653,12 @@ fun InamiShell(
         }
     }
 
+    AnimatedScreen(visible = showNotificationStyle) {
+        FullScreenOverlay(title = "Notification style", onBack = { showNotificationStyle = false }) { padding ->
+            NotificationStyleRoute(contentPadding = padding)
+        }
+    }
+
     AnimatedScreen(visible = showPlayerLook) {
         FullScreenOverlay(title = "Player look", onBack = { showPlayerLook = false }) { padding ->
             PlayerLookRoute(
@@ -665,6 +693,16 @@ fun InamiShell(
     AnimatedScreen(visible = showDebug) {
         FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
             DebugRoute(contentPadding = padding)
+        }
+    }
+
+    AnimatedScreen(visible = showDownloads) {
+        BackHandler { showDownloads = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            DownloadsScreen(
+                onNavigateUp = { showDownloads = false },
+                viewModel = downloadsViewModel,
+            )
         }
     }
 

@@ -122,6 +122,10 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { downloadRepository.cancel(id) }
     }
 
+    fun clearCompleted() {
+        viewModelScope.launch { downloadRepository.clearCompleted() }
+    }
+
     fun retry(id: String) {
         val payload = retryPayloads.value[id] ?: run {
             message.value = "Nothing to retry."
