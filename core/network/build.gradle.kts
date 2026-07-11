@@ -4,8 +4,26 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val lastFmApiKey = providers.gradleProperty("lastfm.apiKey")
+    .orElse(providers.gradleProperty("INAMI_LASTFM_API_KEY"))
+    .orElse(providers.environmentVariable("INAMI_LASTFM_API_KEY"))
+    .getOrElse("")
+val lastFmSharedSecret = providers.gradleProperty("lastfm.sharedSecret")
+    .orElse(providers.gradleProperty("INAMI_LASTFM_SHARED_SECRET"))
+    .orElse(providers.environmentVariable("INAMI_LASTFM_SHARED_SECRET"))
+    .getOrElse("")
+
 android {
     namespace = "com.tanos.inami.network"
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
+        buildConfigField("String", "LASTFM_SHARED_SECRET", "\"$lastFmSharedSecret\"")
+    }
 
     testOptions {
         unitTests {

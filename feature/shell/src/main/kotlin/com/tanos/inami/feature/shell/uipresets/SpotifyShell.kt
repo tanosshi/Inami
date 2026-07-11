@@ -76,12 +76,14 @@ import com.tanos.inami.designsystem.LocalHapticController
 @Composable
 fun SpotifyShell(
     backStack: TopLevelBackStack,
+    avatarUrl: String?,
     profileLetter: String,
     onOpenProfile: () -> Unit,
     showProfileAction: Boolean = true,
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
+    onConnectLastFm: () -> Unit = onOpenSettings,
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -187,12 +189,14 @@ fun SpotifyShell(
         ) { key ->
             when {
                 key == "search" -> SpotifySearchScreen(
+                    avatarUrl = avatarUrl,
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
                     showProfileAction = showProfileAction,
                     contentPadding = innerPadding,
                 )
                 key == Home -> SpotifyHomeScreen(
+                    avatarUrl = avatarUrl,
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
                     showProfileAction = showProfileAction,
@@ -203,6 +207,7 @@ fun SpotifyShell(
                     contentPadding = innerPadding,
                 )
                 key == Tracks -> SpotifyLibraryScreen(
+                    avatarUrl = avatarUrl,
                     profileLetter = profileLetter,
                     onOpenProfile = onOpenProfile,
                     showProfileAction = showProfileAction,
@@ -222,6 +227,7 @@ fun SpotifyShell(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
+                    onConnectLastFm = onConnectLastFm,
                 )
             }
         }
@@ -230,6 +236,7 @@ fun SpotifyShell(
 
 @Composable
 private fun SpotifyHomeScreen(
+    avatarUrl: String?,
     profileLetter: String,
     onOpenProfile: () -> Unit,
     showProfileAction: Boolean,
@@ -262,22 +269,24 @@ private fun SpotifyHomeScreen(
                 .horizontalScroll(rememberScrollState()),
         ) {
             if (showProfileAction) {
-                Box(
+                ArtworkImage(
+                    model = avatarUrl,
+                    contentDescription = "Last.fm profile",
                     modifier = Modifier
                         .size(36.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                         .clickable(onClick = {
                             haptic.screenTransition()
                             onOpenProfile()
                         }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = profileLetter,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                    shape = CircleShape,
+                    fallbackIcon = {
+                        Text(
+                            text = profileLetter,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                )
             }
             Text(
                 text = "All",

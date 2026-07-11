@@ -142,6 +142,7 @@ documentfile = { module = "androidx.documentfile:documentfile", version.ref = "d
 # Imaging / color
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 oneui-icons = { module = "io.github.oneuiproject:icons", version.ref = "oneuiIcons" }

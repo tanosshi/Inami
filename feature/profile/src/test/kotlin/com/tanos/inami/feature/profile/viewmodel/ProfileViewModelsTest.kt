@@ -4,25 +4,24 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.LastFmRepository
-import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
-import com.tanos.inami.model.ArtistPlayCount
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.BoredSignal
-import com.tanos.inami.model.EnergyScore
+import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.RecCandidate
-import com.tanos.inami.model.SongPlayCount
-import com.tanos.inami.model.TagWeight
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -42,98 +41,155 @@ import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelsTest {
-    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `profile aggregates all repository streams`() = runTest {
-        val profile = MutableStateFlow(ProfileUiState(username = "listener", isLoggedIn = true))
-        val tags = MutableStateFlow(listOf(TagWeight("rock", 4, 1f)))
-        val energy = MutableStateFlow(EnergyScore("2026-01-01", 80, 50))
-        val tracks = listOf(SongPlayCount(1, "Track", 7, 100))
-        val artists = listOf(ArtistPlayCount(2, "Artist", 7))
-        val lastFm = mockk<LastFmRepository> { every { observeProfile() } returns profile }
-        val recommendations = mockk<RecommendationRepository> {
-            every { observeTagCloud() } returns tags
-            every { observeEnergyScore() } returns energy
-        }
-        val playStats = profileStatsRepository(
-            tracks = tracks,
-            artists = artists,
-            listeningMs = 7_200_000,
-            plays = 17,
-            artistCount = 9,
+    fun `profile combines last fm profile and enabled setting`() = runTest {
+        val profile = MutableStateFlow(
+            ProfileUiState(
+                username = "listener",
+                realName = "Listener Name",
+                totalScrobbles = 42,
+                isLoggedIn = true,
+            ),
         )
-        val viewModel = ProfileViewModel(lastFm, recommendations, playStats)
+        val settings = MutableStateFlow(AppSettings(scrobblingEnabled = true))
+        val lastFm = mockk<LastFmRepository> {
+            every { observeProfile() } returns profile
+        }
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns settings
+        }
+        val viewModel = ProfileViewModel(lastFm, settingsRepository)
         viewModel.uiState.launchIn(backgroundScope)
+
         advanceUntilIdle()
 
-        assertEquals("listener", viewModel.uiState.value.profile.username)
-        assertEquals("rock", viewModel.uiState.value.tagCloud.single().tag)
-        assertEquals(80, viewModel.uiState.value.energyScore.energy)
-        assertEquals(tracks, viewModel.uiState.value.topTracks)
-        assertEquals(artists, viewModel.uiState.value.topArtists)
-        assertEquals(7_200_000L, viewModel.uiState.value.totalListeningMs)
-        assertEquals(17L, viewModel.uiState.value.localPlayCount)
-        assertEquals(9, viewModel.uiState.value.localArtistCount)
+        assertEquals(profile.value, viewModel.uiState.value.profile)
+        assertTrue(viewModel.uiState.value.lastFmEnabled)
+
+        settings.value = settings.value.copy(scrobblingEnabled = false)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.lastFmEnabled)
     }
 
     @Test
-    fun `profile refresh restarts last fm stream`() = runTest {
-        var subscriptions = 0
-        val refreshedProfiles = MutableSharedFlow<ProfileUiState>()
-        val initialProfile = ProfileUiState(username = "before", isLoggedIn = true)
+    fun `profile refresh delegates and exposes failure`() = runTest {
         val lastFm = mockk<LastFmRepository> {
-            every { observeProfile() } answers {
-                subscriptions += 1
-                if (subscriptions == 1) flowOf(initialProfile) else refreshedProfiles
-            }
+            every { observeProfile() } returns flowOf(ProfileUiState(isLoggedIn = true))
+            coEvery { refreshProfile() } returns InamiResult.Success(Unit)
         }
-        val recommendations = mockk<RecommendationRepository> {
-            every { observeTagCloud() } returns flowOf(emptyList())
-            every { observeEnergyScore() } returns flowOf(EnergyScore("", 0, 0))
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings(scrobblingEnabled = true))
         }
-        val viewModel = ProfileViewModel(lastFm, recommendations, profileStatsRepository())
+        val viewModel = ProfileViewModel(lastFm, settingsRepository)
         viewModel.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
 
         viewModel.refresh()
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isRefreshing)
 
-        refreshedProfiles.emit(ProfileUiState(username = "after", isLoggedIn = true))
+        coVerify(exactly = 1) { lastFm.refreshProfile() }
+        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals(null, viewModel.uiState.value.refreshError)
+
+        coEvery { lastFm.refreshProfile() } returns InamiResult.Error(IllegalStateException("offline"))
+        viewModel.refresh()
         advanceUntilIdle()
 
-        assertEquals(2, subscriptions)
-        assertEquals("after", viewModel.uiState.value.profile.username)
-        assertFalse(viewModel.uiState.value.isRefreshing)
+        assertEquals("offline", viewModel.uiState.value.refreshError)
     }
 
     @Test
-    fun `last fm auth covers success error completion dismissal and sign out`() = runTest {
+    fun `last fm auth verifies account before confirmation`() = runTest {
         val repository = mockk<LastFmRepository>(relaxed = true) {
             every { observeProfile() } returns flowOf(ProfileUiState())
         }
         val request = AuthRequest("token", "https://authorize")
+        val verification = LastFmVerification(
+            ProfileUiState(
+                username = "listener",
+                totalScrobbles = 42,
+                isLoggedIn = true,
+            ),
+        )
         coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
-        coEvery { repository.completeAuth("token") } returns InamiResult.Success(Unit)
+        coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
+        coEvery { repository.confirmAuth() } returns InamiResult.Success(Unit)
         val viewModel = LastFmConnectViewModel(repository)
 
         viewModel.requestAuth()
         advanceUntilIdle()
         assertEquals(LastFmAuthState.AwaitingApproval(request), viewModel.authState.value)
+
         viewModel.completeAuth()
         advanceUntilIdle()
-        assertEquals(LastFmAuthState.Connected, viewModel.authState.value)
+        assertEquals(
+            LastFmAuthState.Verification(verification),
+            viewModel.authState.value,
+        )
 
-        coEvery { repository.requestAuthToken() } returns InamiResult.Error(IllegalStateException("offline"))
+        viewModel.confirmConnection()
+        advanceUntilIdle()
+
+        assertEquals(LastFmAuthState.Connected, viewModel.authState.value)
+        viewModel.consumeConnected()
+        assertEquals(LastFmAuthState.Idle, viewModel.authState.value)
+        coVerify(exactly = 1) { repository.completeAuth("token") }
+        coVerify(exactly = 1) { repository.confirmAuth() }
+    }
+
+    @Test
+    fun `cancelling during account verification stops pending auth`() = runTest {
+        val repository = mockk<LastFmRepository>(relaxed = true) {
+            every { observeProfile() } returns flowOf(ProfileUiState())
+        }
+        val request = AuthRequest("token", "https://authorize")
+        val completionStarted = CompletableDeferred<Unit>()
+        coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
+        coEvery { repository.completeAuth("token") } coAnswers {
+            completionStarted.complete(Unit)
+            awaitCancellation()
+        }
+        val viewModel = LastFmConnectViewModel(repository)
+
         viewModel.requestAuth()
         advanceUntilIdle()
-        assertEquals(LastFmAuthState.Error("offline"), viewModel.authState.value)
-        viewModel.dismissError()
-        assertEquals(LastFmAuthState.Idle, viewModel.authState.value)
-        viewModel.signOut()
+        viewModel.completeAuth()
+        completionStarted.await()
+
+        assertEquals(LastFmAuthState.Completing, viewModel.authState.value)
+        viewModel.cancelConnection()
         advanceUntilIdle()
-        coVerify { repository.signOut() }
+
+        assertEquals(LastFmAuthState.Idle, viewModel.authState.value)
+        verify(exactly = 1) { repository.cancelAuth() }
+    }
+
+    @Test
+    fun `last fm verification can be cancelled`() = runTest {
+        val repository = mockk<LastFmRepository>(relaxed = true) {
+            every { observeProfile() } returns flowOf(ProfileUiState())
+        }
+        val request = AuthRequest("token", "https://authorize")
+        val verification = LastFmVerification(
+            ProfileUiState(username = "not-me", isLoggedIn = true),
+        )
+        coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
+        coEvery { repository.completeAuth("token") } returns InamiResult.Success(verification)
+        val viewModel = LastFmConnectViewModel(repository)
+
+        viewModel.requestAuth()
+        advanceUntilIdle()
+        viewModel.completeAuth()
+        advanceUntilIdle()
+        viewModel.cancelConnection()
+        advanceUntilIdle()
+
+        assertEquals(LastFmAuthState.Idle, viewModel.authState.value)
+        verify(exactly = 1) { repository.cancelAuth() }
     }
 
     @Test
@@ -165,6 +221,7 @@ class ProfileViewModelsTest {
         advanceUntilIdle()
         assertEquals(BoredSignal.LONG_IDLE, viewModel.uiState.value.boredSignal)
         viewModel.dismissBored()
+        advanceUntilIdle()
         assertEquals(BoredSignal.NONE, viewModel.uiState.value.boredSignal)
     }
 
@@ -197,24 +254,10 @@ class ProfileViewModelsTest {
         assertTrue(viewModel.uiState.value.durationMs > 0)
     }
 
-    private fun profileStatsRepository(
-        tracks: List<SongPlayCount> = emptyList(),
-        artists: List<ArtistPlayCount> = emptyList(),
-        listeningMs: Long = 0,
-        plays: Long = 0,
-        artistCount: Int = 0,
-    ): PlayStatsRepository =
-        mockk {
-            every { observeTopSongs(any()) } returns flowOf(tracks)
-            every { observeTopArtists(any()) } returns flowOf(artists)
-            every { observeTotalListeningMs() } returns flowOf(listeningMs)
-            every { observeTotalPlayCount() } returns flowOf(plays)
-            every { observePlayedArtistCount() } returns flowOf(artistCount)
-        }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class MainDispatcherRule(
+class MainDispatcherRule(
     private val dispatcher: TestDispatcher = StandardTestDispatcher(),
 ) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)

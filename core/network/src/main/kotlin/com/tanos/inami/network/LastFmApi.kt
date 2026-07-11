@@ -7,42 +7,54 @@ import retrofit2.http.POST
 import retrofit2.http.Query
 
 interface LastFmApi {
-    @GET("/2.0/?method=auth.getToken&format=json")
+    @GET("2.0/?method=auth.getToken&format=json")
     suspend fun getToken(): LastFmTokenResponse
 
-    @GET("/2.0/?method=auth.getSession&format=json")
+    @GET("2.0/?method=auth.getSession&format=json")
     suspend fun getSession(@Query("token") token: String): LastFmSessionResponse
 
-    @POST("/2.0/?method=auth.getMobileSession&format=json")
+    @POST("2.0/?method=auth.getMobileSession&format=json")
     suspend fun getMobileSession(
         @Query("username") username: String,
         @Query("password") password: String,
     ): LastFmSessionResponse
 
-    @GET("/2.0/?method=user.getRecentTracks&format=json")
+    @GET("2.0/?method=user.getRecentTracks&format=json")
     suspend fun getRecentTracks(
         @Query("user") user: String,
         @Query("limit") limit: Int = 50,
         @Query("from") fromSec: Long? = null,
     ): LastFmRecentTracksResponse
 
-    @GET("/2.0/?method=user.getInfo&format=json")
+    @GET("2.0/?method=user.getInfo&format=json")
     suspend fun getUserInfo(@Query("user") user: String): LastFmUserInfoResponse
 
-    @GET("/2.0/?method=user.getTopArtists&format=json")
+    @GET("2.0/?method=user.getTopArtists&format=json")
     suspend fun getTopArtists(
         @Query("user") user: String,
-        @Query("limit") limit: Int = 1,
+        @Query("limit") limit: Int = 5,
     ): LastFmTopArtistsResponse
 
-    @POST("/2.0/?method=track.updateNowPlaying&format=json")
+    @GET("2.0/?method=user.getTopTracks&format=json")
+    suspend fun getTopTracks(
+        @Query("user") user: String,
+        @Query("limit") limit: Int = 5,
+    ): LastFmTopTracksResponse
+
+    @GET("2.0/?method=user.getTopAlbums&format=json")
+    suspend fun getTopAlbums(
+        @Query("user") user: String,
+        @Query("limit") limit: Int = 5,
+    ): LastFmTopAlbumsResponse
+
+    @POST("2.0/?method=track.updateNowPlaying&format=json")
     suspend fun updateNowPlaying(
         @Query("artist") artist: String,
         @Query("track") track: String,
         @Query("album") album: String? = null,
     ): LastFmStatusResponse
 
-    @POST("/2.0/?method=track.scrobble&format=json")
+    @POST("2.0/?method=track.scrobble&format=json")
     suspend fun scrobble(
         @Query("artist") artist: String,
         @Query("track") track: String,
@@ -51,11 +63,11 @@ interface LastFmApi {
     ): LastFmStatusResponse
 
     companion object {
-        const val BASE_URL = "https://ws.audioscrobbler.com"
+        // Retrofit enforces a trailing slash on base URLs.
+        const val BASE_URL = "https://ws.audioscrobbler.com/"
         const val AUTHORIZE_URL = "https://www.last.fm/api/auth/"
     }
 }
-
 
 @Serializable
 data class LastFmTokenResponse(val token: String)
@@ -75,10 +87,8 @@ data class LastFmUserInfoResponse(val user: LastFmUserDto)
 @Serializable
 data class LastFmUserDto(
     val name: String,
+    val realname: String = "",
     val playcount: String? = null,
-    @SerialName("artist_count") val artistCount: String? = null,
-    @SerialName("album_count") val albumCount: String? = null,
-    @SerialName("track_count") val trackCount: String? = null,
     val image: List<LastFmImageDto> = emptyList(),
 )
 
@@ -89,15 +99,65 @@ data class LastFmImageDto(
 )
 
 @Serializable
+data class LastFmTextDto(
+    @SerialName("#text") val text: String = "",
+    val name: String = "",
+) {
+    fun value(): String = text.ifBlank { name }
+}
+
+@Serializable
 data class LastFmTopArtistsResponse(val topartists: LastFmTopArtistsDto)
 
 @Serializable
 data class LastFmTopArtistsDto(
-    @SerialName("@attr") val attr: LastFmAttrDto? = null,
+    val artist: List<LastFmTopArtistDto> = emptyList(),
+    @SerialName("@attr") val attr: LastFmTotalAttrDto? = null,
 )
 
 @Serializable
-data class LastFmAttrDto(val total: String? = null)
+data class LastFmTopArtistDto(
+    val name: String = "",
+    val playcount: String? = null,
+    val image: List<LastFmImageDto> = emptyList(),
+)
+
+@Serializable
+data class LastFmTopTracksResponse(val toptracks: LastFmTopTracksDto)
+
+@Serializable
+data class LastFmTopTracksDto(
+    val track: List<LastFmTopTrackDto> = emptyList(),
+    @SerialName("@attr") val attr: LastFmTotalAttrDto? = null,
+)
+
+@Serializable
+data class LastFmTopTrackDto(
+    val name: String = "",
+    val playcount: String? = null,
+    val artist: LastFmTextDto = LastFmTextDto(),
+    val image: List<LastFmImageDto> = emptyList(),
+)
+
+@Serializable
+data class LastFmTopAlbumsResponse(val topalbums: LastFmTopAlbumsDto)
+
+@Serializable
+data class LastFmTopAlbumsDto(
+    val album: List<LastFmTopAlbumDto> = emptyList(),
+    @SerialName("@attr") val attr: LastFmTotalAttrDto? = null,
+)
+
+@Serializable
+data class LastFmTopAlbumDto(
+    val name: String = "",
+    val playcount: String? = null,
+    val artist: LastFmTextDto = LastFmTextDto(),
+    val image: List<LastFmImageDto> = emptyList(),
+)
+
+@Serializable
+data class LastFmTotalAttrDto(val total: String? = null)
 
 @Serializable
 data class LastFmStatusResponse(val status: String? = null)
@@ -114,6 +174,9 @@ data class LastFmRecentTracksDto(
 @Serializable
 data class LastFmRecentTrackDto(
     val name: String = "",
+    val artist: LastFmTextDto = LastFmTextDto(),
+    val album: LastFmTextDto = LastFmTextDto(),
+    val image: List<LastFmImageDto> = emptyList(),
     val date: LastFmDateDto? = null,
     @SerialName("@attr") val attr: LastFmNowPlayingAttrDto? = null,
 )
@@ -128,31 +191,18 @@ data class LastFmDateDto(@SerialName("uts") val uts: String? = null)
 data class LastFmRecentAttrDto(val total: String? = null)
 
 class StubLastFmApi : LastFmApi {
-    override suspend fun getToken(): LastFmTokenResponse =
-        // TODO: replace with the Retrofit-built LastFmApi once an api_key is configured.
-        throw NotConfigured
-
+    override suspend fun getToken(): LastFmTokenResponse = throw NotConfigured
     override suspend fun getSession(token: String): LastFmSessionResponse = throw NotConfigured
-    override suspend fun getMobileSession(
-        username: String,
-        password: String,
-    ): LastFmSessionResponse = throw NotConfigured
-
+    override suspend fun getMobileSession(username: String, password: String): LastFmSessionResponse = throw NotConfigured
     override suspend fun getUserInfo(user: String): LastFmUserInfoResponse = throw NotConfigured
-    override suspend fun getTopArtists(user: String, limit: Int): LastFmTopArtistsResponse =
+    override suspend fun getTopArtists(user: String, limit: Int): LastFmTopArtistsResponse = throw NotConfigured
+    override suspend fun getTopTracks(user: String, limit: Int): LastFmTopTracksResponse = throw NotConfigured
+    override suspend fun getTopAlbums(user: String, limit: Int): LastFmTopAlbumsResponse = throw NotConfigured
+    override suspend fun getRecentTracks(user: String, limit: Int, fromSec: Long?): LastFmRecentTracksResponse =
         throw NotConfigured
 
-    override suspend fun getRecentTracks(
-        user: String,
-        limit: Int,
-        fromSec: Long?,
-    ): LastFmRecentTracksResponse = throw NotConfigured
-
-    override suspend fun updateNowPlaying(
-        artist: String,
-        track: String,
-        album: String?,
-    ): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
+    override suspend fun updateNowPlaying(artist: String, track: String, album: String?): LastFmStatusResponse =
+        LastFmStatusResponse(status = "ignored")
 
     override suspend fun scrobble(
         artist: String,
@@ -162,6 +212,6 @@ class StubLastFmApi : LastFmApi {
     ): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
 
     private companion object {
-        val NotConfigured = IllegalStateException("Last.fm is not configured (no API key/session)")
+        val NotConfigured = UnsupportedOperationException("Last.fm API credentials are not configured")
     }
 }

@@ -7,8 +7,8 @@ import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,6 +20,7 @@ class PlaybackTelemetry @Inject constructor(
     private val playerController: PlayerController,
     private val playStatsRepository: PlayStatsRepository,
     private val lastFmRepository: LastFmRepository,
+    private val settingsRepository: SettingsRepository,
     private val telemetryRepository: TelemetryRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -37,10 +38,19 @@ class PlaybackTelemetry @Inject constructor(
 
     fun attach(scope: CoroutineScope) {
         scope.launch(ioDispatcher) {
-            playerController.state
-                .map { state ->
-                    Snapshot(state.currentSong, state.positionMs, state.durationMs, state.isPlaying, state.isBuffering)
-                }
+            combine(
+                playerController.state,
+                settingsRepository.observeSettings(),
+            ) { state, settings ->
+                Snapshot(
+                    song = state.currentSong,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isBuffering,
+                    lastFmEnabled = settings.scrobblingEnabled,
+                )
+            }
                 .distinctUntilChanged()
                 .collect { snapshot -> onSnapshot(scope, snapshot) }
         }
@@ -52,6 +62,7 @@ class PlaybackTelemetry @Inject constructor(
         val durationMs: Long,
         val isPlaying: Boolean,
         val isBuffering: Boolean,
+        val lastFmEnabled: Boolean,
     )
 
     private var bufferingSinceMs = 0L
@@ -69,7 +80,7 @@ class PlaybackTelemetry @Inject constructor(
         val song = snapshot.song
 
         if (current != null && current.song.id != song?.id) {
-            flush(current, current.maxPositionMs)
+            flush(current, current.maxPositionMs, snapshot.lastFmEnabled)
             tracking = null
         }
 
@@ -78,7 +89,7 @@ class PlaybackTelemetry @Inject constructor(
         val active = tracking ?: Tracking(song = song, startedAtSec = nowSec()).also { tracking = it }
         active.maxPositionMs = max(active.maxPositionMs, snapshot.positionMs)
 
-        if (!active.nowPlayingSent && snapshot.isPlaying) {
+        if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying) {
             active.nowPlayingSent = true
             scope.launch(ioDispatcher) {
                 runCatching { lastFmRepository.updateNowPlaying(song.toScrobble(active.startedAtSec)) }
@@ -86,11 +97,11 @@ class PlaybackTelemetry @Inject constructor(
         }
 
         if (!active.recorded && passedThreshold(active.maxPositionMs, durationOf(song, snapshot.durationMs))) {
-            flush(active, active.maxPositionMs)
+            flush(active, active.maxPositionMs, snapshot.lastFmEnabled)
         }
     }
 
-    private suspend fun flush(track: Tracking, playedMs: Long) {
+    private suspend fun flush(track: Tracking, playedMs: Long, lastFmEnabled: Boolean) {
         if (track.recorded) return
         val duration = durationOf(track.song, 0L)
         val completed = passedThreshold(playedMs, duration)
@@ -115,7 +126,7 @@ class PlaybackTelemetry @Inject constructor(
                 ),
             )
         }
-        if (completed) {
+        if (completed && lastFmEnabled) {
             runCatching { lastFmRepository.scrobble(track.song.toScrobble(track.startedAtSec)) }
         }
     }

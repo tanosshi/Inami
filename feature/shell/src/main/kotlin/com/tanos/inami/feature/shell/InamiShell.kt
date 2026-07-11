@@ -61,6 +61,7 @@ import com.tanos.inami.designsystem.component.ProfileSheetContent
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
+import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
 import com.tanos.inami.feature.shell.nav.ProfileFull
@@ -171,6 +172,12 @@ fun InamiShell(
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
+    val lastFmConnectViewModel: LastFmConnectViewModel = hiltViewModel()
+    val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
+    val cancelAndCloseLastFm: () -> Unit = {
+        lastFmConnectViewModel.cancelConnection()
+        dismissLastFmConnect()
+    }
 
     LaunchedEffect(showSettings) { if (showSettings) haptic.screenTransition() }
     LaunchedEffect(showSearch) { if (showSearch) haptic.screenTransition() }
@@ -258,6 +265,7 @@ fun InamiShell(
                 animationSpeed = settings.animationSpeed,
                 tabIndicatorStyle = settings.tabIndicatorStyle,
                 onOpenSettings = { showSettings = true },
+                onConnectLastFm = { showLastFmConnect = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayerActive = miniPlayerActive,
                 miniPlayer = {
@@ -267,12 +275,14 @@ fun InamiShell(
 
             UiPreset.SPOTIFY -> SpotifyShell(
                 backStack = backStack,
+                avatarUrl = profileState.avatarUrl,
                 profileLetter = profileLetter,
                 onOpenProfile = { showProfileSheet = true },
                 showProfileAction = showProfileAction,
                 modifier = modifier.fillMaxSize(),
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
+                onConnectLastFm = { showLastFmConnect = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel, openFullPlayer)
@@ -288,6 +298,7 @@ fun InamiShell(
                 showProfileAction = showProfileAction,
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
+                onConnectLastFm = { showLastFmConnect = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel, openFullPlayer)
@@ -299,6 +310,7 @@ fun InamiShell(
                 modifier = modifier.fillMaxSize(),
                 animationSpeed = settings.animationSpeed,
                 onOpenSettings = { showSettings = true },
+                onConnectLastFm = { showLastFmConnect = true },
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel, openFullPlayer)
@@ -345,8 +357,14 @@ fun InamiShell(
                     showSearch = true
                 },
                 onSignIn = {
-                    profileViewModel.requestSignIn { _ ->
-                        // TODO: open the authorize URL in a Custom Tab from the host
+                    if (!profileNavigationInProgress) {
+                        profileNavigationInProgress = true
+                        haptic.screenTransition()
+                        profileSheetScope.launch {
+                            profileSheetState.hide()
+                            showProfileSheet = false
+                            showLastFmConnect = true
+                        }
                     }
                 },
             )
@@ -690,12 +708,13 @@ fun InamiShell(
     }
 
     AnimatedScreen(visible = showLastFmConnect) {
-        FullScreenOverlay(title = "Last.fm", onBack = { showLastFmConnect = false }) { padding ->
-            LastFmConnectScreen(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                onConnected = { showLastFmConnect = false },
-            )
-        }
+        BackHandler { cancelAndCloseLastFm() }
+        LastFmConnectScreen(
+            modifier = Modifier.fillMaxSize(),
+            onConnected = dismissLastFmConnect,
+            onCancelled = dismissLastFmConnect,
+            viewModel = lastFmConnectViewModel,
+        )
     }
 
     SoulseekPickerHost()
@@ -713,7 +732,7 @@ fun InamiShell(
                 showDebug = false
                 showBpmPredictor = false
                 showTelemetry = false
-                showLastFmConnect = false
+                cancelAndCloseLastFm()
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
                 haptic.screenTransition()
@@ -740,7 +759,7 @@ fun InamiShell(
                 showDebug = false
                 showBpmPredictor = false
                 showTelemetry = false
-                showLastFmConnect = false
+                cancelAndCloseLastFm()
                 showMetadataInspector = false
                 showMetadataEnricherSettings = false
                 haptic.screenTransition()
