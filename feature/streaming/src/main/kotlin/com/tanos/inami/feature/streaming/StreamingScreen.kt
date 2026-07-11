@@ -21,6 +21,7 @@ fun StreamingScreen(
     modifier: Modifier = Modifier,
     showBackendBadge: Boolean = false,
     onOpenArtist: (RemoteArtist) -> Unit = {},
+    onOpenDownloads: (() -> Unit)? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(StreamingTab.SEARCH) }
 
@@ -33,7 +34,7 @@ fun StreamingScreen(
         when (target) {
             StreamingTab.SEARCH ->
                 SearchScreen(
-                    onOpenDownloads = { screen = StreamingTab.DOWNLOADS },
+                    onOpenDownloads = onOpenDownloads ?: { screen = StreamingTab.DOWNLOADS },
                     showBackendBadge = showBackendBadge,
                     onOpenArtist = onOpenArtist,
                 )
