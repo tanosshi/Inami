@@ -72,6 +72,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val genreDao: GenreDao,
     private val providerCommentsDao: ProviderCommentsDao,
     private val songDao: com.tanos.inami.database.SongDao,
+    private val artistDao: com.tanos.inami.database.ArtistDao,
     private val albumDao: com.tanos.inami.database.AlbumDao,
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
@@ -153,6 +154,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
                 runCatching { lyricsIndexController.onLyricsChanged(songId) }
             }
+            applyEnrichedLibraryMetadata(songId, finalResult)
             genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
@@ -164,6 +166,53 @@ internal class MetadataRepositoryImpl @Inject constructor(
             }
             currentEnrichJob = null
         }
+    }
+
+    private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {
+        val row = songDao.getById(songId) ?: return
+        val title = result.title?.trim().takeUnless { it.isNullOrEmpty() } ?: row.title
+        val artist = result.artist?.trim().takeUnless { it.isNullOrEmpty() } ?: row.artist
+        val album = result.album?.trim().takeUnless { it.isNullOrEmpty() } ?: row.album
+        val year = result.releaseDate?.take(4)?.toIntOrNull() ?: row.year
+
+        val artistId = if (artist == row.artist && row.artistId != null) {
+            row.artistId
+        } else {
+            artistDao.getOrCreate(artist)
+        }
+        artistDao.getByName(artist)?.let { entity ->
+            val updated = entity.copy(
+                mbid = result.artistMbid ?: entity.mbid,
+                country = result.artistCountry ?: entity.country,
+                imageUri = result.artistImageUrl ?: entity.imageUri,
+            )
+            if (updated != entity) artistDao.update(updated)
+        }
+
+        val albumId = if (album.isBlank()) {
+            null
+        } else if (album == row.album && artistId == row.artistId && row.albumId != null) {
+            row.albumId
+        } else {
+            albumDao.getOrCreate(
+                name = album,
+                artistId = artistId,
+                year = year,
+                artworkUri = result.artworkUrl,
+            )
+        }
+
+        songDao.update(
+            row.copy(
+                title = title,
+                artist = artist,
+                album = album,
+                artistId = artistId,
+                albumId = albumId,
+                year = year,
+                artworkUri = result.artworkUrl ?: row.artworkUri,
+            ),
+        )
     }
 
     /**
