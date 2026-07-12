@@ -90,6 +90,7 @@ import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
+import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
@@ -204,6 +205,7 @@ fun InamiShell(
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
+    var showTrueSongs by rememberSaveable { mutableStateOf(false) }
     val lastFmConnectViewModel: LastFmConnectViewModel = hiltViewModel()
     val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
     val cancelAndCloseLastFm: () -> Unit = {
@@ -219,6 +221,7 @@ fun InamiShell(
     LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
     LaunchedEffect(showCrossSyncing) { if (showCrossSyncing) haptic.screenTransition() }
     LaunchedEffect(showRecyclingBin) { if (showRecyclingBin) haptic.screenTransition() }
+    LaunchedEffect(showTrueSongs) { if (showTrueSongs) haptic.screenTransition() }
 
     RuntimePermissionOnboarding(
         playbackActive = miniPlayerActive,
@@ -616,6 +619,7 @@ fun InamiShell(
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                 onOpenCrossSyncing = { showCrossSyncing = true },
                 onOpenRecyclingBin = { showRecyclingBin = true },
+                onOpenTrueSongs = { showTrueSongs = true },
             )
         }
     }
@@ -624,6 +628,13 @@ fun InamiShell(
         BackHandler { showRecyclingBin = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
+        }
+    }
+
+    AnimatedScreen(visible = showTrueSongs) {
+        BackHandler { showTrueSongs = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            TrueSongsScreen(onNavigateUp = { showTrueSongs = false })
         }
     }
 

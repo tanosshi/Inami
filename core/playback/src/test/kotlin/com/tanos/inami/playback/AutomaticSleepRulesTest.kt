@@ -59,4 +59,15 @@ class AutomaticSleepRulesTest {
             AutomaticSleepRules.bedtimeWindowKey(localEpochDay = 50, nowMinutesOfDay = 180, bedtimeMinutes = bedtime),
         )
     }
+
+    @Test
+    fun `inactivity activates when any selected signal holds`() {
+        assertTrue(AutomaticSleepRules.shouldTriggerInactivity(listOf(false, true, false)))
+    }
+
+    @Test
+    fun `inactivity stays idle with no selected or held signals`() {
+        assertFalse(AutomaticSleepRules.shouldTriggerInactivity(emptyList()))
+        assertFalse(AutomaticSleepRules.shouldTriggerInactivity(listOf(false, false)))
+    }
 }

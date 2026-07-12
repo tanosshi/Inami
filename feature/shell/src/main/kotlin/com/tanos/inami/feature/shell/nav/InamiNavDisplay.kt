@@ -55,6 +55,7 @@ import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
+import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
@@ -167,6 +168,10 @@ fun InamiNavDisplay(
                 SongPropertiesScreen(
                     songId = key.songId,
                     onNavigateUp = { backStack.removeLast() },
+                    onOpenReplacement = { replacementId ->
+                        backStack.removeLast()
+                        backStack.add(SongProperties(replacementId))
+                    },
                 )
             }
             entry<OnlineSongProperties> { key ->
@@ -272,6 +277,7 @@ fun InamiNavDisplay(
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = { backStack.add(Downloads) },
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
+                    onOpenTrueSongs = { backStack.add(TrueSongs) },
                     onOpenCrossSyncing = { backStack.add(CrossSyncing) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
@@ -279,6 +285,9 @@ fun InamiNavDisplay(
             }
             entry<RecyclingBin> {
                 RecyclingBinScreen(onNavigateUp = { backStack.removeLast() })
+            }
+            entry<TrueSongs> {
+                TrueSongsScreen(onNavigateUp = { backStack.removeLast() })
             }
             entry<CrossSyncing> {
                 CrossSyncingScreen(onNavigateUp = { backStack.removeLast() })

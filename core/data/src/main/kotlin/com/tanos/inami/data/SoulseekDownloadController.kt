@@ -139,6 +139,7 @@ class SoulseekDownloadController @Inject constructor(
         format: DownloadFormat,
         embedThumbnail: Boolean = true,
         fallbackToYtDlpIfNoMatch: Boolean = false,
+        pickFirstMatch: Boolean = false,
     ): String? {
         val current = settings.observeSettings().first()
         if (track.backend == StreamSource.SOULSEEK) {
@@ -171,9 +172,9 @@ class SoulseekDownloadController @Inject constructor(
             Log.w(TAG, "Soulseek rankMatches threw", error)
             SoulseekRanked("", emptyList(), null)
         }
-        val best = ranked.best
-        if (best != null) {
-            downloadSoulseekItem(track.title, best, current.downloadTreeUri)
+        val selected = ranked.best ?: ranked.items.firstOrNull().takeIf { pickFirstMatch }
+        if (selected != null) {
+            downloadSoulseekItem(track.title, selected, current.downloadTreeUri)
             return null
         }
         if (fallbackToYtDlpIfNoMatch) {

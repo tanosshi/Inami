@@ -98,6 +98,9 @@ data object MetadataEnricherSettings : NavKey
 data object RecyclingBin : NavKey
 
 @Serializable
+data object TrueSongs : NavKey
+
+@Serializable
 data object CrossSyncing : NavKey
 
 @Serializable

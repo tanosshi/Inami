@@ -209,6 +209,7 @@ fun SettingsRoute(
     onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
+    onOpenTrueSongs: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
@@ -414,6 +415,7 @@ fun SettingsRoute(
             onFloatingLyricsChange = onFloatingLyricsToggle,
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
             onOpenRecyclingBin = { haptic.quickClick(); onOpenRecyclingBin() },
+            onOpenTrueSongs = { haptic.quickClick(); onOpenTrueSongs() },
             onOpenCrossSyncing = { haptic.quickClick(); onOpenCrossSyncing() },
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
@@ -1162,6 +1164,7 @@ fun SettingsScreen(
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
+    onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
@@ -1728,6 +1731,21 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenLibrarySources() }) { Text("Manage") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("True songs", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Find local songs whose duration does not match iTunes or YouTube Music.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenTrueSongs() }) { Text("Check") }
             }
             SwitchRow(
                 title = "Auto-enrich metadata",
@@ -2944,7 +2962,7 @@ private fun AutomaticSleepTimerSettings(
                         )
                     }
                     AutomaticSleepTimerSchedule.PHONE_INACTIVITY -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Inactive when", style = MaterialTheme.typography.titleSmall)
+                        Text("Activate when any selected condition is met", style = MaterialTheme.typography.titleSmall)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             AutomaticSleepTimerInactivityCheck.entries.forEach { check ->
                                 CheckboxSettingRow(
