@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -35,6 +39,8 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TrueSongRepository
+import com.tanos.inami.data.TrueSongVerdict
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.designsystem.LocalHapticController
@@ -66,6 +72,11 @@ data class SongPropertiesState(
     val selectiveEnriching: Boolean = false,
     val selectiveMessage: String? = null,
     val selectiveFailed: Boolean = false,
+    val trueSongChecking: Boolean = false,
+    val trueSongVerdict: TrueSongVerdict? = null,
+    val trueSongMessage: String? = null,
+    val resolvingOriginal: Boolean = false,
+    val replacementSongId: Long? = null,
 )
 
 @HiltViewModel
@@ -74,6 +85,7 @@ class SongPropertiesViewModel @Inject constructor(
     private val metadataRepository: MetadataRepository,
     private val streamingRepository: StreamingRepository,
     private val settingsRepository: SettingsRepository,
+    private val trueSongRepository: TrueSongRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SongPropertiesState())
@@ -168,6 +180,64 @@ class SongPropertiesViewModel @Inject constructor(
                     selectiveMessage = error.message?.takeIf { it.isNotBlank() }
                         ?: "Metadata download failed",
                     selectiveFailed = true,
+                )
+            }
+        }
+    }
+
+    fun checkTrueSong(songId: Long) {
+        if (_state.value.trueSongChecking) return
+        viewModelScope.launch {
+            val song = musicRepository.getSong(songId) ?: return@launch
+            _state.value = _state.value.copy(
+                trueSongChecking = true,
+                trueSongMessage = "Checking iTunes and YouTube Music…",
+            )
+            runCatching { trueSongRepository.check(song) }
+                .onSuccess { check ->
+                    val sources = check.referenceDurationsMs.keys.joinToString(" and ")
+                    _state.value = _state.value.copy(
+                        trueSongChecking = false,
+                        trueSongVerdict = check.verdict,
+                        trueSongMessage = when (check.verdict) {
+                            TrueSongVerdict.TRUE -> "Verified against $sources"
+                            TrueSongVerdict.FALSE -> "Duration does not match $sources"
+                            TrueSongVerdict.UNAVAILABLE -> "No reliable online duration was found"
+                        },
+                    )
+                }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(
+                        trueSongChecking = false,
+                        trueSongVerdict = TrueSongVerdict.UNAVAILABLE,
+                        trueSongMessage = error.message ?: "Song check failed",
+                    )
+                }
+        }
+    }
+
+    fun downloadOriginal(songId: Long) {
+        if (_state.value.resolvingOriginal) return
+        viewModelScope.launch {
+            val song = musicRepository.getSong(songId) ?: return@launch
+            _state.value = _state.value.copy(
+                resolvingOriginal = true,
+                trueSongMessage = "Preparing replacement…",
+            )
+            runCatching {
+                trueSongRepository.resolve(song) { progress ->
+                    _state.value = _state.value.copy(trueSongMessage = progress)
+                }
+            }.onSuccess { replacementId ->
+                _state.value = _state.value.copy(
+                    resolvingOriginal = false,
+                    trueSongMessage = "Original downloaded and enriched",
+                    replacementSongId = replacementId,
+                )
+            }.onFailure { error ->
+                _state.value = _state.value.copy(
+                    resolvingOriginal = false,
+                    trueSongMessage = error.message ?: "Original download failed",
                 )
             }
         }
@@ -275,6 +345,7 @@ fun SongPropertiesScreen(
     onlineSourceUrl: String? = null,
     onlineDurationMs: Long = 0L,
     onNavigateUp: () -> Unit,
+    onOpenReplacement: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SongPropertiesViewModel = hiltViewModel(),
 ) {
@@ -291,6 +362,9 @@ fun SongPropertiesScreen(
                 durationMs = onlineDurationMs,
             )
         }
+    }
+    LaunchedEffect(state.replacementSongId) {
+        state.replacementSongId?.let(onOpenReplacement)
     }
 
     Scaffold(
@@ -364,6 +438,68 @@ fun SongPropertiesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+            if (state.isLocalFile && songId != null) {
+                item(key = "true-song-check") {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            when (state.trueSongVerdict) {
+                                TrueSongVerdict.TRUE -> Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "True song",
+                                    tint = Color(0xFF2E7D32),
+                                )
+                                TrueSongVerdict.FALSE -> Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Untrue song",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                                else -> Unit
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.quickClick()
+                                    if (state.trueSongVerdict == TrueSongVerdict.FALSE) {
+                                        viewModel.downloadOriginal(songId)
+                                    } else {
+                                        viewModel.checkTrueSong(songId)
+                                    }
+                                },
+                                enabled = !state.trueSongChecking && !state.resolvingOriginal,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (state.trueSongChecking || state.resolvingOriginal) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(
+                                        if (state.trueSongVerdict == TrueSongVerdict.FALSE) {
+                                            "Download Original"
+                                        } else {
+                                            "Check true song"
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        state.trueSongMessage?.let { message ->
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

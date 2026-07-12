@@ -78,6 +78,7 @@ class ItunesLookup @Inject constructor(
         val title: String,
         val albumName: String? = null,
         val artworkUrl: String? = null,
+        val durationMs: Long = 0L,
     )
 
     suspend fun verify(artist: String, title: String): VerifiedTrack? = withContext(Dispatchers.IO) {
@@ -109,6 +110,7 @@ class ItunesLookup @Inject constructor(
             title = itunesTitle,
             albumName = first.optString("collectionName").trim().takeIf { it.isNotBlank() },
             artworkUrl = artwork,
+            durationMs = first.optLong("trackTimeMillis").coerceAtLeast(0L),
         )
     }
 

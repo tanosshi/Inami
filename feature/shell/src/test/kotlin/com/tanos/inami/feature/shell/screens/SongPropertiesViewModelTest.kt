@@ -4,6 +4,7 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TrueSongRepository
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.feature.shell.MainDispatcherRule
 import com.tanos.inami.model.AppSettings
@@ -60,6 +61,7 @@ class SongPropertiesViewModelTest {
             metadataRepository = metadata,
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             settingsRepository = settings,
+            trueSongRepository = mockk<TrueSongRepository>(relaxed = true),
         )
 
         viewModel.loadLocal(song.id)
@@ -99,6 +101,7 @@ class SongPropertiesViewModelTest {
             metadataRepository = metadata,
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             settingsRepository = settings,
+            trueSongRepository = mockk<TrueSongRepository>(relaxed = true),
         )
 
         viewModel.loadLocal(song.id)

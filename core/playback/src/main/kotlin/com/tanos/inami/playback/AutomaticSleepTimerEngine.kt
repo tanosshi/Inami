@@ -153,6 +153,8 @@ class AutomaticSleepTimerEngine(
         stillSinceMs = now
         val powerManager = context.getSystemService(PowerManager::class.java)
         if (powerManager?.isInteractive == false) screenOffSinceMs = now
+        val keyguardManager = context.getSystemService(KeyguardManager::class.java)
+        if (keyguardManager?.isKeyguardLocked == true) lockedSinceMs = now
 
         player.addListener(playerListener)
         settingsJob = settingsRepository.observeSettings()
@@ -231,8 +233,10 @@ class AutomaticSleepTimerEngine(
     private fun evaluateInactivity(current: Config, now: Long) {
         if (current.checks.isEmpty()) return
         refreshPolledSignals(now)
-        val allHold = current.checks.all { holds(it, now) }
-        if (!allHold) {
+        val anyHolds = AutomaticSleepRules.shouldTriggerInactivity(
+            current.checks.map { holds(it, now) },
+        )
+        if (!anyHolds) {
             consecutiveHolds = 0
             return
         }
@@ -245,6 +249,13 @@ class AutomaticSleepTimerEngine(
     }
 
     private fun refreshPolledSignals(now: Long) {
+        val powerManager = context.getSystemService(PowerManager::class.java)
+        if (powerManager?.isInteractive == false) {
+            if (screenOffSinceMs == 0L) screenOffSinceMs = now
+        } else {
+            screenOffSinceMs = 0L
+        }
+
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         if (keyguard?.isKeyguardLocked == true) {
             if (lockedSinceMs == 0L) lockedSinceMs = now
@@ -347,6 +358,9 @@ class AutomaticSleepTimerEngine(
 internal object AutomaticSleepRules {
     const val MINUTES_PER_DAY = 24 * 60
     const val BEDTIME_WINDOW_MINUTES = 180
+
+    fun shouldTriggerInactivity(signalStates: Collection<Boolean>): Boolean =
+        signalStates.any { it }
 
     /** True when now is within [BEDTIME_WINDOW_MINUTES] after the configured bedtime (with midnight wrap). */
     fun isWithinBedtimeWindow(nowMinutesOfDay: Int, bedtimeMinutes: Int): Boolean =
