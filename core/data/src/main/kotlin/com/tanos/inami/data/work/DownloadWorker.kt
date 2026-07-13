@@ -21,6 +21,7 @@ import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.impl.fetchMetadataWithPrimaryArtistRetry
 import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.data.metadata.MetadataFetcher
@@ -35,6 +36,9 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+
+internal fun preferredDownloadAlbum(sourceAlbum: String?, enrichedAlbum: String?): String? =
+    enrichedAlbum?.takeIf(String::isNotBlank) ?: sourceAlbum?.takeIf(String::isNotBlank)
 
 @HiltWorker
 internal class DownloadWorker @AssistedInject constructor(
@@ -54,6 +58,7 @@ internal class DownloadWorker @AssistedInject constructor(
             ?: DownloadFormat.MP3
         val title = inputData.getString(KEY_TITLE).orEmpty()
         val artist = inputData.getString(KEY_ARTIST).orEmpty()
+        val album = inputData.getString(KEY_ALBUM).orEmpty()
         val embedThumb = inputData.getBoolean(KEY_EMBED_THUMB, true)
         val processId = id.toString()
 
@@ -101,33 +106,53 @@ internal class DownloadWorker @AssistedInject constructor(
                         MetadataEnricherOption.entries.toSet()
                     }
                     runCatching {
-                        metadataFetcher.fetch(
-                            input = MetadataInput(title = title, artist = artist, album = "", sourceUrl = sourceUrl),
-                            options = options,
-                            customProviders = settings.customMetadataProviders.filter { it.enabled },
-                            onProgress = { step ->
+                        fetchMetadataWithPrimaryArtistRetry(
+                            input = MetadataInput(title = title, artist = artist, album = album, sourceUrl = sourceUrl),
+                            existing = null,
+                            onRetry = { retryLabel ->
                                 setProgressAsync(
-                                    workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Enriching metadata: $step"),
+                                    workDataOf(
+                                        KEY_PROGRESS to 1f,
+                                        KEY_ETA to 0L,
+                                        KEY_LINE to "Enriching metadata: retrying with $retryLabel",
+                                    ),
                                 )
                             },
-                        )
+                        ) { retryInput, retryExisting ->
+                            metadataFetcher.fetch(
+                                input = retryInput,
+                                existing = retryExisting,
+                                options = options,
+                                customProviders = settings.customMetadataProviders.filter { it.enabled },
+                                onProgress = { step ->
+                                    setProgressAsync(
+                                        workDataOf(
+                                            KEY_PROGRESS to 1f,
+                                            KEY_ETA to 0L,
+                                            KEY_LINE to "Enriching metadata: $step",
+                                        ),
+                                    )
+                                },
+                            )
+                        }
                     }.onFailure { error ->
                         Log.w(TAG, "Download metadata enrichment failed for $title", error)
                     }.getOrNull()
                 } else {
                     null
                 }
+                val resolvedAlbum = preferredDownloadAlbum(album, enriched?.album)
                 if (enriched == null) {
-                    runCatching { tagWriter.writeBasicTags(cacheFile, title, artist) }
+                    runCatching { tagWriter.writeBasicTags(cacheFile, title, artist, resolvedAlbum) }
                 } else {
-                    tagWriter.writeBasicTags(cacheFile, title, artist, enriched.album)
+                    tagWriter.writeBasicTags(cacheFile, title, artist, resolvedAlbum)
                     tagWriter.writeTags(
                         TagEdit(
                             sourceUri = cacheFile.toURI().toString(),
                             isSafSourced = false,
                             title = enriched.title ?: title,
                             artist = enriched.artist ?: artist,
-                            album = enriched.album,
+                            album = resolvedAlbum,
                             genre = enriched.genres.joinToString(", ").ifBlank { null },
                             year = enriched.releaseDate?.take(4)?.toIntOrNull(),
                             lyrics = enriched.lyrics,
@@ -217,6 +242,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_FORMAT = "format"
         const val KEY_TITLE = "title"
         const val KEY_ARTIST = "artist"
+        const val KEY_ALBUM = "album"
         const val KEY_EMBED_THUMB = "embed_thumb"
 
         const val KEY_PROGRESS = "progress"

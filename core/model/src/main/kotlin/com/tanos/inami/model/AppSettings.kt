@@ -42,6 +42,7 @@ data class AppSettings(
     val automaticSleepTimerBedtimeMinutes: Int = 120,
     val automaticSleepTimerInactivityChecks: Set<AutomaticSleepTimerInactivityCheck> =
         AutomaticSleepTimerInactivityCheck.DEFAULTS,
+    val gaplessPlaybackEnabled: Boolean = true,
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,

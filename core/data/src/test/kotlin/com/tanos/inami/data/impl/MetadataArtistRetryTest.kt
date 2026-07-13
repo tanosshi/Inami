@@ -76,11 +76,76 @@ class MetadataArtistRetryTest {
         assertEquals(1, calls)
     }
 
-    private fun result(attempt: MetadataSourceAttempt) = MetadataResult(
+    @Test
+    fun `title artist fallback supports service separators`() {
+        listOf(" - ", " – ", " — ", " | ", " : ").forEach { separator ->
+            val retry = MetadataInput("Real Artist${separator}Track", "Reposter", "")
+                .titleArtistForMetadataRetry()
+
+            assertEquals("Real Artist", retry?.artist)
+            assertEquals("Track", retry?.title)
+        }
+        assertEquals(null, MetadataInput("Spider-Man", "Reposter", "").titleArtistForMetadataRetry())
+    }
+
+    @Test
+    fun `empty enrichment performs title artist third check`() = runTest {
+        val input = MetadataInput("Real Artist - Track", "Reposter feat. Channel", "")
+        val failed = result(MetadataSourceAttempt("Provider", false, "not found"))
+        val recovered = result(
+            attempt = MetadataSourceAttempt("Provider", true, "worked"),
+            artworkUrl = "https://example.test/cover.jpg",
+        )
+        val inputs = mutableListOf<MetadataInput>()
+
+        val output = fetchMetadataWithPrimaryArtistRetry(input, existing = null) { next, _ ->
+            inputs += next
+            if (inputs.size < 3) failed else recovered
+        }
+
+        assertEquals(
+            listOf(
+                "Reposter feat. Channel" to "Real Artist - Track",
+                "Reposter" to "Real Artist - Track",
+                "Real Artist" to "Track",
+            ),
+            inputs.map { it.artist to it.title },
+        )
+        assertEquals("https://example.test/cover.jpg", output.artworkUrl)
+        assertEquals(
+            listOf(
+                "Retried failed metadata sources with primary artist Reposter.",
+                "Retried empty metadata with artist Real Artist and title Track.",
+            ),
+            output.notes,
+        )
+    }
+
+    @Test
+    fun `useful metadata skips title artist retry`() = runTest {
+        val input = MetadataInput("Real Artist - Track", "Reposter", "")
+        var calls = 0
+
+        val output = fetchMetadataWithPrimaryArtistRetry(input, existing = null) { _, _ ->
+            calls += 1
+            result(
+                attempt = MetadataSourceAttempt("Artwork", false, "secondary source failed"),
+                artworkUrl = "https://example.test/cover.jpg",
+            )
+        }
+
+        assertEquals(1, calls)
+        assertEquals("https://example.test/cover.jpg", output.artworkUrl)
+    }
+
+    private fun result(
+        attempt: MetadataSourceAttempt,
+        artworkUrl: String? = null,
+    ) = MetadataResult(
         title = null,
         artist = null,
         album = null,
-        artworkUrl = null,
+        artworkUrl = artworkUrl,
         lyrics = null,
         releaseDate = null,
         genres = emptyList(),

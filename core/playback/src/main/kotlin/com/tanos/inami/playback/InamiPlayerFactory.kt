@@ -83,6 +83,11 @@ class InamiPlayerFactory @Inject constructor(
 
         exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
 
+        exoPlayer.addAnalyticsListener(
+            GaplessPlaybackLogger(
+                playerLabel = if (handleAudioFocus) "primary" else "crossfade",
+            ),
+        )
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val name = when (playbackState) {

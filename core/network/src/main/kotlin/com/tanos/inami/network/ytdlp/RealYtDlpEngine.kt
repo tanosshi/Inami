@@ -121,6 +121,7 @@ class RealYtDlpEngine @Inject constructor(
                     id = id,
                     title = title,
                     artist = entry.string("artist") ?: entry.string("channel") ?: entry.string("uploader"),
+                    album = entry.string("album"),
                     durationSec = (entry["duration"] as? JsonPrimitive)?.longOrNull,
                     thumbnailUrl = entry.string("thumbnail")
                         ?: ((entry["thumbnails"] as? JsonArray)?.lastOrNull() as? JsonObject)?.string("url"),
@@ -144,6 +145,7 @@ class RealYtDlpEngine @Inject constructor(
                 addOption("-x")
                 addOption("--audio-format", audioFormat) // mp3 | flac
                 addOption("--audio-quality", "0")         // best VBR for mp3
+                addOption("--embed-metadata")
                 if (embedThumbnail) addOption("--embed-thumbnail")
                 addOption("--continue")                   // resume support
                 addOption("--no-overwrites")

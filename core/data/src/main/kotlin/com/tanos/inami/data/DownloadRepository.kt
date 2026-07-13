@@ -19,6 +19,8 @@ interface DownloadRepository {
 
     fun observeAllDownloads(): Flow<List<DownloadRecord>>
 
+    fun observeActiveDownloadCount(): Flow<Int>
+
     suspend fun cancel(downloadId: String)
 
     suspend fun clearCompleted()

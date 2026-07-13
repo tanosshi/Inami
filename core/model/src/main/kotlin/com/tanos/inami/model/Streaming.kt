@@ -14,6 +14,7 @@ data class RemoteTrack(
     val sourceUrl: String,
     val title: String,
     val artist: String? = null,
+    val album: String? = null,
     val durationMs: Long = 0L,
     val thumbnailUrl: String? = null,
     val backend: StreamSource,

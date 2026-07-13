@@ -129,8 +129,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val result = fetchMetadataWithPrimaryArtistRetry(
                 input = input,
                 existing = existingResult,
-                onRetry = { primaryArtist ->
-                    reportProgress("Retrying failed sources with $primaryArtist...")
+                onRetry = { retryLabel ->
+                    reportProgress("Retrying failed sources with $retryLabel...")
                 },
             ) { retryInput, retryExisting ->
                 fetcher.fetch(retryInput, retryExisting, options, customProviders, reportProgress)

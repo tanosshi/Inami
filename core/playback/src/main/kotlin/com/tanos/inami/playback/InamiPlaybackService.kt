@@ -2,6 +2,7 @@ package com.tanos.inami.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -25,7 +26,10 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -51,6 +55,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var becomingNoisy: BecomingNoisyReceiver? = null
+    private var gaplessPlaybackConfig = GaplessPlaybackConfig()
+    private var resumeAfterGapJob: Job? = null
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
     @Volatile private var preAmpDb: Float = 0f
@@ -98,6 +104,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         ).also { it.start() }
 
         observeSettings(exo)
+        observeGaplessPlayback(exo)
         observeCrossfade()
         observeVolumeNormalization()
     }
@@ -206,6 +213,39 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             applyGainFor(mediaItem)
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
+                if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                    resumeAfterGapJob?.cancel()
+                }
+                return
+            }
+            resumeAfterGapJob?.cancel()
+            Log.i(
+                GAPLESS_PLAYBACK_TAG,
+                "player=primary event=nonGaplessPauseScheduled delayMs=$NON_GAPLESS_TRACK_GAP_MS " +
+                    "index=${player?.currentMediaItemIndex}",
+            )
+            resumeAfterGapJob = serviceScope.launch {
+                delay(NON_GAPLESS_TRACK_GAP_MS)
+                val current = player ?: return@launch
+                if (
+                    shouldResumeAfterTrackGap(
+                        current.playWhenReady,
+                        reason,
+                        current.playbackState,
+                        gaplessPlaybackConfig,
+                    )
+                ) {
+                    Log.i(
+                        GAPLESS_PLAYBACK_TAG,
+                        "player=primary event=nonGaplessResume index=${current.currentMediaItemIndex}",
+                    )
+                    current.play()
+                }
+            }
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             crossfade?.onPrimaryPlaybackStateChanged(playbackState)
         }
@@ -224,6 +264,29 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .map { it.volumeNormalizationEnabled to it.volumeNormalizationStrength }
             .distinctUntilChanged()
             .onEach { (enabled, strength) -> volumeNormalizer?.configure(enabled, strength) }
+            .launchIn(serviceScope)
+    }
+
+    private fun observeGaplessPlayback(player: ExoPlayer) {
+        settingsRepository.observeSettings()
+            .map {
+                GaplessPlaybackConfig(
+                    gaplessEnabled = it.gaplessPlaybackEnabled,
+                    crossfadeEnabled = it.crossfadeEnabled,
+                )
+            }
+            .distinctUntilChanged()
+            .onEach { config ->
+                gaplessPlaybackConfig = config
+                player.pauseAtEndOfMediaItems = config.pauseAtEndOfMediaItems
+                Log.i(
+                    GAPLESS_PLAYBACK_TAG,
+                    "player=primary event=config gaplessEnabled=${config.gaplessEnabled} " +
+                        "crossfadeEnabled=${config.crossfadeEnabled} " +
+                        "pauseAtEnd=${config.pauseAtEndOfMediaItems}",
+                )
+                if (!config.pauseAtEndOfMediaItems) resumeAfterGapJob?.cancel()
+            }
             .launchIn(serviceScope)
     }
 
@@ -295,6 +358,28 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         const val SESSION_ID = "inami_session"
     }
 }
+
+internal const val NON_GAPLESS_TRACK_GAP_MS = 200L
+
+internal data class GaplessPlaybackConfig(
+    val gaplessEnabled: Boolean = true,
+    val crossfadeEnabled: Boolean = false,
+) {
+    val pauseAtEndOfMediaItems: Boolean
+        get() = !gaplessEnabled && !crossfadeEnabled
+}
+
+internal fun shouldResumeAfterTrackGap(
+    playWhenReady: Boolean,
+    reason: Int,
+    playbackState: Int?,
+    config: GaplessPlaybackConfig,
+): Boolean =
+    config.pauseAtEndOfMediaItems &&
+        !playWhenReady &&
+        reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
+        playbackState != null &&
+        playbackState != Player.STATE_ENDED
 
 internal val MusicAudioAttributes: AudioAttributes =
     AudioAttributes.Builder()

@@ -163,6 +163,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                                 sourceUrl = "$BASE_URL/watch?v=${entry.id}",
                                 title = entry.title,
                                 artist = entry.artist,
+                                album = entry.album,
                                 durationMs = entry.durationSec?.times(1_000L) ?: 0L,
                                 thumbnailUrl = entry.thumbnailUrl,
                                 backend = StreamSource.NEWPIPE,
@@ -241,6 +242,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 sourceUrl = "$BASE_URL/watch?v=${track.id}",
                 title = track.title,
                 artist = track.artist,
+                album = track.album,
                 durationMs = track.durationMs,
                 thumbnailUrl = upscaleThumbnailUrl(track.thumbnailUrl),
                 backend = StreamSource.NEWPIPE,
@@ -257,6 +259,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         id = track.sourceId,
                         title = track.title,
                         artist = track.artist,
+                        album = track.album,
                         durationMs = track.durationMs,
                         thumbnailUrl = track.thumbnailUrl,
                     )
@@ -749,6 +752,7 @@ private data class CachedPlaylistTrack(
     val id: String,
     val title: String,
     val artist: String? = null,
+    val album: String? = null,
     val durationMs: Long = 0L,
     val thumbnailUrl: String? = null,
 )
@@ -869,12 +873,14 @@ fun parseTracks(root: JsonElement): List<RemoteTrack> {
         } else {
             renderer["shortBylineText"]?.allRunTexts()?.firstOrNull { it.isMeaningfulMetadata() }
         }
+        val album = renderer.albumTitle()
         val durationText = renderer.findStrings("text").firstOrNull { DURATION.matches(it) }
         tracks += RemoteTrack(
             sourceId = videoId,
             sourceUrl = "https://music.youtube.com/watch?v=$videoId",
             title = title,
             artist = artist,
+            album = album,
             durationMs = durationText.toDurationMs(),
             thumbnailUrl = renderer.findThumbnail(),
             backend = StreamSource.NEWPIPE,
@@ -942,6 +948,17 @@ fun upscaleThumbnailUrl(url: String?): String? {
             url.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
         else -> url
     }
+}
+
+private fun JsonElement.albumTitle(): String? {
+    var album: String? = null
+    walkObjects { objectNode ->
+        val browseId = objectNode["navigationEndpoint"]?.findFirstString("browseId")
+        if (album == null && browseId?.startsWith("MPRE") == true) {
+            album = objectNode["text"]?.stringValue()?.trim()?.takeIf(String::isNotBlank)
+        }
+    }
+    return album
 }
 
 private fun JsonElement.allRunTexts(): List<String> =

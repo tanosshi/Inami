@@ -116,7 +116,6 @@ import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.playerLyricsFontScale
@@ -131,7 +130,6 @@ fun InamiShell(
     notificationAction: String? = null,
     onNotificationActionConsumed: () -> Unit = {},
     onAudioPermissionGranted: () -> Unit = {},
-    profileViewModel: ProfileViewModel = hiltViewModel(),
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -152,12 +150,13 @@ fun InamiShell(
     }
 
     val profileState = if (settings.scrobblingEnabled) {
+        val profileViewModel: ProfileViewModel = hiltViewModel()
         profileViewModel.profileUiState.collectAsStateWithLifecycle().value
     } else {
         ProfileUiState()
     }
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
-    val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
+    val activeDownloadCount by downloadsViewModel.activeDownloadCount.collectAsStateWithLifecycle()
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
@@ -166,27 +165,7 @@ fun InamiShell(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
-    var viewedDownloadIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val activeDownloads = remember(downloadsState.items) {
-        downloadsState.items.filter { it.state is DownloadState.Queued || it.state is DownloadState.Running }
-    }
-    val terminalDownloadIds = remember(downloadsState.items) {
-        downloadsState.items
-            .filter {
-                it.state is DownloadState.Completed ||
-                    it.state is DownloadState.Failed ||
-                    it.state is DownloadState.Cancelled
-            }
-            .map { it.id }
-    }
-    val hasUnseenDownloads = activeDownloads.isNotEmpty() ||
-        terminalDownloadIds.any { it !in viewedDownloadIds }
-
-    LaunchedEffect(showDownloads, terminalDownloadIds) {
-        if (showDownloads) {
-            viewedDownloadIds = ArrayList((viewedDownloadIds + terminalDownloadIds).distinct())
-        }
-    }
+    val hasUnseenDownloads = activeDownloadCount > 0
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
@@ -206,10 +185,11 @@ fun InamiShell(
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
-    val lastFmConnectViewModel: LastFmConnectViewModel = hiltViewModel()
+    val lastFmConnectViewModel: LastFmConnectViewModel? =
+        if (showLastFmConnect) hiltViewModel() else null
     val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
     val cancelAndCloseLastFm: () -> Unit = {
-        lastFmConnectViewModel.cancelConnection()
+        lastFmConnectViewModel?.cancelConnection()
         dismissLastFmConnect()
     }
 
@@ -790,13 +770,15 @@ fun InamiShell(
     }
 
     AnimatedScreen(visible = showLastFmConnect) {
-        BackHandler { cancelAndCloseLastFm() }
-        LastFmConnectScreen(
-            modifier = Modifier.fillMaxSize(),
-            onConnected = dismissLastFmConnect,
-            onCancelled = dismissLastFmConnect,
-            viewModel = lastFmConnectViewModel,
-        )
+        lastFmConnectViewModel?.let { viewModel ->
+            BackHandler { cancelAndCloseLastFm() }
+            LastFmConnectScreen(
+                modifier = Modifier.fillMaxSize(),
+                onConnected = dismissLastFmConnect,
+                onCancelled = dismissLastFmConnect,
+                viewModel = viewModel,
+            )
+        }
     }
 
     SoulseekPickerHost()

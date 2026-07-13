@@ -692,6 +692,9 @@ class SettingsViewModel @Inject constructor(
     fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>) =
         launchUpdate { settingsRepository.setAutomaticSleepTimerInactivityChecks(checks) }
 
+    fun setGaplessPlaybackEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setGaplessPlaybackEnabled(enabled) }
+
     fun setCrossfadeEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setCrossfadeEnabled(enabled) }
 

@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
+import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
@@ -18,10 +19,10 @@ import kotlin.math.min
 @Singleton
 class PlaybackTelemetry @Inject constructor(
     private val playerController: PlayerController,
-    private val playStatsRepository: PlayStatsRepository,
-    private val lastFmRepository: LastFmRepository,
+    private val playStatsRepository: Lazy<PlayStatsRepository>,
+    private val lastFmRepository: Lazy<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
-    private val telemetryRepository: TelemetryRepository,
+    private val telemetryRepository: Lazy<TelemetryRepository>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -72,7 +73,7 @@ class PlaybackTelemetry @Inject constructor(
         if (snapshot.isBuffering && bufferingSinceMs == 0L) {
             bufferingSinceMs = System.currentTimeMillis()
         } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
-            telemetryRepository.recordDuration("wait", "bufferMs", System.currentTimeMillis() - bufferingSinceMs)
+            telemetryRepository.get().recordDuration("wait", "bufferMs", System.currentTimeMillis() - bufferingSinceMs)
             bufferingSinceMs = 0L
         }
 
@@ -92,7 +93,7 @@ class PlaybackTelemetry @Inject constructor(
         if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying) {
             active.nowPlayingSent = true
             scope.launch(ioDispatcher) {
-                runCatching { lastFmRepository.updateNowPlaying(song.toScrobble(active.startedAtSec)) }
+                runCatching { lastFmRepository.get().updateNowPlaying(song.toScrobble(active.startedAtSec)) }
             }
         }
 
@@ -109,15 +110,15 @@ class PlaybackTelemetry @Inject constructor(
         track.recorded = true
 
         // Local telemetry: quick skips read as dislikes, full plays as likes.
-        telemetryRepository.recordDuration("listen", "totalMs", playedMs)
+        telemetryRepository.get().recordDuration("listen", "totalMs", playedMs)
         if (completed) {
-            telemetryRepository.record("fullPlay", "song:${track.song.id}")
+            telemetryRepository.get().record("fullPlay", "song:${track.song.id}")
         } else if (playedMs < SKIP_DISLIKE_MS) {
-            telemetryRepository.record("skip15", "song:${track.song.id}")
+            telemetryRepository.get().record("skip15", "song:${track.song.id}")
         }
 
         runCatching {
-            playStatsRepository.record(
+            playStatsRepository.get().record(
                 PlayEvent(
                     songId = track.song.id,
                     playedAtSec = track.startedAtSec,
@@ -127,7 +128,7 @@ class PlaybackTelemetry @Inject constructor(
             )
         }
         if (completed && lastFmEnabled) {
-            runCatching { lastFmRepository.scrobble(track.song.toScrobble(track.startedAtSec)) }
+            runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec)) }
         }
     }
 

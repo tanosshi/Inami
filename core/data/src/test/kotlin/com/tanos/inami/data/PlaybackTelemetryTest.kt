@@ -54,12 +54,12 @@ class PlaybackTelemetryTest {
         val lastFm = mockk<LastFmRepository>(relaxed = true)
         val telemetry = PlaybackTelemetry(
             playerController = player,
-            playStatsRepository = mockk(relaxed = true),
-            lastFmRepository = lastFm,
+            playStatsRepository = dagger.Lazy { mockk(relaxed = true) },
+            lastFmRepository = dagger.Lazy { lastFm },
             settingsRepository = mockk {
                 every { observeSettings() } returns settings
             },
-            telemetryRepository = mockk(relaxed = true),
+            telemetryRepository = dagger.Lazy { mockk(relaxed = true) },
             ioDispatcher = dispatcher,
         )
         return Fixture(telemetry, playerState, lastFm)

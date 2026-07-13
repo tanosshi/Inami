@@ -69,6 +69,7 @@ interface SettingsRepository {
     suspend fun setAutomaticSleepTimerSchedule(schedule: AutomaticSleepTimerSchedule)
     suspend fun setAutomaticSleepTimerBedtimeMinutes(minutes: Int)
     suspend fun setAutomaticSleepTimerInactivityChecks(checks: Set<AutomaticSleepTimerInactivityCheck>)
+    suspend fun setGaplessPlaybackEnabled(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
