@@ -280,6 +280,9 @@ internal class SettingsDataStore(
         fun setNewPipeResolveAmount(amount: Int) {
             prefs[Keys.NEWPIPE_RESOLVE_AMOUNT] = amount.coerceIn(1, 24)
         }
+        fun setYtDlpCustomArguments(arguments: String) {
+            prefs[Keys.YT_DLP_CUSTOM_ARGUMENTS] = arguments
+        }
         fun setShowExtraSearchInformation(enabled: Boolean) {
             prefs[Keys.SHOW_EXTRA_SEARCH_INFORMATION] = enabled
         }
@@ -423,6 +426,7 @@ internal class SettingsDataStore(
         val YOUTUBE_MUSIC_AUTO_DOWNLOAD_LIKED =
             booleanPreferencesKey("youtube_music_auto_download_liked")
         val NEWPIPE_RESOLVE_AMOUNT = androidx.datastore.preferences.core.intPreferencesKey("newpipe_resolve_amount")
+        val YT_DLP_CUSTOM_ARGUMENTS = stringPreferencesKey("yt_dlp_custom_arguments")
         val SHOW_EXTRA_SEARCH_INFORMATION = booleanPreferencesKey("show_extra_search_information")
         val DEEZER_ARTIST_SEARCH_ENABLED = booleanPreferencesKey("deezer_artist_search_enabled")
         val FIND_MISSING_ALBUM_SONGS = booleanPreferencesKey("find_missing_album_songs")
@@ -662,6 +666,8 @@ internal class SettingsDataStore(
                 ?: defaults.youtubeMusicAutoDownloadLiked,
             newPipeResolveAmount = (this[Keys.NEWPIPE_RESOLVE_AMOUNT]
                 ?: defaults.newPipeResolveAmount).coerceIn(1, 24),
+            ytDlpCustomArguments = this[Keys.YT_DLP_CUSTOM_ARGUMENTS]
+                ?: defaults.ytDlpCustomArguments,
             showExtraSearchInformation = this[Keys.SHOW_EXTRA_SEARCH_INFORMATION]
                 ?: defaults.showExtraSearchInformation,
             deezerArtistSearchEnabled = this[Keys.DEEZER_ARTIST_SEARCH_ENABLED]

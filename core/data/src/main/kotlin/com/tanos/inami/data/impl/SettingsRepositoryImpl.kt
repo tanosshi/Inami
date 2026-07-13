@@ -264,6 +264,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setYouTubeMusicAutoDownloadLiked(enabled) }
     override suspend fun setNewPipeResolveAmount(amount: Int) =
         store.edit { it.setNewPipeResolveAmount(amount) }
+    override suspend fun setYtDlpCustomArguments(arguments: String) =
+        store.edit { it.setYtDlpCustomArguments(arguments) }
     override suspend fun setShowExtraSearchInformation(enabled: Boolean) =
         store.edit { it.setShowExtraSearchInformation(enabled) }
     override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) =

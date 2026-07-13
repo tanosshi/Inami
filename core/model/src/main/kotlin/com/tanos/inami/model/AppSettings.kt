@@ -2,6 +2,8 @@ package com.tanos.inami.model
 
 import kotlinx.serialization.Serializable
 
+const val DEFAULT_YT_DLP_CUSTOM_ARGUMENTS = "--extractor-retries 3 --fragment-retries 3"
+
 @Serializable
 enum class NormalizationMode {
     OFF,
@@ -131,6 +133,7 @@ data class AppSettings(
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
     val newPipeResolveAmount: Int = 4,
+    val ytDlpCustomArguments: String = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS,
     val showExtraSearchInformation: Boolean = false,
     val deezerArtistSearchEnabled: Boolean = false,
     val findMissingAlbumSongs: Boolean = true,

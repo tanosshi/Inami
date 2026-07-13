@@ -162,6 +162,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -425,6 +426,7 @@ fun SettingsRoute(
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
             onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,
             onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
+            onYtDlpCustomArgumentsChange = viewModel::setYtDlpCustomArguments,
             onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
@@ -1268,6 +1270,7 @@ fun SettingsScreen(
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
     onEnsureYouTubeMusicResultsChange: (Boolean) -> Unit = {},
     onNewPipeResolveAmountChange: (Int) -> Unit = {},
+    onYtDlpCustomArgumentsChange: (String) -> Unit = {},
     onShowExtraSearchInformationChange: (Boolean) -> Unit = {},
     onDeezerArtistSearchEnabledChange: (Boolean) -> Unit = {},
     onFindMissingAlbumSongsChange: (Boolean) -> Unit = {},
@@ -2217,6 +2220,10 @@ fun SettingsScreen(
                 onCheckedChange = { wantOn ->
                     if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
                 },
+            )
+            YtDlpCustomArgumentsField(
+                value = settings.ytDlpCustomArguments,
+                onValueChange = onYtDlpCustomArgumentsChange,
             )
             if (settings.streamingEnabled) {
                 StreamingEngineRow(
@@ -3643,6 +3650,68 @@ private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> 
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun YtDlpCustomArgumentsField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    var showResetConfirmation by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.weight(1f),
+            label = { Text("Custom yt-dlp flags") },
+            supportingText = {
+                Text("Applied to streams and downloads. Linked YouTube Music cookies are used automatically for age-restricted tracks.")
+            },
+            minLines = 2,
+            maxLines = 4,
+        )
+        IconButton(
+            onClick = {
+                haptic.quickClick()
+                showResetConfirmation = true
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = "Reset yt-dlp flags",
+            )
+        }
+    }
+
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("Reset custom yt-dlp flags?") },
+            text = { Text("Are you sure you want to reset the custom yt-dlp flags to their defaults?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
+                        showResetConfirmation = false
+                    },
+                ) {
+                    Text("Reset")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmation = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 

@@ -17,6 +17,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.URI
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,12 +32,14 @@ import kotlinx.serialization.json.longOrNull
 class RealYtDlpEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val requestOptionsProvider: YtDlpRequestOptionsProvider,
 ) : YtDlpEngine {
 
     private val youtubeDlInitialized = AtomicBoolean(false)
     private val ffmpegInitialized = AtomicBoolean(false)
     private val youtubeDlInitLock = Any()
     private val ffmpegInitLock = Any()
+    private val youtubeCookieLock = Any()
 
     override val isInitialized: Boolean
         get() = youtubeDlInitialized.get() && ffmpegInitialized.get()
@@ -71,10 +74,12 @@ class RealYtDlpEngine @Inject constructor(
             val startedAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "yt-dlp getInfo starting for $sourceUrl")
             ensureYoutubeDl()?.let { return@withContext it }
+            val requestOptions = currentRequestOptions()
             val result = runCatchingEngine("getInfo") {
                 val request = YoutubeDLRequest(sourceUrl).apply {
                     addOption("-f", "bestaudio/best")
                     addOption("--no-playlist")
+                    applyRequestOptions(sourceUrl, requestOptions)
                 }
                 val info = YoutubeDL.getInstance().getInfo(request)
                 val formats = info.formats.orEmpty()
@@ -103,12 +108,14 @@ class RealYtDlpEngine @Inject constructor(
         cookieHeader: String?,
     ): YtDlpResult<List<YtDlpPlaylistEntry>> = withContext(ioDispatcher) {
         ensureYoutubeDl()?.let { return@withContext it }
+        val requestOptions = currentRequestOptions()
         runCatchingEngine("getFlatPlaylist") {
             val request = YoutubeDLRequest(sourceUrl).apply {
                 addOption("--flat-playlist")
                 addOption("--dump-single-json")
                 addOption("--ignore-errors")
                 if (!cookieHeader.isNullOrBlank()) addOption("--add-header", "Cookie:$cookieHeader")
+                applyRequestOptions(sourceUrl, requestOptions)
             }
             val output = YoutubeDL.getInstance().execute(request).out.orEmpty()
             val root = playlistJson.parseToJsonElement(output) as? JsonObject
@@ -139,6 +146,7 @@ class RealYtDlpEngine @Inject constructor(
         onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
     ): YtDlpResult<String> = withContext(ioDispatcher) {
         ensureInit()?.let { return@withContext it }
+        val requestOptions = currentRequestOptions()
         try {
             val processDir = File(outputDir, processId).apply { mkdirs() }
             val request = YoutubeDLRequest(sourceUrl).apply {
@@ -152,6 +160,7 @@ class RealYtDlpEngine @Inject constructor(
                 addOption("--no-playlist")
                 addOption("--print", "after_move:filepath")
                 addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
+                applyRequestOptions(sourceUrl, requestOptions)
             }
             val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
                 val normalizedProgress = if (progress > 1f) progress / 100f else progress
@@ -224,6 +233,39 @@ class RealYtDlpEngine @Inject constructor(
                 is YtDlpResult.Err -> result
             }
         }
+    }
+
+    private suspend fun currentRequestOptions(): YtDlpRequestOptions =
+        try {
+            requestOptionsProvider.get()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not load yt-dlp request options", t)
+            YtDlpRequestOptions()
+        }
+
+    private fun YoutubeDLRequest.applyRequestOptions(
+        sourceUrl: String,
+        options: YtDlpRequestOptions,
+    ) {
+        if (isYouTubeSource(sourceUrl)) {
+            options.youtubeCookieHeader
+                ?.takeIf(String::isNotBlank)
+                ?.let { addOption("--cookies", prepareYouTubeCookieFile(it).absolutePath) }
+        }
+        addCustomArguments(options.customArguments)
+    }
+
+    private fun prepareYouTubeCookieFile(cookieHeader: String): File = synchronized(youtubeCookieLock) {
+        val cookieFile = File(context.cacheDir, "yt-dlp/youtube-auth-cookies.txt")
+        cookieFile.parentFile?.mkdirs()
+        cookieFile.writeText(youtubeCookieHeaderToNetscape(cookieHeader))
+        cookieFile
+    }
+
+    private fun isYouTubeSource(sourceUrl: String): Boolean {
+        if (sourceUrl.startsWith("ytsearch", ignoreCase = true)) return true
+        val host = runCatching { URI(sourceUrl).host?.lowercase() }.getOrNull() ?: return false
+        return host == "youtu.be" || host == "youtube.com" || host.endsWith(".youtube.com")
     }
 
     private inline fun <T> runCatchingEngine(op: String, block: () -> T): YtDlpResult<T> =

@@ -43,7 +43,6 @@ _A music player that feels like home, which is entirely yours._
 | Sync colors based on album cover | ✅ **Done**  |
 | Wallpaper accent color           | ✅ **Done**  |
 | Better Headset support           | ✅ **Done**  |
-| Gapless playback                 | ✅ **Done**  |
 | Music notification               | ✅ **Done**  |
 | Sleep timer                      | ✅ **Done**  |
 | Lyrics screen, Load lyrics       | ✅ **Done**  |
@@ -67,7 +66,7 @@ _A music player that feels like home, which is entirely yours._
 | Custom logo and app name                                | 🟡 **High**      | 🔄 **Planned**  |
 | Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**  |
 | Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🔄 **Planned**  |
-| Gapless playback                                        | 🟡 **High**      | 🔄 **Planned**  |
+| Gapless playback                                        | 🟡 **High**      | ✅ **Done**     |
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
 | Music energy score of the day / Mainstream score        | 🟡 **High**      | 🔄 **Planned**  |
 | Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
@@ -76,7 +75,7 @@ _A music player that feels like home, which is entirely yours._
 | Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
 | Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
 | Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |
-| Integration with Last.fm                                | 🟢 **Low**       | 🔄 **Planned**  |
+| Integration with Last.fm                                | 🟢 **Low**       | 🟡 **Almost**   |
 | View local most played artist/track                     | 🟢 **Low**       | 🔄 **Planned**  |
 | Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**  |
 | Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**  |

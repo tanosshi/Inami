@@ -182,6 +182,7 @@ interface SettingsRepository {
     suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
     suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
     suspend fun setNewPipeResolveAmount(amount: Int) = Unit
+    suspend fun setYtDlpCustomArguments(arguments: String) = Unit
     suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
     suspend fun setDeezerArtistSearchEnabled(enabled: Boolean)
 
