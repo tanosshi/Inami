@@ -12,6 +12,8 @@ data class TagEditRequest(
     val newGenre: String? = null,
     val newYear: Int? = null,
     val newTrackNumber: Int? = null,
+    val newLyrics: String? = null,
+    val newArtworkPath: String? = null,
 )
 
 /** Outcome of a tag write-back; [NeedsSafGrant] tells the UI to re-request a writable SAF tree. */

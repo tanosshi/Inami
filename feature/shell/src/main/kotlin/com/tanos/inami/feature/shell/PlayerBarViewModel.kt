@@ -35,4 +35,6 @@ class PlayerBarViewModel @Inject constructor(
     fun skipNext() = playerController.skipToNext()
 
     fun skipPrevious() = playerController.skipToPrevious()
+
+    fun seekTo(positionMs: Long) = playerController.seekTo(positionMs.coerceAtLeast(0L))
 }

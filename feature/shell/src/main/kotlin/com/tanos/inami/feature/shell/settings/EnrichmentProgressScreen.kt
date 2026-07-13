@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -78,6 +82,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +90,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
+import com.tanos.inami.data.MetadataFileApplyPhase
+import com.tanos.inami.data.MetadataFileApplyState
 import com.tanos.inami.model.Song
 import coil3.compose.AsyncImage
 
@@ -96,6 +103,28 @@ fun EnrichmentProgressScreen(
     viewModel: EnrichmentProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val writeAccessPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.grantWriteAccess(uri.toString())
+        }
+    }
+    if (metadataFileApplyState.phase !is MetadataFileApplyPhase.Idle) {
+        FileApplyProgressScreen(
+            state = metadataFileApplyState,
+            onNavigateUp = {
+                viewModel.dismissCompletedFileApply()
+                onNavigateUp()
+            },
+            onGrantPermission = { writeAccessPicker.launch(null) },
+        )
+        return
+    }
     val isRunning = state.status is EnrichmentStatus.Processing || state.status is EnrichmentStatus.Waiting
     val songsById = (state.pending + state.done).associateBy { it.id }
     val retrySongs = state.retries.mapNotNull { (songId, fields) ->
@@ -248,6 +277,222 @@ fun EnrichmentProgressScreen(
                 viewModel.resetEntireQueue()
             },
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FileApplyProgressScreen(
+    state: MetadataFileApplyState,
+    onNavigateUp: () -> Unit,
+    onGrantPermission: () -> Unit,
+) {
+    val phase = state.phase
+    val currentSong = when (phase) {
+        is MetadataFileApplyPhase.Applying -> phase.currentSong
+        is MetadataFileApplyPhase.PermissionDenied -> phase.currentSong
+        is MetadataFileApplyPhase.Completed,
+        MetadataFileApplyPhase.Idle,
+        -> null
+    }
+    val completed = when (phase) {
+        is MetadataFileApplyPhase.Applying -> phase.completed
+        is MetadataFileApplyPhase.PermissionDenied -> phase.completed
+        is MetadataFileApplyPhase.Completed -> phase.total
+        MetadataFileApplyPhase.Idle -> 0
+    }
+    val total = when (phase) {
+        is MetadataFileApplyPhase.Applying -> phase.total
+        is MetadataFileApplyPhase.PermissionDenied -> phase.total
+        is MetadataFileApplyPhase.Completed -> phase.total
+        MetadataFileApplyPhase.Idle -> state.availableSongs.size
+    }
+    val processed = state.availableSongs.take(completed)
+    val pendingStart = (completed + if (currentSong != null) 1 else 0).coerceAtMost(state.availableSongs.size)
+    val pending = state.availableSongs.drop(pendingStart)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Applying metadata") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
+        ) {
+            if (currentSong != null) {
+                item {
+                    SectionHeader("Current local song")
+                    CurrentSongCard(
+                        song = currentSong,
+                        step = if (phase is MetadataFileApplyPhase.PermissionDenied) {
+                            "Waiting for write permission"
+                        } else {
+                            "Writing enriched tags to the file"
+                        },
+                        onSkip = null,
+                    )
+                }
+            }
+            item {
+                MetadataFileApplyHero(phase = phase, completed = completed, total = total)
+            }
+            if (pending.isNotEmpty()) {
+                item { SectionHeader("Up next · ${pending.size}") }
+                items(pending, key = { "apply-pending:${it.id}" }) { song ->
+                    SongRow(
+                        song = song,
+                        icon = Icons.Default.AutoAwesome,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        suffix = "Enriched",
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            if (processed.isNotEmpty()) {
+                item { SectionHeader("Processed · ${processed.size}") }
+                items(processed.reversed(), key = { "apply-done:${it.id}" }) { song ->
+                    SongRow(
+                        song = song,
+                        icon = Icons.Default.CheckCircle,
+                        tint = MaterialTheme.colorScheme.primary,
+                        suffix = "Processed",
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (phase is MetadataFileApplyPhase.PermissionDenied) {
+        ModalBottomSheet(onDismissRequest = {}) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    "Permission denied",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "Inami cannot overwrite this music file. Grant access to its folder and the apply queue will continue automatically.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                phase.suggestedTreeHint?.takeIf(String::isNotBlank)?.let { hint ->
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
+                    onClick = onGrantPermission,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Grant permission")
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetadataFileApplyHero(
+    phase: MetadataFileApplyPhase,
+    completed: Int,
+    total: Int,
+) {
+    val progress = if (total > 0) completed.toFloat() / total else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(500),
+        label = "file apply progress",
+    )
+    val applied = when (phase) {
+        is MetadataFileApplyPhase.Applying -> phase.applied
+        is MetadataFileApplyPhase.PermissionDenied -> phase.applied
+        is MetadataFileApplyPhase.Completed -> phase.applied
+        MetadataFileApplyPhase.Idle -> 0
+    }
+    val failed = when (phase) {
+        is MetadataFileApplyPhase.Applying -> phase.failed
+        is MetadataFileApplyPhase.PermissionDenied -> phase.failed
+        is MetadataFileApplyPhase.Completed -> phase.failed
+        MetadataFileApplyPhase.Idle -> 0
+    }
+    val (label, detail) = when (phase) {
+        is MetadataFileApplyPhase.Applying ->
+            "Applying to files" to "Keep Inami open while embedded metadata is written."
+        is MetadataFileApplyPhase.PermissionDenied ->
+            "Write access needed" to "The current song is paused until folder access is granted."
+        is MetadataFileApplyPhase.Completed ->
+            "Files updated" to "${phase.applied} written successfully${if (phase.failed > 0) ", ${phase.failed} failed" else ""}."
+        MetadataFileApplyPhase.Idle ->
+            "Ready" to "Enriched metadata is ready to write."
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Icon(
+                    if (phase is MetadataFileApplyPhase.Completed) {
+                        Icons.Default.CheckCircle
+                    } else {
+                        Icons.Default.AutoAwesome
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(42.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("$completed of $total processed", style = MaterialTheme.typography.labelLarge)
+                Text("$applied applied · $failed failed", style = MaterialTheme.typography.labelLarge)
+            }
+        }
     }
 }
 
@@ -500,7 +745,7 @@ private fun ProgressHero(
 }
 
 @Composable
-private fun CurrentSongCard(song: Song, step: String, onSkip: () -> Unit) {
+private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -587,10 +832,12 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: () -> Unit) {
                     }
                 }
             }
-            TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp)) {
-                Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(6.dp))
-                Text("Skip this song")
+            if (onSkip != null) {
+                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp)) {
+                    Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("Skip this song")
+                }
             }
         }
     }

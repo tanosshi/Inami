@@ -6,6 +6,7 @@ import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
+import org.jaudiotagger.tag.images.ArtworkFactory
 import java.io.File
 import javax.inject.Inject
 
@@ -25,6 +26,7 @@ internal data class TagEdit(
     val year: Int? = null,
     val trackNumber: Int? = null,
     val lyrics: String? = null,
+    val artworkPath: String? = null,
 )
 
 internal sealed interface TagWriteOutcome {
@@ -47,7 +49,6 @@ internal class JAudioTaggerTagWriter @Inject constructor(
             album?.takeIf(String::isNotBlank)?.let { tag.setField(FieldKey.ALBUM, it) }
             AudioFileIO.write(audioFile)
         }
-        // TODO: embed artwork from the Coil disk cache (MetadataRepository.cachedArtworkUri)
     }
 
     override fun writeTags(edit: TagEdit): TagWriteOutcome {
@@ -108,6 +109,13 @@ internal class JAudioTaggerTagWriter @Inject constructor(
         edit.year?.takeIf { it > 0 }?.let { tag.setField(FieldKey.YEAR, it.toString()) }
         edit.trackNumber?.takeIf { it > 0 }?.let { tag.setField(FieldKey.TRACK, it.toString()) }
         edit.lyrics?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.LYRICS, it) }
+        edit.artworkPath
+            ?.let(::File)
+            ?.takeIf(File::isFile)
+            ?.let { artworkFile ->
+                tag.deleteArtworkField()
+                tag.setField(ArtworkFactory.createArtworkFromFile(artworkFile))
+            }
     }
 
     private fun reindexPath(path: String) {

@@ -9,6 +9,7 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.ScanState
+import com.tanos.inami.data.MetadataFileApplyController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
@@ -82,6 +83,7 @@ class SettingsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val metadataRepository: MetadataRepository,
+    private val metadataFileApplyController: MetadataFileApplyController,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
@@ -99,6 +101,8 @@ class SettingsViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = AppSettings(),
             )
+
+    val metadataFileApplyState = metadataFileApplyController.state
 
     val scanState: StateFlow<ScanState> =
         libraryRepository.observeScanState()
@@ -883,6 +887,8 @@ class SettingsViewModel @Inject constructor(
         _showEnrichModal.value = false
         metadataRepository.triggerEnrichment()
     }
+
+    fun applyEnrichedMetadataToFiles() = metadataFileApplyController.start()
 
     fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
         launchUpdate { metadataRepository.startCategoryEnrichment(categories) }

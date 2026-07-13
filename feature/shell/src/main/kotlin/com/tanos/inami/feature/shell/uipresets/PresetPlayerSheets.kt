@@ -127,6 +127,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.MiniSongSwipePreview
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
+import com.tanos.inami.feature.shell.RichCommentText
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.LyricsUiState
@@ -657,6 +658,7 @@ fun YtmPlayerSheet(
         profileLetter = profileLetter,
         onToggleLike = viewModel::toggleLike,
         onSeekFraction = viewModel::seekToFraction,
+        onSeekTo = viewModel::seekTo,
         onToggleShuffle = viewModel::toggleShuffle,
         onSkipToPrevious = viewModel::skipToPrevious,
         onPlayPause = viewModel::playPause,
@@ -696,6 +698,7 @@ fun YtmPlayerSheetContent(
     profileLetter: String = "I",
     onToggleLike: () -> Unit,
     onSeekFraction: (Float) -> Unit,
+    onSeekTo: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onSkipToPrevious: () -> Unit,
     onPlayPause: () -> Unit,
@@ -1157,7 +1160,7 @@ fun YtmPlayerSheetContent(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(commentsState.comments) { comment ->
-                                YtmCommentRow(comment)
+                                YtmCommentRow(comment, onTimestampClick = onSeekTo)
                             }
                         }
                     }
@@ -1193,7 +1196,10 @@ private fun YtmExpandedLyrics(
 }
 
 @Composable
-private fun YtmCommentRow(comment: SongComment) {
+private fun YtmCommentRow(
+    comment: SongComment,
+    onTimestampClick: (Long) -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1239,10 +1245,14 @@ private fun YtmCommentRow(comment: SongComment) {
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Text(
+            RichCommentText(
                 text = comment.text,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                ),
+                color = Color.White,
+                onTimestampClick = onTimestampClick,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -1936,6 +1946,7 @@ private fun YtmPlayerSheetPreview() {
             onClose = {},
             onToggleLike = {},
             onSeekFraction = {},
+            onSeekTo = {},
             onToggleShuffle = {},
             onSkipToPrevious = {},
             onPlayPause = {},
@@ -2034,6 +2045,7 @@ private fun YtmCommentsSheetPreview() {
             onClose = {},
             onToggleLike = {},
             onSeekFraction = {},
+            onSeekTo = {},
             onToggleShuffle = {},
             onSkipToPrevious = {},
             onPlayPause = {},
