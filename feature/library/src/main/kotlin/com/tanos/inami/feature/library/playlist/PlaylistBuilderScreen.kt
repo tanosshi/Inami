@@ -936,7 +936,7 @@ private fun PlaylistHeader(
                                 contentDescription = null,
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(if (isInLibrary) "In Library" else "Add to Library", fontSize = 16.sp)
+                            Text(if (isInLibrary) "In Library" else "Add", fontSize = 16.sp)
                         }
                     }
                 }

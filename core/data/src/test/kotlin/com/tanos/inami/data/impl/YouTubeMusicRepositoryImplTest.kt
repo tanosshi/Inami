@@ -242,6 +242,31 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `parses playlist metadata from a public browse response`() {
+        val response = Json.parseToJsonElement(
+            """
+            {
+              "contents": {"musicResponsiveHeaderRenderer": {
+                "title": {"runs": [{"text": "probably jazz idk"}]},
+                "secondSubtitle": {"runs": [{"text": "6 tracks"}]}
+              }},
+              "microformat": {"microformatDataRenderer": {
+                "title": "probably jazz idk",
+                "thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/playlist.jpg"}]}
+              }}
+            }
+            """.trimIndent(),
+        )
+
+        val playlist = requireNotNull(parsePlaylistMetadata(response, "VLPL123"))
+
+        assertEquals("PL123", playlist.id)
+        assertEquals("probably jazz idk", playlist.title)
+        assertEquals(6, playlist.trackCount)
+        assertEquals("https://i.ytimg.com/playlist.jpg", playlist.thumbnailUrl)
+    }
+
+    @Test
     fun `playlist search uses the YouTube Music playlist filter`() {
         val body = buildPlaylistSearchBody("road trip")
 
