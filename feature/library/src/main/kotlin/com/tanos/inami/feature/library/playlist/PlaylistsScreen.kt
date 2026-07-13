@@ -337,7 +337,7 @@ fun YouTubeMusicPlaylistContent(
                                         contentDescription = null,
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isInLibrary) "In Library" else "Add to Library")
+                                    Text(if (isInLibrary) "In Library" else "Add")
                                 }
                             }
                         }

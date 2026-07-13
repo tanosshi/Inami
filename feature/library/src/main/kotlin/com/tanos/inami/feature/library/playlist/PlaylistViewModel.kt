@@ -124,13 +124,32 @@ class PlaylistViewModel @Inject constructor(
                 (youtubeMusicRepository.connection.value as? YouTubeMusicConnection.Connected)
                     ?.library?.playlists
                     ?.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") } == true
-            val localPlaylistId = playlistRepository.crossSyncLinks()
+            val existingLink = playlistRepository.crossSyncLinks()
                 .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
-                ?.localPlaylistId
+            if (!isAccountLibraryPlaylist && existingLink?.autoLinked == true) {
+                runCatching {
+                    playlistRepository.linkYouTubeMusicPlaylist(
+                        localPlaylistId = existingLink.localPlaylistId,
+                        remotePlaylistId = existingLink.remotePlaylistId,
+                        primary = existingLink.primary,
+                        missingTrackPolicy = existingLink.missingTrackPolicy,
+                        autoLinked = false,
+                    )
+                }
+            }
+            val localPlaylistId = existingLink?.localPlaylistId
             _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                 isAccountLibraryPlaylist = isAccountLibraryPlaylist,
                 libraryPlaylistId = localPlaylistId,
             )
+            youtubeMusicRepository.playlistMetadata(playlist.id)
+                .onSuccess { resolvedPlaylist ->
+                    if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
+                        _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                            playlist = resolvedPlaylist.copy(isLikedSongs = playlist.isLikedSongs),
+                        )
+                    }
+                }
             youtubeMusicRepository.playlistTracks(playlist.id)
                 .onSuccess { tracks ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -169,9 +188,14 @@ class PlaylistViewModel @Inject constructor(
                         remotePlaylistId = playlist.id,
                         primary = CrossSyncPrimary.YOUTUBE_MUSIC,
                         missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
-                        autoLinked = true,
+                        autoLinked = false,
                     )
-                    val syncedAtSec = Instant.now().epochSecond
+                }.onFailure {
+                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
+                    playlistRepository.deletePlaylist(localPlaylistId)
+                }.getOrThrow()
+                val syncedAtSec = Instant.now().epochSecond
+                runCatching {
                     playlistRepository.recordYouTubeMusicRemoteItems(
                         remotePlaylistId = playlist.id,
                         tracks = state.tracks,
@@ -179,10 +203,7 @@ class PlaylistViewModel @Inject constructor(
                         loadedAtSec = syncedAtSec,
                     )
                     playlistRepository.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)
-                }.onFailure {
-                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
-                    playlistRepository.deletePlaylist(localPlaylistId)
-                }.getOrThrow()
+                }
                 localPlaylistId
             }.onSuccess { localPlaylistId ->
                 if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {

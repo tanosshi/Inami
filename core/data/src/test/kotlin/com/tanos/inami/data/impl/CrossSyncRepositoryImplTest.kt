@@ -159,6 +159,10 @@ private class FakeYouTubeMusicRepository(
     override suspend fun refreshLibrary() = Result.success(library)
     override suspend fun warmPlaylistTracksCache() = Unit
     override suspend fun onStreamingEngineState(enabled: Boolean) = Unit
+    override suspend fun playlistMetadata(playlistId: String) = Result.success(
+        library.playlists.firstOrNull { it.id == playlistId }
+            ?: YouTubeMusicPlaylist(id = playlistId, title = "Playlist $playlistId"),
+    )
     override suspend fun playlistTracks(playlistId: String, preferCache: Boolean) = Result.success(
         listOf(
             RemoteTrack(

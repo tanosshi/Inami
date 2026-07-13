@@ -11,6 +11,7 @@ interface YouTubeMusicRepository {
     suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary>
     suspend fun refreshLibrary(): Result<YouTubeMusicLibrary>
     suspend fun playlistTracks(playlistId: String, preferCache: Boolean = true): Result<List<RemoteTrack>>
+    suspend fun playlistMetadata(playlistId: String): Result<YouTubeMusicPlaylist>
     suspend fun warmPlaylistTracksCache()
 
     /** Tracks how long the streaming engine has been off; purges cached playlists after 12h. */

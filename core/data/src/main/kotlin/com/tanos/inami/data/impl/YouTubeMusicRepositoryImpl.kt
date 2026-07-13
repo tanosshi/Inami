@@ -138,6 +138,18 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             }
     }
 
+    override suspend fun playlistMetadata(playlistId: String): Result<YouTubeMusicPlaylist> =
+        withContext(ioDispatcher) {
+            val cookies = savedCookies().orEmpty()
+            val id = playlistId.removePrefix("VL")
+            runCatching {
+                parsePlaylistMetadata(
+                    root = fetchBrowse(cookies, "VL$id", "innertube_playlist_metadata"),
+                    playlistId = id,
+                ) ?: error("Could not load this YouTube Music playlist's metadata.")
+            }
+        }
+
     override suspend fun playlistTracks(
         playlistId: String,
         preferCache: Boolean,
@@ -885,6 +897,32 @@ private fun extractBalancedObject(text: String, start: Int): String? {
         }
     }
     return null
+}
+
+fun parsePlaylistMetadata(root: JsonElement, playlistId: String): YouTubeMusicPlaylist? {
+    var microformat: JsonObject? = null
+    var header: JsonObject? = null
+    root.walkObjects { objectNode ->
+        if (microformat == null) {
+            microformat = objectNode["microformatDataRenderer"] as? JsonObject
+        }
+        if (header == null) {
+            header = objectNode["musicResponsiveHeaderRenderer"] as? JsonObject
+                ?: objectNode["musicDetailHeaderRenderer"] as? JsonObject
+        }
+    }
+    val title = (microformat?.get("title") as? JsonPrimitive)?.contentOrNull
+        ?: header?.get("title")?.allRunTexts()?.firstOrNull()
+    if (title.isNullOrBlank()) return null
+    val subtitle = header?.get("secondSubtitle")?.allRunTexts().orEmpty().joinToString(" ")
+    return YouTubeMusicPlaylist(
+        id = playlistId.removePrefix("VL"),
+        title = title,
+        trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
+            ?.replace(",", "")?.toIntOrNull(),
+        thumbnailUrl = microformat?.get("thumbnail")?.findThumbnail()
+            ?: header?.get("thumbnail")?.findThumbnail(),
+    )
 }
 
 fun parsePlaylists(root: JsonElement): List<YouTubeMusicPlaylist> {
