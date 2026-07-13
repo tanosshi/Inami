@@ -553,6 +553,9 @@ class SettingsViewModel @Inject constructor(
     fun setNewPipeResolveAmount(amount: Int) =
         launchUpdate { settingsRepository.setNewPipeResolveAmount(amount) }
 
+    fun setYtDlpCustomArguments(arguments: String) =
+        launchUpdate { settingsRepository.setYtDlpCustomArguments(arguments) }
+
     fun setShowExtraSearchInformation(enabled: Boolean) =
         launchUpdate { settingsRepository.setShowExtraSearchInformation(enabled) }
 
