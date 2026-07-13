@@ -6,6 +6,7 @@ import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.MetadataSourceAttempt
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.flow.Flow
 
@@ -30,6 +31,7 @@ interface MetadataRepository {
         batchCompleted: Int = 0,
         batchTotal: Int = 0,
         options: Set<MetadataEnricherOption> = MetadataEnricherOption.entries.toSet(),
+        customProviderCategories: Set<CustomProviderCategory>? = null,
         onProgress: (Song, String) -> Unit = { _, _ -> },
     ): Pair<MetadataResult, List<MetadataDiff>>
 
@@ -49,6 +51,8 @@ interface MetadataRepository {
     suspend fun fetchArtistComments(name: String): List<SongComment>
 
     fun triggerEnrichment()
+
+    suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>)
 
     fun observeCountNeedingEnrichment(): Flow<Int>
 

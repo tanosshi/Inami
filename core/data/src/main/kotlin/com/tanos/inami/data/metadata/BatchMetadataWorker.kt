@@ -25,6 +25,8 @@ import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.providerCategory
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -47,8 +49,13 @@ class BatchMetadataWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val manualRun = inputData.getBoolean(KEY_MANUAL_RUN, false)
         if (!manualRun && !settings.observeAutoEnrichEnabled().first()) return Result.success()
+        val categories = inputData.getStringArray(KEY_CATEGORIES)?.mapNotNullTo(mutableSetOf()) { name ->
+            runCatching { CustomProviderCategory.valueOf(name) }.getOrNull()
+        }
         val options = settings.observeOptions().first()
-        val hasCustomProviders = settings.observeCustomProviders().first().any { it.enabled }
+            .filterTo(mutableSetOf()) { categories == null || it.providerCategory in categories }
+        val hasCustomProviders = settings.observeCustomProviders().first()
+            .any { it.enabled && (categories == null || it.category in categories) }
         if (options.isEmpty() && !hasCustomProviders) {
             repository.updateEnrichmentStatus(EnrichmentStatus.Failed("Choose at least one metadata provider first"))
             return Result.success()
@@ -77,6 +84,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                             batchCompleted = completed,
                             batchTotal = total,
                             options = options,
+                            customProviderCategories = categories,
                         ) { song, step ->
                             notificationManager.notify(
                                 NOTIFICATION_ID,
@@ -273,14 +281,27 @@ class BatchMetadataWorker @AssistedInject constructor(
         private const val ALERT_NOTIFICATION_ID = 7_202
 
         private const val KEY_MANUAL_RUN = "manual_run"
+        private const val KEY_CATEGORIES = "categories"
 
-        fun enqueue(context: Context, manualRun: Boolean = false) {
+        fun enqueue(
+            context: Context,
+            manualRun: Boolean = false,
+            categories: Set<CustomProviderCategory>? = null,
+        ) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .build()
+            val inputData = if (categories == null) {
+                workDataOf(KEY_MANUAL_RUN to manualRun)
+            } else {
+                workDataOf(
+                    KEY_MANUAL_RUN to manualRun,
+                    KEY_CATEGORIES to categories.map { it.name }.toTypedArray(),
+                )
+            }
             val request = OneTimeWorkRequestBuilder<BatchMetadataWorker>()
-                .setInputData(workDataOf(KEY_MANUAL_RUN to manualRun))
+                .setInputData(inputData)
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()

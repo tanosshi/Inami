@@ -87,6 +87,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val diagnosticsPrefs = context.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
     private var currentEnrichJob: Job? = null
     private val skipRequested = AtomicBoolean(false)
+    private var activeEnrichmentCategories: Set<CustomProviderCategory>? = null
 
     init {
         restoreEnrichmentDiagnostics()
@@ -98,6 +99,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         batchCompleted: Int,
         batchTotal: Int,
         options: Set<MetadataEnricherOption>,
+        customProviderCategories: Set<CustomProviderCategory>?,
         onProgress: (Song, String) -> Unit,
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
         skipRequested.set(false)
@@ -114,6 +116,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
             )
             val customProviders = settingsRepository.observeSettings().first().customMetadataProviders
+                .filter { customProviderCategories == null || it.category in customProviderCategories }
             val reportProgress: (String) -> Unit = { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
                 if (song != null) {
@@ -292,9 +295,22 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
 
     override fun triggerEnrichment() {
+        activeEnrichmentCategories = null
         _enrichmentStatus.value = EnrichmentStatus.Waiting("Queued", System.currentTimeMillis())
         BatchMetadataWorker.enqueue(context, manualRun = true)
     }
+
+    override suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
+        withContext(ioDispatcher) {
+            if (categories.isEmpty()) return@withContext
+            androidx.work.WorkManager.getInstance(context)
+                .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
+            currentEnrichJob?.cancel()
+            activeEnrichmentCategories = categories
+            dao.markAllNeedsEnrichment()
+            _enrichmentStatus.value = EnrichmentStatus.Waiting("Preparing selected categories", System.currentTimeMillis())
+            BatchMetadataWorker.enqueue(context, manualRun = true, categories = categories)
+        }
 
     private suspend fun persistProviderComments(
         songId: Long,
@@ -367,13 +383,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun restartEnrichment() {
         androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
         _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
-        BatchMetadataWorker.enqueue(context, manualRun = true)
+        BatchMetadataWorker.enqueue(context, manualRun = true, categories = activeEnrichmentCategories)
     }
 
     override suspend fun resetEnrichmentQueue() = withContext(ioDispatcher) {
         androidx.work.WorkManager.getInstance(context)
             .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
         currentEnrichJob?.cancel()
+        activeEnrichmentCategories = null
         dao.markAllNeedsEnrichment()
         _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
         BatchMetadataWorker.enqueue(context, manualRun = true)

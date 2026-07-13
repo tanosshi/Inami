@@ -48,6 +48,7 @@ import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -879,6 +880,9 @@ class SettingsViewModel @Inject constructor(
         _showEnrichModal.value = false
         metadataRepository.triggerEnrichment()
     }
+
+    fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
+        launchUpdate { metadataRepository.startCategoryEnrichment(categories) }
 
     fun dismissEnrichModal() {
         _showEnrichModal.value = false
