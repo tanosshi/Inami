@@ -99,6 +99,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
@@ -752,6 +753,18 @@ fun InamiShell(
                         showSearch = false
                         haptic.screenTransition()
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                    onOpenPlaylist = { playlist ->
+                        showSearch = false
+                        haptic.screenTransition()
+                        backStack.add(
+                            OnlinePlaylistDetail(
+                                playlist.id,
+                                playlist.title,
+                                playlist.thumbnailUrl,
+                                playlist.trackCount,
+                            ),
+                        )
                     },
                     onOpenDownloads = {
                         showSearch = false

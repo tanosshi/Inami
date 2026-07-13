@@ -67,6 +67,7 @@ fun InamiNavDisplay(
     backStack: TopLevelBackStack,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onNavigateBack: () -> Unit = backStack::removeLast,
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
     onOpenSettings: () -> Unit = {},
@@ -75,7 +76,7 @@ fun InamiNavDisplay(
     val twoPane = supportsTwoPane()
     NavDisplay(
         backStack = backStack.entries,
-        onBack = { backStack.removeLast() },
+        onBack = { onNavigateBack() },
         modifier = modifier,
         transitionSpec = {
             (fadeIn(tween(90)) + scaleIn(
@@ -135,7 +136,7 @@ fun InamiNavDisplay(
                     playlistId = key.playlistId,
                     title = key.title,
                     thumbnailUrl = key.thumbnailUrl,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
                     onOpenOnlineSongProperties = { track ->
                         backStack.add(
@@ -160,14 +161,14 @@ fun InamiNavDisplay(
             entry<GenreDetail> { key ->
                 GenreDetailScreen(
                     key = key,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     contentPadding = contentPadding,
                 )
             }
             entry<SongProperties> { key ->
                 SongPropertiesScreen(
                     songId = key.songId,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenReplacement = { replacementId ->
                         backStack.removeLast()
                         backStack.add(SongProperties(replacementId))
@@ -182,7 +183,7 @@ fun InamiNavDisplay(
                     onlineArtworkUrl = key.artworkUrl,
                     onlineSourceUrl = key.sourceUrl,
                     onlineDurationMs = key.durationMs,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
             entry<Favourites> { FavouritesScreen(contentPadding = contentPadding) }
@@ -198,7 +199,7 @@ fun InamiNavDisplay(
                 AlbumDetailScreen(
                     key = key,
                     contentPadding = contentPadding,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                 )
@@ -215,7 +216,7 @@ fun InamiNavDisplay(
                 ArtistDetailScreen(
                     key = key,
                     contentPadding = contentPadding,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenOnlineSongs = backStack::add,
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
@@ -225,14 +226,14 @@ fun InamiNavDisplay(
                 ArtistOnlineSongsScreen(
                     key = key,
                     contentPadding = contentPadding,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
 
             entry<PlaylistDetail> { key ->
                 PlaylistDetailScreen(
                     key = key,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
@@ -251,19 +252,19 @@ fun InamiNavDisplay(
                 )
             }
             entry<TagEditor> { key ->
-                TagEditorScreen(key, onNavigateUp = { backStack.removeLast() })
+                TagEditorScreen(key, onNavigateUp = { onNavigateBack() })
             }
             entry<SmartPlaylistEditor> { key ->
-                SmartPlaylistEditorScreen(key, onNavigateUp = { backStack.removeLast() })
+                SmartPlaylistEditorScreen(key, onNavigateUp = { onNavigateBack() })
             }
             entry<MostPlayed> {
                 MostPlayedScreen(
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenArtist = onOpenArtist,
                 )
             }
             entry<FolderPicker> {
-                FolderPickerScreen(onNavigateUp = { backStack.removeLast() })
+                FolderPickerScreen(onNavigateUp = { onNavigateBack() })
             }
 
             entry<Settings> {
@@ -284,16 +285,16 @@ fun InamiNavDisplay(
                 )
             }
             entry<RecyclingBin> {
-                RecyclingBinScreen(onNavigateUp = { backStack.removeLast() })
+                RecyclingBinScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<TrueSongs> {
-                TrueSongsScreen(onNavigateUp = { backStack.removeLast() })
+                TrueSongsScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<CrossSyncing> {
-                CrossSyncingScreen(onNavigateUp = { backStack.removeLast() })
+                CrossSyncingScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<PlayerPresets> {
-                PlayerPresetRoute(onApplied = { backStack.removeLast() })
+                PlayerPresetRoute(onApplied = { onNavigateBack() })
             }
             entry<PlayerLook> {
                 PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })
@@ -305,31 +306,41 @@ fun InamiNavDisplay(
                 ProgressBarStyleRoute()
             }
             entry<Downloads> {
-                DownloadsScreen(onNavigateUp = { backStack.removeLast() })
+                DownloadsScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<MetadataInspector> {
-                MetadataInspectorScreen(onNavigateUp = { backStack.removeLast() })
+                MetadataInspectorScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<MetadataEnricherSettings> {
-                MetadataEnricherSettingsRoute(onNavigateUp = { backStack.removeLast() })
+                MetadataEnricherSettingsRoute(onNavigateUp = { onNavigateBack() })
             }
             entry<EnrichmentProgress> {
                 EnrichmentProgressScreen(
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
                 )
             }
             entry<ResolveProgress> {
-                ResolveProgressScreen(onNavigateUp = { backStack.removeLast() })
+                ResolveProgressScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<TranslationProgress> {
-                TranslationProgressScreen(onNavigateUp = { backStack.removeLast() })
+                TranslationProgressScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<Search> {
                 StreamingScreen(
                     modifier = Modifier.fillMaxSize(),
                     onOpenArtist = { artist ->
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                    onOpenPlaylist = { playlist ->
+                        backStack.add(
+                            OnlinePlaylistDetail(
+                                playlist.id,
+                                playlist.title,
+                                playlist.thumbnailUrl,
+                                playlist.trackCount,
+                            ),
+                        )
                     },
                 )
             }
@@ -338,7 +349,7 @@ fun InamiNavDisplay(
             entry<Lyrics> {
                 LyricsRoute(
                     modifier = Modifier.fillMaxSize(),
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
             entry<Streaming> {
@@ -347,13 +358,23 @@ fun InamiNavDisplay(
                     onOpenArtist = { artist ->
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
                     },
+                    onOpenPlaylist = { playlist ->
+                        backStack.add(
+                            OnlinePlaylistDetail(
+                                playlist.id,
+                                playlist.title,
+                                playlist.thumbnailUrl,
+                                playlist.trackCount,
+                            ),
+                        )
+                    },
                 )
             }
             entry<ProfileFull> {
                 ProfileScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = contentPadding,
-                    onNavigateUp = { backStack.removeLast() },
+                    onNavigateUp = { onNavigateBack() },
                     onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
                     onConnectLastFm = onConnectLastFm,
                     onArtistClick = { artistName ->

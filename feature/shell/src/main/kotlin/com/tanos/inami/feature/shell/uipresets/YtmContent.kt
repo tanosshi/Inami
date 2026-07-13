@@ -662,6 +662,7 @@ fun YtmLibraryContent(
             onPlay = playlistViewModel::playYouTubeMusicTrack,
             onPlayAll = playlistViewModel::playYouTubeMusicAll,
             onShuffle = playlistViewModel::playYouTubeMusicShuffled,
+            onToggleLibrary = playlistViewModel::toggleYouTubeMusicPlaylistLibrary,
             onRetry = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
             modifier = Modifier.fillMaxSize(),
         )

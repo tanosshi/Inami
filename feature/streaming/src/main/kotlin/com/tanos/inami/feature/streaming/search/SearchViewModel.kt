@@ -12,6 +12,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -19,6 +20,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,20 +28,26 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -51,9 +59,12 @@ class SearchViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekController: SoulseekDownloadController,
     private val telemetryRepository: TelemetryRepository,
+    private val youtubeMusicRepository: YouTubeMusicRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
+    private val _playlistNavigation = MutableSharedFlow<YouTubeMusicPlaylist>(extraBufferCapacity = 1)
+    val playlistNavigation = _playlistNavigation.asSharedFlow()
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
@@ -67,6 +78,7 @@ class SearchViewModel @Inject constructor(
         .map { settings ->
             SearchProviders(
                 tracksEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled,
+                youtubeMusicEnabled = settings.streamingEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
                 searchByLyricsEnabled = settings.searchByLyricsEnabled,
@@ -129,7 +141,18 @@ class SearchViewModel @Inject constructor(
                             )
                         }
                     }
-                combine(trackResults, artistResults, ::toPhase)
+                val playlistResults: Flow<InamiResult<List<YouTubeMusicPlaylist>>> =
+                    if (providers.youtubeMusicEnabled) {
+                        flow {
+                            emit(InamiResult.Loading)
+                            val playlists = youtubeMusicRepository.searchPlaylists(remoteQuery, PLAYLIST_RESULT_LIMIT)
+                                .getOrDefault(emptyList())
+                            emit(InamiResult.Success(playlists))
+                        }
+                    } else {
+                        flowOf(InamiResult.Success(emptyList()))
+                    }
+                combine(trackResults, artistResults, playlistResults, ::toPhase)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
@@ -323,7 +346,16 @@ class SearchViewModel @Inject constructor(
     }
 
     fun onQueryChange(value: String) {
-        query.value = value
+        val playlistId = value.takeIf { uiState.value.youtubeMusicFilterEnabled }
+            ?.let(::youtubeMusicPlaylistId)
+        if (playlistId == null) {
+            query.value = value
+        } else {
+            query.value = ""
+            _playlistNavigation.tryEmit(
+                YouTubeMusicPlaylist(id = playlistId, title = "YouTube Music playlist"),
+            )
+        }
     }
 
     fun clearQuery() {
@@ -453,19 +485,26 @@ class SearchViewModel @Inject constructor(
     private fun toPhase(
         trackResult: InamiResult<List<RemoteTrack>>,
         artistResult: InamiResult<List<RemoteArtist>>,
+        playlistResult: InamiResult<List<YouTubeMusicPlaylist>>,
     ): SearchPhase {
-        if (trackResult is InamiResult.Loading || artistResult is InamiResult.Loading) {
+        if (
+            trackResult is InamiResult.Loading ||
+            artistResult is InamiResult.Loading ||
+            playlistResult is InamiResult.Loading
+        ) {
             return SearchPhase.Loading
         }
 
         val tracks = (trackResult as? InamiResult.Success<List<RemoteTrack>>)?.data.orEmpty()
         val artists = (artistResult as? InamiResult.Success<List<RemoteArtist>>)?.data.orEmpty()
-        if (tracks.isNotEmpty() || artists.isNotEmpty()) {
-            return SearchPhase.Results(tracks = tracks, artists = artists)
+        val playlists = (playlistResult as? InamiResult.Success<List<YouTubeMusicPlaylist>>)?.data.orEmpty()
+        if (tracks.isNotEmpty() || artists.isNotEmpty() || playlists.isNotEmpty()) {
+            return SearchPhase.Results(tracks = tracks, artists = artists, playlists = playlists)
         }
 
         val error = (trackResult as? InamiResult.Error)?.throwable
             ?: (artistResult as? InamiResult.Error)?.throwable
+            ?: (playlistResult as? InamiResult.Error)?.throwable
         return error?.let { SearchPhase.Error(it.shortReason()) } ?: SearchPhase.Empty
     }
 
@@ -483,6 +522,7 @@ class SearchViewModel @Inject constructor(
         const val IDLE_LIBRARY_RESULTS = 12
         const val ARTIST_RESULT_LIMIT = 3
         const val TRACK_RESULT_LIMIT = 12
+        const val PLAYLIST_RESULT_LIMIT = 8
         const val MAX_PRERESOLVE_COUNT = 24
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 45_000L
@@ -490,6 +530,7 @@ class SearchViewModel @Inject constructor(
 
     private data class SearchProviders(
         val tracksEnabled: Boolean,
+        val youtubeMusicEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
         val searchByLyricsEnabled: Boolean,
@@ -507,6 +548,27 @@ class SearchViewModel @Inject constructor(
 }
 
 /** Remote results only carry title/artist tags — album/genre/year fall back to that text. */
+internal fun youtubeMusicPlaylistId(input: String): String? {
+    val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase() ?: return null
+    if (host !in YOUTUBE_PLAYLIST_HOSTS || uri.path?.trimEnd('/') !in YOUTUBE_PLAYLIST_PATHS) return null
+    val playlistId = uri.rawQuery.orEmpty()
+        .split('&')
+        .firstOrNull { it.substringBefore('=') == "list" }
+        ?.substringAfter('=', "")
+        ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
+    return playlistId?.takeIf { YOUTUBE_PLAYLIST_ID.matches(it) }
+}
+
+private val YOUTUBE_PLAYLIST_HOSTS = setOf(
+    "music.youtube.com",
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+)
+private val YOUTUBE_PLAYLIST_PATHS = setOf("/playlist", "/watch")
+private val YOUTUBE_PLAYLIST_ID = Regex("[A-Za-z0-9_-]{10,}")
+
 internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
     filters.all { (field, value) ->
         when (field) {

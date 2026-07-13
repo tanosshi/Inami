@@ -8,6 +8,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
@@ -149,7 +150,16 @@ class StreamingViewModelsTest {
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true)
         every { soulseek.status } returns MutableStateFlow(null)
         val telemetry = mockk<TelemetryRepository>(relaxed = true)
-        val viewModel = SearchViewModel(streaming, music, player, settingsRepository, soulseek, telemetry)
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true)
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            telemetry,
+            youtubeMusic,
+        )
         viewModel.uiState.launchIn(backgroundScope)
 
         viewModel.acceptDisclaimer()

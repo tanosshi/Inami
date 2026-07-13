@@ -62,6 +62,7 @@ import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.YouTubeMusicPlaylist
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +71,7 @@ fun SearchScreen(
     onOpenDownloads: () -> Unit = {},
     showBackendBadge: Boolean = false,
     onOpenArtist: (RemoteArtist) -> Unit = {},
+    onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -97,6 +99,10 @@ fun SearchScreen(
                 folderUri = uri.toString(),
             )
         }
+    }
+
+    LaunchedEffect(searchViewModel, onOpenPlaylist) {
+        searchViewModel.playlistNavigation.collect(onOpenPlaylist)
     }
 
     LaunchedEffect(state.message) {
@@ -162,6 +168,7 @@ fun SearchScreen(
                 }
             },
             onOpenArtist = onOpenArtist,
+            onOpenPlaylist = onOpenPlaylist,
             showBackendBadge = showBackendBadge,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
@@ -187,6 +194,7 @@ private fun SearchScaffoldContent(
     onEnqueue: (RemoteTrack) -> Unit,
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
+    onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     showBackendBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -268,6 +276,7 @@ private fun SearchScaffoldContent(
                     onEnqueue = onEnqueue,
                     onDownload = onDownload,
                     onOpenArtist = onOpenArtist,
+                    onOpenPlaylist = onOpenPlaylist,
                     modifier = Modifier.fillMaxSize(),
                     showBackendBadge = showBackendBadge,
                     filter = filter,

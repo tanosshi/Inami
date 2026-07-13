@@ -95,8 +95,11 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
     }
 
-    fun refreshYouTubeMusic() {
-        viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+    fun refreshYouTubeMusic(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            youtubeMusicRepository.refreshLibrary()
+            onComplete()
+        }
     }
 
     val resolveLogs: StateFlow<List<ResolveLogEntry>> get() = resolveController.logs
@@ -117,6 +120,17 @@ class PlaylistViewModel @Inject constructor(
         cancelPrefetches()
         _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(playlist = playlist, loading = true)
         viewModelScope.launch {
+            val isAccountLibraryPlaylist =
+                (youtubeMusicRepository.connection.value as? YouTubeMusicConnection.Connected)
+                    ?.library?.playlists
+                    ?.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") } == true
+            val localPlaylistId = playlistRepository.crossSyncLinks()
+                .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
+                ?.localPlaylistId
+            _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                isAccountLibraryPlaylist = isAccountLibraryPlaylist,
+                libraryPlaylistId = localPlaylistId,
+            )
             youtubeMusicRepository.playlistTracks(playlist.id)
                 .onSuccess { tracks ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -132,6 +146,59 @@ class PlaylistViewModel @Inject constructor(
                         error = error.message ?: "Could not load this YouTube Music playlist.",
                     )
                 }
+        }
+    }
+
+    fun toggleYouTubeMusicPlaylistLibrary() {
+        val state = _youtubeMusicDetail.value
+        val playlist = state.playlist ?: return
+        if (state.isAccountLibraryPlaylist || state.libraryUpdating) return
+        _youtubeMusicDetail.value = state.copy(libraryUpdating = true, error = null)
+        viewModelScope.launch {
+            runCatching {
+                state.libraryPlaylistId?.let { localPlaylistId ->
+                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
+                    playlistRepository.deletePlaylist(localPlaylistId)
+                    return@runCatching null
+                }
+
+                val localPlaylistId = playlistRepository.createPlaylist(playlist.title)
+                runCatching {
+                    playlistRepository.linkYouTubeMusicPlaylist(
+                        localPlaylistId = localPlaylistId,
+                        remotePlaylistId = playlist.id,
+                        primary = CrossSyncPrimary.YOUTUBE_MUSIC,
+                        missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                        autoLinked = true,
+                    )
+                    val syncedAtSec = Instant.now().epochSecond
+                    playlistRepository.recordYouTubeMusicRemoteItems(
+                        remotePlaylistId = playlist.id,
+                        tracks = state.tracks,
+                        firstLoad = true,
+                        loadedAtSec = syncedAtSec,
+                    )
+                    playlistRepository.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)
+                }.onFailure {
+                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
+                    playlistRepository.deletePlaylist(localPlaylistId)
+                }.getOrThrow()
+                localPlaylistId
+            }.onSuccess { localPlaylistId ->
+                if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        libraryPlaylistId = localPlaylistId,
+                        libraryUpdating = false,
+                    )
+                }
+            }.onFailure { error ->
+                if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
+                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
+                        libraryUpdating = false,
+                        error = error.message ?: "Could not update this playlist in your library.",
+                    )
+                }
+            }
         }
     }
 
@@ -724,8 +791,13 @@ data class YouTubeMusicPlaylistDetailState(
     val resolved: Map<String, MediaItemSpec> = emptyMap(),
     val resolvingIds: Set<String> = emptySet(),
     val loading: Boolean = false,
+    val isAccountLibraryPlaylist: Boolean = false,
+    val libraryPlaylistId: Long? = null,
+    val libraryUpdating: Boolean = false,
     val error: String? = null,
-)
+) {
+    val isInLibrary: Boolean get() = isAccountLibraryPlaylist || libraryPlaylistId != null
+}
 
 sealed interface PlaylistImportState {
     data object Idle : PlaylistImportState

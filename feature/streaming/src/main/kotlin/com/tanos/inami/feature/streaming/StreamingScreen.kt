@@ -15,12 +15,14 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.search.SearchScreen
 import com.tanos.inami.model.RemoteArtist
+import com.tanos.inami.model.YouTubeMusicPlaylist
 
 @Composable
 fun StreamingScreen(
     modifier: Modifier = Modifier,
     showBackendBadge: Boolean = false,
     onOpenArtist: (RemoteArtist) -> Unit = {},
+    onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenDownloads: (() -> Unit)? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(StreamingTab.SEARCH) }
@@ -37,6 +39,7 @@ fun StreamingScreen(
                     onOpenDownloads = onOpenDownloads ?: { screen = StreamingTab.DOWNLOADS },
                     showBackendBadge = showBackendBadge,
                     onOpenArtist = onOpenArtist,
+                    onOpenPlaylist = onOpenPlaylist,
                 )
 
             StreamingTab.DOWNLOADS ->

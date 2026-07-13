@@ -3,6 +3,7 @@ package com.tanos.inami.feature.streaming.search
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.YouTubeMusicPlaylist
 
 data class SearchUiState(
     val query: String = "",
@@ -31,6 +32,7 @@ sealed interface SearchPhase {
     data class Results(
         val tracks: List<RemoteTrack>,
         val artists: List<RemoteArtist> = emptyList(),
+        val playlists: List<YouTubeMusicPlaylist> = emptyList(),
     ) : SearchPhase
 
     data class Error(val reason: String) : SearchPhase
