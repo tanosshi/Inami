@@ -69,6 +69,7 @@ internal fun TranslationSettingsSection(
     onOrderChange: (List<TranslationProvider>) -> Unit,
     onTargetLanguageChange: (String) -> Unit,
     onAutoTranslateChange: (Boolean) -> Unit,
+    onAutoTranslateCommentsChange: (Boolean) -> Unit,
     onAutoSaveChange: (Boolean) -> Unit,
     onSaveAll: () -> Unit,
     onShowIconChange: (Boolean) -> Unit,
@@ -205,6 +206,13 @@ internal fun TranslationSettingsSection(
             checked = settings.autoTranslateLyrics,
             onCheckedChange = onAutoTranslateChange,
             enabled = effective.isNotEmpty(),
+        )
+        SwitchRow(
+            title = "Automatically translate comments",
+            subtitle = "Translate comments written in another language as soon as they load.",
+            checked = settings.autoTranslateComments,
+            onCheckedChange = onAutoTranslateCommentsChange,
+            enabled = effective.any { it != TranslationProvider.MUSIXMATCH },
         )
         SwitchRow(
             title = "Auto save translations",

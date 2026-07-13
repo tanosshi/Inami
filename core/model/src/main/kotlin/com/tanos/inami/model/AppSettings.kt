@@ -73,6 +73,7 @@ data class AppSettings(
     /** ISO-639-1 target language; empty = follow the device language. */
     val translationTargetLanguage: String = "",
     val autoTranslateLyrics: Boolean = false,
+    val autoTranslateComments: Boolean = false,
     val autoSaveTranslations: Boolean = false,
     val showTranslateIconOnLyrics: Boolean = true,
     val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,

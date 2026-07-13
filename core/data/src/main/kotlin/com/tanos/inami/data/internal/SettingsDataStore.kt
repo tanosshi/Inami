@@ -191,6 +191,7 @@ internal class SettingsDataStore(
         }
         fun setTranslationTargetLanguage(code: String) { prefs[Keys.TRANSLATION_TARGET_LANGUAGE] = code }
         fun setAutoTranslateLyrics(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_LYRICS] = enabled }
+        fun setAutoTranslateComments(enabled: Boolean) { prefs[Keys.AUTO_TRANSLATE_COMMENTS] = enabled }
         fun setAutoSaveTranslations(enabled: Boolean) { prefs[Keys.AUTO_SAVE_TRANSLATIONS] = enabled }
         fun setHideDuplicatesEnabled(enabled: Boolean) { prefs[Keys.HIDE_DUPLICATES] = enabled }
         fun setTelemetryEnabled(enabled: Boolean) { prefs[Keys.TELEMETRY_ENABLED] = enabled }
@@ -365,6 +366,7 @@ internal class SettingsDataStore(
         val TRANSLATION_PROVIDER_ORDER = stringPreferencesKey("translation_provider_order")
         val TRANSLATION_TARGET_LANGUAGE = stringPreferencesKey("translation_target_language")
         val AUTO_TRANSLATE_LYRICS = booleanPreferencesKey("auto_translate_lyrics")
+        val AUTO_TRANSLATE_COMMENTS = booleanPreferencesKey("auto_translate_comments")
         val AUTO_SAVE_TRANSLATIONS = booleanPreferencesKey("auto_save_translations")
         val HIDE_DUPLICATES = booleanPreferencesKey("hide_duplicates")
         val TELEMETRY_ENABLED = booleanPreferencesKey("telemetry_enabled")
@@ -564,6 +566,7 @@ internal class SettingsDataStore(
             translationTargetLanguage = this[Keys.TRANSLATION_TARGET_LANGUAGE]
                 ?: defaults.translationTargetLanguage,
             autoTranslateLyrics = this[Keys.AUTO_TRANSLATE_LYRICS] ?: defaults.autoTranslateLyrics,
+            autoTranslateComments = this[Keys.AUTO_TRANSLATE_COMMENTS] ?: defaults.autoTranslateComments,
             autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
             telemetryEnabled = this[Keys.TELEMETRY_ENABLED] ?: defaults.telemetryEnabled,
