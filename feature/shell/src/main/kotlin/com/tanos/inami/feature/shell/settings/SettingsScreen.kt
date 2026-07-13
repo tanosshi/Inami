@@ -131,6 +131,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.KeyboardType
@@ -222,6 +223,7 @@ fun SettingsRoute(
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
     val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
+    val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
     val backupUiState by viewModel.backupUiState.collectAsStateWithLifecycle()
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
@@ -310,6 +312,7 @@ fun SettingsRoute(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
 
+    var showApplyFilesSheet by rememberSaveable { mutableStateOf(false) }
     var showSpecificEnrichmentSheet by remember { mutableStateOf(false) }
     var selectedEnrichmentCategories by remember { mutableStateOf(emptySet<CustomProviderCategory>()) }
     val enabledEnricherGroups = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
@@ -410,6 +413,7 @@ fun SettingsRoute(
                 haptic.screenTransition()
                 onOpenEnrichmentProgress()
             },
+            onApplyEnrichedFiles = { showApplyFilesSheet = true },
             onOpenSpecificEnrichment = {
                 haptic.quickClick()
                 selectedEnrichmentCategories = emptySet()
@@ -511,6 +515,61 @@ fun SettingsRoute(
                 }
             },
         )
+    }
+
+    if (showApplyFilesSheet) {
+        ModalBottomSheet(onDismissRequest = { showApplyFilesSheet = false }) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (metadataFileApplyState.availableSongs.isEmpty()) {
+                    Text(
+                        "There is no enriched metadata available",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Run metadata enrichment first. Only songs with completed enrichment can be written back to local files.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            haptic.screenTransition()
+                            showApplyFilesSheet = false
+                            onOpenEnrichmentProgress()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Run metadata enrichment")
+                    }
+                } else {
+                    Text(
+                        "Apply enrichment to files?",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "This will overwrite the embedded metadata in ${metadataFileApplyState.availableSongs.size} local music files. This cannot be undone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            haptic.quickClick()
+                            showApplyFilesSheet = false
+                            viewModel.applyEnrichedMetadataToFiles()
+                            onOpenEnrichmentProgress()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Yes, I understand")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 
     if (showOverlayPermissionDialog) {
@@ -1200,6 +1259,7 @@ fun SettingsScreen(
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
+    onApplyEnrichedFiles: () -> Unit = {},
     onOpenSpecificEnrichment: () -> Unit = {},
     onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
@@ -1941,6 +2001,28 @@ fun SettingsScreen(
                         settings.customMetadataProviders.any { it.enabled },
                 ) {
                     Text("View")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Apply to files", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Write enriched artwork, lyrics, and tags into local music files.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onApplyEnrichedFiles()
+                    },
+                ) {
+                    Text("Apply")
                 }
             }
         }

@@ -35,6 +35,8 @@ internal class TagEditRepositoryImpl @Inject constructor(
                 genre = request.newGenre,
                 year = request.newYear,
                 trackNumber = request.newTrackNumber,
+                lyrics = request.newLyrics,
+                artworkPath = request.newArtworkPath,
             ),
         )
 

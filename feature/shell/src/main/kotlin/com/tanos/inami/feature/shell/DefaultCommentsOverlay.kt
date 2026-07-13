@@ -129,7 +129,11 @@ internal fun DefaultCommentsOverlay(
                         items = commentsState.comments,
                         key = { "${it.user}|${it.date}|${it.text}" },
                     ) { comment ->
-                        MaterialCommentCard(comment = comment, compact = isAmoled)
+                        MaterialCommentCard(
+                            comment = comment,
+                            compact = isAmoled,
+                            onTimestampClick = playerViewModel::seekTo,
+                        )
                     }
                 }
             }
@@ -180,6 +184,7 @@ private fun CommentMessage(
 private fun MaterialCommentCard(
     comment: SongComment,
     compact: Boolean,
+    onTimestampClick: (Long) -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -238,13 +243,15 @@ private fun MaterialCommentCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
+                RichCommentText(
                     text = comment.text,
                     style = if (compact) {
                         MaterialTheme.typography.bodyMedium
                     } else {
                         MaterialTheme.typography.bodyLarge
                     },
+                    color = MaterialTheme.colorScheme.onSurface,
+                    onTimestampClick = onTimestampClick,
                     modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
                 )
             }

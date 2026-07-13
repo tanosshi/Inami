@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MetadataFileApplyController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
@@ -35,9 +36,12 @@ data class EnrichmentProgressUiState(
 class EnrichmentProgressViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val metadataRepository: MetadataRepository,
+    private val metadataFileApplyController: MetadataFileApplyController,
     settingsRepository: SettingsRepository,
-    libraryRepository: LibraryRepository,
+    private val libraryRepository: LibraryRepository,
 ) : ViewModel() {
+
+    val metadataFileApplyState = metadataFileApplyController.state
 
     val scanState: StateFlow<ScanState> = libraryRepository.observeScanState()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState.Idle)
@@ -71,6 +75,15 @@ class EnrichmentProgressViewModel @Inject constructor(
         enrichment.copy(logs = diagnostics.first, retries = diagnostics.second)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
+
+    fun grantWriteAccess(treeUri: String) {
+        viewModelScope.launch {
+            runCatching { libraryRepository.addSafTree(treeUri) }
+            metadataFileApplyController.resumeAfterPermissionGrant()
+        }
+    }
+
+    fun dismissCompletedFileApply() = metadataFileApplyController.dismissCompleted()
 
     fun skipCurrent() {
         metadataRepository.skipCurrent()
