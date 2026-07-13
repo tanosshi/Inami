@@ -196,7 +196,7 @@ private fun SyncedPanel(
         contentPadding = PaddingValues(top = if (bleed) 0.dp else 24.dp, bottom = if (bleed) 140.dp else 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (look == LyricsLook.CIRCLE) 14.dp else 10.dp),
     ) {
-        itemsIndexed(lines) { index, (startMs, text) ->
+        itemsIndexed(lines, key = { index, line -> "$index:${line.first}" }) { index, (startMs, text) ->
             val isActive = index == activeIndex
             val lineModifier = when (look) {
                 LyricsLook.CIRCLE -> {
