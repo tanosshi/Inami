@@ -55,6 +55,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QueueMusic
@@ -160,6 +161,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
@@ -308,6 +310,15 @@ fun SettingsRoute(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? -> if (uri != null) viewModel.inspectBackup(uri.toString()) }
 
+    var showSpecificEnrichmentSheet by remember { mutableStateOf(false) }
+    var selectedEnrichmentCategories by remember { mutableStateOf(emptySet<CustomProviderCategory>()) }
+    val enabledEnricherGroups = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
+        enricherGroups.filter { group ->
+            group.options.any { it.first in settings.metadataEnricherOptions } ||
+                settings.customMetadataProviders.any { it.enabled && it.category == group.customProviderCategory }
+        }
+    }
+
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -399,6 +410,11 @@ fun SettingsRoute(
                 haptic.screenTransition()
                 onOpenEnrichmentProgress()
             },
+            onOpenSpecificEnrichment = {
+                haptic.quickClick()
+                selectedEnrichmentCategories = emptySet()
+                showSpecificEnrichmentSheet = true
+            },
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
@@ -477,6 +493,23 @@ fun SettingsRoute(
             onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
         )
         }
+    }
+
+    if (showSpecificEnrichmentSheet) {
+        SpecificEnrichmentSheet(
+            enabledGroups = enabledEnricherGroups,
+            selectedCategories = selectedEnrichmentCategories,
+            onSelectedCategoriesChange = { selectedEnrichmentCategories = it },
+            onDismiss = { showSpecificEnrichmentSheet = false },
+            onStart = {
+                if (selectedEnrichmentCategories.isNotEmpty()) {
+                    showSpecificEnrichmentSheet = false
+                    viewModel.startCategoryEnrichment(selectedEnrichmentCategories)
+                    haptic.screenTransition()
+                    onOpenEnrichmentProgress()
+                }
+            },
+        )
     }
 
     if (showOverlayPermissionDialog) {
@@ -1166,6 +1199,7 @@ fun SettingsScreen(
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
+    onOpenSpecificEnrichment: () -> Unit = {},
     onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
@@ -1616,8 +1650,20 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Change") }
             }
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Progress bar style")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Progress bar style", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Choose how playback progress is drawn throughout the player.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }) { Text("Change") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1760,59 +1806,11 @@ fun SettingsScreen(
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenTrueSongs() }) { Text("Check") }
             }
             SwitchRow(
-                title = "Auto-enrich metadata",
-                subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
-                checked = settings.autoEnrichEnabled,
-                onCheckedChange = onAutoEnrichChange,
-            )
-            SwitchRow(
                 title = "Remove duplicates",
                 subtitle = "Automatically hide duplicate copies of songs, keeping the best version.",
                 checked = settings.hideDuplicatesEnabled,
                 onCheckedChange = onHideDuplicatesChange,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Customize enricher", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
-                            "Nothing selected"
-                        } else {
-                            val selectedCount = settings.metadataEnricherOptions.size +
-                                settings.customMetadataProviders.count { it.enabled }
-                            "$selectedCount options selected"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Customize") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Enrichment progress", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "See the status of artwork, lyrics, and metadata updates.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = { haptic.quickClick(); onOpenEnrichmentProgress() },
-                    enabled = settings.metadataEnricherOptions.isNotEmpty() ||
-                        settings.customMetadataProviders.any { it.enabled },
-                ) {
-                    Text("View")
-                }
-            }
             Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
@@ -1866,6 +1864,82 @@ fun SettingsScreen(
                         "Export synced lyrics to .lrc"
                     },
                 )
+            }
+        }
+
+        settingsSection("Metadata") {
+            SwitchRow(
+                title = "Auto-enrich metadata",
+                subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
+                checked = settings.autoEnrichEnabled,
+                onCheckedChange = onAutoEnrichChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Customize enricher", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
+                            "Nothing selected"
+                        } else {
+                            val selectedCount = settings.metadataEnricherOptions.size +
+                                settings.customMetadataProviders.count { it.enabled }
+                            "$selectedCount options selected"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Customize") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Enrich specific category", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "Run enrichment using only the enabled categories you select.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenSpecificEnrichment,
+                    enabled = enricherGroups.any { group ->
+                        group.options.any { it.first in settings.metadataEnricherOptions } ||
+                            settings.customMetadataProviders.any {
+                                it.enabled && it.category == group.customProviderCategory
+                            }
+                    },
+                ) {
+                    Text("Enrich")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Enrichment progress", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = "See the status of artwork, lyrics, and metadata updates.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { haptic.quickClick(); onOpenEnrichmentProgress() },
+                    enabled = settings.metadataEnricherOptions.isNotEmpty() ||
+                        settings.customMetadataProviders.any { it.enabled },
+                ) {
+                    Text("View")
+                }
             }
         }
 
@@ -2879,6 +2953,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Playback" -> Icons.Filled.Bedtime
     "Player" -> Icons.Filled.PlayArrow
     "Library" -> Icons.Filled.LibraryMusic
+    "Metadata" -> Icons.Filled.AutoFixHigh
     "Search" -> Icons.Filled.Search
     "Playlists" -> Icons.AutoMirrored.Filled.QueueMusic
     "Translation" -> Icons.Filled.Translate
@@ -2898,7 +2973,8 @@ private fun settingsSectionDescription(title: String): String = when (title) {
     "Personalization" -> "Layout, fonts, motion and tabs"
     "Playback" -> "Sleep timer and listening behaviour"
     "Player" -> "Customise the now-playing controls"
-    "Library" -> "Music folders, metadata and lyrics"
+    "Library" -> "Music folders, duplicates and lyrics"
+    "Metadata" -> "Artwork, lyrics and tag enrichment"
     "Search" -> "Lyrics search and online result filtering"
     "Playlists" -> "How playlists list and show songs"
     "Translation" -> "Translate lyrics into your language"

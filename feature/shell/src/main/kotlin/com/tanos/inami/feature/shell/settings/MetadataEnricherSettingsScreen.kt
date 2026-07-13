@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -43,6 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -62,12 +64,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
 
-private data class EnricherGroup(
+internal data class EnricherGroup(
     val title: String,
     val description: String,
     val icon: ImageVector,
@@ -75,7 +78,7 @@ private data class EnricherGroup(
     val options: List<Pair<MetadataEnricherOption, String>>,
 )
 
-private val enricherGroups = listOf(
+internal val enricherGroups = listOf(
     EnricherGroup(
         "Lyrics",
         "Download lyrics from the providers you trust.",
@@ -132,6 +135,82 @@ private val enricherGroups = listOf(
         ),
     ),
 )
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun SpecificEnrichmentSheet(
+    enabledGroups: List<EnricherGroup>,
+    selectedCategories: Set<CustomProviderCategory>,
+    onSelectedCategoriesChange: (Set<CustomProviderCategory>) -> Unit,
+    onDismiss: () -> Unit,
+    onStart: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text("Enrich specific category", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    "Select the enabled metadata categories to run across your library.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    enabledGroups.forEach { group ->
+                        val selected = group.customProviderCategory in selectedCategories
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                haptic.quickClick()
+                                onSelectedCategoriesChange(
+                                    if (selected) {
+                                        selectedCategories - group.customProviderCategory
+                                    } else {
+                                        selectedCategories + group.customProviderCategory
+                                    },
+                                )
+                            },
+                            label = { Text(group.title) },
+                            leadingIcon = if (selected) {
+                                { Icon(Icons.Filled.Check, contentDescription = null) }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+                if (enabledGroups.isEmpty()) {
+                    Text(
+                        "Enable at least one category in Customize enricher first.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = {
+                        haptic.quickClick()
+                        onStart()
+                    },
+                    enabled = selectedCategories.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Start enriching")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun MetadataEnricherSettingsRoute(

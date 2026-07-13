@@ -11,6 +11,34 @@ enum class CustomProviderCategory {
     COMMENTS,
 }
 
+val MetadataEnricherOption.providerCategory: CustomProviderCategory
+    get() = when (this) {
+        MetadataEnricherOption.LYRICS_LRCLIB,
+        MetadataEnricherOption.LYRICS_NETEASE,
+        MetadataEnricherOption.LYRICS_VOCADB,
+        MetadataEnricherOption.LYRICS_QQ,
+        MetadataEnricherOption.LYRICS_MUSIXMATCH,
+        -> CustomProviderCategory.LYRICS
+
+        MetadataEnricherOption.COVERS_ITUNES,
+        MetadataEnricherOption.COVERS_BANDCAMP,
+        -> CustomProviderCategory.COVERS
+
+        MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,
+        MetadataEnricherOption.ARTIST_IMAGES_DEEZER,
+        -> CustomProviderCategory.ARTIST_COVERS
+
+        MetadataEnricherOption.TAGS_ITUNES,
+        MetadataEnricherOption.TAGS_LAST_FM,
+        MetadataEnricherOption.TAGS_MUSICBRAINZ,
+        -> CustomProviderCategory.TAGS
+
+        MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,
+        MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
+        MetadataEnricherOption.COMMENTS_LAST_FM,
+        -> CustomProviderCategory.COMMENTS
+    }
+
 @Serializable
 enum class CustomProviderHttpMethod {
     GET,
