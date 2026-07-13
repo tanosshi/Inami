@@ -159,6 +159,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAutoTranslateLyrics(enabled: Boolean) =
         store.edit { it.setAutoTranslateLyrics(enabled) }
 
+    override suspend fun setAutoTranslateComments(enabled: Boolean) =
+        store.edit { it.setAutoTranslateComments(enabled) }
+
     override suspend fun setAutoSaveTranslations(enabled: Boolean) =
         store.edit { it.setAutoSaveTranslations(enabled) }
 

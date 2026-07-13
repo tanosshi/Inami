@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LyricsExportSummary
@@ -14,6 +15,8 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
+import com.tanos.inami.data.internal.applyCommentTranslations
+import com.tanos.inami.data.internal.resolveTargetLanguage
 import com.tanos.inami.data.internal.MusicBrainzRateLimiter
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.scan.LocalLyricsWriter
@@ -36,10 +39,13 @@ import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.ProviderCommentsEntity
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.effectiveTranslationProviders
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
@@ -260,7 +266,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 rows = cached,
                 enabledOptions = commentOptions,
                 customEnabled = customProviders.isNotEmpty(),
-            )?.let { return@withContext it }
+            )?.let { comments ->
+                return@withContext translateCommentsIfEnabled(comments, settings)
+            }
 
             val result = commentOptions.takeIf { it.isNotEmpty() }?.let {
                 fetcher.fetchSongCommentsResult(artist, title, sourceUrl, it)
@@ -284,15 +292,43 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 result?.providerComments.orEmpty() + (CommentProvider.CUSTOM to customComments)
             }
             if (songId != null) persistProviderComments(songId, groups)
-            (result?.comments.orEmpty() + customComments).distinctBy { comment ->
+            val comments = (result?.comments.orEmpty() + customComments).distinctBy { comment ->
                 Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
             }
+            translateCommentsIfEnabled(comments, settings)
         }
 
     override suspend fun fetchArtistComments(name: String): List<SongComment> =
         withContext(ioDispatcher) {
-            fetcher.fetchArtistComments(name)
+            val settings = settingsRepository.observeSettings().first()
+            translateCommentsIfEnabled(fetcher.fetchArtistComments(name), settings)
         }
+
+    private suspend fun translateCommentsIfEnabled(
+        comments: List<SongComment>,
+        settings: AppSettings,
+    ): List<SongComment> {
+        if (!settings.autoTranslateComments || comments.isEmpty()) return comments
+        val providers = effectiveTranslationProviders(
+            settings.translationProviderOrder,
+            settings.translationProvidersEnabled,
+        ).filterNot { it == TranslationProvider.MUSIXMATCH }
+        if (providers.isEmpty()) return comments
+        val targetLanguage = resolveTargetLanguage(
+            settings.translationTargetLanguage,
+            deviceLanguageCode(context),
+        )
+        return comments.chunked(COMMENT_TRANSLATION_BATCH_SIZE).flatMap { batch ->
+            val translated = fetcher.translateLyrics(
+                lines = batch.map(SongComment::text),
+                targetLang = targetLanguage,
+                sourceLangHint = null,
+                providers = providers,
+                track = null,
+            )?.lines
+            applyCommentTranslations(batch, translated)
+        }
+    }
 
     override fun triggerEnrichment() {
         activeEnrichmentCategories = null
@@ -551,6 +587,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val COMMENT_TRANSLATION_BATCH_SIZE = 20
         const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
         const val MAX_ENRICHMENT_LOGS = 100
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"

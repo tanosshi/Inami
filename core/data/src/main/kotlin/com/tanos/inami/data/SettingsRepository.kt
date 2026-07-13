@@ -114,6 +114,8 @@ interface SettingsRepository {
 
     suspend fun setAutoTranslateLyrics(enabled: Boolean)
 
+    suspend fun setAutoTranslateComments(enabled: Boolean)
+
     suspend fun setAutoSaveTranslations(enabled: Boolean)
 
     suspend fun setPlayerSwipeMode(mode: PlayerSwipeMode)

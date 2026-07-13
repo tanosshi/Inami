@@ -848,6 +848,9 @@ class SettingsViewModel @Inject constructor(
     fun setAutoTranslateLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoTranslateLyrics(enabled) }
 
+    fun setAutoTranslateComments(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAutoTranslateComments(enabled) }
+
     fun setAutoSaveTranslations(enabled: Boolean) =
         launchUpdate { settingsRepository.setAutoSaveTranslations(enabled) }
 
