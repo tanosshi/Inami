@@ -167,7 +167,11 @@ class YouTubeMusicRepositoryImplTest {
                   "playlistItemData": {"videoId": "video123"},
                   "flexColumns": [
                     {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Track title"}]}}},
-                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Artist"}]}}}
+                    {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [
+                      {"text": "Artist"},
+                      {"text": " • "},
+                      {"text": "Actual Album", "navigationEndpoint": {"browseEndpoint": {"browseId": "MPREalbum"}}}
+                    ]}}}
                   ],
                   "fixedColumns": [{"text": {"runs": [{"text": "3:42"}]}}]
                 }}
@@ -186,6 +190,7 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals("video123", track.sourceId)
         assertEquals("Track title", track.title)
         assertEquals("Artist", track.artist)
+        assertEquals("Actual Album", track.album)
         assertEquals(222_000L, track.durationMs)
     }
 

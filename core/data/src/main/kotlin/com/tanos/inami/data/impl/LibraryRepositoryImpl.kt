@@ -149,12 +149,18 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun refreshOnLaunch(): InamiResult<Unit> = withContext(ioDispatcher) {
-        onAudioPermissionState(audioPermissionChecker.isGranted())
+        val permissionGranted = audioPermissionChecker.isGranted()
+        onAudioPermissionState(permissionGranted)
+        if (!permissionGranted) return@withContext InamiResult.Success(Unit)
+        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs = songDao.activeCount() > 0)) {
+            return@withContext InamiResult.Success(Unit)
+        }
         enqueueScan(
-            source = null,
+            source = ScanSource.MEDIA_STORE,
             removeMissing = true,
             quickLaunch = false,
             replaceExisting = true,
+            expedited = false,
         )
     }
 
@@ -235,6 +241,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
         removeMissing: Boolean,
         quickLaunch: Boolean = false,
         replaceExisting: Boolean = true,
+        expedited: Boolean = true,
     ): InamiResult<Unit> {
         return runCatching {
             val requestBuilder = OneTimeWorkRequestBuilder<LibraryScanWorker>()
@@ -246,7 +253,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
                         LibraryScanWorker.KEY_QUICK_LAUNCH to quickLaunch,
                     ),
                 )
-            if (!quickLaunch) {
+            if (expedited && !quickLaunch) {
                 requestBuilder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
             workManager.get().enqueueUniqueWork(

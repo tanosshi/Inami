@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.model.AnimationSpeed
@@ -37,16 +38,29 @@ import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 internal class SettingsRepositoryImpl @Inject constructor(
     private val store: SettingsDataStore,
+    @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
 
-    override fun observeSettings(): Flow<AppSettings> = store.settings
+    private val settings = store.settings
+        .distinctUntilChanged()
+        .shareIn(
+            scope = applicationScope,
+            started = SharingStarted.Lazily,
+            replay = 1,
+        )
+
+    override fun observeSettings(): Flow<AppSettings> = settings
 
     override suspend fun setNavMode(mode: NavMode) = store.edit { it.setNavMode(mode) }
     override suspend fun setThemeMode(mode: ThemeMode) = store.edit { it.setThemeMode(mode) }
@@ -87,6 +101,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAutomaticSleepTimerInactivityChecks(
         checks: Set<AutomaticSleepTimerInactivityCheck>,
     ) = store.edit { it.setAutomaticSleepTimerInactivityChecks(checks) }
+    override suspend fun setGaplessPlaybackEnabled(enabled: Boolean) =
+        store.edit { it.setGaplessPlaybackEnabled(enabled) }
     override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }

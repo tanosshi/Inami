@@ -33,7 +33,13 @@ fun InamiAppContent(
     appViewModel: AppViewModel = hiltViewModel(),
     albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
 ) {
-    val settings by appViewModel.settings.collectAsStateWithLifecycle()
+    val settingsState by appViewModel.settings.collectAsStateWithLifecycle()
+    val settings = settingsState
+    if (settings == null) {
+        Box(modifier = modifier.fillMaxSize().background(Color.Black))
+        return
+    }
+
     val albumSeed by albumColorViewModel.albumSeed.collectAsStateWithLifecycle()
     val applyAlbumColor = settings.uiPreset == UiPreset.DEFAULT && settings.syncThemeToAlbum && albumSeed != null
     val effectiveSeed: Long? =

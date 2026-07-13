@@ -145,6 +145,7 @@ class PlayerViewModel @Inject constructor(
                                         sourceUrl = song.streamSourceUrl.orEmpty(),
                                         title = song.title,
                                         artist = song.artist.takeIf { it.isNotBlank() },
+                                        album = song.album.takeIf { it.isNotBlank() },
                                         durationMs = song.durationMs,
                                         thumbnailUrl = song.artworkUri,
                                         backend = song.streamSourceBackend ?: StreamSource.YT_DLP,

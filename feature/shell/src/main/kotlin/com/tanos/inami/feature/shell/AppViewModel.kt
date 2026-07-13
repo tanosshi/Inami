@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -32,12 +33,13 @@ class AppViewModel @Inject constructor(
 
     private val libraryInitializationStarted = AtomicBoolean(false)
 
-    val settings: StateFlow<AppSettings> =
+    val settings: StateFlow<AppSettings?> =
         settingsRepository.observeSettings()
+            .map<AppSettings, AppSettings?> { it }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = AppSettings(),
+                initialValue = null,
             )
 
     fun onFirstFrameRendered() {
@@ -64,18 +66,22 @@ class AppViewModel @Inject constructor(
             }.onFailure { error ->
                 Log.w(TAG, "Cross-sync startup check failed", error)
             }
-            runCatching { youtubeMusicRepository.get().warmPlaylistTracksCache() }
-                .onFailure { error -> Log.w(TAG, "Playlist track cache warm-up failed", error) }
+            runCatching {
+                val current = settingsRepository.observeSettings().first()
+                if (current.streamingEnabled) {
+                    youtubeMusicRepository.get().warmPlaylistTracksCache()
+                }
+            }.onFailure { error -> Log.w(TAG, "Playlist track cache warm-up failed", error) }
         }
         viewModelScope.launch {
             while (true) {
+                delay(STREAMING_CACHE_CHECK_INTERVAL_MS)
                 runCatching {
                     val current = settingsRepository.observeSettings().first()
                     youtubeMusicRepository.get().onStreamingEngineState(current.streamingEnabled)
                 }.onFailure { error ->
                     Log.w(TAG, "Streaming engine cache check failed", error)
                 }
-                delay(STREAMING_CACHE_CHECK_INTERVAL_MS)
                 runCatching { libraryRepository.get().rescan() }
                     .onFailure { error -> Log.w(TAG, "Periodic library reconciliation failed", error) }
             }

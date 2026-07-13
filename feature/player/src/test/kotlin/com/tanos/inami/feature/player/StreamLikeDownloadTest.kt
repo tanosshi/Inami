@@ -23,6 +23,7 @@ class StreamLikeDownloadTest {
         val request = song.toStreamDownloadRequest(settings)!!
 
         assertEquals("https://youtube.com/watch?v=track", request.track.sourceUrl)
+        assertEquals("Album", request.track.album)
         assertEquals(StreamSource.NEWPIPE, request.track.backend)
         assertEquals(DownloadFormat.FLAC, request.format)
         assertEquals("content://downloads", request.destTreeUri)
@@ -46,7 +47,7 @@ class StreamLikeDownloadTest {
         id = 42L,
         title = "Track",
         artist = "Artist",
-        album = "",
+        album = "Album",
         durationMs = 180_000L,
         artworkUri = "https://img.example/track.jpg",
         sourceUri = "https://temporary-audio.example/track",

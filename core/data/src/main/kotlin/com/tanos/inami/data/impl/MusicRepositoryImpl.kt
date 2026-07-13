@@ -54,7 +54,10 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
         allSongs
-            .map { rows -> rows.map { it.toSong() }.sortedWith(comparator(sortOrder)) }
+            .map { rows ->
+                val songs = rows.map { it.toSong() }
+                if (sortOrder == SortOrder.TITLE_ASC) songs else songs.sortedWith(comparator(sortOrder))
+            }
             .flowOn(defaultDispatcher)
 
     override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =

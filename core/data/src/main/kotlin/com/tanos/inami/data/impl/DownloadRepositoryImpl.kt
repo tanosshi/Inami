@@ -8,6 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import androidx.work.workDataOf
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -32,6 +33,16 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal fun DownloadRequest.toWorkerInputData() = workDataOf(
+    DownloadWorker.KEY_SOURCE_URL to track.sourceUrl,
+    DownloadWorker.KEY_DEST_TREE to destTreeUri,
+    DownloadWorker.KEY_FORMAT to format.name,
+    DownloadWorker.KEY_TITLE to track.title,
+    DownloadWorker.KEY_ARTIST to track.artist.orEmpty(),
+    DownloadWorker.KEY_ALBUM to track.album.orEmpty(),
+    DownloadWorker.KEY_EMBED_THUMB to embedThumbnail,
+)
+
 @Singleton
 internal class DownloadRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
@@ -42,25 +53,18 @@ internal class DownloadRepositoryImpl @Inject constructor(
 ) : DownloadRepository {
 
     private val historyPreferences = context.getSharedPreferences(HISTORY_PREFERENCES, Context.MODE_PRIVATE)
-    private val clearedIds = MutableStateFlow(
-        historyPreferences.getStringSet(KEY_CLEARED_IDS, emptySet()).orEmpty().toSet(),
-    )
+    private val clearedIds by lazy {
+        MutableStateFlow(
+            historyPreferences.getStringSet(KEY_CLEARED_IDS, emptySet()).orEmpty().toSet(),
+        )
+    }
 
     override suspend fun enqueue(request: DownloadRequest): String = withContext(ioDispatcher) {
         val downloadId = UUID.randomUUID().toString()
         val work = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .setInputData(
-                workDataOf(
-                    DownloadWorker.KEY_SOURCE_URL to request.track.sourceUrl,
-                    DownloadWorker.KEY_DEST_TREE to request.destTreeUri,
-                    DownloadWorker.KEY_FORMAT to request.format.name,
-                    DownloadWorker.KEY_TITLE to request.track.title,
-                    DownloadWorker.KEY_ARTIST to (request.track.artist ?: ""),
-                    DownloadWorker.KEY_EMBED_THUMB to request.embedThumbnail,
-                ),
-            )
+            .setInputData(request.toWorkerInputData())
             .addTag(downloadTag(downloadId))
             .addTag(downloadTitleTag(request.track.title))
             .addTag(ALL_DOWNLOADS_TAG)
@@ -91,6 +95,19 @@ internal class DownloadRepositoryImpl @Inject constructor(
                 DownloadRecord(id = id, title = title, state = info.toDownloadState())
             }
         }
+
+    override fun observeActiveDownloadCount(): Flow<Int> =
+        workManager.getWorkInfosFlow(
+            WorkQuery.Builder.fromTags(listOf(ALL_DOWNLOADS_TAG))
+                .addStates(
+                    listOf(
+                        WorkInfo.State.ENQUEUED,
+                        WorkInfo.State.RUNNING,
+                        WorkInfo.State.BLOCKED,
+                    ),
+                )
+                .build(),
+        ).map { infos -> infos.size }
 
     override suspend fun cancel(downloadId: String) = withContext(ioDispatcher) {
         ytDlpEngine.cancel(downloadId)

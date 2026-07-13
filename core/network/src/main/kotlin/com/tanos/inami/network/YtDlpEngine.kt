@@ -45,6 +45,7 @@ data class YtDlpPlaylistEntry(
     val id: String,
     val title: String,
     val artist: String? = null,
+    val album: String? = null,
     val durationSec: Long? = null,
     val thumbnailUrl: String? = null,
 )

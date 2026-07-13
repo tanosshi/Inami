@@ -18,6 +18,7 @@ internal fun Song.toStreamDownloadRequest(settings: AppSettings): DownloadReques
             sourceUrl = originalSourceUrl,
             title = title,
             artist = artist.takeIf { it.isNotBlank() },
+            album = album.takeIf { it.isNotBlank() },
             durationMs = durationMs,
             thumbnailUrl = artworkUri,
             backend = streamSourceBackend ?: StreamSource.YT_DLP,

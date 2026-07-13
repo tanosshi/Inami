@@ -44,11 +44,7 @@ internal class JAudioTaggerTagWriter @Inject constructor(
             val tag = audioFile.tagOrCreateAndSetDefault
             if (title.isNotBlank()) tag.setField(FieldKey.TITLE, title)
             if (artist.isNotBlank()) tag.setField(FieldKey.ARTIST, artist)
-            if (album.isNullOrBlank()) {
-                tag.deleteField(FieldKey.ALBUM)
-            } else {
-                tag.setField(FieldKey.ALBUM, album)
-            }
+            album?.takeIf(String::isNotBlank)?.let { tag.setField(FieldKey.ALBUM, it) }
             AudioFileIO.write(audioFile)
         }
         // TODO: embed artwork from the Coil disk cache (MetadataRepository.cachedArtworkUri)

@@ -368,6 +368,7 @@ fun SettingsRoute(
             onAutomaticSleepTimerScheduleChange = viewModel::setAutomaticSleepTimerSchedule,
             onAutomaticSleepTimerBedtimeMinutesChange = viewModel::setAutomaticSleepTimerBedtimeMinutes,
             onAutomaticSleepTimerInactivityChecksChange = viewModel::setAutomaticSleepTimerInactivityChecks,
+            onGaplessPlaybackEnabledChange = viewModel::setGaplessPlaybackEnabled,
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
@@ -1138,6 +1139,7 @@ fun SettingsScreen(
     onAutomaticSleepTimerScheduleChange: (AutomaticSleepTimerSchedule) -> Unit = {},
     onAutomaticSleepTimerBedtimeMinutesChange: (Int) -> Unit = {},
     onAutomaticSleepTimerInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit = {},
+    onGaplessPlaybackEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
@@ -1451,6 +1453,16 @@ fun SettingsScreen(
                 onScheduleChange = onAutomaticSleepTimerScheduleChange,
                 onBedtimeMinutesChange = onAutomaticSleepTimerBedtimeMinutesChange,
                 onInactivityChecksChange = onAutomaticSleepTimerInactivityChecksChange,
+            )
+            SwitchRow(
+                title = "Gapless playback",
+                subtitle = if (settings.crossfadeEnabled) {
+                    "Crossfade is active; gapless playback applies when crossfade is off."
+                } else {
+                    "Play queued tracks without added silence between them."
+                },
+                checked = settings.gaplessPlaybackEnabled,
+                onCheckedChange = onGaplessPlaybackEnabledChange,
             )
             SwitchRow(
                 title = "Crossfade",

@@ -43,6 +43,14 @@ class DownloadsViewModel @Inject constructor(
         DownloadFeedback(message = msg, activityStatus = status)
     }
 
+    val activeDownloadCount: StateFlow<Int> =
+        downloadRepository.observeActiveDownloadCount()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = 0,
+            )
+
     val uiState: StateFlow<DownloadsUiState> =
         combine(
             downloadRepository.observeAllDownloads(),
