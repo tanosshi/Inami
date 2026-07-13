@@ -41,6 +41,7 @@ import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.Playlists
 import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
@@ -188,6 +189,16 @@ fun YtmShell(
                     modifier = Modifier.fillMaxSize().padding(innerPadding),
                     onOpenArtist = { artist ->
                         backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                    },
+                    onOpenPlaylist = { playlist ->
+                        backStack.add(
+                            OnlinePlaylistDetail(
+                                playlist.id,
+                                playlist.title,
+                                playlist.thumbnailUrl,
+                                playlist.trackCount,
+                            ),
+                        )
                     },
                 )
                 key == "samples" -> YtmSamplesPlaceholder(contentPadding = innerPadding)

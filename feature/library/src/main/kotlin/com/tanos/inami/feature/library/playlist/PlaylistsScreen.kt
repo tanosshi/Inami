@@ -3,6 +3,11 @@ package com.tanos.inami.feature.library.playlist
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
@@ -132,7 +140,7 @@ fun PlaylistsScreen(
                 isRefreshing = refreshing,
                 onRefresh = {
                     refreshing = true
-                    viewModel.refreshYouTubeMusic()
+                    viewModel.refreshYouTubeMusic { refreshing = false }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
@@ -238,11 +246,28 @@ fun YouTubeMusicPlaylistRow(
                     shape = RoundedCornerShape(8.dp),
                 )
             } else {
-                Icon(
-                    if (playlist.isLikedSongs) Icons.Filled.Favorite else Icons.Filled.Cloud,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (playlist.isLikedSongs) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playlist.isLikedSongs) Icons.Filled.Favorite else Icons.Filled.Cloud,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = if (playlist.isLikedSongs) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
             }
         },
     )
@@ -256,6 +281,7 @@ fun YouTubeMusicPlaylistContent(
     onPlay: (com.tanos.inami.model.RemoteTrack) -> Unit,
     onPlayAll: () -> Unit = {},
     onShuffle: () -> Unit = {},
+    onToggleLibrary: () -> Unit = {},
     onRetry: () -> Unit = {},
     playingVideoId: String? = null,
     isPlaying: Boolean = false,
@@ -274,19 +300,46 @@ fun YouTubeMusicPlaylistContent(
                     }
                 },
                 actions = {
+                    val haptic = LocalHapticController.current
                     if (state.tracks.isNotEmpty()) {
-                        val haptic = LocalHapticController.current
                         IconButton(onClick = {
                             haptic.successPulse()
                             onPlayAll()
                         }) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
                         }
-                        IconButton(onClick = {
-                            haptic.successPulse()
-                            onShuffle()
-                        }) {
-                            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                    }
+                    if (state.isAccountLibraryPlaylist) {
+                        if (state.tracks.isNotEmpty()) {
+                            IconButton(onClick = {
+                                haptic.successPulse()
+                                onShuffle()
+                            }) {
+                                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                            }
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                haptic.successPulse()
+                                onToggleLibrary()
+                            },
+                            enabled = !state.libraryUpdating,
+                        ) {
+                            AnimatedContent(
+                                targetState = state.isInLibrary,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "online playlist library state",
+                            ) { isInLibrary ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (isInLibrary) Icons.Filled.Check else Icons.Filled.LibraryAdd,
+                                        contentDescription = null,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isInLibrary) "In Library" else "Add to Library")
+                                }
+                            }
                         }
                     }
                 },

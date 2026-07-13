@@ -3,6 +3,10 @@ package com.tanos.inami.feature.library.playlist
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -32,6 +36,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -94,6 +100,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -241,6 +248,9 @@ fun OnlinePlaylistScreen(
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
+        onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
+        onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
+        onToggleOnlinePlaylistLibrary = viewModel::toggleYouTubeMusicPlaylistLibrary,
         modifier = modifier,
     )
 }
@@ -279,6 +289,9 @@ private fun PlaylistBuilderContent(
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
+    onlinePlaylistInLibrary: Boolean? = null,
+    onlinePlaylistLibraryUpdating: Boolean = false,
+    onToggleOnlinePlaylistLibrary: () -> Unit = {},
     resolveLogs: List<ResolveLogEntry> = emptyList(),
     onResolveNotFound: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -366,6 +379,9 @@ private fun PlaylistBuilderContent(
                 onShowImportLog = { showImportLog = true },
                 onShowResolveLogs = { showResolveLogs = true },
                 hasResolveLogs = resolveLogs.isNotEmpty(),
+                onlinePlaylistInLibrary = onlinePlaylistInLibrary,
+                onlinePlaylistLibraryUpdating = onlinePlaylistLibraryUpdating,
+                onToggleOnlinePlaylistLibrary = onToggleOnlinePlaylistLibrary,
                 onMove = onMoveTrack,
                 onDrop = onCommitReorder,
                 onRemove = onRemoveFromPlaylist,
@@ -664,6 +680,9 @@ private fun PlaylistTrackList(
     isPlaying: Boolean,
     isOnlineOnly: Boolean = false,
     onShowResolveLogs: () -> Unit = {},
+    onlinePlaylistInLibrary: Boolean? = null,
+    onlinePlaylistLibraryUpdating: Boolean = false,
+    onToggleOnlinePlaylistLibrary: () -> Unit = {},
     hasResolveLogs: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -685,6 +704,9 @@ private fun PlaylistTrackList(
                 onShare = onShare,
                 isOnlineOnly = isOnlineOnly,
                 onShowResolveLogs = onShowResolveLogs,
+                onlinePlaylistInLibrary = onlinePlaylistInLibrary,
+                onlinePlaylistLibraryUpdating = onlinePlaylistLibraryUpdating,
+                onToggleOnlinePlaylistLibrary = onToggleOnlinePlaylistLibrary,
                 hasResolveLogs = hasResolveLogs,
             )
         }
@@ -756,6 +778,9 @@ private fun PlaylistHeader(
     onRename: () -> Unit,
     onShare: () -> Unit,
     isOnlineOnly: Boolean = false,
+    onlinePlaylistInLibrary: Boolean? = null,
+    onlinePlaylistLibraryUpdating: Boolean = false,
+    onToggleOnlinePlaylistLibrary: () -> Unit = {},
     onShowResolveLogs: () -> Unit = {},
     hasResolveLogs: Boolean = false,
 ) {
@@ -888,16 +913,45 @@ private fun PlaylistHeader(
                 Spacer(Modifier.width(8.dp))
                 Text("Play", fontSize = 16.sp)
             }
-            OutlinedButton(
-                onClick = onShuffle,
-                enabled = totalTracks > 0,
-                modifier = Modifier.weight(1f).height(42.dp),
-                shape = RoundedCornerShape(21.dp),
-                colors = ButtonDefaults.outlinedButtonColors(),
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Shuffle", fontSize = 16.sp)
+            if (onlinePlaylistInLibrary != null) {
+                val haptic = LocalHapticController.current
+                OutlinedButton(
+                    onClick = {
+                        haptic.successPulse()
+                        onToggleOnlinePlaylistLibrary()
+                    },
+                    enabled = !onlinePlaylistLibraryUpdating,
+                    modifier = Modifier.weight(1f).height(42.dp),
+                    shape = RoundedCornerShape(21.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                ) {
+                    AnimatedContent(
+                        targetState = onlinePlaylistInLibrary,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "online playlist library state",
+                    ) { isInLibrary ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (isInLibrary) Icons.Filled.Check else Icons.Filled.LibraryAdd,
+                                contentDescription = null,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isInLibrary) "In Library" else "Add to Library", fontSize = 16.sp)
+                        }
+                    }
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onShuffle,
+                    enabled = totalTracks > 0,
+                    modifier = Modifier.weight(1f).height(42.dp),
+                    shape = RoundedCornerShape(21.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                ) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Shuffle", fontSize = 16.sp)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))

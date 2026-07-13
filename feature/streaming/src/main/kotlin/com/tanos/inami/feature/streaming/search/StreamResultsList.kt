@@ -22,8 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,8 +48,10 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteArtist
+import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import kotlinx.coroutines.delay
@@ -63,6 +68,7 @@ fun StreamResultsList(
     onEnqueue: (RemoteTrack) -> Unit,
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit = {},
+    onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     showBackendBadge: Boolean = false,
@@ -147,6 +153,7 @@ fun StreamResultsList(
                             filter == SearchFilter.Songs ||
                             filter == SearchFilter.Soulseek ||
                             filter == SearchFilter.YouTubeMusic
+                        val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
                         val dedupedTracks = dedupeRemoteTracks(phase.tracks, localResults)
                         val sourceFilteredTracks = dedupedTracks.filter { track ->
@@ -219,12 +226,29 @@ fun StreamResultsList(
                                 }
                             }
                         }
+                        if (showPlaylists && phase.playlists.isNotEmpty()) {
+                            item {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                SectionLabel("Playlists")
+                            }
+                            itemsIndexed(
+                                items = phase.playlists,
+                                key = { _, playlist -> "playlist:${playlist.id}" },
+                            ) { index, playlist ->
+                                AnimatedResultItem(index = index) {
+                                    OnlinePlaylistSearchRow(
+                                        playlist = playlist,
+                                        onClick = { onOpenPlaylist(playlist) },
+                                    )
+                                }
+                            }
+                        }
                         if (
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                             (filter == SearchFilter.Library && localResults.isEmpty()) ||
                             (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty()) ||
                             (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
-                            (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty())
+                            (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
                         ) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }
                         }
@@ -233,6 +257,37 @@ fun StreamResultsList(
                 }
             }
     }
+}
+
+@Composable
+private fun OnlinePlaylistSearchRow(
+    playlist: YouTubeMusicPlaylist,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        headlineContent = { Text(playlist.title, maxLines = 1) },
+        supportingContent = {
+            Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist")
+        },
+        leadingContent = {
+            if (playlist.thumbnailUrl != null) {
+                ArtworkImage(
+                    model = playlist.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(52.dp),
+                    shape = RoundedCornerShape(8.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.PlaylistPlay,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+    )
 }
 
 @Composable

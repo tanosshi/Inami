@@ -3,12 +3,28 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YouTubeMusicRepositoryImplTest {
+    @Test
+    fun `library cache stays fresh for three minutes`() {
+        val cachedAtMs = 1_000L
+
+        assertTrue(isYouTubeMusicLibraryCacheFresh(cachedAtMs, cachedAtMs))
+        assertTrue(isYouTubeMusicLibraryCacheFresh(cachedAtMs, cachedAtMs + 179_999L))
+        assertTrue(!isYouTubeMusicLibraryCacheFresh(cachedAtMs, cachedAtMs + 180_000L))
+    }
+
+    @Test
+    fun `library cache rejects missing or future timestamps`() {
+        assertTrue(!isYouTubeMusicLibraryCacheFresh(cachedAtMs = 0L, nowMs = 10_000L))
+        assertTrue(!isYouTubeMusicLibraryCacheFresh(cachedAtMs = 20_000L, nowMs = 10_000L))
+    }
+
     @Test
     fun `lyrics default is local only`() {
         assertEquals(LyricsSource.LOCAL_ONLY, AppSettings().lyricsSource)
@@ -192,6 +208,48 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals("Artist", track.artist)
         assertEquals("Actual Album", track.album)
         assertEquals(222_000L, track.durationMs)
+    }
+
+    @Test
+    fun `parses playlist search responsive rows after channel browse ids`() {
+        val response = Json.parseToJsonElement(
+            """
+            {
+              "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Road trip mix"}]}}},
+                  {"musicResponsiveListItemFlexColumnRenderer": {"text": {"runs": [{"text": "Creator"}, {"text": " • "}, {"text": "24 songs"}]}}}
+                ],
+                "navigationEndpoint": {"browseEndpoint": {"browseId": "UCcreator"}},
+                "overlay": {"musicItemThumbnailOverlayRenderer": {"content": {"musicPlayButtonRenderer": {
+                  "playNavigationEndpoint": {"watchPlaylistEndpoint": {"playlistId": "PLignored"}}
+                }}}},
+                "menu": {"menuRenderer": {"items": [{"menuNavigationItemRenderer": {
+                  "navigationEndpoint": {"browseEndpoint": {"browseId": "VLPLroadtrip"}}
+                }}]}},
+                "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://i.ytimg.com/playlist.jpg"}]}}}
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val playlist = parsePlaylists(response).single()
+
+        assertEquals("PLroadtrip", playlist.id)
+        assertEquals("Road trip mix", playlist.title)
+        assertEquals(24, playlist.trackCount)
+        assertEquals("https://i.ytimg.com/playlist.jpg", playlist.thumbnailUrl)
+    }
+
+    @Test
+    fun `playlist search uses the YouTube Music playlist filter`() {
+        val body = buildPlaylistSearchBody("road trip")
+
+        assertEquals("road trip", body["query"]?.jsonPrimitive?.content)
+        assertEquals(
+            "EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D",
+            body["params"]?.jsonPrimitive?.content,
+        )
     }
 
 }
