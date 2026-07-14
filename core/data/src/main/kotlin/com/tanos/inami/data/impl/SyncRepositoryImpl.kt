@@ -387,6 +387,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
             BackupSettingsGroup.SERVICES -> {
                 settingsRepository.setSoulseekSearchEnabled(s.soulseekSearchEnabled)
+                settingsRepository.setSoundCloudSearchEnabled(s.soundCloudSearchEnabled)
                 settingsRepository.setStreamingEnabled(s.streamingEnabled)
                 settingsRepository.setStrictYouTubeSearchEnabled(s.strictYouTubeSearchEnabled)
                 settingsRepository.setEnsureYouTubeMusicResults(s.ensureYouTubeMusicResults)

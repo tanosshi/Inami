@@ -422,6 +422,7 @@ fun SettingsRoute(
             },
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
+            onSoundCloudSearchEnabledChange = viewModel::setSoundCloudSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
             onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,
@@ -1266,6 +1267,7 @@ fun SettingsScreen(
     onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
+    onSoundCloudSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
     onEnsureYouTubeMusicResultsChange: (Boolean) -> Unit = {},
@@ -2118,6 +2120,12 @@ fun SettingsScreen(
                 subtitle = "Show songs from an album that are not yet in your library on the album screen.",
                 checked = settings.findMissingAlbumSongs,
                 onCheckedChange = onFindMissingAlbumSongsChange,
+            )
+            SwitchRow(
+                title = "Enable SoundCloud",
+                subtitle = "Shows the SoundCloud search chip and streams tracks without an API key.",
+                checked = settings.soundCloudSearchEnabled,
+                onCheckedChange = onSoundCloudSearchEnabledChange,
             )
             SwitchRow(
                 title = "Enable Soulseek Engine",

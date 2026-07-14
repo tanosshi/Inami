@@ -477,6 +477,9 @@ class SettingsViewModel @Inject constructor(
     fun setSoulseekSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setSoulseekSearchEnabled(enabled) }
 
+    fun setSoundCloudSearchEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSoundCloudSearchEnabled(enabled) }
+
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
 

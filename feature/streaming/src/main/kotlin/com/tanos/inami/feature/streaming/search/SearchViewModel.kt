@@ -77,7 +77,10 @@ class SearchViewModel @Inject constructor(
     private val searchProviders = settingsRepository.observeSettings()
         .map { settings ->
             SearchProviders(
-                tracksEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled,
+                tracksEnabled = settings.streamingEnabled ||
+                    settings.soundCloudSearchEnabled ||
+                    settings.soulseekSearchEnabled,
+                soundCloudEnabled = settings.soundCloudSearchEnabled,
                 youtubeMusicEnabled = settings.streamingEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
@@ -245,9 +248,11 @@ class SearchViewModel @Inject constructor(
                 SearchDisclosureState(
                     accepted = settings.legalDisclaimerAccepted,
                     hasEnabledOnlineSearch = settings.streamingEnabled ||
+                        settings.soundCloudSearchEnabled ||
                         settings.soulseekSearchEnabled ||
                         settings.deezerArtistSearchEnabled,
                     soulseekFilterEnabled = settings.soulseekSearchEnabled,
+                    soundCloudFilterEnabled = settings.soundCloudSearchEnabled,
                     youtubeMusicFilterEnabled = settings.streamingEnabled,
                 )
             },
@@ -269,6 +274,7 @@ class SearchViewModel @Inject constructor(
                 disclaimerAccepted = disclosure.accepted,
                 hasEnabledOnlineSearch = disclosure.hasEnabledOnlineSearch,
                 soulseekFilterEnabled = disclosure.soulseekFilterEnabled,
+                soundCloudFilterEnabled = disclosure.soundCloudFilterEnabled,
                 youtubeMusicFilterEnabled = disclosure.youtubeMusicFilterEnabled,
                 lyricsQuery = lq,
                 matchedLyrics = ml,
@@ -328,6 +334,7 @@ class SearchViewModel @Inject constructor(
         val accepted: Boolean,
         val hasEnabledOnlineSearch: Boolean,
         val soulseekFilterEnabled: Boolean,
+        val soundCloudFilterEnabled: Boolean,
         val youtubeMusicFilterEnabled: Boolean,
     )
 
@@ -530,6 +537,7 @@ class SearchViewModel @Inject constructor(
 
     private data class SearchProviders(
         val tracksEnabled: Boolean,
+        val soundCloudEnabled: Boolean,
         val youtubeMusicEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,

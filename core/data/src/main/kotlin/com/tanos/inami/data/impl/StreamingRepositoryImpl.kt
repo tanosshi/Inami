@@ -23,8 +23,11 @@ import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -58,8 +61,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
             size > SEARCH_CACHE_CAP
     }
 
-    private fun searchCacheKey(query: String, limit: Int, strict: Boolean, musicOnly: Boolean): String =
-        "${query.trim().lowercase()}#$limit#strict=$strict#musicOnly=$musicOnly"
+    private fun searchCacheKey(
+        query: String,
+        limit: Int,
+        strict: Boolean,
+        musicOnly: Boolean,
+        sources: Set<StreamSource>,
+    ): String =
+        "${query.trim().lowercase()}#$limit#strict=$strict#musicOnly=$musicOnly#sources=${sources.sortedBy { it.name }}"
 
     private fun cachedSearch(key: String): List<RemoteTrack>? = synchronized(searchCache) {
         searchCache[key]
@@ -73,14 +82,15 @@ internal class StreamingRepositoryImpl @Inject constructor(
         extractors.sortedBy { ext ->
             when (ext.backend) {
                 StreamSource.NEWPIPE -> 0
-                StreamSource.YT_DLP -> 1
-                StreamSource.SOULSEEK -> 2
+                StreamSource.SOUNDCLOUD -> 1
+                StreamSource.YT_DLP -> 2
+                StreamSource.SOULSEEK -> 3
             }
         }
     }
 
     private val searchOrder: List<StreamExtractor> by lazy {
-        extractors.filter { it.backend == StreamSource.NEWPIPE }
+        extractors.filter { it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.SOUNDCLOUD }
     }
 
     override fun search(query: String, limit: Int): Flow<InamiResult<List<RemoteTrack>>> = flow {
@@ -90,9 +100,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return@flow
         }
         val settings = settingsRepository.observeSettings().first()
-        val includeStreaming = settings.streamingEnabled
+        val enabledStreamSources = buildSet {
+            if (settings.streamingEnabled) add(StreamSource.NEWPIPE)
+            if (settings.soundCloudSearchEnabled) add(StreamSource.SOUNDCLOUD)
+        }
         val includeSoulseek = settings.soulseekSearchEnabled
-        if (!includeStreaming && !includeSoulseek) {
+        if (enabledStreamSources.isEmpty() && !includeSoulseek) {
             emit(InamiResult.Success(emptyList()))
             return@flow
         }
@@ -102,6 +115,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             limit = limit,
             strict = settings.strictYouTubeSearchEnabled,
             musicOnly = settings.ensureYouTubeMusicResults,
+            sources = enabledStreamSources + setOfNotNull(StreamSource.SOULSEEK.takeIf { includeSoulseek }),
         )
         cachedSearch(cacheKey)?.let { cached ->
             emit(InamiResult.Success(cached))
@@ -111,8 +125,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val hits = mutableListOf<RemoteTrack>()
         var lastError: Throwable? = null
 
-        if (includeStreaming) {
-            searchStreamingBackends(query, limit)
+        if (enabledStreamSources.isNotEmpty()) {
+            searchStreamingBackends(query, limit, enabledStreamSources)
                 .onSuccess {
                     hits += applyStrictYouTubeSearch(
                         query = query,
@@ -205,29 +219,45 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }.flowOn(ioDispatcher)
 
-    private suspend fun searchStreamingBackends(query: String, limit: Int): Result<List<RemoteTrack>> {
-        if (searchOrder.isEmpty()) {
+    private suspend fun searchStreamingBackends(
+        query: String,
+        limit: Int,
+        enabledSources: Set<StreamSource>,
+    ): Result<List<RemoteTrack>> {
+        val activeExtractors = searchOrder.filter { it.backend in enabledSources }
+        if (activeExtractors.isEmpty()) {
             return Result.failure(IllegalStateException("No streaming backend configured"))
         }
+        val results = supervisorScope {
+            activeExtractors.map { extractor ->
+                async {
+                    extractor to runCatching {
+                        withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
+                    }
+                }
+            }.awaitAll()
+        }
+        val successful = mutableListOf<List<RemoteTrack>>()
         var lastError: Throwable? = null
-        for (extractor in searchOrder) {
-            val result = runCatching {
-                withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
-            }
+        results.forEach { (extractor, result) ->
             result.onSuccess { hits ->
                 Log.i(TAG, "${extractor.backend} search returned ${hits.size} results for \"$query\"")
-                return Result.success(hits.map {
-                    it.copy(
-                        title = it.title.unescapeHtml(),
-                        artist = it.artist?.unescapeHtml()
+                successful += hits.map { track ->
+                    track.copy(
+                        title = track.title.unescapeHtml(),
+                        artist = track.artist?.unescapeHtml(),
                     )
-                })
-            }.onFailure {
-                Log.w(TAG, "${extractor.backend} search failed for \"$query\"", it)
-                lastError = it
+                }
+            }.onFailure { error ->
+                Log.w(TAG, "${extractor.backend} search failed for \"$query\"", error)
+                lastError = error
             }
         }
-        return Result.failure(lastError ?: IllegalStateException("All streaming search backends exhausted"))
+        return if (successful.isNotEmpty()) {
+            Result.success(roundRobinMerge(successful, limit))
+        } else {
+            Result.failure(lastError ?: IllegalStateException("All streaming search backends exhausted"))
+        }
     }
 
     private suspend fun searchSoulseek(query: String, limit: Int): Result<List<RemoteTrack>> =
@@ -255,8 +285,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     IllegalStateException("Soulseek results are download-only. Use the download action instead."),
                 )
             }
-            if (!settingsRepository.observeSettings().first().streamingEnabled) {
-                return@withContext InamiResult.Error(IllegalStateException("Enable the YouTube engine in Settings > Providers to stream."))
+            val settings = settingsRepository.observeSettings().first()
+            val providerEnabled = when (track.backend) {
+                StreamSource.SOUNDCLOUD -> settings.soundCloudSearchEnabled
+                else -> settings.streamingEnabled
+            }
+            if (!providerEnabled) {
+                val provider = if (track.backend == StreamSource.SOUNDCLOUD) "SoundCloud" else "YouTube"
+                return@withContext InamiResult.Error(
+                    IllegalStateException("Enable $provider in Settings > Providers to stream."),
+                )
             }
             streamCache[track.sourceUrl]
                 ?.takeIf { stream ->
@@ -284,7 +322,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveStream(track, onlyBackend = StreamSource.NEWPIPE)) {
+        when (
+            val resolved = resolveStream(
+                track,
+                onlyBackend = if (track.backend == StreamSource.SOUNDCLOUD) {
+                    StreamSource.SOUNDCLOUD
+                } else {
+                    StreamSource.NEWPIPE
+                },
+            )
+        ) {
             is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
@@ -358,7 +405,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     private fun StreamExtractor.resolveTimeoutMs(): Long = when (backend) {
-        StreamSource.NEWPIPE -> NEWPIPE_RESOLVE_TIMEOUT_MS
+        StreamSource.NEWPIPE, StreamSource.SOUNDCLOUD -> NEWPIPE_RESOLVE_TIMEOUT_MS
         StreamSource.YT_DLP -> YT_DLP_RESOLVE_TIMEOUT_MS
         StreamSource.SOULSEEK -> SOULSEEK_RESOLVE_TIMEOUT_MS
     }
@@ -424,6 +471,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 }
 
+internal fun <T> roundRobinMerge(groups: List<List<T>>, limit: Int): List<T> {
+    if (limit <= 0) return emptyList()
+    val result = ArrayList<T>(limit)
+    var index = 0
+    while (result.size < limit) {
+        var added = false
+        groups.forEach { group ->
+            group.getOrNull(index)?.let { item ->
+                if (result.size < limit) result += item
+                added = true
+            }
+        }
+        if (!added) break
+        index++
+    }
+    return result
+}
+
 internal fun applyStrictYouTubeSearch(
     query: String,
     tracks: List<RemoteTrack>,
@@ -437,7 +502,7 @@ internal fun applyStrictYouTubeSearch(
 
     var youtubeIndex = 0
     return tracks.filter { track ->
-        if (track.backend == StreamSource.SOULSEEK) return@filter true
+        if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return@filter true
         youtubeIndex++
         if (youtubeIndex <= STRICT_SEARCH_FREE_RESULTS) return@filter true
         val resultTokens = SEARCH_TOKEN_REGEX.findAll(
@@ -450,7 +515,7 @@ internal fun applyStrictYouTubeSearch(
 internal fun List<RemoteTrack>.filterYouTubeMusicResults(enabled: Boolean): List<RemoteTrack> {
     if (!enabled) return this
     return filter { track ->
-        if (track.backend == StreamSource.SOULSEEK) return@filter true
+        if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return@filter true
         val info = track.youtubeInfo
         val resultType = info?.resultType?.trim()?.lowercase()
         val category = info?.category?.trim()?.lowercase()

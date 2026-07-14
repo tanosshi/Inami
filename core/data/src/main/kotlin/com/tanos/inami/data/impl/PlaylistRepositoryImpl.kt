@@ -58,15 +58,16 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             if (entities.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                combine(entities.map { entity -> playlistDao.observePlaylistTracks(entity.id) }) { trackLists ->
-                    entities.mapIndexed { index, entity ->
-                        val tracks = trackLists[index]
-                        entity.toPlaylist(
-                            trackCount = tracks.size,
-                            artworkUris = tracks.mapNotNull { it.artworkUri }.distinct().take(4),
-                        )
-                    }
-                }
+                combine(
+                    entities.map { entity ->
+                        combine(
+                            playlistDao.observePlaylistTracks(entity.id),
+                            playlistDao.observeYouTubeMusicRemoteItems(entity.id),
+                        ) { tracks, onlineTracks ->
+                            playlistSummary(entity, tracks, onlineTracks)
+                        }
+                    },
+                ) { playlists -> playlists.toList() }
             }
         }
 
@@ -430,6 +431,17 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     missingTrackPolicy = runCatching { CrossSyncMissingTrackPolicy.valueOf(missingTrackPolicy) }
         .getOrDefault(CrossSyncMissingTrackPolicy.SHOW_ONLINE),
     autoLinked = autoLinked,
+)
+
+internal fun playlistSummary(
+    entity: PlaylistEntity,
+    localTracks: List<SongEntity>,
+    onlineTracks: List<CrossSyncRemoteItemEntity>,
+): Playlist = entity.toPlaylist(
+    trackCount = localTracks.size + onlineTracks.size,
+    artworkUris = (
+        localTracks.mapNotNull { it.artworkUri } + onlineTracks.mapNotNull { it.thumbnailUrl }
+        ).distinct().take(4),
 )
 
 private fun PlaylistEntity.toPlaylist(

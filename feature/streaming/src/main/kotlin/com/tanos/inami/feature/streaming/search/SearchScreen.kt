@@ -199,10 +199,15 @@ private fun SearchScaffoldContent(
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
-    val availableFilters = remember(state.soulseekFilterEnabled, state.youtubeMusicFilterEnabled) {
+    val availableFilters = remember(
+        state.soulseekFilterEnabled,
+        state.soundCloudFilterEnabled,
+        state.youtubeMusicFilterEnabled,
+    ) {
         SearchFilter.entries.filter { filter ->
             when (filter) {
                 SearchFilter.Soulseek -> state.soulseekFilterEnabled
+                SearchFilter.SoundCloud -> state.soundCloudFilterEnabled
                 SearchFilter.YouTubeMusic -> state.youtubeMusicFilterEnabled
                 else -> true
             }
@@ -295,6 +300,7 @@ enum class SearchFilter(val label: String) {
     Artists("Artists"),
     Library("Library"),
     Soulseek("Soulseek"),
+    SoundCloud("SoundCloud"),
     YouTubeMusic("YTM"),
 }
 

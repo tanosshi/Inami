@@ -190,6 +190,10 @@ class PlaylistViewModel @Inject constructor(
                         missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                         autoLinked = false,
                     )
+                    playlistRepository.setPlaylistCover(
+                        localPlaylistId,
+                        playlist.thumbnailUrl ?: state.tracks.firstNotNullOfOrNull { it.thumbnailUrl },
+                    )
                 }.onFailure {
                     playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
                     playlistRepository.deletePlaylist(localPlaylistId)

@@ -183,6 +183,7 @@ private fun BackendBadge(backend: StreamSource) {
     val label = when (backend) {
         StreamSource.YT_DLP -> "yt-dlp"
         StreamSource.NEWPIPE -> "NewPipe"
+        StreamSource.SOUNDCLOUD -> "SoundCloud"
         StreamSource.SOULSEEK -> "Soulseek"
     }
     Surface(

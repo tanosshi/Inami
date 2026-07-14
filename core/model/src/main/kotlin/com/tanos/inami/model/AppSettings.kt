@@ -126,6 +126,7 @@ data class AppSettings(
     val legalDisclaimerAccepted: Boolean = false,
 
     val soulseekSearchEnabled: Boolean = false,
+    val soundCloudSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
     val ensureYouTubeMusicResults: Boolean = false,
