@@ -249,6 +249,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
 
+    override suspend fun setSoundCloudSearchEnabled(enabled: Boolean) =
+        store.edit { it.setSoundCloudSearchEnabled(enabled) }
+
     override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) =
         store.edit { it.setResolveImportDownloadsEnabled(enabled) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }

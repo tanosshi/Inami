@@ -152,6 +152,7 @@ fun StreamResultsList(
                         val showRemoteTracks = filter == SearchFilter.All ||
                             filter == SearchFilter.Songs ||
                             filter == SearchFilter.Soulseek ||
+                            filter == SearchFilter.SoundCloud ||
                             filter == SearchFilter.YouTubeMusic
                         val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
@@ -159,7 +160,9 @@ fun StreamResultsList(
                         val sourceFilteredTracks = dedupedTracks.filter { track ->
                             when (filter) {
                                 SearchFilter.Soulseek -> track.backend == StreamSource.SOULSEEK
-                                SearchFilter.YouTubeMusic -> track.backend != StreamSource.SOULSEEK
+                                SearchFilter.SoundCloud -> track.backend == StreamSource.SOUNDCLOUD
+                                SearchFilter.YouTubeMusic ->
+                                    track.backend != StreamSource.SOULSEEK && track.backend != StreamSource.SOUNDCLOUD
                                 else -> true
                             }
                         }
@@ -201,6 +204,7 @@ fun StreamResultsList(
                                 SectionLabel(
                                     when (filter) {
                                         SearchFilter.Soulseek -> "Soulseek"
+                                        SearchFilter.SoundCloud -> "SoundCloud"
                                         SearchFilter.YouTubeMusic -> "YTM"
                                         else -> "Songs"
                                     },
@@ -248,6 +252,7 @@ fun StreamResultsList(
                             (filter == SearchFilter.Library && localResults.isEmpty()) ||
                             (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty()) ||
                             (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
+                            (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
                             (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
                         ) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }

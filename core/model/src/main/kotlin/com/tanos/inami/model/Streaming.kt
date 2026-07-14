@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 enum class StreamSource {
     YT_DLP,
     NEWPIPE,
+    SOUNDCLOUD,
     SOULSEEK,
 }
 

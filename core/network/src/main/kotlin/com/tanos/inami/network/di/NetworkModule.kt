@@ -13,6 +13,7 @@ import com.tanos.inami.network.lastfm.LastFmApiFactory
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
 import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
+import com.tanos.inami.network.newpipe.SoundCloudStreamExtractor
 import com.tanos.inami.network.resolver.CircuitBreaker
 import com.tanos.inami.network.resolver.FallbackStreamResolver
 import com.tanos.inami.network.soulseek.RealSoulseekClient
@@ -94,6 +95,11 @@ interface NetworkBindsModule {
     @Singleton
     @IntoSet
     fun bindNewPipeIntoSet(impl: NewPipeStreamExtractor): StreamExtractor
+
+    @Binds
+    @Singleton
+    @IntoSet
+    fun bindSoundCloudIntoSet(impl: SoundCloudStreamExtractor): StreamExtractor
 
     @Binds
     @Singleton

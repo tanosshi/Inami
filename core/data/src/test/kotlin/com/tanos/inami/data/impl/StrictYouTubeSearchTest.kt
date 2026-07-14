@@ -73,16 +73,40 @@ class StrictYouTubeSearchTest {
         assertEquals(tracks, tracks.filterYouTubeMusicResults(enabled = false))
     }
 
+    @Test
+    fun `soundcloud results bypass youtube-only filters`() {
+        val youtube = List(3) { track("free result $it") }
+        val soundCloud = track("unrelated soundcloud result", backend = StreamSource.SOUNDCLOUD)
+
+        assertEquals(
+            youtube + soundCloud,
+            applyStrictYouTubeSearch("missing tokens", youtube + soundCloud, enabled = true),
+        )
+        assertEquals(listOf(soundCloud), listOf(soundCloud).filterYouTubeMusicResults(enabled = true))
+    }
+
+    @Test
+    fun `provider results are interleaved within the global limit`() {
+        assertEquals(
+            listOf("yt-1", "sc-1", "yt-2", "sc-2", "yt-3"),
+            roundRobinMerge(
+                groups = listOf(listOf("yt-1", "yt-2", "yt-3"), listOf("sc-1", "sc-2", "sc-3")),
+                limit = 5,
+            ),
+        )
+    }
+
     private fun track(
         title: String,
         artist: String? = null,
         youtubeInfo: YouTubeMusicResultInfo? = null,
+        backend: StreamSource = StreamSource.NEWPIPE,
     ) = RemoteTrack(
         sourceId = title,
         sourceUrl = "https://youtube.test/$title",
         title = title,
         artist = artist,
-        backend = StreamSource.NEWPIPE,
+        backend = backend,
         youtubeInfo = youtubeInfo,
     )
 }

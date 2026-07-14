@@ -173,6 +173,7 @@ interface SettingsRepository {
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
 
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
+    suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
 
     suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)
     suspend fun setStreamingEnabled(enabled: Boolean)
