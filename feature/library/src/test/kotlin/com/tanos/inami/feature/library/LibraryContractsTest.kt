@@ -1,12 +1,19 @@
 package com.tanos.inami.feature.library
 
-import com.tanos.inami.data.PlayerController
-import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.PlaylistResolveController
+import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TagWriteResult
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.parentFolderPath
 import com.tanos.inami.feature.library.model.songsInFolder
@@ -16,6 +23,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.library.smart.SmartPlaylistViewModel
 import com.tanos.inami.feature.library.tageditor.TagEditorPhase
 import com.tanos.inami.feature.library.tageditor.TagEditorViewModel
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
@@ -47,7 +55,8 @@ import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryContractsTest {
-    @get:Rule val mainDispatcherRule = MainDispatcherRule()
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
 
     @Test
     fun `folder and ui state helpers cover uri forms grouping sorting and filtering`() {
@@ -66,15 +75,34 @@ class LibraryContractsTest {
     }
 
     @Test
-    fun `playlist validates inputs loads detail reorders and delegates mutations`() = runTest {
+    fun `playlist validates inputs loads detail reorders and delegates mutations`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = mockk<PlaylistRepository>(relaxed = true) {
             every { observePlaylists() } returns flowOf(emptyList())
             every { observePlaylist(9) } returns flowOf(null)
             every { observePlaylistTracks(9) } returns flowOf(listOf(song(1), song(2), song(3)))
+            every { observeCrossSyncLinks() } returns flowOf(emptyList())
+            every { observeCrossSyncOnlineTracks(9) } returns flowOf(emptyList())
+            every { observeResolvedOnlineTracks(9) } returns flowOf(emptyList())
         }
         val player = mockk<PlayerController> { every { state } returns MutableStateFlow(PlaybackState()) }
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        }
+        val youtubeMusicRepository = mockk<YouTubeMusicRepository>(relaxed = true) {
+            every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
+        }
         coEvery { repository.createPlaylist("Mix") } returns 9
-        val viewModel = PlaylistViewModel(repository, player)
+        val viewModel = PlaylistViewModel(
+            playlistRepository = repository,
+            playerController = player,
+            settingsRepository = settingsRepository,
+            youtubeMusicRepository = youtubeMusicRepository,
+            streamingRepository = mockk<StreamingRepository>(relaxed = true),
+            musicRepository = mockk<MusicRepository>(relaxed = true),
+            recyclingBinRepository = mockk<RecyclingBinRepository>(relaxed = true),
+            downloadRepository = mockk<DownloadRepository>(relaxed = true),
+            resolveController = mockk<PlaylistResolveController>(relaxed = true),
+        )
         var created: Long? = null
         viewModel.createPlaylist("   ") { created = it }
         viewModel.createPlaylist("  Mix  ") { created = it }
@@ -99,7 +127,7 @@ class LibraryContractsTest {
     }
 
     @Test
-    fun `smart playlist editor covers mutation validation create update and delete`() = runTest {
+    fun `smart playlist editor covers mutation validation create update and delete`() = runTest(mainDispatcherRule.dispatcher) {
         val repository = mockk<SmartPlaylistRepository>(relaxed = true)
         val viewModel = SmartPlaylistViewModel(repository)
         var saved = false
@@ -135,7 +163,7 @@ class LibraryContractsTest {
     }
 
     @Test
-    fun `tag editor loads sanitizes fields and maps write outcomes`() = runTest {
+    fun `tag editor loads sanitizes fields and maps write outcomes`() = runTest(mainDispatcherRule.dispatcher) {
         val music = mockk<MusicRepository>()
         coEvery { music.getSong(1) } returns song(1).copy(genres = listOf("Rock"), year = 1999, trackNumber = 4)
         coEvery { music.getSong(404) } returns null
@@ -176,8 +204,8 @@ class LibraryContractsTest {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class MainDispatcherRule(
-    private val dispatcher: TestDispatcher = StandardTestDispatcher(),
+class MainDispatcherRule(
+    val dispatcher: TestDispatcher = StandardTestDispatcher(),
 ) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
