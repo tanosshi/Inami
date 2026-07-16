@@ -397,6 +397,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setYtDlpEngineInfo(s.ytDlpVersion, s.ytDlpUpdatedAtMs)
                 settingsRepository.setSoulseekUsername(s.soulseekUsername)
                 settingsRepository.setScrobblingEnabled(s.scrobblingEnabled)
+                settingsRepository.setReplaceSettingsWithProfile(s.replaceSettingsWithProfile)
             }
         }
     }
@@ -457,7 +458,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "ensureYouTubeMusicResults",
             "newPipeResolveAmount", "showExtraSearchInformation",
             "deezerArtistSearchEnabled", "ytDlpVersion", "ytDlpUpdatedAtMs", "soulseekUsername",
-            "scrobblingEnabled",
+            "scrobblingEnabled", "replaceSettingsWithProfile",
         )
     }
 

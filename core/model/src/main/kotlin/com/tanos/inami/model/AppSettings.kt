@@ -146,6 +146,7 @@ data class AppSettings(
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",
     val scrobblingEnabled: Boolean = false,
+    val replaceSettingsWithProfile: Boolean = false,
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,
     val recycleBinRetentionDays: Int = 3,

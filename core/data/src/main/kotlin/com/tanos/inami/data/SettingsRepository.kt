@@ -196,4 +196,5 @@ interface SettingsRepository {
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)
+    suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
 }

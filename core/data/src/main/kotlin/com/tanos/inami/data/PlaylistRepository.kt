@@ -104,6 +104,9 @@ interface PlaylistRepository {
         replaceExisting: Boolean = true,
     ): Pair<Long, PlaylistImportLog>
 
+    suspend fun matchLinkedPlaylistEntry(m3uContent: String): PlaylistImportLog =
+        error("Playlist entry matching is unavailable")
+
     suspend fun syncLinkedPlaylist(
         playlistId: Long,
         m3uContent: String,

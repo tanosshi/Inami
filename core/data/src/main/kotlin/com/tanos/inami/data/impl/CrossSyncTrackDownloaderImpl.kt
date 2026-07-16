@@ -5,12 +5,14 @@ import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.ScanSource
@@ -29,6 +31,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val libraryRepository: LibraryRepository,
     private val playlistRepository: PlaylistRepository,
+    private val metadataRepository: MetadataRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : CrossSyncTrackDownloader {
 
@@ -157,21 +160,16 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         pendingDownloadId: String?,
     ): Boolean {
         rescanAndAwaitSettled()
-        val importLog = playlistRepository.syncLinkedPlaylist(
-            playlistId = playlistId,
-            m3uContent = buildString {
-                appendLine("#EXTM3U")
-                append("#EXTINF:").append(track.durationMs / 1_000L).append(',')
-                if (!track.artist.isNullOrBlank()) append(track.artist).append(" - ")
-                appendLine(track.title)
-                appendLine(track.sourceUrl)
-            },
-            replaceExisting = false,
-            firstSync = false,
-            syncedAtSec = Instant.now().epochSecond,
-            softDeleteRemovals = false,
-        )
-        val localSongId = importLog.added.singleOrNull()?.matchedSongId ?: return false
+        val m3uContent = buildString {
+            appendLine("#EXTM3U")
+            append("#EXTINF:").append(track.durationMs / 1_000L).append(',')
+            if (!track.artist.isNullOrBlank()) append(track.artist).append(" - ")
+            appendLine(track.title)
+            appendLine(track.sourceUrl)
+        }
+        val localSongId = playlistRepository.matchLinkedPlaylistEntry(m3uContent)
+            .added.singleOrNull()?.matchedSongId ?: return false
+        enrichDownloadedTrack(localSongId, track)
         return if (pendingDownloadId == null) {
             playlistRepository.replaceOnlineTrackWithLocal(
                 playlistId = playlistId,
@@ -186,6 +184,28 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 downloadId = pendingDownloadId,
             )
         }
+    }
+
+    private suspend fun enrichDownloadedTrack(songId: Long, track: RemoteTrack) {
+        val settings = settingsRepository.observeSettings().first()
+        val customCategories = settings.customMetadataProviders
+            .filter { it.enabled }
+            .mapTo(mutableSetOf()) { it.category }
+        if (settings.metadataEnricherOptions.isEmpty() && customCategories.isEmpty()) return
+        metadataRepository.enrich(
+            songId = songId,
+            input = MetadataInput(
+                title = track.title,
+                artist = track.artist.orEmpty(),
+                album = track.album.orEmpty(),
+                durationMs = track.durationMs,
+                sourceUrl = track.sourceUrl,
+            ),
+            batchCompleted = 0,
+            batchTotal = 1,
+            options = settings.metadataEnricherOptions,
+            customProviderCategories = customCategories.takeIf { it.isNotEmpty() },
+        )
     }
 
     private suspend fun rescanAndAwaitSettled() {

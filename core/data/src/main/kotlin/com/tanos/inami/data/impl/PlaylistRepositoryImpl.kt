@@ -415,6 +415,23 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun matchLinkedPlaylistEntry(m3uContent: String): PlaylistImportLog =
+        withContext(ioDispatcher) {
+            PlaylistImportLog(
+                sourceName = "Downloaded track",
+                importedAtSec = Instant.now().epochSecond,
+                items = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive()).map { match ->
+                    PlaylistImportItem(
+                        sourceEntry = match.sourceEntry,
+                        matchedSongId = match.song?.id,
+                        matchedTitle = match.song?.title,
+                        matchedArtist = match.song?.artist,
+                        matchScore = match.score,
+                    )
+                },
+            )
+        }
+
     override suspend fun syncLinkedPlaylist(
         playlistId: Long,
         m3uContent: String,

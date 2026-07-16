@@ -89,30 +89,31 @@ fun YtmShell(
                     )
                 },
                 actions = {
-                    // Profile sits LEFT of the search icon.
-                    IconButton(onClick = {
-                        haptic.screenTransition()
-                        onOpenProfile()
-                    }) {
-                        if (!avatarUrl.isNullOrBlank()) {
-                            ArtworkImage(
-                                model = avatarUrl,
-                                contentDescription = "Open profile",
-                                modifier = Modifier.size(32.dp),
-                                shape = CircleShape,
-                            )
-                        } else {
-                            Surface(
-                                modifier = Modifier.size(32.dp),
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary,
-                            ) {
-                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                    Text(
-                                        text = profileLetter,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
+                    if (showProfileAction) {
+                        IconButton(onClick = {
+                            haptic.screenTransition()
+                            onOpenProfile()
+                        }) {
+                            if (!avatarUrl.isNullOrBlank()) {
+                                ArtworkImage(
+                                    model = avatarUrl,
+                                    contentDescription = "Open profile",
+                                    modifier = Modifier.size(32.dp),
+                                    shape = CircleShape,
+                                )
+                            } else {
+                                Surface(
+                                    modifier = Modifier.size(32.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                ) {
+                                    Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                        Text(
+                                            text = profileLetter,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
                                 }
                             }
                         }

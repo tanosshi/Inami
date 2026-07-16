@@ -154,8 +154,13 @@ fun TopNavShell(
                 TopAppBar(
                     title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     actions = {
-                        // Profile sits LEFT of the search icon; a default icon stands in
-                        // until the user signs in to Last.fm.
+                        DownloadsAction(
+                            visible = showDownloadsAction,
+                            onClick = onOpenDownloads,
+                        )
+                        IconButton(onClick = onOpenSearch) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                        }
                         if (showProfileAction) {
                             IconButton(onClick = onOpenProfile) {
                                 if (avatarUrl.isNullOrEmpty()) {
@@ -173,16 +178,10 @@ fun TopNavShell(
                                     )
                                 }
                             }
-                        }
-                        DownloadsAction(
-                            visible = showDownloadsAction,
-                            onClick = onOpenDownloads,
-                        )
-                        IconButton(onClick = onOpenSearch) {
-                            Icon(Icons.Filled.Search, contentDescription = "Search")
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        } else {
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                            }
                         }
                     },
                 )
