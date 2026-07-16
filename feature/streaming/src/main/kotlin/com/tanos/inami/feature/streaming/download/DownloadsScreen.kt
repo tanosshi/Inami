@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.streaming.download
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,17 +10,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DownloadDone
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -37,6 +38,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.WorkflowSection
+import com.tanos.inami.designsystem.component.WorkflowStatusCard
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DownloadState
 
 @Composable
@@ -78,10 +82,26 @@ fun DownloadsScreen(
         }
     }
 
-    val activeItems = state.items.filter { it.state is DownloadState.Queued || it.state is DownloadState.Running }
+    val activeItems = state.items.filter { item ->
+        item.state is DownloadState.Queued || item.state is DownloadState.Running
+    }
     val completedCount = state.items.count { it.state is DownloadState.Completed }
-    val failedCount = state.items.count { it.state is DownloadState.Failed }
-    val finishedCount = state.items.size - activeItems.size
+    val failedCount = state.items.count {
+        it.state is DownloadState.Failed || it.state is DownloadState.Cancelled
+    }
+    val overallProgress = activeItems
+        .map { item -> (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f }
+        .average()
+        .takeUnless(Double::isNaN)
+        ?.toFloat()
+        ?: 0f
+    val workflow = downloadsWorkflow(
+        totalCount = state.items.size,
+        activeCount = activeItems.size,
+        completedCount = completedCount,
+        failedCount = failedCount,
+        activityStatus = state.activityStatus,
+    )
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -91,7 +111,7 @@ fun DownloadsScreen(
                 onNavigateUp = onNavigateUp,
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    if (finishedCount > 0) {
+                    if (completedCount > 0) {
                         TextButton(onClick = onClearCompleted) { Text("Clear completed") }
                     }
                 },
@@ -99,38 +119,60 @@ fun DownloadsScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            DownloadSummary(
-                activeItems = activeItems,
-                completedCount = completedCount,
-                failedCount = failedCount,
-            )
-            state.activityStatus?.let { status ->
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "download_status") {
+                WorkflowStatusCard(
+                    statusKey = workflow.key,
+                    icon = workflow.icon,
+                    title = workflow.title,
+                    supportingText = workflow.supportingText,
+                    animationSpeed = state.animationSpeed,
+                    progress = overallProgress.takeIf { activeItems.isNotEmpty() },
+                    indeterminateProgress = activeItems.any { it.state is DownloadState.Queued } &&
+                        activeItems.none { it.state is DownloadState.Running },
                 )
             }
-            if (state.items.isEmpty()) {
-                EmptyDownloads(modifier = Modifier.weight(1f))
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            item(key = "download_metrics") {
+                WorkflowSection(
+                    title = "Overview",
+                    supportingText = "Each download stays independently cancellable or retryable.",
+                    animationSpeed = state.animationSpeed,
                 ) {
-                    items(items = state.items, key = { it.id }) { item ->
-                        Surface(
-                            shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            DownloadRow(
-                                item = item,
-                                onCancel = { onCancel(item.id) },
-                                onRetry = { onRetry(item.id) },
-                            )
-                        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        SummaryMetric("Active", activeItems.size)
+                        SummaryMetric("Complete", completedCount)
+                        SummaryMetric("Attention", failedCount)
+                    }
+                }
+            }
+            if (state.items.isEmpty()) {
+                item(key = "empty") { EmptyDownloads() }
+            } else {
+                item(key = "downloads_heading") {
+                    Text(
+                        text = "Download queue",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                items(items = state.items, key = { it.id }) { item ->
+                    Surface(
+                        modifier = Modifier.animateItem(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        DownloadRow(
+                            item = item,
+                            onCancel = { onCancel(item.id) },
+                            onRetry = { onRetry(item.id) },
+                        )
                     }
                 }
             }
@@ -138,66 +180,76 @@ fun DownloadsScreen(
     }
 }
 
-@Composable
-private fun DownloadSummary(
-    activeItems: List<DownloadItem>,
+internal data class DownloadsWorkflow(
+    val key: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val supportingText: String,
+)
+
+internal fun downloadsWorkflow(
+    totalCount: Int,
+    activeCount: Int,
     completedCount: Int,
     failedCount: Int,
-) {
-    val overallProgress = activeItems.map { item ->
-        (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f
-    }.average().takeUnless(Double::isNaN)?.toFloat() ?: 0f
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                SummaryMetric("Active", activeItems.size)
-                SummaryMetric("Completed", completedCount)
-                SummaryMetric("Failed", failedCount)
-            }
-            if (activeItems.isNotEmpty()) {
-                LinearProgressIndicator(
-                    progress = { overallProgress },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    "Downloads are in progress",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-        }
-    }
+    activityStatus: String?,
+): DownloadsWorkflow = when {
+    activeCount > 0 -> DownloadsWorkflow(
+        key = "running",
+        icon = Icons.Filled.CloudDownload,
+        title = "Downloading " + activeCount + " " + if (activeCount == 1) "item" else "items",
+        supportingText = activityStatus ?: "Downloads continue in the background.",
+    )
+    failedCount > 0 -> DownloadsWorkflow(
+        key = "attention",
+        icon = Icons.Filled.ErrorOutline,
+        title = failedCount.toString() + " " + if (failedCount == 1) "item needs attention" else "items need attention",
+        supportingText = "Retry failed items or remove cancelled work.",
+    )
+    completedCount > 0 -> DownloadsWorkflow(
+        key = "complete",
+        icon = Icons.Filled.DownloadDone,
+        title = "Downloads complete",
+        supportingText = completedCount.toString() + " " +
+            if (completedCount == 1) "item is ready in your library." else "items are ready in your library.",
+    )
+    totalCount == 0 -> DownloadsWorkflow(
+        key = "empty",
+        icon = Icons.Filled.CheckCircle,
+        title = "No active downloads",
+        supportingText = "Downloaded songs and current jobs will appear here.",
+    )
+    else -> DownloadsWorkflow(
+        key = "idle",
+        icon = Icons.Filled.CheckCircle,
+        title = "Downloads are idle",
+        supportingText = "There is no active work.",
+    )
 }
 
 @Composable
 private fun SummaryMetric(label: String, value: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value.toString(), style = MaterialTheme.typography.titleLarge)
+        Text(value.toString(), style = MaterialTheme.typography.headlineSmall)
         Text(label, style = MaterialTheme.typography.labelMedium)
     }
 }
 
 @Composable
 private fun EmptyDownloads(modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
         Column(
+            modifier = Modifier.fillMaxWidth().padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(32.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(
-                Icons.Filled.DownloadDone,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("No downloads yet", style = MaterialTheme.typography.titleMedium)
+            Text("Queue is clear", style = MaterialTheme.typography.titleMedium)
             Text(
-                "Download a track from Search to save it into your local library as MP3 or FLAC.",
-                style = MaterialTheme.typography.bodyMedium,
+                "Start a download from search or an online playlist.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -210,12 +262,11 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
 private fun DownloadsScreenEmptyPreview() {
     InamiTheme {
         DownloadsScreen(
-            state = DownloadsUiState(),
+            state = DownloadsUiState(animationSpeed = AnimationSpeed.FAST),
             onCancel = {},
             onRetry = {},
             onClearCompleted = {},
             onConsumeMessage = {},
-            onNavigateUp = {}
         )
     }
 }

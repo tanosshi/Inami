@@ -58,6 +58,7 @@ class DownloadsViewModel @Inject constructor(
                 downloadTreeUri = settings.downloadTreeUri,
                 defaultFormat = settings.defaultDownloadFormat,
                 allowLossyToFlac = settings.allowLossyToFlac,
+                animationSpeed = settings.animationSpeed,
                 ytDlp = status,
                 message = currentFeedback.message,
                 activityStatus = currentFeedback.activityStatus,

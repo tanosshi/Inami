@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.streaming.download
 
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DownloadState
 
 data class DownloadsUiState(
@@ -9,6 +10,7 @@ data class DownloadsUiState(
     val downloadTreeUri: String? = null,
     val defaultFormat: DownloadFormat = DownloadFormat.MP3,
     val allowLossyToFlac: Boolean = false,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val ytDlp: YtDlpStatus = YtDlpStatus.Unknown,
     val message: String? = null,
     val activityStatus: String? = null,

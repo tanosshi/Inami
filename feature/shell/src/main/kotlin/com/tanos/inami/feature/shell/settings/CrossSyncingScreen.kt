@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.size
@@ -25,16 +29,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.WorkflowSection
+import com.tanos.inami.designsystem.component.WorkflowStatusCard
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun CrossSyncingScreen(
@@ -51,6 +60,16 @@ fun CrossSyncingScreen(
     var selectedRemoteId by rememberSaveable { mutableStateOf<String?>(null) }
     var linkDraft by remember { mutableStateOf<LinkDraft?>(null) }
 
+    val connected = connection is YouTubeMusicConnection.Connected
+    val providerSelected = SyncProvider.YOUTUBE_MUSIC in settings.crossSyncProviders
+    val workflow = crossSyncWorkflow(
+        enabled = settings.crossSyncEnabled,
+        connected = connected,
+        providerSelected = providerSelected,
+        linkCount = links.size,
+        syncState = syncState,
+    )
+
     Scaffold(
         modifier = modifier,
         topBar = { InamiTopBar(title = "Cross-syncing", onNavigateUp = onNavigateUp) },
@@ -63,39 +82,76 @@ fun CrossSyncingScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SwitchRow(
-                title = "Enable cross-syncing",
-                subtitle = "Keep your library and your music account playlists in sync.",
-                checked = settings.crossSyncEnabled,
-                onCheckedChange = viewModel::setCrossSyncEnabled,
-            )
+            WorkflowStatusCard(
+                statusKey = workflow.key,
+                icon = workflow.icon,
+                title = workflow.title,
+                supportingText = workflow.supportingText,
+                animationSpeed = settings.animationSpeed,
+                indeterminateProgress = syncState is CrossSyncUiState.Running,
+            ) {
+                if (settings.crossSyncEnabled && connected && providerSelected) {
+                    Button(
+                        onClick = viewModel::syncNow,
+                        enabled = syncState !is CrossSyncUiState.Running,
+                    ) {
+                        if (syncState is CrossSyncUiState.Running) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(end = 8.dp).size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                        Text(
+                            if (syncState is CrossSyncUiState.Complete || syncState is CrossSyncUiState.Error) {
+                                "Sync again"
+                            } else {
+                                "Sync now"
+                            },
+                        )
+                    }
+                }
+            }
+
+            WorkflowSection(
+                title = "Provider",
+                supportingText = "Connect and choose the source used for linked playlists.",
+                animationSpeed = settings.animationSpeed,
+            ) {
+                SwitchRow(
+                    title = "Enable cross-syncing",
+                    subtitle = "Keep local and online playlists aligned.",
+                    checked = settings.crossSyncEnabled,
+                    onCheckedChange = viewModel::setCrossSyncEnabled,
+                )
+                if (settings.crossSyncEnabled) {
+                    ChipRow {
+                        FilterChip(
+                            selected = providerSelected,
+                            onClick = {
+                                viewModel.setCrossSyncProviders(
+                                    if (providerSelected) emptySet() else setOf(SyncProvider.YOUTUBE_MUSIC),
+                                )
+                            },
+                            label = { Text("YouTube Music") },
+                        )
+                        FilterChip(
+                            selected = false,
+                            enabled = false,
+                            onClick = {},
+                            label = { Text("Spotify (soon)") },
+                        )
+                    }
+                    if (!connected) {
+                        Text(
+                            "Connect YouTube Music in Settings before syncing.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
 
             if (settings.crossSyncEnabled) {
-                val providers = settings.crossSyncProviders
-
-                SectionLabel("Providers")
-                ChipRow {
-                    FilterChip(
-                        selected = SyncProvider.YOUTUBE_MUSIC in providers,
-                        onClick = {
-                            viewModel.setCrossSyncProviders(
-                                if (SyncProvider.YOUTUBE_MUSIC in providers) {
-                                    providers - SyncProvider.YOUTUBE_MUSIC
-                                } else {
-                                    providers + SyncProvider.YOUTUBE_MUSIC
-                                },
-                            )
-                        },
-                        label = { Text("YouTube Music") },
-                    )
-                    FilterChip(
-                        selected = false,
-                        enabled = false,
-                        onClick = {},
-                        label = { Text("Spotify (soon)") },
-                    )
-                }
-
                 val remotePlaylists =
                     (connection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
                 val linkedLocalIds = links.mapTo(mutableSetOf()) { it.localPlaylistId }
@@ -103,7 +159,11 @@ fun CrossSyncingScreen(
                 val availableLocal = localPlaylists.filter { it.id !in linkedLocalIds }
                 val availableRemote = remotePlaylists.filter { it.id !in linkedRemoteIds }
 
-                SectionLabel("Linked playlists")
+                WorkflowSection(
+                    title = "Sync policy",
+                    supportingText = "One source is primary. Missing tracks can stay online or download locally.",
+                    animationSpeed = settings.animationSpeed,
+                ) {
                 if (links.isEmpty()) {
                     Text(
                         "Choose one playlist from each side. The first online load stamps every " +
@@ -133,6 +193,11 @@ fun CrossSyncingScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                Text(
+                                    "Last sync: ${formatLastSync(link.lastSyncedAtSec)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                             TextButton(onClick = { linkDraft = LinkDraft.from(link) }) {
                                 Text("Open")
@@ -141,7 +206,14 @@ fun CrossSyncingScreen(
                     }
                 }
 
-                SectionLabel("Local custom playlist")
+                }
+
+                WorkflowSection(
+                    title = "Playlist links",
+                    supportingText = "Choose one unlinked playlist from each side.",
+                    animationSpeed = settings.animationSpeed,
+                ) {
+                    Text("Local custom playlist", style = MaterialTheme.typography.titleSmall)
                 if (availableLocal.isEmpty()) {
                     Text("No unlinked local playlists available.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -156,7 +228,7 @@ fun CrossSyncingScreen(
                     }
                 }
 
-                SectionLabel("YouTube Music playlist")
+                    Text("YouTube Music playlist", style = MaterialTheme.typography.titleSmall)
                 if (availableRemote.isEmpty()) {
                     Text("No unlinked online playlists available.", style = MaterialTheme.typography.bodySmall)
                 } else {
@@ -182,57 +254,14 @@ fun CrossSyncingScreen(
                     Text("Link and sync")
                 }
 
-                SectionLabel("Run sync")
-                Text(
-                    "YouTube Music playlists are matched to songs already in your on-device library. " +
-                        "Running sync again updates the same playlists.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(
-                    onClick = viewModel::syncNow,
-                    enabled = connection is YouTubeMusicConnection.Connected &&
-                        SyncProvider.YOUTUBE_MUSIC in providers &&
-                        syncState !is CrossSyncUiState.Running,
-                ) {
-                    if (syncState is CrossSyncUiState.Running) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 8.dp).size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                    Text(if (syncState is CrossSyncUiState.Running) "Syncing…" else "Sync now")
-                }
-                when (val state = syncState) {
-                    is CrossSyncUiState.Complete -> Text(
-                        "Synced ${state.report.playlistsSynced} playlists: " +
-                            "${state.report.tracksMatched} songs matched, " +
-                            "${state.report.tracksNotFound} not found" +
-                            if (state.report.playlistsFailed > 0) {
-                                ", ${state.report.playlistsFailed} playlists failed."
-                            } else if (state.report.downloadsQueued > 0) {
-                                ", ${state.report.downloadsQueued} downloads queued."
-                            } else {
-                                "."
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    is CrossSyncUiState.Error -> Text(
-                        state.message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    CrossSyncUiState.Idle, CrossSyncUiState.Running -> Unit
-                }
-                if (connection !is YouTubeMusicConnection.Connected) {
-                    Text(
-                        "Connect YouTube Music in Settings before syncing.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+
                 }
 
-                SectionLabel("When to sync")
+                WorkflowSection(
+                    title = "Schedule",
+                    supportingText = "Choose when linked playlists update.",
+                    animationSpeed = settings.animationSpeed,
+                ) {
                 ChipRow {
                     CrossSyncTrigger.entries.forEach { option ->
                         FilterChip(
@@ -243,7 +272,7 @@ fun CrossSyncingScreen(
                         )
                     }
                 }
-
+                }
             }
         }
     }
@@ -351,10 +380,77 @@ private data class LinkDraft(
     }
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall)
+internal data class CrossSyncWorkflow(
+    val key: String,
+    val icon: ImageVector,
+    val title: String,
+    val supportingText: String,
+)
+
+internal fun crossSyncWorkflow(
+    enabled: Boolean,
+    connected: Boolean,
+    providerSelected: Boolean,
+    linkCount: Int,
+    syncState: CrossSyncUiState,
+): CrossSyncWorkflow = when {
+    !enabled -> CrossSyncWorkflow(
+        key = "disabled",
+        icon = Icons.Filled.Sync,
+        title = "Cross-sync is disabled",
+        supportingText = "Enable it to connect local and online playlists.",
+    )
+    !connected || !providerSelected -> CrossSyncWorkflow(
+        key = "needs_connection",
+        icon = Icons.Filled.Sync,
+        title = "Needs connection",
+        supportingText = if (!connected) {
+            "Connect YouTube Music in Settings."
+        } else {
+            "Select YouTube Music as a provider."
+        },
+    )
+    syncState is CrossSyncUiState.Running -> CrossSyncWorkflow(
+        key = "running",
+        icon = Icons.Filled.Sync,
+        title = "Syncing playlists",
+        supportingText = "Each linked playlist is processed independently.",
+    )
+    syncState is CrossSyncUiState.Complete -> CrossSyncWorkflow(
+        key = "complete",
+        icon = Icons.Filled.CheckCircle,
+        title = "Sync complete",
+        supportingText = syncState.report.playlistsSynced.toString() + " playlists • " +
+            syncState.report.tracksMatched + " matched • " +
+            syncState.report.tracksNotFound + " not found" +
+            if (syncState.report.downloadsQueued > 0) {
+                " • " + syncState.report.downloadsQueued + " downloads queued"
+            } else {
+                ""
+            },
+    )
+    syncState is CrossSyncUiState.Error -> CrossSyncWorkflow(
+        key = "error",
+        icon = Icons.Filled.ErrorOutline,
+        title = "Sync needs attention",
+        supportingText = syncState.message,
+    )
+    else -> CrossSyncWorkflow(
+        key = "ready",
+        icon = Icons.Filled.Sync,
+        title = "Ready to sync",
+        supportingText = if (linkCount == 0) {
+            "Link a local and YouTube Music playlist to begin."
+        } else {
+            linkCount.toString() + " linked " +
+                if (linkCount == 1) "playlist ready." else "playlists ready."
+        },
+    )
 }
+
+private fun formatLastSync(epochSec: Long?): String = epochSec?.let {
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it * 1_000))
+} ?: "Never"
 
 @Composable
 private fun ChipRow(content: @Composable () -> Unit) {
