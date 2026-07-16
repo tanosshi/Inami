@@ -276,6 +276,7 @@ internal class GaplessPlaybackLogger(
     }
 }
 
+@UnstableApi
 private fun Format?.describe(): String = this?.let {
     "mime=${it.sampleMimeType} codecs=${it.codecs} sampleRate=${it.sampleRate} " +
         "channels=${it.channelCount} pcmEncoding=${it.pcmEncoding} bitrate=${it.bitrate} " +

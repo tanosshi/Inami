@@ -41,6 +41,8 @@ class PlayerViewModelContractTest {
             mockk<DownloadRepository>(relaxed = true),
             mockk<SettingsRepository>(relaxed = true),
             mockk<SoulseekDownloadController>(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
         )
 
         viewModel.playPause()
@@ -94,6 +96,8 @@ class PlayerViewModelContractTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
         )
 
         RepeatMode.entries.forEach { mode ->
@@ -116,7 +120,7 @@ class PlayerViewModelContractTest {
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-private class MainDispatcherRule(
+class MainDispatcherRule(
     private val dispatcher: TestDispatcher = StandardTestDispatcher(),
 ) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)

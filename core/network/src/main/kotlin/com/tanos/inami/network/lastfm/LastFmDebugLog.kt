@@ -20,21 +20,25 @@ object LastFmDebugLog {
     data class ApiError(val code: Int, val message: String)
 
     fun d(stage: String, message: String) {
-        Log.d(TAG, line(stage, message))
+        runCatching { Log.d(TAG, line(stage, message)) }
     }
 
     fun i(stage: String, message: String) {
-        Log.i(TAG, line(stage, message))
+        runCatching { Log.i(TAG, line(stage, message)) }
     }
 
     fun w(stage: String, message: String, error: Throwable? = null) {
-        if (error == null) Log.w(TAG, line(stage, message))
-        else Log.w(TAG, line(stage, "$message | ${describe(error)}"), error)
+        runCatching {
+            if (error == null) Log.w(TAG, line(stage, message))
+            else Log.w(TAG, line(stage, "$message | ${describe(error)}"), error)
+        }
     }
 
     fun e(stage: String, message: String, error: Throwable? = null) {
-        if (error == null) Log.e(TAG, line(stage, message))
-        else Log.e(TAG, line(stage, "$message | ${describe(error)}"), error)
+        runCatching {
+            if (error == null) Log.e(TAG, line(stage, message))
+            else Log.e(TAG, line(stage, "$message | ${describe(error)}"), error)
+        }
     }
 
     fun safeParams(params: Map<String, String>): String =

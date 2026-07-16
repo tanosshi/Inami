@@ -22,6 +22,7 @@ fun Song.parentFolderPath(): String {
     val decoded = raw
         .removePrefix("file://")
         .removePrefix("content://")
+        .trimStart('/')
     val lastSep = decoded.lastIndexOf('/')
     return if (lastSep <= 0) "(root)" else decoded.substring(0, lastSep)
 }

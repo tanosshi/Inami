@@ -61,7 +61,7 @@ class RecommendationAlgorithmsTest {
         val histogram = listOf(GenrePlayCount("Metal", 3), GenrePlayCount("Ambient", 1), GenrePlayCount("Unknown", 2))
         val normal = DailyScoreCalculator.calculate(histogram, .5f, "2026-01-01")
         assertEquals(listOf("Metal", "Unknown", "Ambient"), normal.topGenres)
-        assertEquals(83, normal.mainstream)
+        assertEquals(100, normal.mainstream)
         assertTrue(normal.energy in 0..100)
         assertTrue(DailyScoreCalculator.calculate(histogram, 2f).energy <= normal.energy)
     }

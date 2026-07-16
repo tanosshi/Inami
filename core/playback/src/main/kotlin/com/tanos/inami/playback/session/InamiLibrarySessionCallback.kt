@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -62,7 +63,7 @@ class InamiLibrarySessionCallback(
             InamiCommands.ACTION_TOGGLE_SHUFFLE -> handler.onToggleShuffle()
             InamiCommands.ACTION_CYCLE_AUTOPLAY -> handler.onCycleAutoplay()
             else -> return Futures.immediateFuture(
-                SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED),
+                SessionResult(SessionError.ERROR_NOT_SUPPORTED),
             )
         }
         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
