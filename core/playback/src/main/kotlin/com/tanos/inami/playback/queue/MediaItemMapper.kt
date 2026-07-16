@@ -3,10 +3,15 @@ package com.tanos.inami.playback.queue
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamDeliveryMethod
+
+internal fun MediaItemSpec.playbackMimeType(): String? =
+    if (deliveryMethod == StreamDeliveryMethod.HLS) MimeTypes.APPLICATION_M3U8 else mimeType
 
 @UnstableApi
 object MediaItemMapper {
@@ -36,6 +41,7 @@ object MediaItemMapper {
         return MediaItem.Builder()
             .setMediaId(spec.id)
             .setUri(spec.uri)
+            .setMimeType(spec.playbackMimeType())
             .setRequestMetadata(
                 MediaItem.RequestMetadata.Builder()
                     .setExtras(
