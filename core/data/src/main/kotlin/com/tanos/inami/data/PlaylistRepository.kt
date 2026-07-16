@@ -17,6 +17,26 @@ interface PlaylistRepository {
 
     fun observeCrossSyncOnlineTracks(localPlaylistId: Long): Flow<List<RemoteTrack>>
 
+    fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<PendingPlaylistTrack>>
+
+    suspend fun pendingCrossSyncDownloads(): List<PendingPlaylistTrack>
+
+    suspend fun recordPendingCrossSyncDownload(
+        playlistId: Long,
+        request: CrossSyncDownloadRequest,
+        downloadId: String,
+    )
+
+    suspend fun markPendingCrossSyncDownloadTerminal(
+        downloadId: String,
+        state: PendingCrossSyncState,
+        errorReason: String? = null,
+    )
+
+    suspend fun removePendingCrossSyncDownload(downloadId: String)
+
+    suspend fun reconcilePendingCrossSyncDownloads()
+
     /** Online rows produced by "Resolve not found" for a plain local playlist (no cross-sync link). */
     fun observeResolvedOnlineTracks(playlistId: Long): Flow<List<RemoteTrack>>
 
@@ -28,6 +48,13 @@ interface PlaylistRepository {
         playlistId: Long,
         remoteTrackId: String,
         localSongId: Long,
+    ): Boolean
+
+    suspend fun replacePendingCrossSyncDownload(
+        playlistId: Long,
+        remoteTrackId: String,
+        localSongId: Long,
+        downloadId: String,
     ): Boolean
 
     /** Fills a discovered artist into stored online rows that have none. */

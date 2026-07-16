@@ -5,6 +5,9 @@ import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.CrossSyncDownloadRequest
+import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.CrossSyncMethod
@@ -137,8 +140,12 @@ private fun song(
 
 private class FakeTrackDownloader : CrossSyncTrackDownloader {
     var queued = 0
-    override suspend fun enqueue(playlistId: Long, tracks: List<RemoteTrack>): Int =
-        tracks.size.also { queued += it }
+    override suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int =
+        requests.size.also { queued += it }
+
+    override suspend fun retry(pending: PendingPlaylistTrack) = false
+
+    override suspend fun remove(pending: PendingPlaylistTrack) = Unit
 }
 
 private class FakeYouTubeMusicRepository(
@@ -207,6 +214,20 @@ private class FakePlaylistRepository(
     override fun observePlaylistTracks(playlistId: Long) = flowOf(localTracks[playlistId] ?: emptyList())
     override fun observeCrossSyncLinks() = flowOf(links)
     override fun observeCrossSyncOnlineTracks(localPlaylistId: Long) = flowOf(emptyList<RemoteTrack>())
+    override fun observePendingCrossSyncDownloads(playlistId: Long) = flowOf(emptyList<PendingPlaylistTrack>())
+    override suspend fun pendingCrossSyncDownloads() = emptyList<PendingPlaylistTrack>()
+    override suspend fun recordPendingCrossSyncDownload(
+        playlistId: Long,
+        request: CrossSyncDownloadRequest,
+        downloadId: String,
+    ) = Unit
+    override suspend fun markPendingCrossSyncDownloadTerminal(
+        downloadId: String,
+        state: PendingCrossSyncState,
+        errorReason: String?,
+    ) = Unit
+    override suspend fun removePendingCrossSyncDownload(downloadId: String) = Unit
+    override suspend fun reconcilePendingCrossSyncDownloads() = Unit
     override fun observeResolvedOnlineTracks(playlistId: Long) = flowOf(emptyList<RemoteTrack>())
     override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = Unit
     override suspend fun clearResolvedOnlineTracks(playlistId: Long) = Unit
@@ -214,6 +235,12 @@ private class FakePlaylistRepository(
         playlistId: Long,
         remoteTrackId: String,
         localSongId: Long,
+    ) = false
+    override suspend fun replacePendingCrossSyncDownload(
+        playlistId: Long,
+        remoteTrackId: String,
+        localSongId: Long,
+        downloadId: String,
     ) = false
     override suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String) = Unit
     override suspend fun crossSyncLinks() = links.toList()

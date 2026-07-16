@@ -27,6 +27,23 @@ enum class CrossSyncPrimary { LOCAL, YOUTUBE_MUSIC }
 
 enum class CrossSyncMissingTrackPolicy { DOWNLOAD_AND_ADD, SHOW_ONLINE }
 
+data class CrossSyncDownloadRequest(
+    val track: RemoteTrack,
+    val position: Int,
+)
+
+enum class PendingCrossSyncState { ACTIVE, FAILED, CANCELLED }
+
+data class PendingPlaylistTrack(
+    val playlistId: Long,
+    val remoteTrack: RemoteTrack,
+    val downloadId: String,
+    val position: Int,
+    val createdAtSec: Long,
+    val state: PendingCrossSyncState = PendingCrossSyncState.ACTIVE,
+    val errorReason: String? = null,
+)
+
 interface CrossSyncRepository {
     /** Pulls YouTube Music playlists into their linked on-device playlists and pushes local-primary additions back. */
     suspend fun syncYouTubeMusic(
@@ -36,5 +53,9 @@ interface CrossSyncRepository {
 }
 
 interface CrossSyncTrackDownloader {
-    suspend fun enqueue(playlistId: Long, tracks: List<RemoteTrack>): Int
+    suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int
+
+    suspend fun retry(pending: PendingPlaylistTrack): Boolean
+
+    suspend fun remove(pending: PendingPlaylistTrack)
 }

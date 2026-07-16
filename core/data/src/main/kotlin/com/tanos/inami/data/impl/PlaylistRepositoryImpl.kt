@@ -9,6 +9,9 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.CrossSyncDownloadRequest
+import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
@@ -17,6 +20,7 @@ import com.tanos.inami.database.PlaylistSongEntity
 import com.tanos.inami.database.removedLinkedMembers
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
+import com.tanos.inami.database.CrossSyncPendingDownloadEntity
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
 import com.tanos.inami.model.Playlist
@@ -95,6 +99,60 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             items.map { it.toRemoteTrack() }
         }
 
+    override fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<PendingPlaylistTrack>> =
+        combine(
+            playlistDao.observePendingCrossSyncDownloads(playlistId),
+            playlistDao.observeYouTubeMusicRemoteItems(playlistId),
+        ) { pending, remoteItems ->
+            val remoteById = remoteItems.associateBy { it.remoteTrackId }
+            pending.mapNotNull { association ->
+                remoteById[association.remoteTrackId]?.let { remote -> association.toModel(remote) }
+            }
+        }
+
+    override suspend fun pendingCrossSyncDownloads(): List<PendingPlaylistTrack> = withContext(ioDispatcher) {
+        playlistDao.deleteOrphanedPendingCrossSyncDownloads()
+        playlistDao.pendingCrossSyncDownloads().mapNotNull { association ->
+            playlistDao.crossSyncRemoteItem(
+                playlistId = association.playlistId,
+                remoteTrackId = association.remoteTrackId,
+            )?.let { remote -> association.toModel(remote) }
+        }
+    }
+
+    override suspend fun recordPendingCrossSyncDownload(
+        playlistId: Long,
+        request: CrossSyncDownloadRequest,
+        downloadId: String,
+    ): Unit = withContext(ioDispatcher) {
+        playlistDao.upsertPendingCrossSyncDownload(
+            CrossSyncPendingDownloadEntity(
+                playlistId = playlistId,
+                remoteTrackId = request.track.sourceId,
+                downloadId = downloadId,
+                position = request.position,
+                createdAtSec = Instant.now().epochSecond,
+            ),
+        )
+    }
+
+    override suspend fun markPendingCrossSyncDownloadTerminal(
+        downloadId: String,
+        state: PendingCrossSyncState,
+        errorReason: String?,
+    ): Unit = withContext(ioDispatcher) {
+        require(state != PendingCrossSyncState.ACTIVE)
+        playlistDao.markPendingCrossSyncDownloadTerminal(downloadId, state.name, errorReason)
+    }
+
+    override suspend fun removePendingCrossSyncDownload(downloadId: String): Unit = withContext(ioDispatcher) {
+        playlistDao.deletePendingCrossSyncDownload(downloadId)
+    }
+
+    override suspend fun reconcilePendingCrossSyncDownloads(): Unit = withContext(ioDispatcher) {
+        playlistDao.deleteOrphanedPendingCrossSyncDownloads()
+    }
+
     override fun observeResolvedOnlineTracks(playlistId: Long): Flow<List<RemoteTrack>> =
         playlistDao.observeResolvedItems(resolvedKey(playlistId)).map { items ->
             items.map { it.toRemoteTrack() }
@@ -141,6 +199,22 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             resolvedKey = resolvedKey(playlistId),
             remoteTrackId = remoteTrackId,
             localSongId = localSongId,
+        )
+    }
+
+    override suspend fun replacePendingCrossSyncDownload(
+        playlistId: Long,
+        remoteTrackId: String,
+        localSongId: Long,
+        downloadId: String,
+    ): Boolean = withContext(ioDispatcher) {
+        if (remoteTrackId.isBlank() || downloadId.isBlank()) return@withContext false
+        playlistDao.replaceOnlineTrackWithLocal(
+            playlistId = playlistId,
+            resolvedKey = resolvedKey(playlistId),
+            remoteTrackId = remoteTrackId,
+            localSongId = localSongId,
+            pendingDownloadId = downloadId,
         )
     }
 
@@ -492,6 +566,19 @@ private fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistIm
         )
     },
 )
+
+private fun CrossSyncPendingDownloadEntity.toModel(remote: CrossSyncRemoteItemEntity): PendingPlaylistTrack =
+    PendingPlaylistTrack(
+        playlistId = playlistId,
+        remoteTrack = remote.toRemoteTrack(),
+        downloadId = downloadId,
+        position = position,
+        createdAtSec = createdAtSec,
+        state = terminalState
+            ?.let { value -> runCatching { PendingCrossSyncState.valueOf(value) }.getOrNull() }
+            ?: PendingCrossSyncState.ACTIVE,
+        errorReason = errorReason,
+    )
 
 private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
     val safeSourceId = remoteTrackId.ifBlank {

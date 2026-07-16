@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library
 
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
@@ -82,6 +83,7 @@ class LibraryContractsTest {
             every { observePlaylistTracks(9) } returns flowOf(listOf(song(1), song(2), song(3)))
             every { observeCrossSyncLinks() } returns flowOf(emptyList())
             every { observeCrossSyncOnlineTracks(9) } returns flowOf(emptyList())
+            every { observePendingCrossSyncDownloads(9) } returns flowOf(emptyList())
             every { observeResolvedOnlineTracks(9) } returns flowOf(emptyList())
         }
         val player = mockk<PlayerController> { every { state } returns MutableStateFlow(PlaybackState()) }
@@ -100,7 +102,10 @@ class LibraryContractsTest {
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             musicRepository = mockk<MusicRepository>(relaxed = true),
             recyclingBinRepository = mockk<RecyclingBinRepository>(relaxed = true),
-            downloadRepository = mockk<DownloadRepository>(relaxed = true),
+            downloadRepository = mockk<DownloadRepository>(relaxed = true) {
+                every { observeAllDownloads() } returns flowOf(emptyList())
+            },
+            crossSyncTrackDownloader = mockk<CrossSyncTrackDownloader>(relaxed = true),
             resolveController = mockk<PlaylistResolveController>(relaxed = true),
         )
         var created: Long? = null

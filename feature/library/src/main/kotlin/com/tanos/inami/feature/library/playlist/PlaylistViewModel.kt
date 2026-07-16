@@ -8,6 +8,7 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.ResolveLogEntry
@@ -27,6 +28,9 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.data.CrossSyncTrackDownloader
+import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import kotlinx.coroutines.flow.first
 import com.tanos.inami.data.CrossSyncPrimary
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -56,6 +60,7 @@ class PlaylistViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val recyclingBinRepository: RecyclingBinRepository,
     private val downloadRepository: DownloadRepository,
+    private val crossSyncTrackDownloader: CrossSyncTrackDownloader,
     private val resolveController: PlaylistResolveController,
 ) : ViewModel() {
 
@@ -532,6 +537,14 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.removeFromPlaylist(playlistId, songId) }
     }
 
+    fun retryPendingCrossSyncTrack(pending: PendingPlaylistTrack) {
+        viewModelScope.launch { crossSyncTrackDownloader.retry(pending) }
+    }
+
+    fun removePendingCrossSyncTrack(pending: PendingPlaylistTrack) {
+        viewModelScope.launch { crossSyncTrackDownloader.remove(pending) }
+    }
+
     private val completedInitialSyncs = MutableStateFlow<Set<Long>>(emptySet())
 
     fun observeDetail(playlistId: Long) {
@@ -542,6 +555,7 @@ class PlaylistViewModel @Inject constructor(
             val playlist: Playlist?,
             val tracks: List<Song>,
             val onlineTracks: List<RemoteTrack>,
+            val pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
             val loaded: Boolean,
             val link: CrossSyncPlaylistLink?
         )
@@ -582,7 +596,9 @@ class PlaylistViewModel @Inject constructor(
             combine(
                 baseUpdates,
                 playlistRepository.observeResolvedOnlineTracks(playlistId),
-            ) { update, resolved ->
+                playlistRepository.observePendingCrossSyncDownloads(playlistId),
+                downloadRepository.observeAllDownloads(),
+            ) { update, resolved, pending, downloads ->
                 val extras = if (settings.value.streamingEnabled) {
                     resolved.filterNot { candidate ->
                         update.onlineTracks.any { it.sourceId == candidate.sourceId }
@@ -590,7 +606,20 @@ class PlaylistViewModel @Inject constructor(
                 } else {
                     emptyList()
                 }
-                update.copy(onlineTracks = update.onlineTracks + extras)
+                val downloadStates = downloads.associate { it.id to it.state }
+                val pendingItems = pending
+                    .sortedBy { it.position }
+                    .map { association ->
+                        PendingPlaylistTrackItem(
+                            pending = association,
+                            downloadState = downloadStates[association.downloadId]
+                                ?: association.fallbackDownloadState(),
+                        )
+                    }
+                update.copy(
+                    onlineTracks = update.onlineTracks + extras,
+                    pendingTracks = pendingItems,
+                )
             }
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {
@@ -602,13 +631,15 @@ class PlaylistViewModel @Inject constructor(
                         if (state.isReordering) {
                             state.copy(
                                 playlist = update.playlist,
-                                onlineTracks = update.onlineTracks
+                                onlineTracks = update.onlineTracks,
+                                pendingTracks = update.pendingTracks,
                             )
                         } else {
                             state.copy(
                                 playlist = update.playlist,
                                 tracks = update.tracks,
                                 onlineTracks = update.onlineTracks,
+                                pendingTracks = update.pendingTracks,
                                 loaded = update.loaded,
                                 error = null
                             )
@@ -806,9 +837,21 @@ data class PlaylistDetailState(
     val loaded: Boolean = false,
     val isReordering: Boolean = false,
     val onlineTracks: List<RemoteTrack> = emptyList(),
+    val pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
     val onlineLoading: Boolean = false,
     val error: String? = null,
 )
+
+data class PendingPlaylistTrackItem(
+    val pending: PendingPlaylistTrack,
+    val downloadState: DownloadState,
+)
+
+private fun PendingPlaylistTrack.fallbackDownloadState(): DownloadState = when (state) {
+    PendingCrossSyncState.ACTIVE -> DownloadState.Queued
+    PendingCrossSyncState.FAILED -> DownloadState.Failed(errorReason ?: "Download failed")
+    PendingCrossSyncState.CANCELLED -> DownloadState.Cancelled
+}
 
 data class YouTubeMusicPlaylistDetailState(
     val playlist: YouTubeMusicPlaylist? = null,

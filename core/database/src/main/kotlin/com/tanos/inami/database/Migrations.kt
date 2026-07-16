@@ -225,6 +225,34 @@ val MIGRATION_16_17: Migration = object : Migration(16, 17) {
     }
 }
 
+val MIGRATION_17_18: Migration = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS cross_sync_pending_downloads (
+                playlistId INTEGER NOT NULL,
+                remoteTrackId TEXT NOT NULL,
+                downloadId TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                createdAtSec INTEGER NOT NULL,
+                terminalState TEXT,
+                errorReason TEXT,
+                PRIMARY KEY(playlistId, remoteTrackId),
+                FOREIGN KEY(playlistId) REFERENCES playlists(id) ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_cross_sync_pending_downloads_downloadId " +
+                "ON cross_sync_pending_downloads(downloadId)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_cross_sync_pending_downloads_playlistId_position " +
+                "ON cross_sync_pending_downloads(playlistId, position)",
+        )
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -242,6 +270,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_14_15,
     MIGRATION_15_16,
     MIGRATION_16_17,
+    MIGRATION_17_18,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
