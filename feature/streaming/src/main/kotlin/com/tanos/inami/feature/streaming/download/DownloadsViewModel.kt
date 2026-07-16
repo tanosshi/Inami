@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -43,14 +45,6 @@ class DownloadsViewModel @Inject constructor(
         DownloadFeedback(message = msg, activityStatus = status)
     }
 
-    val activeDownloadCount: StateFlow<Int> =
-        downloadRepository.observeActiveDownloadCount()
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
-                initialValue = 0,
-            )
-
     val uiState: StateFlow<DownloadsUiState> =
         combine(
             downloadRepository.observeAllDownloads(),
@@ -73,6 +67,21 @@ class DownloadsViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = DownloadsUiState(),
         )
+
+    val activeDownloadIds: StateFlow<Set<String>> =
+        uiState
+            .map { state ->
+                state.items
+                    .asSequence()
+                    .filter { item -> item.state is DownloadState.Queued || item.state is DownloadState.Running }
+                    .mapTo(linkedSetOf()) { item -> item.id }
+            }
+            .distinctUntilChanged()
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = emptySet(),
+            )
 
     fun download(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
         val formatName = format.name

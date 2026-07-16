@@ -330,6 +330,7 @@ fun PlaylistDetailScreen(
     key: PlaylistDetail,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     onOpenArtist: (Long) -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenOnlineArtist: (String) -> Unit = {},
@@ -350,6 +351,7 @@ fun PlaylistDetailScreen(
             onOpenSongProperties = onOpenSongProperties,
             onOpenOnlineSongProperties = onOpenOnlineSongProperties,
             modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
         )
     }
 }

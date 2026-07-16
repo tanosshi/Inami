@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -157,7 +155,7 @@ fun InamiShell(
         ProfileUiState()
     }
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
-    val activeDownloadCount by downloadsViewModel.activeDownloadCount.collectAsStateWithLifecycle()
+    val activeDownloadIds by downloadsViewModel.activeDownloadIds.collectAsStateWithLifecycle()
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +164,8 @@ fun InamiShell(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
-    val hasUnseenDownloads = activeDownloadCount > 0
+    var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val hasUnseenDownloads = containsUnseenDownloads(activeDownloadIds, seenDownloadIds)
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +185,16 @@ fun InamiShell(
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(activeDownloadIds) {
+        seenDownloadIds = retainActiveDownloadIds(seenDownloadIds, activeDownloadIds)
+    }
+    val openDownloads = {
+        seenDownloadIds = markDownloadsSeen(seenDownloadIds, activeDownloadIds)
+        showSettings = false
+        showSearch = false
+        showDownloads = true
+    }
     val lastFmConnectViewModel: LastFmConnectViewModel? =
         if (showLastFmConnect) hiltViewModel() else null
     val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
@@ -224,11 +233,7 @@ fun InamiShell(
                 showSettings = false
                 showRecyclingBin = true
             }
-            ACTION_OPEN_DOWNLOADS -> {
-                showSettings = false
-                showSearch = false
-                showDownloads = true
-            }
+            ACTION_OPEN_DOWNLOADS -> openDownloads()
             null -> return@LaunchedEffect
         }
         onNotificationActionConsumed()
@@ -287,6 +292,8 @@ fun InamiShell(
                 tabIndicatorStyle = settings.tabIndicatorStyle,
                 onOpenSettings = { showSettings = true },
                 onConnectLastFm = { showLastFmConnect = true },
+                showDownloadsAction = hasUnseenDownloads,
+                onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
                 miniPlayerActive = miniPlayerActive,
                 miniPlayer = {
@@ -304,6 +311,8 @@ fun InamiShell(
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
                 onConnectLastFm = { showLastFmConnect = true },
+                showDownloadsAction = hasUnseenDownloads,
+                onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel, openFullPlayer)
@@ -320,6 +329,8 @@ fun InamiShell(
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
                 onConnectLastFm = { showLastFmConnect = true },
+                showDownloadsAction = hasUnseenDownloads,
+                onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel, openFullPlayer)
@@ -332,6 +343,8 @@ fun InamiShell(
                 animationSpeed = settings.animationSpeed,
                 onOpenSettings = { showSettings = true },
                 onConnectLastFm = { showLastFmConnect = true },
+                showDownloadsAction = hasUnseenDownloads,
+                onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
                 miniPlayer = {
                     ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel, openFullPlayer)
@@ -340,21 +353,7 @@ fun InamiShell(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        shellContent()
-        AnimatedVisibility(
-            visible = hasUnseenDownloads,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 24.dp, bottom = 104.dp),
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
-        ) {
-            SmallFloatingActionButton(onClick = { showDownloads = true }) {
-                Icon(Icons.Filled.Download, contentDescription = "Open downloads")
-            }
-        }
-    }
+    shellContent()
 
     if (showProfileSheet) {
         val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -580,7 +579,7 @@ fun InamiShell(
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                 onOpenPlayerPresets = { showPlayerPresets = true },
                 onOpenNotificationStyle = { showNotificationStyle = true },
-                onOpenDownloads = { showSettings = false; showDownloads = true },
+                onOpenDownloads = openDownloads,
                 onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
@@ -766,10 +765,7 @@ fun InamiShell(
                             ),
                         )
                     },
-                    onOpenDownloads = {
-                        showSearch = false
-                        showDownloads = true
-                    },
+                    onOpenDownloads = openDownloads,
                 )
             }
         }
