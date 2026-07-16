@@ -13,6 +13,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.time.Instant
@@ -21,8 +22,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,8 +45,11 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.tanos.inami.network.YtDlpEngine
@@ -313,15 +321,19 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         query: String,
         limit: Int,
     ): Result<List<YouTubeMusicPlaylist>> = withContext(ioDispatcher) {
-        runCatching {
-            if (query.isBlank()) return@runCatching emptyList()
+        if (query.isBlank() || limit <= 0) return@withContext Result.success(emptyList())
+        try {
             val root = postInnertube(
                 cookies = savedCookies().orEmpty(),
                 endpoint = "search",
                 payload = buildPlaylistSearchBody(query.trim()),
                 transport = "innertube_playlist_search",
             )
-            parsePlaylists(root).take(limit.coerceAtLeast(0))
+            Result.success(parsePlaylists(root).take(limit))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 
@@ -361,7 +373,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun postInnertube(
+    private suspend fun postInnertube(
         cookies: String,
         endpoint: String,
         payload: JsonObject,
@@ -395,7 +407,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 }
             }
             .build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             val responseText = response.body?.string().orEmpty()
             val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
@@ -419,6 +431,19 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             }
             parsed ?: error("YouTube Music returned a non-JSON response")
         }
+    }
+
+    private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resume(response) { _, value, _ -> value.close() }
+            }
+        })
     }
 
     override suspend fun exportSession(): String? = withContext(ioDispatcher) { savedCookies() }

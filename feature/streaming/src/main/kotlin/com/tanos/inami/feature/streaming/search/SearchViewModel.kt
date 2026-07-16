@@ -25,8 +25,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,8 +35,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -49,6 +51,8 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import javax.inject.Inject
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -72,9 +76,8 @@ class SearchViewModel @Inject constructor(
     private val lyricsMatches = MutableStateFlow<List<SongWithMatchedLyrics>>(emptyList())
     private val matchedLyrics = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
     private val isLyricsSearchLoading = MutableStateFlow(false)
-    private var prefetchJob: Job? = null
 
-    private val searchProviders = settingsRepository.observeSettings()
+    private val remoteSearchProviders = settingsRepository.observeSettings()
         .map { settings ->
             SearchProviders(
                 tracksEnabled = settings.streamingEnabled ||
@@ -84,9 +87,17 @@ class SearchViewModel @Inject constructor(
                 youtubeMusicEnabled = settings.streamingEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
-                searchByLyricsEnabled = settings.searchByLyricsEnabled,
             )
         }
+        .distinctUntilChanged()
+
+    private val searchByLyricsEnabled = settingsRepository.observeSettings()
+        .map { it.searchByLyricsEnabled }
+        .distinctUntilChanged()
+
+    private val debouncedQuery = query
+        .map { it.trim() }
+        .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
         .distinctUntilChanged()
 
     private val advancedSearchSettings = settingsRepository.observeSettings()
@@ -99,11 +110,8 @@ class SearchViewModel @Inject constructor(
         .distinctUntilChanged()
 
     /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
-    private val phase: StateFlow<SearchPhase> = query
-        .map { it.trim() }
-        .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
-        .distinctUntilChanged()
-        .combine(searchProviders) { q, providers -> q to providers }
+    private val phase: StateFlow<SearchPhase> = debouncedQuery
+        .combine(remoteSearchProviders) { q, providers -> q to providers }
         .flatMapLatest { (q, providers) ->
             if (q.length < MIN_QUERY_LENGTH) {
                 flowOf(SearchPhase.Idle)
@@ -158,12 +166,57 @@ class SearchViewModel @Inject constructor(
                 combine(trackResults, artistResults, playlistResults, ::toPhase)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchPhase.Idle)
 
-    private val localResults: StateFlow<List<Song>> = query
-        .map { it.trim() }
-        .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
-        .distinctUntilChanged()
+    private val observedPhase: Flow<SearchPhase> = flow {
+        coroutineScope {
+            launch {
+                combine(phase, advancedSearchSettings) { current, advanced ->
+                    (current as? SearchPhase.Results)?.tracks
+                        .orEmpty()
+                        .asSequence()
+                        .filter { it.backend != StreamSource.SOULSEEK }
+                        .take(advanced.resolveAmount)
+                        .toList()
+                }
+                    .distinctUntilChangedBy { tracks -> tracks.map { it.backend to it.sourceId } }
+                    .collectLatest { tracks ->
+                        coroutineScope {
+                            tracks.forEach { track ->
+                                launch {
+                                    try {
+                                        streamingRepository.prefetchToSpec(track)
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (_: Exception) {
+                                        Unit
+                                    }
+                                }
+                            }
+                        }
+                    }
+            }
+
+            var loadingSince: TimeMark? = null
+            phase.collect { current ->
+                if (current is SearchPhase.Loading) {
+                    if (loadingSince == null) loadingSince = TimeSource.Monotonic.markNow()
+                } else {
+                    loadingSince?.let { started ->
+                        telemetryRepository.recordDuration(
+                            "wait",
+                            "searchMs",
+                            started.elapsedNow().inWholeMilliseconds,
+                        )
+                    }
+                    loadingSince = null
+                }
+                emit(current)
+            }
+        }
+    }
+
+    private val localResults: StateFlow<List<Song>> = debouncedQuery
         .flatMapLatest { q ->
             when {
                 q.isBlank() -> musicRepository.observeSongs(SortOrder.TITLE_ASC)
@@ -172,53 +225,36 @@ class SearchViewModel @Inject constructor(
                 else -> musicRepository.search(q)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     private val displayedLocalResults: StateFlow<List<Song>> = combine(
         localResults,
         lyricsMatches,
-        searchProviders,
-    ) { local, lyricsResults, providers ->
-        if (!providers.searchByLyricsEnabled || lyricsResults.isEmpty()) {
+        searchByLyricsEnabled,
+    ) { local, lyricsResults, lyricsEnabled ->
+        if (!lyricsEnabled || lyricsResults.isEmpty()) {
             local
         } else {
             val lyricsSongs = lyricsResults.map { it.song }
             (lyricsSongs + local).distinctBy { it.id }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
-        // Telemetry: total time spent waiting for online results to appear.
-        viewModelScope.launch {
-            var loadingSince = 0L
-            phase.collect { current ->
-                if (current is SearchPhase.Loading) {
-                    if (loadingSince == 0L) loadingSince = android.os.SystemClock.elapsedRealtime()
-                } else if (loadingSince != 0L) {
-                    telemetryRepository.recordDuration(
-                        "wait", "searchMs",
-                        android.os.SystemClock.elapsedRealtime() - loadingSince,
-                    )
-                    loadingSince = 0L
-                }
-            }
-        }
-
         // Perform lyrics search when enabled and query changes
         viewModelScope.launch {
-            combine(query, searchProviders) { q, providers ->
-                q.trim() to providers.searchByLyricsEnabled
-            }
-                .debounce { (q, _) -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
-                .distinctUntilChanged()
-                .collect { (q, enabled) ->
+            combine(debouncedQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
+                .collectLatest { (q, enabled) ->
                     if (enabled && q.length >= MIN_QUERY_LENGTH) {
                         lyricsQuery.value = q
                         isLyricsSearchLoading.value = true
-                        val results = musicRepository.searchByLyrics(q)
-                        lyricsMatches.value = results
-                        matchedLyrics.value = results.associate { it.song.id to it.matchedLyrics }
-                        isLyricsSearchLoading.value = false
+                        try {
+                            val results = musicRepository.searchByLyrics(q)
+                            lyricsMatches.value = results
+                            matchedLyrics.value = results.associate { it.song.id to it.matchedLyrics }
+                        } finally {
+                            isLyricsSearchLoading.value = false
+                        }
                     } else {
                         lyricsQuery.value = null
                         lyricsMatches.value = emptyList()
@@ -238,7 +274,7 @@ class SearchViewModel @Inject constructor(
     private val searchState =
         combine(
             query,
-            phase,
+            observedPhase,
             resolvingIds,
             libraryState,
             lyricsQuery,
@@ -319,15 +355,6 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
-        viewModelScope.launch {
-            combine(phase, advancedSearchSettings) { ph, advanced -> ph to advanced.resolveAmount }
-                .collect { (ph, resolveAmount) ->
-                    prefetchJob?.cancel()
-                    if (ph is SearchPhase.Results) {
-                        prefetchTopResults(ph.tracks, resolveAmount)
-                    }
-                }
-        }
     }
 
     private data class SearchDisclosureState(
@@ -337,20 +364,6 @@ class SearchViewModel @Inject constructor(
         val soundCloudFilterEnabled: Boolean,
         val youtubeMusicFilterEnabled: Boolean,
     )
-
-    private fun prefetchTopResults(tracks: List<RemoteTrack>, resolveAmount: Int) {
-        val targets = tracks
-            .asSequence()
-            .filter { it.backend != StreamSource.SOULSEEK }
-            .take(resolveAmount)
-            .toList()
-        if (targets.isEmpty()) return
-        prefetchJob = viewModelScope.launch {
-            targets.forEach { track ->
-                launch { runCatching { streamingRepository.resolveToSpec(track) } }
-            }
-        }
-    }
 
     fun onQueryChange(value: String) {
         val playlistId = value.takeIf { uiState.value.youtubeMusicFilterEnabled }
@@ -541,7 +554,6 @@ class SearchViewModel @Inject constructor(
         val youtubeMusicEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
-        val searchByLyricsEnabled: Boolean,
     )
 
     private data class AdvancedSearchSettings(

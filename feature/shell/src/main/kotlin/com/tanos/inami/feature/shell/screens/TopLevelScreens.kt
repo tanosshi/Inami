@@ -1047,7 +1047,7 @@ private fun ArtistHero(
             item {
                 HorizontalPager(
                     state = songPagerState,
-                    modifier = Modifier.fillMaxWidth().height((ARTIST_PAGE_SIZE * 78).dp),
+                    modifier = Modifier.fillMaxWidth().height((songPages.first().size * 78).dp),
                     beyondViewportPageCount = 1,
                 ) { page ->
                     Column(Modifier.fillMaxWidth()) {
