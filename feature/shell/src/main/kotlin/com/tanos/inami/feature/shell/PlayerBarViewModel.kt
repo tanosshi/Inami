@@ -2,22 +2,75 @@ package com.tanos.inami.feature.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private const val COMMENTS_PRELOAD_DELAY_MS = 5_000L
 
 @HiltViewModel
 class PlayerBarViewModel @Inject constructor(
     private val playerController: PlayerController,
+    private val settingsRepository: SettingsRepository,
+    private val metadataRepository: MetadataRepository,
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackState> = playerController.state
+
+    init {
+        viewModelScope.launch {
+            val playbackTarget = state
+                .map { Triple(it.currentSong, it.currentIndex, it.isPlaying) }
+                .distinctUntilChanged()
+            val commentsEnabled = settingsRepository.observeSettings()
+                .map { settings ->
+                    settings.playerCommentButtonEnabled &&
+                        (
+                            settings.metadataEnricherOptions.any {
+                                it.name.startsWith("COMMENTS_")
+                            } ||
+                                settings.customMetadataProviders.any {
+                                    it.enabled && it.category == CustomProviderCategory.COMMENTS
+                                }
+                            )
+                }
+                .distinctUntilChanged()
+
+            combine(playbackTarget, commentsEnabled) { playback, enabled ->
+                playback.takeIf { enabled && playback.third && playback.first != null }
+            }.collectLatest { target ->
+                val song: Song = target?.first ?: return@collectLatest
+                delay(COMMENTS_PRELOAD_DELAY_MS)
+                try {
+                    metadataRepository.fetchComments(
+                        songId = song.id,
+                        artist = song.artist,
+                        title = song.title,
+                        sourceUrl = song.streamSourceUrl,
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    Unit
+                }
+            }
+        }
+    }
 
     val hasCurrentSong: StateFlow<Boolean> = state
         .map { it.currentSong != null }

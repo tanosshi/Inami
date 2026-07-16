@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -79,6 +80,14 @@ fun SearchScreen(
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val currentOnOpenPlaylist by rememberUpdatedState(onOpenPlaylist)
+    val downloadedTitles = remember(downloadState.items) {
+        downloadState.items
+            .asSequence()
+            .filter { it.state is DownloadState.Completed }
+            .map { it.title }
+            .toSet()
+    }
     var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
 
     val downloadTreePicker = rememberLauncherForActivityResult(
@@ -101,8 +110,8 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(searchViewModel, onOpenPlaylist) {
-        searchViewModel.playlistNavigation.collect(onOpenPlaylist)
+    LaunchedEffect(searchViewModel) {
+        searchViewModel.playlistNavigation.collect { currentOnOpenPlaylist(it) }
     }
 
     LaunchedEffect(state.message) {
@@ -149,11 +158,7 @@ fun SearchScreen(
         SearchScaffoldContent(
             state = state,
             downloadActivityStatus = downloadState.activityStatus,
-            downloadedTitles = downloadState.items
-                .asSequence()
-                .filter { it.state is DownloadState.Completed }
-                .map { it.title }
-                .toSet(),
+            downloadedTitles = downloadedTitles,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
             onOpenDownloads = onOpenDownloads,
@@ -314,7 +319,11 @@ private fun SearchFilters(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(filters) { filter ->
+        items(
+            items = filters,
+            key = SearchFilter::name,
+            contentType = { "search-filter" },
+        ) { filter ->
             val isSelected = selected == filter
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) {

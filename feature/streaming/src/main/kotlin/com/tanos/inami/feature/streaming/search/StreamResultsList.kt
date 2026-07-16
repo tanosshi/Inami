@@ -1,10 +1,5 @@
 package com.tanos.inami.feature.streaming.search
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,11 +25,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -48,13 +39,11 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteArtist
-import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
-import kotlinx.coroutines.delay
 
 @Composable
 fun StreamResultsList(
@@ -80,6 +69,22 @@ fun StreamResultsList(
     val normalizedDownloadedTitles = remember(downloadedTitles) {
         downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
     }
+    val remoteTracks = (phase as? SearchPhase.Results)?.tracks.orEmpty()
+    val localTrackIndex = remember(localResults) { LocalTrackIndex.from(localResults) }
+    val dedupedTracks = remember(remoteTracks, localTrackIndex) {
+        dedupeRemoteTracks(remoteTracks, localTrackIndex)
+    }
+    val sourceFilteredTracks = remember(dedupedTracks, filter) {
+        dedupedTracks.filter { track ->
+            when (filter) {
+                SearchFilter.Soulseek -> track.backend == StreamSource.SOULSEEK
+                SearchFilter.SoundCloud -> track.backend == StreamSource.SOUNDCLOUD
+                SearchFilter.YouTubeMusic ->
+                    track.backend != StreamSource.SOULSEEK && track.backend != StreamSource.SOUNDCLOUD
+                else -> true
+            }
+        }
+    }
 
     when (phase) {
         SearchPhase.Idle ->
@@ -96,18 +101,20 @@ fun StreamResultsList(
                     contentPadding = contentPadding,
                 ) {
                     item { SectionLabel("From your library") }
-                    itemsIndexed(items = localResults, key = { _, song -> "idle:${song.id}" }) { index, song ->
-                        AnimatedResultItem(index = index) {
-                            LocalSongRow(
-                                song = song,
-                                isLiked = song.id in favoriteSongIds,
-                                isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
-                                onPlay = { onPlayLocal(song) },
-                                searchQuery = searchQuery,
-                                lyricsQuery = lyricsQuery,
-                                matchedLyrics = matchedLyrics[song.id].orEmpty(),
-                            )
-                        }
+                    items(
+                        items = localResults,
+                        key = { song -> "idle:${song.id}" },
+                        contentType = { "local-track" },
+                    ) { song ->
+                        LocalSongRow(
+                            song = song,
+                            isLiked = song.id in favoriteSongIds,
+                            isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                            onPlay = { onPlayLocal(song) },
+                            searchQuery = searchQuery,
+                            lyricsQuery = lyricsQuery,
+                            matchedLyrics = matchedLyrics[song.id].orEmpty(),
+                        )
                     }
                 }
             }
@@ -119,18 +126,20 @@ fun StreamResultsList(
             ) {
                 if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists) {
                     item { SectionLabel("On this device") }
-                    itemsIndexed(items = localResults, key = { _, song -> "local:${song.id}" }) { index, song ->
-                        AnimatedResultItem(index = index) {
-                            LocalSongRow(
-                                song = song,
-                                isLiked = song.id in favoriteSongIds,
-                                isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
-                                onPlay = { onPlayLocal(song) },
-                                searchQuery = searchQuery,
-                                lyricsQuery = lyricsQuery,
-                                matchedLyrics = matchedLyrics[song.id].orEmpty(),
-                            )
-                        }
+                    items(
+                        items = localResults,
+                        key = { song -> "local:${song.id}" },
+                        contentType = { "local-track" },
+                    ) { song ->
+                        LocalSongRow(
+                            song = song,
+                            isLiked = song.id in favoriteSongIds,
+                            isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                            onPlay = { onPlayLocal(song) },
+                            searchQuery = searchQuery,
+                            lyricsQuery = lyricsQuery,
+                            matchedLyrics = matchedLyrics[song.id].orEmpty(),
+                        )
                     }
                 }
 
@@ -156,47 +165,41 @@ fun StreamResultsList(
                             filter == SearchFilter.YouTubeMusic
                         val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
-                        val dedupedTracks = dedupeRemoteTracks(phase.tracks, localResults)
-                        val sourceFilteredTracks = dedupedTracks.filter { track ->
-                            when (filter) {
-                                SearchFilter.Soulseek -> track.backend == StreamSource.SOULSEEK
-                                SearchFilter.SoundCloud -> track.backend == StreamSource.SOUNDCLOUD
-                                SearchFilter.YouTubeMusic ->
-                                    track.backend != StreamSource.SOULSEEK && track.backend != StreamSource.SOUNDCLOUD
-                                else -> true
-                            }
-                        }
-
                         if (showArtists && phase.artists.isNotEmpty()) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
                             if (filter == SearchFilter.All) {
-                                item(key = "top:${phase.artists.first().sourceId}") {
-                                    AnimatedResultItem(index = 0) {
-                                        RemoteArtistRow(phase.artists.first(), onOpenArtist, searchQuery)
-                                    }
+                                item(
+                                    key = "top:${phase.artists.first().sourceId}",
+                                    contentType = "artist",
+                                ) {
+                                    RemoteArtistRow(phase.artists.first(), onOpenArtist, searchQuery)
                                 }
                             } else {
-                                itemsIndexed(items = phase.artists, key = { _, artist -> artist.sourceId }) { index, artist ->
-                                    AnimatedResultItem(index = index) {
-                                        RemoteArtistRow(artist, onOpenArtist, searchQuery)
-                                    }
+                                items(
+                                    items = phase.artists,
+                                    key = RemoteArtist::sourceId,
+                                    contentType = { "artist" },
+                                ) { artist ->
+                                    RemoteArtistRow(artist, onOpenArtist, searchQuery)
                                 }
                             }
                         }
                         if (showLocalTracks && localResults.isNotEmpty()) {
                             item { SectionLabel(if (filter == SearchFilter.Library) "From your library" else "On this device") }
-                            itemsIndexed(items = localResults, key = { _, song -> "local:${song.id}" }) { index, song ->
-                                AnimatedResultItem(index = index) {
-                                    LocalSongRow(
-                                        song = song,
-                                        isLiked = song.id in favoriteSongIds,
-                                        isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
-                                        onPlay = { onPlayLocal(song) },
-                                        searchQuery = searchQuery,
-                                        lyricsQuery = lyricsQuery,
-                                        matchedLyrics = matchedLyrics[song.id].orEmpty(),
-                                    )
-                                }
+                            items(
+                                items = localResults,
+                                key = { song -> "local:${song.id}" },
+                                contentType = { "local-track" },
+                            ) { song ->
+                                LocalSongRow(
+                                    song = song,
+                                    isLiked = song.id in favoriteSongIds,
+                                    isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                    onPlay = { onPlayLocal(song) },
+                                    searchQuery = searchQuery,
+                                    lyricsQuery = lyricsQuery,
+                                    matchedLyrics = matchedLyrics[song.id].orEmpty(),
+                                )
                             }
                         }
                         if (showRemoteTracks && sourceFilteredTracks.isNotEmpty()) {
@@ -210,24 +213,22 @@ fun StreamResultsList(
                                     },
                                 )
                             }
-                            itemsIndexed(
+                            items(
                                 items = sourceFilteredTracks,
-                                key = { _, track -> track.backend.name + ":" + track.sourceId },
-                            ) { index, track ->
-                                val matchingSong = localResults.firstOrNull { song -> track.matches(song) }
-                                AnimatedResultItem(index = index) {
-                                    RemoteTrackRow(
-                                        track = track,
-                                        isResolving = track.sourceId in resolvingIds,
-                                        isLiked = matchingSong?.id?.let { it in favoriteSongIds } == true,
-                                        isDownloaded = track.title.normalizedTrackText() in normalizedDownloadedTitles,
-                                        onPlay = { onPlay(track) },
-                                        onEnqueue = { onEnqueue(track) },
-                                        onDownload = { format -> onDownload(track, format) },
-                                        showBackendBadge = showBackendBadge,
-                                        searchQuery = searchQuery,
-                                    )
-                                }
+                                key = { track -> track.backend.name + ":" + track.sourceId },
+                                contentType = { "remote-track" },
+                            ) { track ->
+                                RemoteTrackRow(
+                                    track = track,
+                                    isResolving = track.sourceId in resolvingIds,
+                                    isLiked = false,
+                                    isDownloaded = track.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                    onPlay = { onPlay(track) },
+                                    onEnqueue = { onEnqueue(track) },
+                                    onDownload = { format -> onDownload(track, format) },
+                                    showBackendBadge = showBackendBadge,
+                                    searchQuery = searchQuery,
+                                )
                             }
                         }
                         if (showPlaylists && phase.playlists.isNotEmpty()) {
@@ -235,16 +236,15 @@ fun StreamResultsList(
                                 HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                                 SectionLabel("Playlists")
                             }
-                            itemsIndexed(
+                            items(
                                 items = phase.playlists,
-                                key = { _, playlist -> "playlist:${playlist.id}" },
-                            ) { index, playlist ->
-                                AnimatedResultItem(index = index) {
-                                    OnlinePlaylistSearchRow(
-                                        playlist = playlist,
-                                        onClick = { onOpenPlaylist(playlist) },
-                                    )
-                                }
+                                key = { playlist -> "playlist:${playlist.id}" },
+                                contentType = { "playlist" },
+                            ) { playlist ->
+                                OnlinePlaylistSearchRow(
+                                    playlist = playlist,
+                                    onClick = { onOpenPlaylist(playlist) },
+                                )
                             }
                         }
                         if (
@@ -304,27 +304,6 @@ private fun SectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
     )
-}
-
-@Composable
-private fun AnimatedResultItem(
-    index: Int,
-    content: @Composable () -> Unit,
-) {
-    var visible by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        delay((index.coerceAtMost(5) * 22L))
-        visible = true
-    }
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(150)) +
-            slideInVertically(tween(210, easing = FastOutSlowInEasing)) { it / 5 },
-    ) {
-        content()
-    }
 }
 
 @Composable

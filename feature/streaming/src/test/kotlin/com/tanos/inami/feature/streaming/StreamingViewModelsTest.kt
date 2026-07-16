@@ -29,12 +29,15 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -177,6 +180,116 @@ class StreamingViewModelsTest {
         viewModel.consumeMessage()
         advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `search prefetch uses cheap resolver once across progressive results`() = runTest {
+        val settings = MutableStateFlow(
+            AppSettings(
+                streamingEnabled = true,
+                soulseekSearchEnabled = true,
+                newPipeResolveAmount = 1,
+            ),
+        )
+        val trackResults = MutableSharedFlow<InamiResult<List<RemoteTrack>>>()
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns trackResults
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            coEvery { prefetchToSpec(any()) } returns InamiResult.Error(IllegalStateException("ignored"))
+        }
+        val music = mockk<MusicRepository> {
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns settings
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            mockk(relaxed = true),
+            youtubeMusic,
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+        viewModel.onQueryChange("query")
+        advanceTimeBy(351)
+        runCurrent()
+
+        val primary = track()
+        trackResults.emit(InamiResult.Success(listOf(primary)))
+        runCurrent()
+        trackResults.emit(
+            InamiResult.Success(
+                listOf(primary, track().copy(sourceId = "soulseek", backend = StreamSource.SOULSEEK)),
+            ),
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { streaming.prefetchToSpec(match { it.sourceId == primary.sourceId }) }
+        coVerify(exactly = 0) { streaming.resolveToSpec(any()) }
+    }
+
+    @Test
+    fun `uncollected search does not call online providers`() = runTest {
+        val settings = MutableStateFlow(AppSettings(streamingEnabled = true))
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val music = mockk<MusicRepository> {
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns settings
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            mockk(relaxed = true),
+            youtubeMusic,
+        )
+        viewModel.onQueryChange("query")
+        advanceTimeBy(351)
+        runCurrent()
+        verify(exactly = 0) { streaming.search(any(), any()) }
+
+        val collection = viewModel.uiState.launchIn(backgroundScope)
+        advanceUntilIdle()
+        verify(exactly = 1) { streaming.search("query", any()) }
+
+        collection.cancel()
+        advanceTimeBy(5_001)
+        viewModel.onQueryChange("another query")
+        advanceTimeBy(351)
+        runCurrent()
+        verify(exactly = 1) { streaming.search(any(), any()) }
     }
 
     private fun track() = RemoteTrack(

@@ -3,9 +3,12 @@ package com.tanos.inami.feature.shell
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.SongComment
 import com.tanos.inami.feature.shell.settings.SleepTimerViewModel
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
@@ -16,13 +19,17 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -61,7 +68,10 @@ class ShellViewModelContractsTest {
         val state = MutableStateFlow(PlaybackState())
         val player = mockk<PlayerController>(relaxed = true)
         every { player.state } returns state
-        val viewModel = PlayerBarViewModel(player)
+        val settings = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        }
+        val viewModel = PlayerBarViewModel(player, settings, mockk(relaxed = true))
 
         viewModel.playPause()
         state.value = PlaybackState(isPlaying = true)
@@ -73,6 +83,111 @@ class ShellViewModelContractsTest {
         verify { player.pause() }
         verify { player.skipToNext() }
         verify { player.skipToPrevious() }
+    }
+
+    @Test
+    fun `comments preload requires button and comments enricher`() = runTest {
+        val playback = MutableStateFlow(
+            PlaybackState(currentSong = song(1), isPlaying = true),
+        )
+        val player = mockk<PlayerController> {
+            every { state } returns playback
+        }
+        val settings = MutableStateFlow(AppSettings())
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns settings
+        }
+        val metadata = mockk<MetadataRepository>(relaxed = true)
+        PlayerBarViewModel(player, settingsRepository, metadata)
+        runCurrent()
+
+        settings.value = AppSettings(playerCommentButtonEnabled = true)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        coVerify(exactly = 0) { metadata.fetchComments(any(), any(), any(), any()) }
+
+        settings.value = AppSettings(
+            metadataEnricherOptions = setOf(MetadataEnricherOption.COMMENTS_LAST_FM),
+        )
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        coVerify(exactly = 0) { metadata.fetchComments(any(), any(), any(), any()) }
+
+        settings.value = AppSettings(
+            playerCommentButtonEnabled = true,
+            metadataEnricherOptions = setOf(MetadataEnricherOption.COMMENTS_LAST_FM),
+        )
+        runCurrent()
+        advanceTimeBy(4_999)
+        runCurrent()
+        coVerify(exactly = 0) { metadata.fetchComments(any(), any(), any(), any()) }
+
+        advanceTimeBy(1)
+        runCurrent()
+        coVerify(exactly = 1) {
+            metadata.fetchComments(1, "Artist", "Song 1", null)
+        }
+    }
+
+    @Test
+    fun `comments preload cancels active request when song is skipped`() = runTest {
+        val playback = MutableStateFlow(
+            PlaybackState(currentSong = song(1), currentIndex = 0, isPlaying = true),
+        )
+        val player = mockk<PlayerController> {
+            every { state } returns playback
+        }
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(
+                AppSettings(
+                    playerCommentButtonEnabled = true,
+                    metadataEnricherOptions = setOf(MetadataEnricherOption.COMMENTS_LAST_FM),
+                ),
+            )
+        }
+        val metadata = mockk<MetadataRepository>()
+        val firstStarted = CompletableDeferred<Unit>()
+        val firstCancelled = CompletableDeferred<Unit>()
+        coEvery {
+            metadata.fetchComments(1, "Artist", "Song 1", null)
+        } coAnswers {
+            firstStarted.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                firstCancelled.complete(Unit)
+            }
+        }
+        coEvery {
+            metadata.fetchComments(2, "Artist", "Song 2", null)
+        } returns emptyList()
+
+        PlayerBarViewModel(player, settingsRepository, metadata)
+        runCurrent()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue(firstStarted.isCompleted)
+
+        playback.value = PlaybackState(
+            currentSong = song(2),
+            currentIndex = 1,
+            isPlaying = true,
+        )
+        runCurrent()
+        assertTrue(firstCancelled.isCompleted)
+        advanceTimeBy(4_999)
+        runCurrent()
+        coVerify(exactly = 0) {
+            metadata.fetchComments(2, "Artist", "Song 2", null)
+        }
+
+        advanceTimeBy(1)
+        runCurrent()
+        coVerify(exactly = 1) {
+            metadata.fetchComments(2, "Artist", "Song 2", null)
+        }
     }
 
     @Test

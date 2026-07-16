@@ -1,7 +1,13 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +62,7 @@ import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -85,6 +93,27 @@ fun TopNavShell(
     val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
     val scope = rememberCoroutineScope()
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
+    val detailVisible = remember { mutableStateOf(!atTabRoot) }
+    val closingDetail = remember { mutableStateOf(false) }
+    LaunchedEffect(atTabRoot) {
+        if (!atTabRoot && !closingDetail.value) detailVisible.value = true
+        if (atTabRoot) detailVisible.value = false
+    }
+    val navigateBack: () -> Unit = {
+        when {
+            backStack.currentTabDepth > 2 -> backStack.removeLast()
+            backStack.currentTabDepth == 2 && !closingDetail.value -> {
+                closingDetail.value = true
+                detailVisible.value = false
+                scope.launch {
+                    delay(90)
+                    backStack.removeLast()
+                    closingDetail.value = false
+                }
+            }
+        }
+    }
+
 
 
     LaunchedEffect(pagerState, tabs) {
@@ -166,7 +195,7 @@ fun TopNavShell(
             }
         },
     ) { innerPadding ->
-        if (atTabRoot) {
+        Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
@@ -180,14 +209,33 @@ fun TopNavShell(
                     miniPlayerActive = miniPlayerActive,
                 )
             }
-        } else {
-            InamiNavDisplay(
-                backStack = backStack,
+            AnimatedVisibility(
+                visible = detailVisible.value,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = innerPadding,
-                onOpenSettings = onOpenSettings,
-                onConnectLastFm = onConnectLastFm,
-            )
+                enter = fadeIn(
+                    animationSpec = tween(60, easing = LinearOutSlowInEasing),
+                    initialAlpha = 0.6f,
+                ) + scaleIn(
+                    initialScale = 0.992f,
+                    animationSpec = tween(90, easing = LinearOutSlowInEasing),
+                ),
+                exit = fadeOut(
+                    animationSpec = tween(60, easing = LinearOutSlowInEasing),
+                    targetAlpha = 0.6f,
+                ) + scaleOut(
+                    targetScale = 0.992f,
+                    animationSpec = tween(90, easing = LinearOutSlowInEasing),
+                ),
+            ) {
+                InamiNavDisplay(
+                    backStack = backStack,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = innerPadding,
+                    onNavigateBack = navigateBack,
+                    onOpenSettings = onOpenSettings,
+                    onConnectLastFm = onConnectLastFm,
+                )
+            }
         }
     }
 }

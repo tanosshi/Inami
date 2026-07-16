@@ -7,14 +7,33 @@ import com.tanos.inami.model.Song
  * A lyric-matched local song is also returned by online providers for the same query text. Drop
  * remote tracks that duplicate a song already shown in the local section so each song appears once.
  */
-internal fun dedupeRemoteTracks(tracks: List<RemoteTrack>, localResults: List<Song>): List<RemoteTrack> =
-    tracks.filterNot { track -> localResults.any { song -> track.matches(song) } }
+internal class LocalTrackIndex private constructor(
+    private val artistsByTitle: Map<String, Set<String>>,
+) {
+    fun contains(track: RemoteTrack): Boolean {
+        val localArtists = artistsByTitle[track.title.normalizedTrackText()] ?: return false
+        val remoteArtist = track.artist?.normalizedTrackText().orEmpty()
+        return remoteArtist.isEmpty() || remoteArtist in localArtists
+    }
 
-internal fun RemoteTrack.matches(song: Song): Boolean {
-    if (title.normalizedTrackText() != song.title.normalizedTrackText()) return false
-    val remoteArtist = artist?.normalizedTrackText().orEmpty()
-    return remoteArtist.isEmpty() || remoteArtist == song.artist.normalizedTrackText()
+    companion object {
+        fun from(songs: List<Song>): LocalTrackIndex {
+            val artistsByTitle = HashMap<String, MutableSet<String>>(songs.size)
+            songs.forEach { song ->
+                artistsByTitle
+                    .getOrPut(song.title.normalizedTrackText(), ::mutableSetOf)
+                    .add(song.artist.normalizedTrackText())
+            }
+            return LocalTrackIndex(artistsByTitle)
+        }
+    }
 }
+
+internal fun dedupeRemoteTracks(tracks: List<RemoteTrack>, localResults: List<Song>): List<RemoteTrack> =
+    dedupeRemoteTracks(tracks, LocalTrackIndex.from(localResults))
+
+internal fun dedupeRemoteTracks(tracks: List<RemoteTrack>, localTracks: LocalTrackIndex): List<RemoteTrack> =
+    tracks.filterNot(localTracks::contains)
 
 internal fun String.normalizedTrackText(): String =
     trim().lowercase().replace(WHITESPACE, " ")

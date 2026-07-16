@@ -56,6 +56,22 @@ class SearchResultDedupTest {
         assertEquals(2, dedupeRemoteTracks(tracks, emptyList()).size)
     }
 
+    @Test
+    fun `large local result set preserves artist-aware matching`() {
+        val local = (1..250).map { index ->
+            song(title = "Track $index", artist = "Artist $index")
+        }
+        val tracks = listOf(
+            remoteTrack(title = "Track 250", artist = "Artist 250"),
+            remoteTrack(title = "Track 250", artist = "Different Artist"),
+            remoteTrack(title = "New Track", artist = "New Artist"),
+        )
+
+        val result = dedupeRemoteTracks(tracks, local)
+
+        assertEquals(listOf("Different Artist", "New Artist"), result.map { it.artist })
+    }
+
     private fun song(title: String, artist: String) = Song(
         id = 1,
         title = title,
