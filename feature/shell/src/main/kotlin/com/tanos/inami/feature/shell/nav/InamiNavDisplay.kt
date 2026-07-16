@@ -217,7 +217,6 @@ fun InamiNavDisplay(
                     key = key,
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
-                    onOpenOnlineSongs = backStack::add,
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                 )

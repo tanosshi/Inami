@@ -482,7 +482,6 @@ fun ArtistDetailScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: () -> Unit = {},
-    onOpenOnlineSongs: (ArtistOnlineSongs) -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
@@ -496,6 +495,7 @@ fun ArtistDetailScreen(
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     var sheetSong by remember { mutableStateOf<Song?>(null) }
+    var showAllOnlineSongs by remember(key.artistId) { mutableStateOf(false) }
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -533,9 +533,11 @@ fun ArtistDetailScreen(
         onSongOptions = { sheetSong = it },
         onlineSongs = onlineState.songs,
         onlineLoading = onlineState.isLoading,
+        showAllOnlineSongs = showAllOnlineSongs,
         onOnlineSongClick = artistDetailViewModel::play,
         onOpenOnlineSongs = {
-            artistName?.let { onOpenOnlineSongs(ArtistOnlineSongs(it, backdropUri)) }
+            showAllOnlineSongs = true
+            artistDetailViewModel.loadAllOnlineSongs()
         },
         onNavigateUp = onNavigateUp,
     )
@@ -937,6 +939,7 @@ private fun ArtistHero(
     onSongOptions: (Song) -> Unit,
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
+    showAllOnlineSongs: Boolean,
     onOnlineSongClick: (RemoteTrack) -> Unit,
     onOpenOnlineSongs: () -> Unit,
     modifier: Modifier = Modifier,
@@ -957,7 +960,7 @@ private fun ArtistHero(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(background),
         contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
     ) {
         item {
@@ -1102,8 +1105,16 @@ private fun ArtistHero(
                 }
             }
         } else if (onlineSongs.isNotEmpty()) {
-            item { ArtistSectionHeader(title = "Online songs", onClick = onOpenOnlineSongs) }
-            items(onlineSongs.take(ARTIST_PAGE_SIZE), key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+            item {
+                ArtistSectionHeader(
+                    title = "Online songs",
+                    onClick = if (showAllOnlineSongs) null else onOpenOnlineSongs,
+                )
+            }
+            items(
+                items = if (showAllOnlineSongs) onlineSongs else onlineSongs.take(ARTIST_PAGE_SIZE),
+                key = { "online:${it.backend}:${it.sourceId}" },
+            ) { track ->
                 OnlineArtistSongRow(track = track, onClick = { onOnlineSongClick(track) })
             }
         }
@@ -1291,6 +1302,7 @@ private fun ArtistHeroPreview() {
             onSongOptions = {},
             onlineSongs = emptyList(),
             onlineLoading = false,
+            showAllOnlineSongs = false,
             onOnlineSongClick = {},
             onOpenOnlineSongs = {},
         )
