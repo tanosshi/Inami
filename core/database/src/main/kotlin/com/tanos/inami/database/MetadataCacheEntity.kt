@@ -29,6 +29,8 @@ data class MetadataCacheEntity(
     val bandcampUrl: String? = null,
     val notes: String = "",
     val commentsJson: String? = null,
+    val translatedCommentsJson: String? = null,
+    val translatedCommentsLang: String? = null,
     val normalTrackDurationMs: Long? = null,
     val lyricsOrigin: String? = null,
     /** Translated lyrics as LRC/plain text (timestamps mirror [lyrics]); null = not translated. */

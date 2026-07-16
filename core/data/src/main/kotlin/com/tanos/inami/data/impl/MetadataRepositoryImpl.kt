@@ -12,6 +12,7 @@ import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.LyricsIndexController
+import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
@@ -83,6 +84,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
+    private val lyricsRepository: LyricsRepository,
     private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {
@@ -121,7 +123,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val existingResult = existing?.toResult()?.copy(
                 commentGroups = providerCommentGroups(providerCommentsDao.getForSong(songId)),
             )
-            val customProviders = settingsRepository.observeSettings().first().customMetadataProviders
+            val appSettings = settingsRepository.observeSettings().first()
+            val customProviders = appSettings.customMetadataProviders
                 .filter { customProviderCategories == null || it.category in customProviderCategories }
             val reportProgress: (String) -> Unit = { step ->
                 if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
@@ -154,10 +157,17 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val finalResult = if (keepLocalLyrics) result.copy(lyrics = existing.lyrics) else result
             val lyricsChanged = finalResult.lyrics != existing?.lyrics
 
+            val commentsChanged = finalResult.comments.encodeComments() != existing?.commentsJson
             dao.upsert(
                 finalResult.toEntity(
                     songId = songId,
                     lyricsOrigin = if (keepLocalLyrics) "LOCAL" else finalResult.lyrics?.let { "ONLINE" },
+                ).copy(
+                    translatedLyrics = existing?.translatedLyrics.takeUnless { lyricsChanged },
+                    translatedLang = existing?.translatedLang.takeUnless { lyricsChanged },
+                    translationProvider = existing?.translationProvider.takeUnless { lyricsChanged },
+                    translatedCommentsJson = existing?.translatedCommentsJson.takeUnless { commentsChanged },
+                    translatedCommentsLang = existing?.translatedCommentsLang.takeUnless { commentsChanged },
                 ),
             )
             if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
@@ -166,6 +176,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             applyEnrichedLibraryMetadata(songId, finalResult)
             genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
+            persistEnrichmentTranslations(songId, input, finalResult, appSettings)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
             attachFetchedArtwork(songId, finalResult.artworkUrl)
             finalResult to finalResult.diffFrom(input)
@@ -261,13 +272,24 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 .filter { it.enabled && it.category == CustomProviderCategory.COMMENTS }
             if (commentOptions.isEmpty() && customProviders.isEmpty()) return@withContext emptyList()
 
+            val targetLanguage = resolveTargetLanguage(
+                settings.translationTargetLanguage,
+                deviceLanguageCode(context),
+            )
+            if (settings.autoTranslateComments && songId != null) {
+                val cachedTranslation = dao.get(songId)
+                if (cachedTranslation?.translatedCommentsLang == targetLanguage) {
+                    cachedTranslation.translatedCommentsJson?.decodeComments()?.let { return@withContext it }
+                }
+            }
+
             val cached = songId?.let { providerCommentsDao.getForSong(it) }.orEmpty()
             preferredProviderComments(
                 rows = cached,
                 enabledOptions = commentOptions,
                 customEnabled = customProviders.isNotEmpty(),
             )?.let { comments ->
-                return@withContext translateCommentsIfEnabled(comments, settings)
+                return@withContext translateCommentsAndPersist(songId, comments, settings, targetLanguage)
             }
 
             val result = commentOptions.takeIf { it.isNotEmpty() }?.let {
@@ -295,7 +317,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val comments = (result?.comments.orEmpty() + customComments).distinctBy { comment ->
                 Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
             }
-            translateCommentsIfEnabled(comments, settings)
+            translateCommentsAndPersist(songId, comments, settings, targetLanguage)
         }
 
     override suspend fun fetchArtistComments(name: String): List<SongComment> =
@@ -303,6 +325,19 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val settings = settingsRepository.observeSettings().first()
             translateCommentsIfEnabled(fetcher.fetchArtistComments(name), settings)
         }
+
+    private suspend fun translateCommentsAndPersist(
+        songId: Long?,
+        comments: List<SongComment>,
+        settings: AppSettings,
+        targetLanguage: String,
+    ): List<SongComment> {
+        val translated = translateCommentsIfEnabled(comments, settings)
+        if (songId != null && translated.map(SongComment::text) != comments.map(SongComment::text)) {
+            dao.updateCommentTranslation(songId, translated.encodeComments(), targetLanguage)
+        }
+        return translated
+    }
 
     private suspend fun translateCommentsIfEnabled(
         comments: List<SongComment>,
@@ -327,6 +362,28 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 track = null,
             )?.lines
             applyCommentTranslations(batch, translated)
+        }
+    }
+
+    private suspend fun persistEnrichmentTranslations(
+        songId: Long,
+        input: MetadataInput,
+        result: MetadataResult,
+        settings: AppSettings,
+    ) {
+        val providers = effectiveTranslationProviders(
+            settings.translationProviderOrder,
+            settings.translationProvidersEnabled,
+        )
+        if (settings.autoSaveTranslations && !result.lyrics.isNullOrBlank() && providers.isNotEmpty()) {
+            lyricsRepository.translate(songId, input.title, input.artist)
+        }
+        if (settings.autoTranslateComments && result.comments.isNotEmpty()) {
+            val targetLanguage = resolveTargetLanguage(
+                settings.translationTargetLanguage,
+                deviceLanguageCode(context),
+            )
+            translateCommentsAndPersist(songId, result.comments, settings, targetLanguage)
         }
     }
 
