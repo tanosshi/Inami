@@ -67,6 +67,7 @@ import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.screens.DetailScreenEntrance
 import com.tanos.inami.feature.shell.screens.SettingsStyleScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
+import com.tanos.inami.feature.shell.shells.DownloadsAction
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlinx.coroutines.launch
@@ -83,6 +84,8 @@ fun SamsungShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
     onConnectLastFm: () -> Unit = onOpenSettings,
+    showDownloadsAction: Boolean = false,
+    onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -171,6 +174,11 @@ fun SamsungShell(
                                 )
                             }
                         }
+                        DownloadsAction(
+                            visible = showDownloadsAction,
+                            onClick = onOpenDownloads,
+                            tint = Color.White,
+                        )
                         IconButton(onClick = {
                             haptic.screenTransition()
                             onOpenSearch()
@@ -295,6 +303,7 @@ fun SamsungShell(
                         contentPadding = bodyPadding,
                         onOpenSettings = onOpenSettings,
                         onConnectLastFm = onConnectLastFm,
+                        onOpenDownloads = onOpenDownloads,
                     )
                 }
             }

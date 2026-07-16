@@ -72,6 +72,7 @@ fun InamiNavDisplay(
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
     onOpenSettings: () -> Unit = {},
     onConnectLastFm: () -> Unit = onOpenSettings,
+    onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
     val twoPane = supportsTwoPane()
     NavDisplay(
@@ -232,6 +233,7 @@ fun InamiNavDisplay(
             entry<PlaylistDetail> { key ->
                 PlaylistDetailScreen(
                     key = key,
+                    contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
@@ -275,7 +277,7 @@ fun InamiNavDisplay(
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
-                    onOpenDownloads = { backStack.add(Downloads) },
+                    onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenTrueSongs = { backStack.add(TrueSongs) },
                     onOpenCrossSyncing = { backStack.add(CrossSyncing) },

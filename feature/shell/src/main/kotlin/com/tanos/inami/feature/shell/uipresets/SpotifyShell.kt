@@ -69,6 +69,7 @@ import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.screens.TabPageContent
+import com.tanos.inami.feature.shell.shells.DownloadsAction
 import com.tanos.inami.model.AnimationSpeed
 
 import com.tanos.inami.designsystem.LocalHapticController
@@ -84,6 +85,8 @@ fun SpotifyShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
     onConnectLastFm: () -> Unit = onOpenSettings,
+    showDownloadsAction: Boolean = false,
+    onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -201,6 +204,8 @@ fun SpotifyShell(
                     onOpenProfile = onOpenProfile,
                     showProfileAction = showProfileAction,
                     onOpenSettings = onOpenSettings,
+                    showDownloadsAction = showDownloadsAction,
+                    onOpenDownloads = onOpenDownloads,
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id)) },
@@ -228,6 +233,7 @@ fun SpotifyShell(
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
                     onConnectLastFm = onConnectLastFm,
+                    onOpenDownloads = onOpenDownloads,
                 )
             }
         }
@@ -241,6 +247,8 @@ private fun SpotifyHomeScreen(
     onOpenProfile: () -> Unit,
     showProfileAction: Boolean,
     onOpenSettings: () -> Unit,
+    showDownloadsAction: Boolean,
+    onOpenDownloads: () -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     onOpenSmartPlaylist: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -288,6 +296,10 @@ private fun SpotifyHomeScreen(
                     },
                 )
             }
+            DownloadsAction(
+                visible = showDownloadsAction,
+                onClick = onOpenDownloads,
+            )
             Text(
                 text = "All",
                 style = MaterialTheme.typography.labelLarge,

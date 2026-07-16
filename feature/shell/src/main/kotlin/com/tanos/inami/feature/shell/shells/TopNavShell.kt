@@ -84,6 +84,8 @@ fun TopNavShell(
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     onOpenSettings: () -> Unit = {},
     onConnectLastFm: () -> Unit = onOpenSettings,
+    showDownloadsAction: Boolean = false,
+    onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
     miniPlayer: @Composable () -> Unit = {},
@@ -172,6 +174,10 @@ fun TopNavShell(
                                 }
                             }
                         }
+                        DownloadsAction(
+                            visible = showDownloadsAction,
+                            onClick = onOpenDownloads,
+                        )
                         IconButton(onClick = onOpenSearch) {
                             Icon(Icons.Filled.Search, contentDescription = "Search")
                         }
@@ -234,6 +240,7 @@ fun TopNavShell(
                     onNavigateBack = navigateBack,
                     onOpenSettings = onOpenSettings,
                     onConnectLastFm = onConnectLastFm,
+                    onOpenDownloads = onOpenDownloads,
                 )
             }
         }

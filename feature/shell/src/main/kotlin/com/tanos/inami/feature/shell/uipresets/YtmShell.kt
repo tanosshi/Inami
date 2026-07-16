@@ -47,6 +47,7 @@ import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.screens.TabPageContent
+import com.tanos.inami.feature.shell.shells.DownloadsAction
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.AnimationSpeed
@@ -65,6 +66,8 @@ fun YtmShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
     onConnectLastFm: () -> Unit = onOpenSettings,
+    showDownloadsAction: Boolean = false,
+    onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayer: @Composable () -> Unit = {},
 ) {
@@ -114,6 +117,10 @@ fun YtmShell(
                             }
                         }
                     }
+                    DownloadsAction(
+                        visible = showDownloadsAction,
+                        onClick = onOpenDownloads,
+                    )
                     IconButton(onClick = {
                         haptic.screenTransition()
                         searchMode = true
@@ -229,6 +236,7 @@ fun YtmShell(
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
                     onConnectLastFm = onConnectLastFm,
+                    onOpenDownloads = onOpenDownloads,
                 )
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +119,7 @@ fun PlaylistBuilderScreen(
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     onPlaySongInPlaylist: ((tracks: List<Song>, songId: Long) -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
     onOpenArtist: (Long) -> Unit = {},
@@ -143,6 +145,7 @@ fun PlaylistBuilderScreen(
 
     PlaylistBuilderContent(
         detail = detail,
+        contentPadding = contentPadding,
         showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,
         onNavigateUp = onNavigateUp,
@@ -270,6 +273,7 @@ internal data class SongSheetActions(
 @Composable
 private fun PlaylistBuilderContent(
     detail: PlaylistDetailState,
+    contentPadding: PaddingValues = PaddingValues(),
     showCovers: Boolean,
     songActions: SongSheetActions,
     onRenamePlaylist: (String) -> Unit,
@@ -349,12 +353,13 @@ private fun PlaylistBuilderContent(
         },
     ) { innerPadding ->
         val content = Modifier.padding(innerPadding).fillMaxSize()
+        val staticContent = content.padding(bottom = contentPadding.calculateBottomPadding())
         when {
-            !detail.loaded -> LoadingState(content)
+            !detail.loaded -> LoadingState(staticContent)
             detail.playlist == null -> EmptyState(
                 message = "Playlist unavailable",
                 hint = "This playlist may have been removed.",
-                modifier = content,
+                modifier = staticContent,
             )
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
@@ -362,6 +367,7 @@ private fun PlaylistBuilderContent(
                 showCovers = showCovers,
                 onlineTracks = detail.onlineTracks,
                 onlineLoading = detail.onlineLoading,
+                contentPadding = contentPadding,
                 onPlay = onPlayAllOverride ?: fun() {
                     detail.tracks.firstOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
@@ -661,6 +667,7 @@ private fun PlaylistTrackList(
     showCovers: Boolean,
     onlineTracks: List<RemoteTrack>,
     onlineLoading: Boolean,
+    contentPadding: PaddingValues = PaddingValues(),
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -687,7 +694,11 @@ private fun PlaylistTrackList(
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
-    LazyColumn(modifier = modifier, state = reorderState.listState) {
+    LazyColumn(
+        modifier = modifier,
+        state = reorderState.listState,
+        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+    ) {
         item {
             PlaylistHeader(
                 playlist = playlist,
