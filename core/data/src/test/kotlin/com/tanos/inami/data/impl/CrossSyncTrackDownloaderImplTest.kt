@@ -1,97 +1,146 @@
 package com.tanos.inami.data.impl
 
-import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.StreamSource
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CrossSyncTrackDownloaderImplTest {
 
     @Test
-    fun `downloaded online track replaces remote row with matched local song`() = runTest {
-        val track = RemoteTrack(
-            sourceId = "video-1",
-            sourceUrl = "https://music.youtube.com/watch?v=video-1",
-            title = "Song",
-            artist = "Artist",
-            durationMs = 180_000,
-            backend = StreamSource.NEWPIPE,
-        )
-        val downloadController = mockk<SoulseekDownloadController>()
-        val settingsRepository = mockk<SettingsRepository>()
-        val downloadRepository = mockk<DownloadRepository>()
-        val libraryRepository = mockk<LibraryRepository>()
-        val playlistRepository = mockk<PlaylistRepository>()
-
-        coEvery {
-            downloadController.startDownload(
-                track = track,
-                format = any(),
-                embedThumbnail = true,
-                fallbackToYtDlpIfNoMatch = true,
-            )
-        } returns null
-        every { settingsRepository.observeSettings() } returns flowOf(AppSettings())
-        every { libraryRepository.observeScanState() } returns flowOf(
-            ScanState.Scanning(scanned = 0, total = 1),
-            ScanState.Done(added = 1, updated = 0, removed = 0),
-        )
-        coEvery { libraryRepository.rescan(ScanSource.SAF_TREE) } returns InamiResult.Success(Unit)
-        coEvery {
-            playlistRepository.syncLinkedPlaylist(
-                playlistId = 7,
-                m3uContent = any(),
-                replaceExisting = false,
-                firstSync = false,
-                syncedAtSec = any(),
-                softDeleteRemovals = false,
-            )
-        } returns PlaylistImportLog(
-            sourceName = "download",
-            importedAtSec = 1,
-            items = listOf(PlaylistImportItem(sourceEntry = track.sourceUrl, matchedSongId = 42)),
-        )
-        coEvery {
-            playlistRepository.replaceOnlineTrackWithLocal(
-                playlistId = 7,
-                remoteTrackId = "video-1",
-                localSongId = 42,
-            )
-        } returns true
-
-        val downloader = CrossSyncTrackDownloaderImpl(
-            downloadController = downloadController,
-            settingsRepository = settingsRepository,
-            downloadRepository = downloadRepository,
-            libraryRepository = libraryRepository,
+    fun `enqueue records association and failed job remains actionable`() = runTest {
+        val state = MutableStateFlow<DownloadState>(DownloadState.Queued)
+        val playlistRepository = playlistRepository()
+        val downloader = downloader(
+            downloadIds = listOf("download-a"),
+            states = mapOf("download-a" to state),
             playlistRepository = playlistRepository,
-            appScope = backgroundScope,
         )
+        runCurrent()
 
-        assertEquals(1, downloader.enqueue(7, listOf(track)))
-        coVerify(exactly = 1) {
-            playlistRepository.replaceOnlineTrackWithLocal(
+        assertEquals(1, downloader.enqueue(7, listOf(request("a", 3))))
+        coVerify {
+            playlistRepository.recordPendingCrossSyncDownload(
                 playlistId = 7,
-                remoteTrackId = "video-1",
-                localSongId = 42,
+                request = match { it.track.sourceId == "a" && it.position == 3 },
+                downloadId = "download-a",
+            )
+        }
+
+        state.value = DownloadState.Failed("network")
+        runCurrent()
+        coVerify {
+            playlistRepository.markPendingCrossSyncDownloadTerminal(
+                "download-a",
+                PendingCrossSyncState.FAILED,
+                "network",
             )
         }
     }
+
+    @Test
+    fun `completed jobs replace independently`() = runTest {
+        val first = MutableStateFlow<DownloadState>(DownloadState.Queued)
+        val second = MutableStateFlow<DownloadState>(DownloadState.Queued)
+        val playlistRepository = playlistRepository().also { repository ->
+            coEvery { repository.syncLinkedPlaylist(any(), any(), any(), any(), any(), any()) } returns
+                PlaylistImportLog(
+                    sourceName = "sync",
+                    importedAtSec = 1,
+                    items = listOf(PlaylistImportItem(sourceEntry = "track", matchedSongId = 9)),
+                )
+            coEvery { repository.replacePendingCrossSyncDownload(any(), any(), any(), any()) } returns true
+        }
+        val downloader = downloader(
+            downloadIds = listOf("download-a", "download-b"),
+            states = mapOf("download-a" to first, "download-b" to second),
+            playlistRepository = playlistRepository,
+        )
+        runCurrent()
+        downloader.enqueue(7, listOf(request("a", 0), request("b", 1)))
+        runCurrent()
+
+        first.value = DownloadState.Completed("content://a")
+        runCurrent()
+        coVerify(exactly = 1) {
+            playlistRepository.replacePendingCrossSyncDownload(7, "a", any(), "download-a")
+        }
+        coVerify(exactly = 0) {
+            playlistRepository.replacePendingCrossSyncDownload(7, "b", any(), "download-b")
+        }
+
+        second.value = DownloadState.Completed("content://b")
+        runCurrent()
+        coVerify(exactly = 1) {
+            playlistRepository.replacePendingCrossSyncDownload(7, "b", any(), "download-b")
+        }
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.downloader(
+        downloadIds: List<String>,
+        states: Map<String, MutableStateFlow<DownloadState>>,
+        playlistRepository: PlaylistRepository,
+    ): CrossSyncTrackDownloaderImpl {
+        val controller = mockk<SoulseekDownloadController>()
+        coEvery { controller.startDownload(any(), any(), any(), any(), any()) } returnsMany downloadIds
+        val settings = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        }
+        val downloads = mockk<DownloadRepository>(relaxed = true) {
+            every { observeAllDownloads() } returns flowOf(emptyList())
+            states.forEach { (id, state) -> every { observeDownload(id) } returns state }
+        }
+        val library = mockk<LibraryRepository>(relaxed = true) {
+            every { observeScanState() } returns flowOf(
+                ScanState.Scanning(scanned = 0, total = 1),
+                ScanState.Done(added = 1, updated = 0, removed = 0),
+            )
+        }
+        return CrossSyncTrackDownloaderImpl(
+            downloadController = controller,
+            settingsRepository = settings,
+            downloadRepository = downloads,
+            libraryRepository = library,
+            playlistRepository = playlistRepository,
+            appScope = backgroundScope,
+        )
+    }
+
+    private fun playlistRepository() = mockk<PlaylistRepository>(relaxed = true) {
+        coEvery { pendingCrossSyncDownloads() } returns emptyList()
+    }
+
+    private fun request(id: String, position: Int) = CrossSyncDownloadRequest(
+        track = RemoteTrack(
+            sourceId = id,
+            sourceUrl = "https://music.youtube.com/watch?v=$id",
+            title = "Track $id",
+            artist = "Artist",
+            durationMs = 1_000,
+            backend = StreamSource.NEWPIPE,
+        ),
+        position = position,
+    )
 }

@@ -98,6 +98,89 @@ class DatabaseDaoContractTest {
     }
 
     @Test
+    fun pendingCrossSyncDownloadReplacesTransactionallyAndCascades() = runTest {
+        val playlistDao = db.playlistDao()
+        val playlistId = playlistDao.insertPlaylist(PlaylistEntity(name = "Sync", createdAtSec = 1))
+        val songId = db.songDao().insert(song("content://downloaded", "Downloaded"))
+        playlistDao.upsertCrossSyncLink(
+            CrossSyncPlaylistLinkEntity(
+                localPlaylistId = playlistId,
+                provider = "YOUTUBE_MUSIC",
+                remotePlaylistId = "remote",
+                createdAtSec = 1,
+                primarySource = "YOUTUBE_MUSIC",
+                missingTrackPolicy = "DOWNLOAD_AND_ADD",
+            ),
+        )
+        playlistDao.insertRemoteItems(
+            listOf(
+                CrossSyncRemoteItemEntity(
+                    provider = "YOUTUBE_MUSIC",
+                    remotePlaylistId = "remote",
+                    remoteTrackId = "track",
+                    position = 0,
+                    addedAtSec = 1,
+                    sourceUrl = "https://music.youtube.com/watch?v=track",
+                    title = "Remote",
+                    artist = "Artist",
+                    durationMs = 1_000,
+                    thumbnailUrl = null,
+                ),
+            ),
+        )
+        playlistDao.upsertPendingCrossSyncDownload(
+            CrossSyncPendingDownloadEntity(
+                playlistId = playlistId,
+                remoteTrackId = "track",
+                downloadId = "download",
+                position = 0,
+                createdAtSec = 1,
+            ),
+        )
+
+        assertEquals("download", playlistDao.observePendingCrossSyncDownloads(playlistId).first().single().downloadId)
+        assertTrue(
+            playlistDao.replaceOnlineTrackWithLocal(
+                playlistId = playlistId,
+                resolvedKey = "local:$playlistId",
+                remoteTrackId = "track",
+                localSongId = songId,
+                pendingDownloadId = "download",
+            ),
+        )
+        assertTrue(playlistDao.observePendingCrossSyncDownloads(playlistId).first().isEmpty())
+        assertEquals(listOf(songId), playlistDao.observePlaylistTracks(playlistId).first().map { it.id })
+
+        playlistDao.insertRemoteItems(
+            listOf(
+                CrossSyncRemoteItemEntity(
+                    provider = "YOUTUBE_MUSIC",
+                    remotePlaylistId = "remote",
+                    remoteTrackId = "orphan",
+                    position = 1,
+                    addedAtSec = 1,
+                    sourceUrl = "https://music.youtube.com/watch?v=orphan",
+                    title = "Orphan",
+                    artist = null,
+                    durationMs = 1_000,
+                    thumbnailUrl = null,
+                ),
+            ),
+        )
+        playlistDao.upsertPendingCrossSyncDownload(
+            CrossSyncPendingDownloadEntity(
+                playlistId = playlistId,
+                remoteTrackId = "orphan",
+                downloadId = "orphan-download",
+                position = 1,
+                createdAtSec = 1,
+            ),
+        )
+        playlistDao.deletePlaylist(playlistDao.observePlaylist(playlistId).first()!!)
+        assertTrue(playlistDao.pendingCrossSyncDownloads().isEmpty())
+    }
+
+    @Test
     fun metadataCommentsAndProviderCacheContract() = runTest {
         val songId = db.songDao().insert(song("content://cached", "Cached"))
         val commentId = db.commentDao().insert(

@@ -7,6 +7,7 @@ import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
+import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.CrossSyncStrategy
@@ -79,7 +80,10 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                         val missingUrls = log.notFound.mapTo(mutableSetOf()) { it.sourceEntry }
                         downloadsQueued += trackDownloader.enqueue(
                             playlistId = link.localPlaylistId,
-                            tracks = tracks.filter { it.sourceUrl in missingUrls },
+                            requests = tracks.mapIndexedNotNull { position, track ->
+                                track.takeIf { it.sourceUrl in missingUrls }
+                                    ?.let { CrossSyncDownloadRequest(it, position) }
+                            },
                         )
                     }
                 }

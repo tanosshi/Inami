@@ -16,6 +16,7 @@ import androidx.room.TypeConverters
         PlaylistSongEntity::class,
         CrossSyncPlaylistLinkEntity::class,
         CrossSyncRemoteItemEntity::class,
+        CrossSyncPendingDownloadEntity::class,
         PlaylistImportLogEntity::class,
         PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
@@ -27,7 +28,7 @@ import androidx.room.TypeConverters
         LyricsSearchIndexEntity::class,
         LyricsIndexStateEntity::class,
     ],
-    version = 17,
+    version = 18,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)

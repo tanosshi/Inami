@@ -86,6 +86,32 @@ data class CrossSyncRemoteItemEntity(
 )
 
 @Entity(
+    tableName = "cross_sync_pending_downloads",
+    primaryKeys = ["playlistId", "remoteTrackId"],
+    indices = [
+        Index(value = ["downloadId"], unique = true),
+        Index(value = ["playlistId", "position"]),
+    ],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class CrossSyncPendingDownloadEntity(
+    val playlistId: Long,
+    val remoteTrackId: String,
+    val downloadId: String,
+    val position: Int,
+    val createdAtSec: Long,
+    val terminalState: String? = null,
+    val errorReason: String? = null,
+)
+
+@Entity(
     tableName = "playlist_import_logs",
     indices = [Index(value = ["playlistId"], unique = true)],
     foreignKeys = [

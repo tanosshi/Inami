@@ -67,6 +67,60 @@ interface PlaylistDao {
     fun observeYouTubeMusicRemoteItems(localPlaylistId: Long): Flow<List<CrossSyncRemoteItemEntity>>
 
     @Query(
+        "SELECT * FROM cross_sync_pending_downloads WHERE playlistId = :playlistId ORDER BY position ASC",
+    )
+    fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<CrossSyncPendingDownloadEntity>>
+
+    @Query("SELECT * FROM cross_sync_pending_downloads ORDER BY createdAtSec ASC")
+    suspend fun pendingCrossSyncDownloads(): List<CrossSyncPendingDownloadEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPendingCrossSyncDownload(pending: CrossSyncPendingDownloadEntity)
+
+    @Query(
+        "UPDATE cross_sync_pending_downloads SET terminalState = :terminalState, errorReason = :errorReason " +
+            "WHERE downloadId = :downloadId",
+    )
+    suspend fun markPendingCrossSyncDownloadTerminal(
+        downloadId: String,
+        terminalState: String,
+        errorReason: String?,
+    )
+
+    @Query("DELETE FROM cross_sync_pending_downloads WHERE downloadId = :downloadId")
+    suspend fun deletePendingCrossSyncDownload(downloadId: String)
+
+    @Query(
+        """
+        SELECT items.* FROM cross_sync_remote_items AS items
+        JOIN cross_sync_playlist_links AS links
+          ON links.provider = items.provider AND links.remotePlaylistId = items.remotePlaylistId
+        WHERE links.localPlaylistId = :playlistId
+          AND links.provider = 'YOUTUBE_MUSIC'
+          AND items.remoteTrackId = :remoteTrackId
+        LIMIT 1
+        """,
+    )
+    suspend fun crossSyncRemoteItem(
+        playlistId: Long,
+        remoteTrackId: String,
+    ): CrossSyncRemoteItemEntity?
+
+    @Query(
+        """
+        DELETE FROM cross_sync_pending_downloads
+        WHERE NOT EXISTS (
+            SELECT 1 FROM cross_sync_playlist_links AS links
+            JOIN cross_sync_remote_items AS items
+              ON items.provider = links.provider AND items.remotePlaylistId = links.remotePlaylistId
+            WHERE links.localPlaylistId = cross_sync_pending_downloads.playlistId
+              AND items.remoteTrackId = cross_sync_pending_downloads.remoteTrackId
+        )
+        """,
+    )
+    suspend fun deleteOrphanedPendingCrossSyncDownloads()
+
+    @Query(
         "DELETE FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
             "AND remotePlaylistId = :remotePlaylistId",
     )
@@ -130,6 +184,7 @@ interface PlaylistDao {
         resolvedKey: String,
         remoteTrackId: String,
         localSongId: Long,
+        pendingDownloadId: String? = null,
     ): Boolean {
         val remoteItem = onlineItemForPlaylist(playlistId, resolvedKey, remoteTrackId) ?: return false
         val existing = playlistMembers(playlistId)
@@ -139,6 +194,7 @@ interface PlaylistDao {
             existing.size
         }
         deleteRemoteItem(remoteItem)
+        pendingDownloadId?.let { deletePendingCrossSyncDownload(it) }
         clearMembers(playlistId)
         insertMembers(
             planOnlineTrackReplacement(
