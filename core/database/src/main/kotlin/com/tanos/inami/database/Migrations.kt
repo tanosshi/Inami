@@ -253,6 +253,13 @@ val MIGRATION_17_18: Migration = object : Migration(17, 18) {
     }
 }
 
+val MIGRATION_18_19: Migration = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN translatedCommentsJson TEXT")
+        db.execSQL("ALTER TABLE metadata_cache ADD COLUMN translatedCommentsLang TEXT")
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -271,6 +278,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_15_16,
     MIGRATION_16_17,
     MIGRATION_17_18,
+    MIGRATION_18_19,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

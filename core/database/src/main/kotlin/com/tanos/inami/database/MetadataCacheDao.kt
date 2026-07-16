@@ -28,6 +28,12 @@ interface MetadataCacheDao {
     @Upsert
     suspend fun upsert(entity: MetadataCacheEntity)
 
+    @Query(
+        "UPDATE metadata_cache SET translatedCommentsJson = :commentsJson, " +
+            "translatedCommentsLang = :language WHERE songId = :songId",
+    )
+    suspend fun updateCommentTranslation(songId: Long, commentsJson: String?, language: String?)
+
     @Query("SELECT EXISTS(SELECT 1 FROM metadata_cache WHERE songId = :songId AND enriched = 1)")
     suspend fun isEnriched(songId: Long): Boolean
 
@@ -201,6 +207,8 @@ data class MetadataBackupRow(
     val bandcampUrl: String?,
     val notes: String,
     val commentsJson: String?,
+    val translatedCommentsJson: String?,
+    val translatedCommentsLang: String?,
     val normalTrackDurationMs: Long?,
     val lyricsOrigin: String?,
     val translatedLyrics: String?,
