@@ -48,6 +48,21 @@ class CrossSyncRepositoryImplTest {
     }
 
     @Test
+    fun `playlist sync only updates the requested link`() = runTest {
+        val youtube = FakeYouTubeMusicRepository()
+        val playlists = FakePlaylistRepository()
+        val repository = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
+
+        val report = repository.syncYouTubeMusicPlaylist(
+            localPlaylistId = 2,
+            strategy = CrossSyncStrategy.MAIN_SOURCE,
+        ).getOrThrow()
+
+        assertEquals(1, report.playlistsSynced)
+        assertEquals(listOf(2L), playlists.syncedPlaylistIds)
+    }
+
+    @Test
     fun `youtube primary mirrors locally and queues unmatched downloads`() = runTest {
         val link = CrossSyncPlaylistLink(
             localPlaylistId = 1,

@@ -28,13 +28,33 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
     override suspend fun syncYouTubeMusic(
         strategy: CrossSyncStrategy,
         method: CrossSyncMethod,
+    ): Result<CrossSyncReport> = syncYouTubeMusicLinks(null, strategy, method)
+
+    override suspend fun syncYouTubeMusicPlaylist(
+        localPlaylistId: Long,
+        strategy: CrossSyncStrategy,
+        method: CrossSyncMethod,
+    ): Result<CrossSyncReport> = syncYouTubeMusicLinks(localPlaylistId, strategy, method)
+
+    private suspend fun syncYouTubeMusicLinks(
+        localPlaylistId: Long?,
+        strategy: CrossSyncStrategy,
+        method: CrossSyncMethod,
     ): Result<CrossSyncReport> = runCatching {
         val library = youtubeMusicRepository.refreshLibrary().getOrThrow()
         val remoteById = library.playlists.associateBy { it.id }
         // Auto-links only exist so an opened online playlist can show its online tracks;
         // they are not user-managed cross-sync targets, so leave them out of the run.
-        val links = playlistRepository.crossSyncLinks().filterNot { it.autoLinked }
-        require(links.isNotEmpty()) { "Link a local playlist to a YouTube Music playlist first." }
+        val links = playlistRepository.crossSyncLinks()
+            .filterNot { it.autoLinked }
+            .filter { localPlaylistId == null || it.localPlaylistId == localPlaylistId }
+        require(links.isNotEmpty()) {
+            if (localPlaylistId == null) {
+                "Link a local playlist to a YouTube Music playlist first."
+            } else {
+                "This playlist is not linked for cross-sync."
+            }
+        }
         var playlistsSynced = 0
         var tracksMatched = 0
         var tracksNotFound = 0

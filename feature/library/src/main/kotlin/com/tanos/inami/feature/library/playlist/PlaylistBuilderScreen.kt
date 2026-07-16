@@ -2,7 +2,6 @@ package com.tanos.inami.feature.library.playlist
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,8 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +47,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Sync
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -90,8 +88,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,6 +125,7 @@ fun PlaylistBuilderScreen(
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenSongProperties: (Long) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
+    onOpenCrossSync: (Long) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -160,6 +157,11 @@ fun PlaylistBuilderScreen(
         onCommitReorder = viewModel::commitReorder,
         onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },
         onAddToPlaylist = { viewModel.addToPlaylist(playlistId, it) },
+        onOpenCrossSync = if (shouldShowPlaylistCrossSync(detail.crossSyncLink)) {
+            { onOpenCrossSync(playlistId) }
+        } else {
+            null
+        },
         onDeletePlaylist = {
             viewModel.deletePlaylist(playlistId)
             onNavigateUp()
@@ -181,7 +183,6 @@ fun PlaylistBuilderScreen(
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
         playingSongId = playbackState.currentSong?.id,
-        isPlaying = playbackState.isPlaying,
         resolveLogs = resolveLogs,
         onResolveNotFound = detail.playlist?.importLog
             ?.takeIf { it.notFound.isNotEmpty() && resolveEnginesAvailable }
@@ -189,6 +190,13 @@ fun PlaylistBuilderScreen(
         modifier = modifier,
     )
 }
+
+internal fun currentOnlinePlaylistState(
+    playlistId: String,
+    state: YouTubeMusicPlaylistDetailState,
+): YouTubeMusicPlaylistDetailState =
+    state.takeIf { it.playlist?.id == playlistId }
+        ?: YouTubeMusicPlaylistDetailState(loading = true)
 
 @Composable
 fun OnlinePlaylistScreen(
@@ -206,7 +214,8 @@ fun OnlinePlaylistScreen(
         viewModel.openYouTubeMusicPlaylistById(playlistId, title, thumbnailUrl, null)
     }
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val ytm by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    val collectedYtm by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
+    val ytm = currentOnlinePlaylistState(playlistId, collectedYtm)
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val detail = remember(ytm, playlistId, title, thumbnailUrl) {
@@ -251,7 +260,6 @@ fun OnlinePlaylistScreen(
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
         playingSongId = playbackState.currentSong?.id,
-        isPlaying = playbackState.isPlaying,
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
@@ -261,6 +269,9 @@ fun OnlinePlaylistScreen(
         modifier = modifier,
     )
 }
+
+internal fun shouldShowPlaylistCrossSync(link: com.tanos.inami.data.CrossSyncPlaylistLink?): Boolean =
+    link != null && !link.autoLinked
 
 internal data class SongSheetActions(
     val onPlaySongNext: (Song) -> Unit,
@@ -290,11 +301,11 @@ private fun PlaylistBuilderContent(
     onRemoveFromPlaylist: (Long) -> Unit,
     onAddToPlaylist: (List<Long>) -> Unit,
     onDeletePlaylist: () -> Unit,
+    onOpenCrossSync: (() -> Unit)? = null,
     onOnlineTrackClick: (RemoteTrack) -> Unit,
     onRetryPendingTrack: (com.tanos.inami.data.PendingPlaylistTrack) -> Unit = {},
     onRemovePendingTrack: (com.tanos.inami.data.PendingPlaylistTrack) -> Unit = {},
     playingSongId: Long? = null,
-    isPlaying: Boolean = false,
     isOnlineOnly: Boolean = false,
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
@@ -407,8 +418,8 @@ private fun PlaylistBuilderContent(
                 onChangeCover = { showCoverPicker = true },
                 onRename = { showRename = true },
                 onShare = { showShareOptions = true },
+                onOpenCrossSync = onOpenCrossSync,
                 playingSongId = playingSongId,
-                isPlaying = isPlaying,
                 isOnlineOnly = isOnlineOnly,
                 modifier = content,
             )
@@ -744,8 +755,8 @@ private fun PlaylistTrackList(
     onChangeCover: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onOpenCrossSync: (() -> Unit)? = null,
     playingSongId: Long?,
-    isPlaying: Boolean,
     isOnlineOnly: Boolean = false,
     onShowResolveLogs: () -> Unit = {},
     onlinePlaylistInLibrary: Boolean? = null,
@@ -777,6 +788,7 @@ private fun PlaylistTrackList(
                 onChangeCover = onChangeCover,
                 onRename = onRename,
                 onShare = onShare,
+                onOpenCrossSync = onOpenCrossSync,
                 isOnlineOnly = isOnlineOnly,
                 onShowResolveLogs = onShowResolveLogs,
                 onlinePlaylistInLibrary = onlinePlaylistInLibrary,
@@ -815,7 +827,6 @@ private fun PlaylistTrackList(
                         showCover = showCovers,
                         dragging = dragging,
                         isCurrent = row.song.id == playingSongId,
-                        isPlaying = isPlaying,
                         onClick = { onSongClick(row.song.id) },
                         onOptions = { onSongOptions(row.song) },
                         reorderModifier = if (pendingTracks.isEmpty()) {
@@ -875,6 +886,7 @@ private fun PlaylistHeader(
     onChangeCover: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
+    onOpenCrossSync: (() -> Unit)? = null,
     isOnlineOnly: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
     onlinePlaylistLibraryUpdating: Boolean = false,
@@ -984,6 +996,16 @@ private fun PlaylistHeader(
                                     },
                                 )
                             }
+                            if (!isOnlineOnly && onOpenCrossSync != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Cross-sync") },
+                                    leadingIcon = { Icon(Icons.Filled.Sync, contentDescription = null) },
+                                    onClick = {
+                                        optionsExpanded = false
+                                        onOpenCrossSync()
+                                    },
+                                )
+                            }
                             if (!isOnlineOnly) {
                                 DropdownMenuItem(
                                     text = { Text("Delete playlist") },
@@ -1063,7 +1085,6 @@ private fun PlaylistTrackRow(
     showCover: Boolean,
     dragging: Boolean,
     isCurrent: Boolean,
-    isPlaying: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
     reorderModifier: Modifier,
@@ -1078,13 +1099,10 @@ private fun PlaylistTrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(if (showCover && !isCurrent) 62.dp else 44.dp),
+            Modifier.width(if (showCover) 62.dp else 44.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             when {
-                isCurrent -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    PlayingVisualizer(isPlaying = isPlaying)
-                }
                 showCover -> ArtworkImage(
                     model = song.artworkUri,
                     contentDescription = null,
@@ -1100,6 +1118,7 @@ private fun PlaylistTrackRow(
             Text(
                 text = song.title,
                 style = MaterialTheme.typography.titleMedium,
+                fontWeight = playlistTrackFontWeight(isCurrent),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1445,48 +1464,6 @@ private fun OnlineTrackRow(
     }
 }
 
-@Composable
-internal fun PlayingVisualizer(
-    isPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val transition = rememberInfiniteTransition(label = "playlist visualizer")
-    // `energy` eases 1<->0 so pausing settles the bars to their resting height
-    // smoothly instead of freezing mid-wave.
-    val energy by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
-        label = "visualizer energy",
-    )
-    val resting = listOf(0.5f, 0.85f, 0.65f, 0.4f)
-    val waves = resting.indices.map { index ->
-        transition.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 340 + index * 90, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "bar $index",
-        )
-    }
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(modifier.size(width = 22.dp, height = 20.dp)) {
-        val count = resting.size
-        val gap = 2.5.dp.toPx()
-        val barWidth = ((size.width - gap * (count - 1)) / count)
-        resting.forEachIndexed { index, rest ->
-            val fraction = rest * (1f - energy) + waves[index].value * energy
-            val barHeight = (size.height * fraction).coerceAtLeast(barWidth)
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
-                size = Size(barWidth, barHeight),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f),
-            )
-        }
-    }
-}
 
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs / 1_000
@@ -1531,7 +1508,6 @@ private fun PlaylistBuilderContentPreview() {
             onOnlineTrackClick = {},
             showCovers = false,
             playingSongId = 1,
-            isPlaying = true,
         )
     }
 }

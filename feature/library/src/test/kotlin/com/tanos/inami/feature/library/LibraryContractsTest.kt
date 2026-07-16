@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library
 
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
+import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
@@ -34,8 +35,10 @@ import com.tanos.inami.model.SmartPlaylistRuleSet
 import com.tanos.inami.model.Song
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,7 +89,7 @@ class LibraryContractsTest {
             every { observePendingCrossSyncDownloads(9) } returns flowOf(emptyList())
             every { observeResolvedOnlineTracks(9) } returns flowOf(emptyList())
         }
-        val player = mockk<PlayerController> { every { state } returns MutableStateFlow(PlaybackState()) }
+        val player = mockk<PlayerController>(relaxed = true) { every { state } returns MutableStateFlow(PlaybackState()) }
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(AppSettings())
         }
@@ -94,6 +97,9 @@ class LibraryContractsTest {
             every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
         }
         coEvery { repository.createPlaylist("Mix") } returns 9
+        coEvery { repository.crossSyncLinks() } returns listOf(
+            CrossSyncPlaylistLink(localPlaylistId = 9, remotePlaylistId = "remote", createdAtSec = 1),
+        )
         val viewModel = PlaylistViewModel(
             playlistRepository = repository,
             playerController = player,
@@ -123,11 +129,19 @@ class LibraryContractsTest {
         assertEquals(listOf(2L, 3L, 1L), viewModel.detail.value.tracks.map { it.id })
         assertTrue(viewModel.detail.value.isReordering)
         viewModel.commitReorder()
+        viewModel.playPlaylist(9)
+        viewModel.deletePlaylist(9)
         advanceUntilIdle()
         coVerify(exactly = 1) { repository.createPlaylist("Mix") }
         coVerify(exactly = 1) { repository.renamePlaylist(9, "New") }
         coVerify(exactly = 1) { repository.addToPlaylist(9, listOf(1, 2)) }
         coVerify { repository.reorder(9, listOf(2, 3, 1)) }
+        verify { player.setShuffleEnabled(false) }
+        verify { player.setQueue(any(), 0) }
+        coVerifyOrder {
+            repository.unlinkYouTubeMusicPlaylist(9)
+            repository.deletePlaylist(9)
+        }
         assertFalse(viewModel.detail.value.isReordering)
     }
 

@@ -50,6 +50,12 @@ interface CrossSyncRepository {
         strategy: CrossSyncStrategy = CrossSyncStrategy.ADDED_DATE,
         method: CrossSyncMethod = CrossSyncMethod.METHOD_A,
     ): Result<CrossSyncReport>
+
+    suspend fun syncYouTubeMusicPlaylist(
+        localPlaylistId: Long,
+        strategy: CrossSyncStrategy = CrossSyncStrategy.ADDED_DATE,
+        method: CrossSyncMethod = CrossSyncMethod.METHOD_A,
+    ): Result<CrossSyncReport>
 }
 
 interface CrossSyncTrackDownloader {

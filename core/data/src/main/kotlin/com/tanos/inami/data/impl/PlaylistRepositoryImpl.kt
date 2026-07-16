@@ -260,6 +260,13 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun updateCrossSyncPrimary(
+        localPlaylistId: Long,
+        primary: CrossSyncPrimary,
+    ) = withContext(ioDispatcher) {
+        playlistDao.updateYouTubeMusicLinkPrimary(localPlaylistId, primary.name)
+    }
+
     override suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long) = withContext(ioDispatcher) {
         val remotePlaylistId = playlistDao.youtubeMusicLinks()
             .firstOrNull { it.localPlaylistId == localPlaylistId }
