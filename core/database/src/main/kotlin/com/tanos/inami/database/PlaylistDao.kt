@@ -52,6 +52,12 @@ interface PlaylistDao {
     suspend fun markYouTubeMusicLinkSynced(localPlaylistId: Long, syncedAtSec: Long)
 
     @Query(
+        "UPDATE cross_sync_playlist_links SET primarySource = :primarySource " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun updateYouTubeMusicLinkPrimary(localPlaylistId: Long, primarySource: String)
+
+    @Query(
         "SELECT * FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
             "AND remotePlaylistId = :remotePlaylistId ORDER BY position ASC",
     )

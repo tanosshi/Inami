@@ -78,6 +78,10 @@ class PlaylistViewModel @Inject constructor(
             .catch { emit(UiState.Error(it.message ?: "Failed to load playlists")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
+    val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
+        playlistRepository.observeCrossSyncLinks()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _detail = MutableStateFlow(PlaylistDetailState())
     val detail: StateFlow<PlaylistDetailState> = _detail.asStateFlow()
 
@@ -519,13 +523,33 @@ class PlaylistViewModel @Inject constructor(
         _importState.value = PlaylistImportState.Idle
     }
 
+    fun playPlaylist(playlistId: Long) {
+        viewModelScope.launch {
+            val tracks = playlistRepository.observePlaylistTracks(playlistId).first()
+            if (tracks.isEmpty()) return@launch
+            playerController.setShuffleEnabled(false)
+            playerController.setQueue(tracks.map { it.toSpec() }, 0)
+        }
+    }
+
+    fun sharePlaylist(playlist: Playlist, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val tracks = playlistRepository.observePlaylistTracks(playlist.id).first()
+            onReady(buildPlaylistShareText(playlist, tracks))
+        }
+    }
+
     fun renamePlaylist(playlistId: Long, name: String) {
         if (name.isBlank()) return
         viewModelScope.launch { playlistRepository.renamePlaylist(playlistId, name.trim()) }
     }
 
     fun deletePlaylist(playlistId: Long) {
-        viewModelScope.launch { playlistRepository.deletePlaylist(playlistId) }
+        viewModelScope.launch {
+            val linked = playlistRepository.crossSyncLinks().any { it.localPlaylistId == playlistId }
+            if (linked) playlistRepository.unlinkYouTubeMusicPlaylist(playlistId)
+            playlistRepository.deletePlaylist(playlistId)
+        }
     }
 
     fun addToPlaylist(playlistId: Long, songIds: List<Long>) {
@@ -631,12 +655,14 @@ class PlaylistViewModel @Inject constructor(
                         if (state.isReordering) {
                             state.copy(
                                 playlist = update.playlist,
+                                crossSyncLink = update.link,
                                 onlineTracks = update.onlineTracks,
                                 pendingTracks = update.pendingTracks,
                             )
                         } else {
                             state.copy(
                                 playlist = update.playlist,
+                                crossSyncLink = update.link,
                                 tracks = update.tracks,
                                 onlineTracks = update.onlineTracks,
                                 pendingTracks = update.pendingTracks,
@@ -830,9 +856,21 @@ class PlaylistViewModel @Inject constructor(
     }
 }
 
+internal fun buildPlaylistShareText(playlist: Playlist, tracks: List<Song>): String = buildString {
+    appendLine(playlist.name)
+    if (tracks.isNotEmpty()) {
+        appendLine()
+        tracks.forEachIndexed { index, song ->
+            if (index > 0) appendLine()
+            append(song.artist).append(" - ").append(song.title)
+        }
+    }
+}
+
 data class PlaylistDetailState(
     val playlistId: Long? = null,
     val playlist: Playlist? = null,
+    val crossSyncLink: CrossSyncPlaylistLink? = null,
     val tracks: List<Song> = emptyList(),
     val loaded: Boolean = false,
     val isReordering: Boolean = false,

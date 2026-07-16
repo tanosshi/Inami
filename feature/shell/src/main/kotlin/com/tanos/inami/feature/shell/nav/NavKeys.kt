@@ -75,6 +75,9 @@ data class ArtistOnlineSongs(
 data class PlaylistDetail(val id: Long) : NavKey
 
 @Serializable
+data class PlaylistCrossSync(val id: Long) : NavKey
+
+@Serializable
 data class OnlinePlaylistDetail(
     val playlistId: String,
     val title: String,

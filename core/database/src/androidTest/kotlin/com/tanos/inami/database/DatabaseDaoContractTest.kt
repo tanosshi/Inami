@@ -112,6 +112,12 @@ class DatabaseDaoContractTest {
                 missingTrackPolicy = "DOWNLOAD_AND_ADD",
             ),
         )
+        playlistDao.markYouTubeMusicLinkSynced(playlistId, 42)
+        playlistDao.updateYouTubeMusicLinkPrimary(playlistId, "LOCAL")
+        val updatedLink = playlistDao.youtubeMusicLinks().single()
+        assertEquals("LOCAL", updatedLink.primarySource)
+        assertEquals(42, updatedLink.lastSyncedAtSec)
+
         playlistDao.insertRemoteItems(
             listOf(
                 CrossSyncRemoteItemEntity(

@@ -8,7 +8,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -94,12 +97,32 @@ fun PlaylistsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
+    onOpenCrossSync: (Long) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.playlists.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
+    val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var renameTarget by remember { mutableStateOf<Playlist?>(null) }
+    var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    var coverTargetId by remember { mutableStateOf<Long?>(null) }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val playlistId = coverTargetId
+        if (uri != null && playlistId != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            viewModel.setPlaylistCover(playlistId, uri.toString())
+        }
+        coverTargetId = null
+    }
 
     val remotePlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
@@ -157,6 +180,11 @@ fun PlaylistsScreen(
                                         if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
                                         else onOpenPlaylist(playlist.id)
                                     },
+                                    onOptions = {
+                                        haptic.sectionOpen()
+                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
+                                        else selectedPlaylist = playlist
+                                    },
                                 )
                             }
                         }
@@ -209,6 +237,86 @@ fun PlaylistsScreen(
             onError = { message ->
                 showCreate = false
                 viewModel.reportImportError(message)
+            },
+        )
+    }
+
+    selectedPlaylist?.let { playlist ->
+        val linked = crossSyncLinks.any { it.localPlaylistId == playlist.id && !it.autoLinked }
+        PlaylistActionsSheet(
+            playlist = playlist,
+            crossSyncEnabled = linked,
+            onPlay = { viewModel.playPlaylist(playlist.id) },
+            onRename = { renameTarget = playlist },
+            onChangeCover = {
+                coverTargetId = playlist.id
+                coverPicker.launch(arrayOf("image/*"))
+            },
+            onCrossSync = { onOpenCrossSync(playlist.id) },
+            onShare = {
+                viewModel.sharePlaylist(playlist) { text ->
+                    sharePlaylistText(context, playlist.name, text)
+                }
+            },
+            onDelete = { deleteTarget = playlist },
+            onDismiss = { selectedPlaylist = null },
+        )
+    }
+
+    renameTarget?.let { playlist ->
+        var name by remember(playlist.id) { mutableStateOf(playlist.name) }
+        AlertDialog(
+            onDismissRequest = { renameTarget = null },
+            title = { Text("Rename playlist") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Playlist name") },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.renamePlaylist(playlist.id, name)
+                        renameTarget = null
+                    },
+                    enabled = name.isNotBlank(),
+                ) {
+                    Text("Rename")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    deleteTarget?.let { playlist ->
+        val linked = crossSyncLinks.any { it.localPlaylistId == playlist.id }
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete playlist?") },
+            text = {
+                Text(
+                    if (linked) {
+                        "Cross-sync will be detached before the playlist is permanently deleted."
+                    } else {
+                        "The playlist will be permanently deleted. Songs remain in your library."
+                    },
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deletePlaylist(playlist.id)
+                    deleteTarget = null
+                }) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
             },
         )
     }
@@ -284,7 +392,6 @@ fun YouTubeMusicPlaylistContent(
     onToggleLibrary: () -> Unit = {},
     onRetry: () -> Unit = {},
     playingVideoId: String? = null,
-    isPlaying: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
@@ -375,7 +482,14 @@ fun YouTubeMusicPlaylistContent(
                             haptic.microDialPrecision()
                             onPlay(track)
                         },
-                        headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        headlineContent = {
+                            Text(
+                                text = track.title,
+                                fontWeight = playlistTrackFontWeight(track.sourceId == playingVideoId),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         supportingContent = { Text(track.artist.orEmpty(), maxLines = 1) },
                         leadingContent = {
                             if (track.thumbnailUrl != null) {
@@ -391,8 +505,6 @@ fun YouTubeMusicPlaylistContent(
                             when {
                                 track.sourceId in state.resolvingIds ->
                                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                track.sourceId == playingVideoId ->
-                                    PlayingVisualizer(isPlaying = isPlaying)
                                 else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
                             }
                         },
@@ -483,36 +595,62 @@ fun PlaylistImportStateDialog(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+private fun PlaylistRow(
+    playlist: Playlist,
+    onClick: () -> Unit,
+    onOptions: () -> Unit,
+) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
         headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "track" else "tracks"}")
+            Text(
+                playlist.trackCount.toString() + " " +
+                    if (playlist.trackCount == 1) "track" else "tracks",
+            )
         },
         leadingContent = {
-            if (playlist.artworkUris.isNotEmpty()) {
+            val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
+            if (artwork != null) {
                 ArtworkImage(
-                    model = playlist.artworkUris.first(),
+                    model = artwork,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(8.dp),
                 )
             } else {
                 Icon(
-                    imageVector = if (playlist.isSmart) Icons.Filled.AutoMode else Icons.AutoMirrored.Filled.PlaylistPlay,
+                    imageVector = if (playlist.isSmart) {
+                        Icons.Filled.AutoMode
+                    } else {
+                        Icons.AutoMirrored.Filled.PlaylistPlay
+                    },
                     contentDescription = null,
                     modifier = Modifier.size(40.dp),
                 )
             }
         },
-        trailingContent = if (playlist.isSmart) {
-            { Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist") }
-        } else {
-            null
+        trailingContent = {
+            if (playlist.isSmart) {
+                Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist")
+            } else {
+                IconButton(onClick = onOptions) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
+                }
+            }
         },
     )
+}
+
+private fun sharePlaylistText(context: android.content.Context, title: String, text: String) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_SUBJECT, title)
+        putExtra(android.content.Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(android.content.Intent.createChooser(intent, "Share playlist"))
 }
 
 @Composable

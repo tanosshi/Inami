@@ -70,6 +70,17 @@ interface PlaylistRepository {
         autoLinked: Boolean = false,
     )
 
+    suspend fun updateCrossSyncPrimary(localPlaylistId: Long, primary: CrossSyncPrimary) {
+        val link = crossSyncLinks().firstOrNull { it.localPlaylistId == localPlaylistId } ?: return
+        linkYouTubeMusicPlaylist(
+            localPlaylistId = link.localPlaylistId,
+            remotePlaylistId = link.remotePlaylistId,
+            primary = primary,
+            missingTrackPolicy = link.missingTrackPolicy,
+            autoLinked = link.autoLinked,
+        )
+    }
+
     suspend fun unlinkYouTubeMusicPlaylist(localPlaylistId: Long)
 
     suspend fun markYouTubeMusicPlaylistSynced(localPlaylistId: Long, syncedAtSec: Long)

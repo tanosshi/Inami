@@ -89,6 +89,7 @@ import com.tanos.inami.feature.library.browse.GenreDetailScreen as LibraryGenreD
 import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
 import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
+import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
 import com.tanos.inami.feature.library.playlist.PlaylistsScreen as LibraryPlaylistsScreen
 import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as LibrarySmartPlaylistEditorScreen
 import com.tanos.inami.feature.library.stats.MostPlayedScreen as LibraryMostPlayedScreen
@@ -112,6 +113,7 @@ import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
+import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.Playlists
 import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
@@ -289,6 +291,7 @@ fun PlaylistsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
+    onOpenCrossSync: (Long) -> Unit = {},
 ) {
     LibraryPlaylistsScreen(
         onOpenPlaylist = onOpenPlaylist,
@@ -296,6 +299,7 @@ fun PlaylistsScreen(
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenOnlinePlaylist = onOpenOnlinePlaylist,
+        onOpenCrossSync = onOpenCrossSync,
     )
 }
 
@@ -336,6 +340,7 @@ fun PlaylistDetailScreen(
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenSongProperties: (Long) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
+    onOpenCrossSync: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     SettingsStyleScreenEntrance(modifier = modifier) {
@@ -350,6 +355,24 @@ fun PlaylistDetailScreen(
             onOpenOnlineArtist = onOpenOnlineArtist,
             onOpenSongProperties = onOpenSongProperties,
             onOpenOnlineSongProperties = onOpenOnlineSongProperties,
+            onOpenCrossSync = onOpenCrossSync,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        )
+    }
+}
+
+@Composable
+fun PlaylistCrossSyncScreen(
+    key: PlaylistCrossSync,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    SettingsStyleScreenEntrance(modifier = modifier) {
+        LibraryPlaylistCrossSyncScreen(
+            playlistId = key.id,
+            onNavigateUp = onNavigateUp,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         )

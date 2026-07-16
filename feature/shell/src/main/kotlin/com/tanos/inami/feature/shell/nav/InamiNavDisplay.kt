@@ -42,6 +42,7 @@ import com.tanos.inami.feature.shell.screens.SongPropertiesScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
+import com.tanos.inami.feature.shell.screens.PlaylistCrossSyncScreen
 import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
 import com.tanos.inami.feature.shell.screens.PlaylistsScreen
 import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
@@ -126,6 +127,7 @@ fun InamiNavDisplay(
                 PlaylistsScreen(
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                    onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
                     onOpenOnlinePlaylist = { pl ->
                         backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
                     },
@@ -239,6 +241,7 @@ fun InamiNavDisplay(
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
                     onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
+                    onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
                     onOpenOnlineSongProperties = { track ->
                         backStack.add(
                             OnlineSongProperties(
@@ -250,6 +253,13 @@ fun InamiNavDisplay(
                             ),
                         )
                     },
+                )
+            }
+            entry<PlaylistCrossSync> { key ->
+                PlaylistCrossSyncScreen(
+                    key = key,
+                    contentPadding = contentPadding,
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
             entry<TagEditor> { key ->
