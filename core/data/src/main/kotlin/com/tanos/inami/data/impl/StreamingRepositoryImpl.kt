@@ -13,12 +13,14 @@ import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.ResolveError
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -278,6 +280,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private suspend fun resolveStream(
         track: RemoteTrack,
         onlyBackend: StreamSource?,
+        forceRefresh: Boolean = false,
     ): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
@@ -296,15 +299,19 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     IllegalStateException("Enable $provider in Settings > Providers to stream."),
                 )
             }
-            streamCache[track.sourceUrl]
-                ?.takeIf { stream ->
-                    val expiresAt = stream.expiresAtMillis
-                    expiresAt == null || expiresAt > System.currentTimeMillis() + CACHE_EXPIRY_MARGIN_MS
-                }
-                ?.let {
-                    Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
-                    return@withContext InamiResult.Success(it)
-                }
+            if (forceRefresh) {
+                streamCache.remove(track.sourceUrl)
+            } else {
+                streamCache[track.sourceUrl]
+                    ?.takeIf { stream ->
+                        val expiresAt = stream.expiresAtMillis
+                        expiresAt == null || expiresAt > System.currentTimeMillis() + CACHE_EXPIRY_MARGIN_MS
+                    }
+                    ?.let {
+                        Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
+                        return@withContext InamiResult.Success(it)
+                    }
+            }
             val ordered = resolveOrder
                 .filter { onlyBackend == null || it.backend == onlyBackend }
                 .sortedByDescending { it.backend == track.backend }
@@ -314,8 +321,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
             resolveFastest(track, ordered)
         }
 
-    override suspend fun resolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        when (val resolved = resolve(track)) {
+    override suspend fun resolveToSpec(
+        track: RemoteTrack,
+        forceRefresh: Boolean,
+    ): InamiResult<MediaItemSpec> =
+        when (val resolved = resolveStream(track, onlyBackend = null, forceRefresh = forceRefresh)) {
             is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
@@ -345,6 +355,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         artworkUri = track.thumbnailUrl,
         source = SongSource.STREAM,
         httpHeaders = httpHeaders,
+        mimeType = mimeType,
+        deliveryMethod = deliveryMethod,
         sourceUrl = track.sourceUrl,
         sourceBackend = backend.name,
     )
@@ -372,7 +384,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val (winner, failures) = raceFirstSuccess(
             scope = applicationScope,
             tasks = available,
-            run = { extractor -> withTimeout(extractor.resolveTimeoutMs()) { extractor.resolve(track) } },
+            run = { extractor ->
+                withTimeout(extractor.resolveTimeoutMs()) {
+                    extractor.resolve(track).requirePlayableUrl()
+                }
+            },
             onOutcome = { extractor, outcome ->
                 outcome
                     .onSuccess { stream ->
@@ -382,7 +398,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
                             TAG,
                             "Resolved ${track.sourceId} via ${extractor.backend}: " +
                                 "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
-                                "mime=${stream.mimeType} bitrate=${stream.bitrateKbps} " +
+                                "mime=${stream.mimeType} delivery=${stream.deliveryMethod} " +
+                                "bitrate=${stream.bitrateKbps} " +
                                 "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
                         )
                     }
@@ -393,6 +410,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
             },
         )
         if (winner != null) return InamiResult.Success(winner)
+        val protectedFailure = failures.firstOrNull { (_, error) -> error.isProtectedStreamFailure() }
+        if (protectedFailure != null) {
+            return InamiResult.Error(
+                ResolveException(ResolveError.UnsupportedProtectedStream, protectedFailure.second),
+            )
+        }
         failures.forEach { (extractor, error) ->
             attempts += "${extractor.backend.name}: ${error.message ?: error.javaClass.simpleName}"
         }
@@ -402,6 +425,33 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 failures.lastOrNull()?.second,
             ),
         )
+    }
+
+    private fun StreamResult.requirePlayableUrl(): StreamResult {
+        val uri = runCatching { java.net.URI(url) }.getOrNull()
+        require(
+            uri?.host != null &&
+                (uri.scheme.equals("http", ignoreCase = true) ||
+                    uri.scheme.equals("https", ignoreCase = true)),
+        ) {
+            "Resolver returned a non-HTTP media URL"
+        }
+        return this
+    }
+
+    private fun Throwable.isProtectedStreamFailure(): Boolean {
+        var current: Throwable? = this
+        while (current != null) {
+            val message = current.message.orEmpty()
+            if (
+                message.contains("DRM protected", ignoreCase = true) ||
+                message.contains("DRM-protected", ignoreCase = true)
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
     }
 
     private fun StreamExtractor.resolveTimeoutMs(): Long = when (backend) {

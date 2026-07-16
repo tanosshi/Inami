@@ -2,6 +2,7 @@ package com.tanos.inami.playback.queue
 
 import android.content.Context
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
@@ -10,6 +11,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
@@ -28,19 +30,37 @@ class InamiMediaSourceFactory(
         StandaloneDatabaseProvider(context),
     )
 
+    private var loadErrorHandlingPolicy:
+        androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null
+
     override fun setDrmSessionManagerProvider(
         provider: androidx.media3.exoplayer.drm.DrmSessionManagerProvider,
     ): MediaSource.Factory = this // DRM not used for local/streamed audio.
 
     override fun setLoadErrorHandlingPolicy(
         policy: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy,
-    ): MediaSource.Factory = this
+    ): MediaSource.Factory {
+        loadErrorHandlingPolicy = policy
+        return this
+    }
 
-    override fun getSupportedTypes(): IntArray = intArrayOf(androidx.media3.common.C.CONTENT_TYPE_OTHER)
+    override fun getSupportedTypes(): IntArray = intArrayOf(
+        androidx.media3.common.C.CONTENT_TYPE_HLS,
+        androidx.media3.common.C.CONTENT_TYPE_OTHER,
+    )
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val dataSourceFactory = dataSourceFactoryFor(mediaItem)
-        return ProgressiveMediaSource.Factory(dataSourceFactory).createMediaSource(mediaItem)
+        val policy = loadErrorHandlingPolicy
+        return if (mediaItem.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8) {
+            HlsMediaSource.Factory(dataSourceFactory)
+                .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
+                .createMediaSource(mediaItem)
+        } else {
+            ProgressiveMediaSource.Factory(dataSourceFactory)
+                .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
+                .createMediaSource(mediaItem)
+        }
     }
 
     private fun dataSourceFactoryFor(mediaItem: MediaItem): DataSource.Factory {

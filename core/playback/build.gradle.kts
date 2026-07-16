@@ -13,6 +13,7 @@ dependencies {
     implementation(project(":core:common"))
 
     implementation(libs.bundles.media3)
+    implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.okhttp)
     implementation(libs.lifecycle.service)

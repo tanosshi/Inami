@@ -3,6 +3,7 @@ package com.tanos.inami.network.newpipe
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamDeliveryMethod
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamExtractor
@@ -13,8 +14,11 @@ import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.net.URI
 import javax.inject.Inject
 
 class SoundCloudStreamExtractor @Inject constructor(
@@ -51,23 +55,69 @@ class SoundCloudStreamExtractor @Inject constructor(
     override suspend fun resolve(track: RemoteTrack): StreamResult = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
         val info = StreamInfo.getInfo(ServiceList.SoundCloud, track.sourceUrl)
-        val best = info.audioStreams
-            .filter { !it.content.isNullOrBlank() }
-            .maxByOrNull { it.averageBitrate.takeIf { bitrate -> bitrate > 0 } ?: 0 }
-            ?: error("SoundCloud: no audio stream for ${track.sourceUrl}")
+        val best = selectSoundCloudAudioCandidate(info.audioStreams.mapNotNull(AudioStream::toCandidate))
+            ?: error("SoundCloud: no playable progressive or HLS audio stream for ${track.sourceUrl}")
 
         StreamResult(
-            url = best.content,
-            mimeType = best.format?.mimeType,
-            bitrateKbps = best.averageBitrate.takeIf { it > 0 },
-            isLossless = best.format?.name?.contains("flac", ignoreCase = true) == true,
+            url = best.url,
+            mimeType = best.mimeType,
+            deliveryMethod = best.deliveryMethod,
+            bitrateKbps = best.bitrateKbps,
+            isLossless = best.isLossless,
             httpHeaders = streamPlaybackHeaders(),
-            expiresAtMillis = expiryFromUrl(best.content),
+            expiresAtMillis = expiryFromUrl(best.url),
             backend = StreamSource.SOUNDCLOUD,
             artist = info.uploaderName?.takeIf { it.isNotBlank() },
         )
     }
 }
+
+internal data class SoundCloudAudioCandidate(
+    val url: String,
+    val mimeType: String?,
+    val deliveryMethod: StreamDeliveryMethod,
+    val bitrateKbps: Int?,
+    val isLossless: Boolean,
+)
+
+private fun AudioStream.toCandidate(): SoundCloudAudioCandidate? {
+    val method = when (deliveryMethod) {
+        DeliveryMethod.PROGRESSIVE_HTTP -> StreamDeliveryMethod.PROGRESSIVE_HTTP
+        DeliveryMethod.HLS -> StreamDeliveryMethod.HLS
+        else -> return null
+    }
+    val playbackUrl = when {
+        isUrl -> content
+        !manifestUrl.isNullOrBlank() -> manifestUrl
+        else -> null
+    }?.takeIf(::isHttpUrl) ?: return null
+    return SoundCloudAudioCandidate(
+        url = playbackUrl,
+        mimeType = format?.mimeType,
+        deliveryMethod = method,
+        bitrateKbps = averageBitrate.takeIf { it > 0 },
+        isLossless = format?.name?.contains("flac", ignoreCase = true) == true,
+    )
+}
+
+internal fun selectSoundCloudAudioCandidate(
+    candidates: List<SoundCloudAudioCandidate>,
+): SoundCloudAudioCandidate? =
+    candidates.maxWithOrNull(
+        compareBy<SoundCloudAudioCandidate>(
+            { (it.bitrateKbps ?: 0) / BITRATE_QUALITY_BUCKET_KBPS },
+            { it.deliveryMethod == StreamDeliveryMethod.PROGRESSIVE_HTTP },
+            { it.bitrateKbps ?: 0 },
+        ),
+    )
+
+private fun isHttpUrl(value: String): Boolean =
+    runCatching { URI(value) }
+        .getOrNull()
+        ?.let { uri -> uri.host != null && (uri.scheme == "http" || uri.scheme == "https") }
+        ?: false
+
+private const val BITRATE_QUALITY_BUCKET_KBPS = 32
 
 private fun String.soundCloudId(): String =
     substringBefore('?')

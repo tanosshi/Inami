@@ -48,6 +48,8 @@ data class MediaItemSpec(
     val artworkUri: String? = null,
     val source: SongSource = SongSource.LOCAL,
     val httpHeaders: Map<String, String> = emptyMap(),
+    val mimeType: String? = null,
+    val deliveryMethod: StreamDeliveryMethod? = null,
     val sourceUrl: String? = null,
     val sourceBackend: String? = null,
 )

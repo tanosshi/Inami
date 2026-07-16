@@ -41,9 +41,15 @@ data class CatalogTrack(
     val trackNumber: Int = 0,
 )
 
+enum class StreamDeliveryMethod {
+    PROGRESSIVE_HTTP,
+    HLS,
+}
+
 data class StreamResult(
     val url: String,
     val mimeType: String? = null,
+    val deliveryMethod: StreamDeliveryMethod? = null,
     val bitrateKbps: Int? = null,
     val isLossless: Boolean = false,
     val httpHeaders: Map<String, String> = emptyMap(),
@@ -58,6 +64,10 @@ sealed interface ResolveError {
     data object NoAudioStream : ResolveError
     data object Network : ResolveError
     data object AllBackendsExhausted : ResolveError
+    data object UnsupportedProtectedStream : ResolveError {
+        override fun toString(): String =
+            "This SoundCloud track is DRM protected and cannot be played."
+    }
 }
 
 @Serializable

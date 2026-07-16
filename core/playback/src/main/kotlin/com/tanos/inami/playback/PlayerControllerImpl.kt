@@ -78,19 +78,30 @@ class PlayerControllerImpl @Inject constructor(
 
     @Volatile
     private var reResolvingStream = false
+    private var streamRecoveryMediaId: String? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            if (player.playbackState == Player.STATE_READY) streamRecoveryMediaId = null
             pushState(player)
             manageTicker(player)
         }
 
         override fun onPlayerError(error: PlaybackException) {
             _state.value = _state.value.copy(playbackError = error.userFacingMessage())
-            if (isStreamAuthError(error)) reResolveCurrentStream()
+            val mediaId = controller?.currentMediaItem?.mediaId
+            if (
+                mediaId != null &&
+                mediaId != streamRecoveryMediaId &&
+                shouldReResolveStream(error)
+            ) {
+                streamRecoveryMediaId = mediaId
+                reResolveCurrentStream()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             _state.value = _state.value.copy(playbackError = null)
             if (mediaItem != null && MediaItemMapper.isPendingStream(mediaItem)) {
@@ -119,9 +130,10 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    private fun isStreamAuthError(error: PlaybackException): Boolean {
+    private fun shouldReResolveStream(error: PlaybackException): Boolean {
         val current = controller?.currentMediaItem ?: return false
         if (MediaItemMapper.sourceOf(current) != SongSource.STREAM) return false
+        if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) return true
         var cause: Throwable? = error
         while (cause != null) {
             if (cause is HttpDataSource.InvalidResponseCodeException) {
@@ -297,6 +309,7 @@ class PlayerControllerImpl @Inject constructor(
                 item = item,
                 positionMs = c.currentPosition.coerceAtLeast(0L),
                 playAfter = c.playWhenReady,
+                forceRefresh = true,
             )
         }
     }
@@ -306,6 +319,7 @@ class PlayerControllerImpl @Inject constructor(
         item: MediaItem,
         positionMs: Long,
         playAfter: Boolean,
+        forceRefresh: Boolean = false,
     ) {
         if (reResolvingStream) return
         run {
@@ -324,9 +338,22 @@ class PlayerControllerImpl @Inject constructor(
                         thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
                         backend = backend,
                     )
-                    val resolved = streamingRepository.resolveToSpec(track)
+                    val resolved = streamingRepository.resolveToSpec(
+                        track = track,
+                        forceRefresh = forceRefresh,
+                    )
                     if (resolved is InamiResult.Success) {
                         val newItem = MediaItemMapper.fromSpec(resolved.data)
+                        if (
+                            forceRefresh &&
+                            item.localConfiguration?.uri == newItem.localConfiguration?.uri &&
+                            item.localConfiguration?.mimeType == newItem.localConfiguration?.mimeType
+                        ) {
+                            _state.value = _state.value.copy(
+                                playbackError = "Stream refresh returned the same unplayable media URL.",
+                            )
+                            return@launch
+                        }
                         controller?.let { ctrl ->
                             if (
                                 index in 0 until ctrl.mediaItemCount &&
