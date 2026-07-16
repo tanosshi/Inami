@@ -305,6 +305,9 @@ internal class SettingsDataStore(
         }
         fun setSoulseekUsername(username: String) { prefs[Keys.SOULSEEK_USERNAME] = username }
         fun setScrobblingEnabled(enabled: Boolean) { prefs[Keys.SCROBBLING] = enabled }
+        fun setReplaceSettingsWithProfile(enabled: Boolean) {
+            prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
+        }
 
         fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
         fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
@@ -440,6 +443,7 @@ internal class SettingsDataStore(
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
+        val REPLACE_SETTINGS_WITH_PROFILE = booleanPreferencesKey("replace_settings_with_profile")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
         val IGNORED_SAF_TREES = stringSetPreferencesKey("ignored_saf_trees")
@@ -686,6 +690,8 @@ internal class SettingsDataStore(
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,
             scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,
+            replaceSettingsWithProfile = this[Keys.REPLACE_SETTINGS_WITH_PROFILE]
+                ?: defaults.replaceSettingsWithProfile,
         )
     }
 

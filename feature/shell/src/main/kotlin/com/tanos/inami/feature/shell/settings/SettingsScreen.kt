@@ -421,6 +421,7 @@ fun SettingsRoute(
                 showSpecificEnrichmentSheet = true
             },
             onScrobblingChange = viewModel::setScrobblingEnabled,
+            onReplaceSettingsWithProfileChange = viewModel::setReplaceSettingsWithProfile,
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onSoundCloudSearchEnabledChange = viewModel::setSoundCloudSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
@@ -1266,6 +1267,7 @@ fun SettingsScreen(
     onOpenSpecificEnrichment: () -> Unit = {},
     onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
+    onReplaceSettingsWithProfileChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onSoundCloudSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
@@ -2409,6 +2411,12 @@ fun SettingsScreen(
                 subtitle = "Submit plays to your Last.fm profile.",
                 checked = settings.scrobblingEnabled,
                 onCheckedChange = onScrobblingChange,
+            )
+            SwitchRow(
+                title = "Replace settings with profile",
+                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
+                checked = settings.replaceSettingsWithProfile,
+                onCheckedChange = onReplaceSettingsWithProfileChange,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

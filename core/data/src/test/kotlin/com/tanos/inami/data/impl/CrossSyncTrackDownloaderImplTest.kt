@@ -3,19 +3,23 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.DownloadState
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,7 +69,7 @@ class CrossSyncTrackDownloaderImplTest {
         val first = MutableStateFlow<DownloadState>(DownloadState.Queued)
         val second = MutableStateFlow<DownloadState>(DownloadState.Queued)
         val playlistRepository = playlistRepository().also { repository ->
-            coEvery { repository.syncLinkedPlaylist(any(), any(), any(), any(), any(), any()) } returns
+            coEvery { repository.matchLinkedPlaylistEntry(any()) } returns
                 PlaylistImportLog(
                     sourceName = "sync",
                     importedAtSec = 1,
@@ -73,10 +77,17 @@ class CrossSyncTrackDownloaderImplTest {
                 )
             coEvery { repository.replacePendingCrossSyncDownload(any(), any(), any(), any()) } returns true
         }
+        val metadata = mockk<MetadataRepository>()
+        coEvery { metadata.enrich(any(), any(), any(), any(), any(), any(), any()) } returns
+            (mockk<MetadataResult>() to emptyList())
         val downloader = downloader(
             downloadIds = listOf("download-a", "download-b"),
             states = mapOf("download-a" to first, "download-b" to second),
             playlistRepository = playlistRepository,
+            appSettings = AppSettings(
+                metadataEnricherOptions = setOf(MetadataEnricherOption.TAGS_MUSICBRAINZ),
+            ),
+            metadataRepository = metadata,
         )
         runCurrent()
         downloader.enqueue(7, listOf(request("a", 0), request("b", 1)))
@@ -84,6 +95,10 @@ class CrossSyncTrackDownloaderImplTest {
 
         first.value = DownloadState.Completed("content://a")
         runCurrent()
+        coVerifyOrder {
+            metadata.enrich(9, any(), any(), any(), any(), any(), any())
+            playlistRepository.replacePendingCrossSyncDownload(7, "a", 9, "download-a")
+        }
         coVerify(exactly = 1) {
             playlistRepository.replacePendingCrossSyncDownload(7, "a", any(), "download-a")
         }
@@ -102,11 +117,13 @@ class CrossSyncTrackDownloaderImplTest {
         downloadIds: List<String>,
         states: Map<String, MutableStateFlow<DownloadState>>,
         playlistRepository: PlaylistRepository,
+        appSettings: AppSettings = AppSettings(),
+        metadataRepository: MetadataRepository = mockk(relaxed = true),
     ): CrossSyncTrackDownloaderImpl {
         val controller = mockk<SoulseekDownloadController>()
         coEvery { controller.startDownload(any(), any(), any(), any(), any()) } returnsMany downloadIds
         val settings = mockk<SettingsRepository> {
-            every { observeSettings() } returns flowOf(AppSettings())
+            every { observeSettings() } returns flowOf(appSettings)
         }
         val downloads = mockk<DownloadRepository>(relaxed = true) {
             every { observeAllDownloads() } returns flowOf(emptyList())
@@ -124,6 +141,7 @@ class CrossSyncTrackDownloaderImplTest {
             downloadRepository = downloads,
             libraryRepository = library,
             playlistRepository = playlistRepository,
+            metadataRepository = metadataRepository,
             appScope = backgroundScope,
         )
     }

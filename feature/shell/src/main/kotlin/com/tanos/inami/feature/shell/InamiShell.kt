@@ -148,7 +148,7 @@ fun InamiShell(
         }
     }
 
-    val profileState = if (settings.scrobblingEnabled) {
+    val profileState = if (settings.replaceSettingsWithProfile) {
         val profileViewModel: ProfileViewModel = hiltViewModel()
         profileViewModel.profileUiState.collectAsStateWithLifecycle().value
     } else {
@@ -239,8 +239,7 @@ fun InamiShell(
         onNotificationActionConsumed()
     }
 
-    // Scrobbling ON shows the avatar even before sign-in (a default icon stands in).
-    val showProfileAction = settings.scrobblingEnabled
+    val showProfileAction = settings.replaceSettingsWithProfile
 
     // Local telemetry: page opens, tab residency and overlay screens. All counters stay on-device.
     val telemetryViewModel: TelemetryViewModel = hiltViewModel()

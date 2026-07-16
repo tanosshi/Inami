@@ -474,6 +474,9 @@ class SettingsViewModel @Inject constructor(
     fun setScrobblingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setScrobblingEnabled(enabled) }
 
+    fun setReplaceSettingsWithProfile(enabled: Boolean) =
+        launchUpdate { settingsRepository.setReplaceSettingsWithProfile(enabled) }
+
     fun setSoulseekSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setSoulseekSearchEnabled(enabled) }
 
@@ -1049,18 +1052,37 @@ class SettingsViewModel @Inject constructor(
         val selected = library.playlists.filter {
             (it.isLikedSongs && liked) || (!it.isLikedSongs && playlists)
         }
-        _userMessage.value = "Starting downloads with your preferred download source."
-        val tracks = selected.flatMap { playlist ->
-            youtubeMusicRepository.playlistTracks(playlist.id).getOrDefault(emptyList())
-        }.distinctBy { it.sourceId }
-        tracks.forEach { track ->
-            soulseekDownloadController.startDownload(
-                track = track,
-                format = current.defaultDownloadFormat,
-                fallbackToYtDlpIfNoMatch = true,
+        _userMessage.value = "Preparing ${selected.size} playlists for download and local rewiring."
+        val linksByRemoteId = playlistRepository.crossSyncLinks().associateBy { it.remotePlaylistId }
+        var queued = 0
+        var matched = 0
+        var failed = 0
+        selected.forEach { playlist ->
+            val existing = linksByRemoteId[playlist.id]
+            val localPlaylistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
+            playlistRepository.linkYouTubeMusicPlaylist(
+                localPlaylistId = localPlaylistId,
+                remotePlaylistId = playlist.id,
+                primary = CrossSyncPrimary.YOUTUBE_MUSIC,
+                missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
+                autoLinked = false,
             )
+            playlistRepository.setPlaylistCover(localPlaylistId, playlist.thumbnailUrl)
+            crossSyncRepository.syncYouTubeMusicPlaylist(
+                localPlaylistId = localPlaylistId,
+                strategy = current.crossSyncStrategy,
+                method = current.crossSyncMethod,
+            ).onSuccess { report ->
+                queued += report.downloadsQueued
+                matched += report.tracksMatched
+            }.onFailure {
+                failed++
+            }
         }
-        _userMessage.value = "Started ${tracks.size} YouTube Music downloads with your preferred source."
+        _userMessage.value = buildString {
+            append("Queued $queued downloads; $matched existing local tracks rewired.")
+            if (failed > 0) append(" $failed playlists failed.")
+        }
     }
 
     private fun Throwable.readableMessage(): String =
