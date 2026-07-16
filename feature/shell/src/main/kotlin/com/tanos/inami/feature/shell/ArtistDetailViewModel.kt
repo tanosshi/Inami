@@ -134,6 +134,10 @@ class ArtistDetailViewModel @Inject constructor(
         }
     }
 
+    fun loadAllOnlineSongs() {
+        loadedArtist?.let { load(it, MAX_ONLINE_SONG_LIMIT) }
+    }
+
     fun play(track: RemoteTrack) {
         if (track.sourceId in state.value.resolvingIds) return
         _state.update { it.copy(resolvingIds = it.resolvingIds + track.sourceId, message = null) }
