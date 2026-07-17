@@ -135,6 +135,11 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `builds a delete playlist body`() {
+        assertEquals("{\"playlistId\":\"PL123\"}", buildDeletePlaylistBody("PL123").toString())
+    }
+
+    @Test
     fun `builds an add-video edit_playlist body with dedupe`() {
         val body = buildEditPlaylistAddBody("PL123", listOf("vidA", "vidB")).toString()
         assertTrue(body.contains("\"playlistId\":\"PL123\""))

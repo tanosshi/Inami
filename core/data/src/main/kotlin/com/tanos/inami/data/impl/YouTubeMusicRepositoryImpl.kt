@@ -373,6 +373,20 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> = withContext(ioDispatcher) {
+        runCatching {
+            val cookies = savedCookies() ?: error("YouTube Music is not linked.")
+            postInnertube(
+                cookies = cookies,
+                endpoint = "playlist/delete",
+                payload = buildDeletePlaylistBody(remotePlaylistId.removePrefix("VL")),
+                transport = "innertube_playlist_delete",
+            )
+            refreshLibrary().getOrThrow()
+            Unit
+        }
+    }
+
     private suspend fun postInnertube(
         cookies: String,
         endpoint: String,
@@ -790,6 +804,10 @@ internal fun buildSearchBody(query: String): JsonObject = buildJsonObject {
 internal fun buildPlaylistSearchBody(query: String): JsonObject = buildJsonObject {
     put("query", query)
     put("params", "EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D")
+}
+
+internal fun buildDeletePlaylistBody(playlistId: String): JsonObject = buildJsonObject {
+    put("playlistId", playlistId)
 }
 
 internal fun buildEditPlaylistAddBody(playlistId: String, videoIds: List<String>): JsonObject = buildJsonObject {

@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -107,8 +106,10 @@ fun PlaylistsScreen(
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
+    var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    var onlineDeleteTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var coverTargetId by remember { mutableStateOf<Long?>(null) }
     val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val playlistId = coverTargetId
@@ -198,6 +199,10 @@ fun PlaylistsScreen(
                                         haptic.microDialPrecision()
                                         onOpenOnlinePlaylist(playlist)
                                     },
+                                    onOptions = {
+                                        haptic.sectionOpen()
+                                        selectedOnlinePlaylist = playlist
+                                    },
                                 )
                             }
                         }
@@ -263,6 +268,26 @@ fun PlaylistsScreen(
         )
     }
 
+    selectedOnlinePlaylist?.let { playlist ->
+        val link = crossSyncLinks.firstOrNull {
+            it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
+        }
+        OnlinePlaylistActionsSheet(
+            title = playlist.title,
+            songCount = playlist.trackCount,
+            artworkModel = playlist.thumbnailUrl,
+            downloadAvailable = playlist.trackCount != 0,
+            crossSyncEnabled = link != null && !link.autoLinked,
+            deleteAvailable = true,
+            onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
+            onDownload = { viewModel.downloadYouTubeMusicPlaylist(playlist) },
+            onCrossSync = { link?.let { onOpenCrossSync(it.localPlaylistId) } },
+            onShare = { shareOnlinePlaylist(context, playlist) },
+            onDelete = { onlineDeleteTarget = playlist },
+            onDismiss = { selectedOnlinePlaylist = null },
+        )
+    }
+
     renameTarget?.let { playlist ->
         var name by remember(playlist.id) { mutableStateOf(playlist.name) }
         AlertDialog(
@@ -321,6 +346,39 @@ fun PlaylistsScreen(
         )
     }
 
+    onlineDeleteTarget?.let { playlist ->
+        val linked = crossSyncLinks.any {
+            it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
+        }
+        AlertDialog(
+            onDismissRequest = { onlineDeleteTarget = null },
+            title = { Text("Delete online playlist?") },
+            text = {
+                Text(
+                    if (linked) {
+                        "Cross-sync will be detached first, then the YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                    } else {
+                        "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                    },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteYouTubeMusicPlaylist(playlist) {
+                            onlineDeleteTarget = null
+                        }
+                    },
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onlineDeleteTarget = null }) { Text("Cancel") }
+            },
+        )
+    }
+
     val importSettings by viewModel.settings.collectAsStateWithLifecycle()
     PlaylistImportStateDialog(
         state = importState,
@@ -334,13 +392,15 @@ fun PlaylistsScreen(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun YouTubeMusicPlaylistRow(
     playlist: YouTubeMusicPlaylist,
     onClick: () -> Unit,
+    onOptions: () -> Unit = {},
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
         headlineContent = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist")
@@ -608,7 +668,7 @@ private fun PlaylistRow(
         supportingContent = {
             Text(
                 playlist.trackCount.toString() + " " +
-                    if (playlist.trackCount == 1) "track" else "tracks",
+                    if (playlist.trackCount == 1) "song" else "songs",
             )
         },
         leadingContent = {
@@ -635,12 +695,17 @@ private fun PlaylistRow(
         trailingContent = {
             if (playlist.isSmart) {
                 Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist")
-            } else {
-                IconButton(onClick = onOptions) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
-                }
             }
         },
+    )
+}
+
+private fun shareOnlinePlaylist(context: android.content.Context, playlist: YouTubeMusicPlaylist) {
+    val playlistId = playlist.id.removePrefix("VL")
+    sharePlaylistText(
+        context = context,
+        title = playlist.title,
+        text = "${playlist.title}\n\nhttps://music.youtube.com/playlist?list=$playlistId",
     )
 }
 
