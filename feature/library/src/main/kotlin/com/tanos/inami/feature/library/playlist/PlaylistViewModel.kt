@@ -26,6 +26,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncTrackDownloader
@@ -300,6 +301,97 @@ class PlaylistViewModel @Inject constructor(
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
                     error.message ?: "Could not open this YouTube Music playlist.",
+                )
+            }
+        }
+    }
+
+    fun playYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
+        viewModelScope.launch {
+            youtubeMusicRepository.playlistTracks(playlist.id)
+                .onSuccess { tracks ->
+                    val first = tracks.firstOrNull() ?: return@onSuccess
+                    _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(
+                        playlist = playlist,
+                        tracks = tracks,
+                        isAccountLibraryPlaylist = true,
+                    )
+                    playerController.setShuffleEnabled(false)
+                    playYouTubeMusicTrack(first)
+                }
+                .onFailure { error ->
+                    _importState.value = PlaylistImportState.Error(
+                        error.message ?: "Could not play this YouTube Music playlist.",
+                    )
+                }
+        }
+    }
+
+    fun downloadYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
+        viewModelScope.launch {
+            runCatching {
+                val tracks = youtubeMusicRepository.playlistTracks(playlist.id, preferCache = false).getOrThrow()
+                require(tracks.isNotEmpty()) { "This playlist has no downloadable songs." }
+                val normalizedRemoteId = playlist.id.removePrefix("VL")
+                val existingLink = playlistRepository.crossSyncLinks()
+                    .firstOrNull { it.remotePlaylistId.removePrefix("VL") == normalizedRemoteId }
+                val localPlaylistId = existingLink?.localPlaylistId
+                    ?: playlistRepository.createPlaylist(playlist.title)
+                playlistRepository.linkYouTubeMusicPlaylist(
+                    localPlaylistId = localPlaylistId,
+                    remotePlaylistId = playlist.id,
+                    primary = existingLink?.primary ?: CrossSyncPrimary.YOUTUBE_MUSIC,
+                    missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
+                    autoLinked = false,
+                )
+                playlistRepository.setPlaylistCover(
+                    localPlaylistId,
+                    playlist.thumbnailUrl ?: tracks.firstNotNullOfOrNull { it.thumbnailUrl },
+                )
+                val syncedAtSec = Instant.now().epochSecond
+                playlistRepository.recordYouTubeMusicRemoteItems(
+                    remotePlaylistId = playlist.id,
+                    tracks = tracks,
+                    firstLoad = existingLink?.lastSyncedAtSec == null,
+                    loadedAtSec = syncedAtSec,
+                )
+                playlistRepository.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)
+                val positionById = tracks.mapIndexed { index, track -> track.sourceId to index }.toMap()
+                val onlineTracks = playlistRepository.observeCrossSyncOnlineTracks(localPlaylistId).first()
+                crossSyncTrackDownloader.enqueue(
+                    playlistId = localPlaylistId,
+                    requests = onlineTracks.map { track ->
+                        CrossSyncDownloadRequest(
+                            track = track,
+                            position = positionById[track.sourceId] ?: Int.MAX_VALUE,
+                        )
+                    },
+                )
+            }.onFailure { error ->
+                _importState.value = PlaylistImportState.Error(
+                    error.message ?: "Could not download this playlist.",
+                )
+            }
+        }
+    }
+
+    fun deleteYouTubeMusicPlaylist(
+        playlist: YouTubeMusicPlaylist,
+        onDeleted: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val normalizedRemoteId = playlist.id.removePrefix("VL")
+                val link = playlistRepository.crossSyncLinks()
+                    .firstOrNull { it.remotePlaylistId.removePrefix("VL") == normalizedRemoteId }
+                if (link != null) playlistRepository.unlinkYouTubeMusicPlaylist(link.localPlaylistId)
+                youtubeMusicRepository.deletePlaylist(playlist.id).getOrThrow()
+                if (link != null) playlistRepository.deletePlaylist(link.localPlaylistId)
+            }.onSuccess {
+                onDeleted()
+            }.onFailure { error ->
+                _importState.value = PlaylistImportState.Error(
+                    error.message ?: "Could not delete this YouTube Music playlist.",
                 )
             }
         }

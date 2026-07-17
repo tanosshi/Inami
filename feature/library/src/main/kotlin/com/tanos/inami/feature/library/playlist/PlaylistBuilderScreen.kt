@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -207,6 +208,7 @@ fun OnlinePlaylistScreen(
     modifier: Modifier = Modifier,
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
+    onOpenCrossSync: (Long) -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
 ) {
@@ -218,6 +220,10 @@ fun OnlinePlaylistScreen(
     val ytm = currentOnlinePlaylistState(playlistId, collectedYtm)
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
+    val crossSyncLink = crossSyncLinks.firstOrNull {
+        it.remotePlaylistId.removePrefix("VL") == playlistId.removePrefix("VL")
+    }
     val detail = remember(ytm, playlistId, title, thumbnailUrl) {
         PlaylistDetailState(
             playlistId = -1L,
@@ -244,7 +250,14 @@ fun OnlinePlaylistScreen(
         onCommitReorder = {},
         onRemoveFromPlaylist = {},
         onAddToPlaylist = { songIds -> viewModel.addLocalSongsToOnlinePlaylist(playlistId, songIds) },
-        onDeletePlaylist = {},
+        onDeletePlaylist = {
+            ytm.playlist?.let { playlist ->
+                viewModel.deleteYouTubeMusicPlaylist(playlist, onNavigateUp)
+            }
+        },
+        onOpenCrossSync = crossSyncLink
+            ?.takeIf(::shouldShowPlaylistCrossSync)
+            ?.let { link -> { onOpenCrossSync(link.localPlaylistId) } },
         onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
         onRenamePlaylist = {},
         onSetCover = {},
@@ -263,6 +276,8 @@ fun OnlinePlaylistScreen(
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
+        onDownloadPlaylist = { ytm.playlist?.let(viewModel::downloadYouTubeMusicPlaylist) },
+        onlinePlaylistCanDelete = ytm.isAccountLibraryPlaylist,
         onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
         onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
         onToggleOnlinePlaylistLibrary = viewModel::toggleYouTubeMusicPlaylistLibrary,
@@ -310,6 +325,8 @@ private fun PlaylistBuilderContent(
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
+    onDownloadPlaylist: (() -> Unit)? = null,
+    onlinePlaylistCanDelete: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
     onlinePlaylistLibraryUpdating: Boolean = false,
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
@@ -419,6 +436,8 @@ private fun PlaylistBuilderContent(
                 onRename = { showRename = true },
                 onShare = { showShareOptions = true },
                 onOpenCrossSync = onOpenCrossSync,
+                onDownloadPlaylist = onDownloadPlaylist,
+                onlinePlaylistCanDelete = onlinePlaylistCanDelete,
                 playingSongId = playingSongId,
                 isOnlineOnly = isOnlineOnly,
                 modifier = content,
@@ -626,7 +645,17 @@ private fun PlaylistBuilderContent(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text("Delete playlist?") },
-            text = { Text("This removes the playlist, but keeps its songs in your library.") },
+            text = {
+                Text(
+                    if (isOnlineOnly && onOpenCrossSync != null) {
+                        "Cross-sync will be detached first, then the YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                    } else if (isOnlineOnly) {
+                        "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                    } else {
+                        "This removes the playlist, but keeps its songs in your library."
+                    },
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirmation = false
@@ -756,6 +785,8 @@ private fun PlaylistTrackList(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onOpenCrossSync: (() -> Unit)? = null,
+    onDownloadPlaylist: (() -> Unit)? = null,
+    onlinePlaylistCanDelete: Boolean = false,
     playingSongId: Long?,
     isOnlineOnly: Boolean = false,
     onShowResolveLogs: () -> Unit = {},
@@ -789,6 +820,8 @@ private fun PlaylistTrackList(
                 onRename = onRename,
                 onShare = onShare,
                 onOpenCrossSync = onOpenCrossSync,
+                onDownloadPlaylist = onDownloadPlaylist,
+                onlinePlaylistCanDelete = onlinePlaylistCanDelete,
                 isOnlineOnly = isOnlineOnly,
                 onShowResolveLogs = onShowResolveLogs,
                 onlinePlaylistInLibrary = onlinePlaylistInLibrary,
@@ -863,6 +896,7 @@ private fun PlaylistTrackList(
                     index = displayRows.size + index,
                     track = track,
                     showCover = showCovers,
+                    isCurrent = playingSongId == onlineTrackPlaybackSongId(track),
                     onClick = { onOnlineTrackClick(track) },
                     onOptions = { onOnlineOptions(track) },
                 )
@@ -887,6 +921,8 @@ private fun PlaylistHeader(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onOpenCrossSync: (() -> Unit)? = null,
+    onDownloadPlaylist: (() -> Unit)? = null,
+    onlinePlaylistCanDelete: Boolean = false,
     isOnlineOnly: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
     onlinePlaylistLibraryUpdating: Boolean = false,
@@ -895,7 +931,7 @@ private fun PlaylistHeader(
     hasResolveLogs: Boolean = false,
 ) {
     var liked by remember { mutableStateOf(false) }
-    var optionsExpanded by remember { mutableStateOf(false) }
+    var showActionsSheet by remember { mutableStateOf(false) }
     val totalTracks = tracks.size + onlineTrackCount
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
@@ -937,86 +973,8 @@ private fun PlaylistHeader(
                     IconButton(onClick = onAddMusic) {
                         Icon(Icons.Filled.Add, contentDescription = "Add music")
                     }
-                    Box {
-                        IconButton(onClick = { optionsExpanded = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
-                        }
-                        DropdownMenu(expanded = optionsExpanded, onDismissRequest = { optionsExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Play") },
-                                leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                                onClick = {
-                                    optionsExpanded = false
-                                    onPlay()
-                                },
-                            )
-                            if (!isOnlineOnly) {
-                                DropdownMenuItem(
-                                    text = { Text("Change cover") },
-                                    leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onChangeCover()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Rename") },
-                                    leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onRename()
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Share") },
-                                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                                onClick = {
-                                    optionsExpanded = false
-                                    onShare()
-                                },
-                            )
-                            if (playlist.importLog != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Import logs") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onShowImportLog()
-                                    },
-                                )
-                            }
-                            if (hasResolveLogs && !isOnlineOnly) {
-                                DropdownMenuItem(
-                                    text = { Text("Resolve Logs") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onShowResolveLogs()
-                                    },
-                                )
-                            }
-                            if (!isOnlineOnly && onOpenCrossSync != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Cross-sync") },
-                                    leadingIcon = { Icon(Icons.Filled.Sync, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onOpenCrossSync()
-                                    },
-                                )
-                            }
-                            if (!isOnlineOnly) {
-                                DropdownMenuItem(
-                                    text = { Text("Delete playlist") },
-                                    leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
-                                    onClick = {
-                                        optionsExpanded = false
-                                        onDelete()
-                                    },
-                                )
-                            }
-                        }
+                    IconButton(onClick = { showActionsSheet = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
                     }
                 }
             }
@@ -1076,6 +1034,36 @@ private fun PlaylistHeader(
         }
         Spacer(Modifier.height(12.dp))
     }
+    if (showActionsSheet) {
+        if (isOnlineOnly) {
+            OnlinePlaylistActionsSheet(
+                title = playlist.name,
+                songCount = totalTracks,
+                artworkModel = playlist.customArtworkUri ?: onlineTracks.firstOrNull()?.thumbnailUrl,
+                downloadAvailable = onDownloadPlaylist != null && onlineTracks.isNotEmpty(),
+                crossSyncEnabled = onOpenCrossSync != null,
+                deleteAvailable = onlinePlaylistCanDelete,
+                onPlay = onPlay,
+                onDownload = { onDownloadPlaylist?.invoke() },
+                onCrossSync = { onOpenCrossSync?.invoke() },
+                onShare = onShare,
+                onDelete = onDelete,
+                onDismiss = { showActionsSheet = false },
+            )
+        } else {
+            PlaylistActionsSheet(
+                playlist = playlist.copy(trackCount = totalTracks),
+                crossSyncEnabled = onOpenCrossSync != null,
+                onPlay = onPlay,
+                onRename = onRename,
+                onChangeCover = onChangeCover,
+                onCrossSync = { onOpenCrossSync?.invoke() },
+                onShare = onShare,
+                onDelete = onDelete,
+                onDismiss = { showActionsSheet = false },
+            )
+        }
+    }
 }
 
 @Composable
@@ -1090,12 +1078,27 @@ private fun PlaylistTrackRow(
     reorderModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
+    val highlightColor by animateColorAsState(
+        targetValue = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(220),
+        label = "current playlist song highlight",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(220),
+        label = "current playlist song title",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
+            .padding(horizontal = 8.dp)
+            .background(highlightColor, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onOptions)
-            .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1110,7 +1113,15 @@ private fun PlaylistTrackRow(
                     shape = RoundedCornerShape(8.dp),
                 )
                 else -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (isCurrent) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = "Currently playing",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -1119,6 +1130,7 @@ private fun PlaylistTrackRow(
                 text = song.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = playlistTrackFontWeight(isCurrent),
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1411,16 +1423,32 @@ private fun OnlineTrackRow(
     index: Int,
     track: RemoteTrack,
     showCover: Boolean,
+    isCurrent: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val highlightColor by animateColorAsState(
+        targetValue = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(220),
+        label = "current online song highlight",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(220),
+        label = "current online song title",
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color.Transparent)
+            .padding(horizontal = 8.dp)
+            .background(highlightColor, RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onOptions)
-            .padding(start = 16.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -1436,7 +1464,15 @@ private fun OnlineTrackRow(
                 )
             } else {
                 Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (isCurrent) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = "Currently playing",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -1444,6 +1480,8 @@ private fun OnlineTrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
+                color = titleColor,
+                fontWeight = playlistTrackFontWeight(isCurrent),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +49,26 @@ internal fun playlistSheetActions(crossSyncEnabled: Boolean): List<PlaylistSheet
     add(PlaylistSheetAction.DELETE)
 }
 
+internal enum class OnlinePlaylistSheetAction(val label: String) {
+    PLAY("Play"),
+    DOWNLOAD("Download"),
+    CROSS_SYNC("Cross-sync"),
+    SHARE("Share"),
+    DELETE("Delete playlist"),
+}
+
+internal fun onlinePlaylistSheetActions(
+    downloadAvailable: Boolean,
+    crossSyncEnabled: Boolean,
+    deleteAvailable: Boolean,
+): List<OnlinePlaylistSheetAction> = buildList {
+    add(OnlinePlaylistSheetAction.PLAY)
+    if (downloadAvailable) add(OnlinePlaylistSheetAction.DOWNLOAD)
+    if (crossSyncEnabled) add(OnlinePlaylistSheetAction.CROSS_SYNC)
+    add(OnlinePlaylistSheetAction.SHARE)
+    if (deleteAvailable) add(OnlinePlaylistSheetAction.DELETE)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaylistActionsSheet(
@@ -65,6 +85,7 @@ internal fun PlaylistActionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
     ) {
         Column(
             modifier = Modifier
@@ -78,7 +99,7 @@ internal fun PlaylistActionsSheet(
                 },
                 supportingContent = {
                     Text(
-                        "${playlist.trackCount} ${if (playlist.trackCount == 1) "track" else "tracks"}",
+                        "${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}",
                     )
                 },
                 leadingContent = {
@@ -90,7 +111,6 @@ internal fun PlaylistActionsSheet(
                     )
                 },
             )
-            HorizontalDivider()
             playlistSheetActions(crossSyncEnabled).forEach { action ->
                 PlaylistActionRow(
                     action = action,
@@ -109,6 +129,89 @@ internal fun PlaylistActionsSheet(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OnlinePlaylistActionsSheet(
+    title: String,
+    songCount: Int?,
+    artworkModel: Any?,
+    downloadAvailable: Boolean,
+    crossSyncEnabled: Boolean,
+    deleteAvailable: Boolean,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    onCrossSync: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 12.dp),
+        ) {
+            ListItem(
+                headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                supportingContent = {
+                    Text(songCount?.let { "$it ${if (it == 1) "song" else "songs"}" } ?: "Online playlist")
+                },
+                leadingContent = {
+                    ArtworkImage(
+                        model = artworkModel,
+                        contentDescription = null,
+                        modifier = Modifier.size(56.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                },
+            )
+            onlinePlaylistSheetActions(downloadAvailable, crossSyncEnabled, deleteAvailable).forEach { action ->
+                OnlinePlaylistActionRow(
+                    action = action,
+                    onClick = {
+                        onDismiss()
+                        when (action) {
+                            OnlinePlaylistSheetAction.PLAY -> onPlay()
+                            OnlinePlaylistSheetAction.DOWNLOAD -> onDownload()
+                            OnlinePlaylistSheetAction.CROSS_SYNC -> onCrossSync()
+                            OnlinePlaylistSheetAction.SHARE -> onShare()
+                            OnlinePlaylistSheetAction.DELETE -> onDelete()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlinePlaylistActionRow(action: OnlinePlaylistSheetAction, onClick: () -> Unit) {
+    val destructive = action == OnlinePlaylistSheetAction.DELETE
+    val color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        headlineContent = { Text(action.label, color = color) },
+        leadingContent = {
+            Icon(
+                imageVector = when (action) {
+                    OnlinePlaylistSheetAction.PLAY -> Icons.Filled.PlayArrow
+                    OnlinePlaylistSheetAction.DOWNLOAD -> Icons.Filled.Download
+                    OnlinePlaylistSheetAction.CROSS_SYNC -> Icons.Filled.Sync
+                    OnlinePlaylistSheetAction.SHARE -> Icons.Filled.Share
+                    OnlinePlaylistSheetAction.DELETE -> Icons.Filled.DeleteOutline
+                },
+                contentDescription = null,
+                tint = color,
+            )
+        },
+    )
 }
 
 @Composable
