@@ -128,12 +128,36 @@ fun InamiNavDisplay(
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+                    onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
                     onOpenOnlinePlaylist = { pl ->
                         backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
                     },
                     contentPadding = contentPadding,
                 )
             }
+            entry<BulkPlaylistImport> {
+                com.tanos.inami.feature.library.playlist.BulkPlaylistImportScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenSettings = { backStack.add(Settings) },
+                    onOpenYouTubeLogin = { backStack.add(YouTubeLogin) },
+                    onViewPlaylist = { playlist ->
+                        backStack.add(
+                            OnlinePlaylistDetail(
+                                playlist.id,
+                                playlist.title,
+                                playlist.thumbnailUrl,
+                                playlist.trackCount,
+                            ),
+                        )
+                    },
+                )
+            }
+            entry<YouTubeLogin> {
+                SettingsRoute(
+                    openYouTubeMusicLoginInitially = true,
+                )
+            }
+
             entry<OnlinePlaylistDetail> { key ->
                 com.tanos.inami.feature.library.playlist.OnlinePlaylistScreen(
                     playlistId = key.playlistId,
@@ -206,6 +230,17 @@ fun InamiNavDisplay(
                     onNavigateUp = { onNavigateBack() },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+                    onOpenOnlineProperties = { track ->
+                        backStack.add(
+                            OnlineSongProperties(
+                                title = track.title,
+                                artist = track.artist,
+                                artworkUrl = track.thumbnailUrl,
+                                sourceUrl = track.sourceUrl,
+                                durationMs = track.durationMs,
+                            ),
+                        )
+                    },
                 )
             }
 
@@ -219,6 +254,17 @@ fun InamiNavDisplay(
             entry<ArtistDetail> { key ->
                 ArtistDetailScreen(
                     key = key,
+                    contentPadding = contentPadding,
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+                    onOpenLocalSongs = { id, name -> backStack.add(ArtistLocalSongs(id, name)) },
+                )
+            }
+            entry<ArtistLocalSongs> { key ->
+                com.tanos.inami.feature.shell.screens.ArtistLibraryScreen(
+                    artistId = key.artistId,
+                    artistName = key.artistName,
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },

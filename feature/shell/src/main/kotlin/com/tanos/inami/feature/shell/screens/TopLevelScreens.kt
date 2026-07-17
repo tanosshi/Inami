@@ -27,26 +27,33 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -62,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -292,6 +300,7 @@ fun PlaylistsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
+    onOpenBulkImport: () -> Unit = {},
 ) {
     LibraryPlaylistsScreen(
         onOpenPlaylist = onOpenPlaylist,
@@ -300,6 +309,7 @@ fun PlaylistsScreen(
         contentPadding = contentPadding,
         onOpenOnlinePlaylist = onOpenOnlinePlaylist,
         onOpenCrossSync = onOpenCrossSync,
+        onOpenBulkImport = onOpenBulkImport,
     )
 }
 
@@ -430,12 +440,15 @@ fun AlbumDetailScreen(
     onNavigateUp: (() -> Unit)? = null,
     onOpenArtist: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
+    onOpenOnlineProperties: (RemoteTrack) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     missingViewModel: AlbumMissingViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
+    val context = LocalContext.current
     var sheetSong by remember { mutableStateOf<Song?>(null) }
+    var missingSheetTrack by remember { mutableStateOf<CatalogTrack?>(null) }
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
     val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
@@ -447,6 +460,11 @@ fun AlbumDetailScreen(
     LaunchedEffect(album?.artistName, album?.name, songs) {
         val current = album ?: return@LaunchedEffect
         missingViewModel.load(current.artistName, current.name, songs.map { it.title })
+    }
+    LaunchedEffect(missingState.message) {
+        val message = missingState.message ?: return@LaunchedEffect
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+        missingViewModel.consumeMessage()
     }
 
     DetailScreenEntrance(modifier = modifier) {
@@ -486,7 +504,9 @@ fun AlbumDetailScreen(
                 onSongOptions = { sheetSong = it },
                 missingSongs = missingState.tracks,
                 missingSongsLoading = missingState.isLoading,
+                missingSongLoadingKeys = missingState.resolvingTrackKeys,
                 onMissingSongClick = missingViewModel::play,
+                onMissingSongOptions = { missingSheetTrack = it },
             )
         }
     }
@@ -499,6 +519,17 @@ fun AlbumDetailScreen(
             onOpenProperties = onOpenProperties,
         )
     }
+    missingSheetTrack?.let { track ->
+        MissingSongActionsSheet(
+            track = track,
+            onDismiss = { missingSheetTrack = null },
+            onPlay = { missingViewModel.play(track) },
+            onPlayNext = { missingViewModel.playNext(track) },
+            onDownload = { missingViewModel.download(track) },
+            onShowProperties = { missingViewModel.showProperties(track, onOpenOnlineProperties) },
+            onShare = { missingViewModel.share(track) { copySongUrl(context, it) } },
+        )
+    }
 }
 
 @Composable
@@ -509,6 +540,7 @@ fun ArtistDetailScreen(
     onNavigateUp: () -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
+    onOpenLocalSongs: (Long, String) -> Unit = { _, _ -> },
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
@@ -520,7 +552,6 @@ fun ArtistDetailScreen(
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     var sheetSong by remember { mutableStateOf<Song?>(null) }
-    var showAllOnlineSongs by remember(key.artistId) { mutableStateOf(false) }
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -556,14 +587,14 @@ fun ArtistDetailScreen(
         favoriteSongIds = favoriteSongIds,
         onSongClick = handoff::playSong,
         onSongOptions = { sheetSong = it },
+        onOpenLocalSongs = {
+            if (artistId != null && artistName != null) onOpenLocalSongs(artistId, artistName)
+        },
         onlineSongs = onlineState.songs,
         onlineLoading = onlineState.isLoading,
-        showAllOnlineSongs = showAllOnlineSongs,
+        onlineHasMore = onlineState.hasMoreSongs,
         onOnlineSongClick = artistDetailViewModel::play,
-        onOpenOnlineSongs = {
-            showAllOnlineSongs = true
-            artistDetailViewModel.loadAllOnlineSongs()
-        },
+        onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
         onNavigateUp = onNavigateUp,
     )
     sheetSong?.let { song ->
@@ -668,7 +699,9 @@ private fun AlbumDetailContent(
     onSongOptions: (Song) -> Unit = {},
     missingSongs: List<CatalogTrack>,
     missingSongsLoading: Boolean,
+    missingSongLoadingKeys: Set<String>,
     onMissingSongClick: (CatalogTrack) -> Unit,
+    onMissingSongOptions: (CatalogTrack) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -804,8 +837,14 @@ private fun AlbumDetailContent(
                 }
             }
             items(missingSongs, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
+                val isLoading = track.title in missingSongLoadingKeys
                 ListItem(
-                    modifier = Modifier.animateItem().clickable { onMissingSongClick(track) },
+                    modifier = Modifier
+                        .animateItem()
+                        .combinedClickable(
+                            onClick = { onMissingSongClick(track) },
+                            onLongClick = { onMissingSongOptions(track) },
+                        ),
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -815,6 +854,15 @@ private fun AlbumDetailContent(
                                 track.trackNumber.takeIf { it > 0 }?.toString() ?: "–",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    },
+                    trailingContent = {
+                        if (isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                        } else {
+                            IconButton(onClick = { onMissingSongOptions(track) }) {
+                                Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
+                            }
                         }
                     },
                 )
@@ -831,6 +879,87 @@ private fun AlbumDetailContent(
             }
         }
     }
+}
+
+private data class MissingSongAction(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val run: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MissingSongActionsSheet(
+    track: CatalogTrack,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onPlayNext: () -> Unit,
+    onDownload: () -> Unit,
+    onShowProperties: () -> Unit,
+    onShare: () -> Unit,
+) {
+    val actions = listOf(
+        MissingSongAction("Play song", Icons.Filled.PlayArrow, onPlay),
+        MissingSongAction("Play next", Icons.Filled.QueueMusic, onPlayNext),
+        MissingSongAction("Download song", Icons.Filled.Download, onDownload),
+        MissingSongAction("Show properties", Icons.Filled.Info, onShowProperties),
+        MissingSongAction("Share", Icons.Filled.Share, onShare),
+    )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+            actions.forEach { action ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            onDismiss()
+                            action.run()
+                        }
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = action.icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(action.label, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+private fun copySongUrl(context: android.content.Context, url: String) {
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as android.content.ClipboardManager
+    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Song URL", url))
+    android.widget.Toast.makeText(
+        context,
+        "Song URL copied to clipboard",
+        android.widget.Toast.LENGTH_SHORT,
+    ).show()
 }
 
 @Composable
@@ -962,11 +1091,12 @@ private fun ArtistHero(
     favoriteSongIds: Set<Long>,
     onSongClick: (Long) -> Unit,
     onSongOptions: (Song) -> Unit,
+    onOpenLocalSongs: () -> Unit,
     onlineSongs: List<RemoteTrack>,
     onlineLoading: Boolean,
-    showAllOnlineSongs: Boolean,
+    onlineHasMore: Boolean,
     onOnlineSongClick: (RemoteTrack) -> Unit,
-    onOpenOnlineSongs: () -> Unit,
+    onLoadMoreOnlineSongs: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigateUp: (() -> Unit)? = null,
@@ -1071,7 +1201,7 @@ private fun ArtistHero(
             }
         }
         if (songs.isNotEmpty()) {
-            item { ArtistSectionHeader(title = "Songs") }
+            item { ArtistSectionHeader(title = "Songs", onClick = onOpenLocalSongs) }
             item {
                 HorizontalPager(
                     state = songPagerState,
@@ -1123,24 +1253,35 @@ private fun ArtistHero(
                 }
             }
         }
-        if (onlineLoading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-        } else if (onlineSongs.isNotEmpty()) {
-            item {
-                ArtistSectionHeader(
-                    title = "Online songs",
-                    onClick = if (showAllOnlineSongs) null else onOpenOnlineSongs,
-                )
-            }
+        if (onlineSongs.isNotEmpty()) {
+            item { ArtistSectionHeader(title = "Online songs") }
             items(
-                items = if (showAllOnlineSongs) onlineSongs else onlineSongs.take(ARTIST_PAGE_SIZE),
+                items = onlineSongs,
                 key = { "online:${it.backend}:${it.sourceId}" },
             ) { track ->
                 OnlineArtistSongRow(track = track, onClick = { onOnlineSongClick(track) })
+            }
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        onlineLoading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                        onlineHasMore -> Button(onClick = onLoadMoreOnlineSongs) { Text("Load more") }
+                        else -> Text(
+                            text = "No more songs to show",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        } else if (onlineLoading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                }
             }
         }
         if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) {
@@ -1159,7 +1300,7 @@ private fun ArtistHero(
 @Composable
 private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 14.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -1173,13 +1314,6 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
             IconButton(onClick = onClick) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
             }
-        } else {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(12.dp),
-            )
         }
     }
 }
@@ -1325,11 +1459,12 @@ private fun ArtistHeroPreview() {
             favoriteSongIds = setOf(2L),
             onSongClick = {},
             onSongOptions = {},
+            onOpenLocalSongs = {},
             onlineSongs = emptyList(),
             onlineLoading = false,
-            showAllOnlineSongs = false,
+            onlineHasMore = false,
             onOnlineSongClick = {},
-            onOpenOnlineSongs = {},
+            onLoadMoreOnlineSongs = {},
         )
     }
 }

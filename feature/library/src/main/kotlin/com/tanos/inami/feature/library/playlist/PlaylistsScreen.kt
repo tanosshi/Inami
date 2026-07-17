@@ -97,6 +97,7 @@ fun PlaylistsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
+    onOpenBulkImport: () -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
     val state by viewModel.playlists.collectAsStateWithLifecycle()
@@ -125,9 +126,15 @@ fun PlaylistsScreen(
         coverTargetId = null
     }
 
-    val remotePlaylists =
-        (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-            .filterNot { it.title.contains("Episodes for later", ignoreCase = true) }
+    val entries = playlistListEntries(
+        playlists = (state as? UiState.Content)?.data.orEmpty(),
+        links = crossSyncLinks,
+        accountPlaylists = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)
+            ?.library?.playlists.orEmpty()
+            .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
+    )
+    val localPlaylists = entries.local
+    val remotePlaylists = entries.online
 
     Scaffold(
         modifier = modifier,
@@ -145,7 +152,6 @@ fun PlaylistsScreen(
             )
         },
     ) { innerPadding ->
-        val localPlaylists = (state as? UiState.Content)?.data.orEmpty()
         val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         var refreshing by remember { mutableStateOf(false) }
         LaunchedEffect(youtubeMusicConnection) {
@@ -238,6 +244,10 @@ fun PlaylistsScreen(
             onImport = { name, sourceName, content ->
                 showCreate = false
                 viewModel.importPlaylist(name, sourceName, content)
+            },
+            onBulkImport = {
+                showCreate = false
+                onOpenBulkImport()
             },
             onError = { message ->
                 showCreate = false
@@ -724,8 +734,10 @@ fun CreatePlaylistDialog(
     onCreate: (String) -> Unit,
     onImport: (name: String, sourceName: String, content: String) -> Unit,
     onError: (String) -> Unit,
+    onBulkImport: () -> Unit = {},
 ) {
     var name by remember { mutableStateOf("") }
+    var showImportChoice by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val context = LocalContext.current
@@ -747,6 +759,49 @@ fun CreatePlaylistDialog(
             }.onFailure { onError(it.message ?: "The selected file could not be read") }
         }
     }
+    if (showImportChoice) {
+        AlertDialog(
+            onDismissRequest = { showImportChoice = false },
+            title = { Text("Import playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Choose a file from this device or add several public YouTube Music playlists.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            showImportChoice = false
+                            importer.launch(
+                                arrayOf(
+                                    "audio/x-mpegurl",
+                                    "audio/mpegurl",
+                                    "application/vnd.apple.mpegurl",
+                                    "text/plain",
+                                    "*/*",
+                                ),
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Import M3U file")
+                    }
+                    Button(
+                        onClick = onBulkImport,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Bulk playlist URLs")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showImportChoice = false }) { Text("Back") }
+            },
+        )
+        return
+    }
+
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboard?.show()
@@ -772,7 +827,12 @@ fun CreatePlaylistDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { importer.launch(arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "text/plain", "*/*")) }) {
+                TextButton(
+                    onClick = {
+                        keyboard?.hide()
+                        showImportChoice = true
+                    },
+                ) {
                     Text("Import")
                 }
                 TextButton(onClick = onDismiss) { Text("Cancel") }

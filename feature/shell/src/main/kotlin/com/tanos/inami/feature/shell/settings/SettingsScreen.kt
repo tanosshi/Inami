@@ -215,6 +215,7 @@ fun SettingsRoute(
     onOpenRecyclingBin: () -> Unit = {},
     onOpenTrueSongs: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
+    openYouTubeMusicLoginInitially: Boolean = false,
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -243,7 +244,9 @@ fun SettingsRoute(
     }
 
     var showSleepSheet by remember { mutableStateOf(false) }
-    var showYouTubeMusicBrowser by remember { mutableStateOf(false) }
+    var showYouTubeMusicBrowser by remember(openYouTubeMusicLoginInitially) {
+        mutableStateOf(openYouTubeMusicLoginInitially)
+    }
     var showDownloadFolderPrompt by remember { mutableStateOf(false) }
     var showLastFmLogout by remember { mutableStateOf(false) }
 

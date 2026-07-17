@@ -40,6 +40,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,7 +71,7 @@ class PlaylistViewModel @Inject constructor(
 
     val playbackState = playerController.state
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> =
         combine(youtubeMusicRepository.connection, settings) { connection, current ->
             if (current.streamingEnabled) connection else YouTubeMusicConnection.Disconnected
@@ -88,6 +92,9 @@ class PlaylistViewModel @Inject constructor(
 
     private val _importState = MutableStateFlow<PlaylistImportState>(PlaylistImportState.Idle)
     val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
+
+    private val _bulkImportItems = MutableStateFlow<List<BulkPlaylistImportItem>>(emptyList())
+    val bulkImportItems: StateFlow<List<BulkPlaylistImportItem>> = _bulkImportItems.asStateFlow()
 
     private val _youtubeMusicDetail = MutableStateFlow(YouTubeMusicPlaylistDetailState())
     val youtubeMusicDetail: StateFlow<YouTubeMusicPlaylistDetailState> = _youtubeMusicDetail.asStateFlow()
@@ -615,6 +622,119 @@ class PlaylistViewModel @Inject constructor(
         _importState.value = PlaylistImportState.Idle
     }
 
+    fun startBulkPlaylistImport(rawUrls: String) {
+        val requests = parseBulkPlaylistRequests(rawUrls)
+        _bulkImportItems.value = requests.map { request ->
+            if (request.validationError == null) {
+                BulkPlaylistImportItem(request)
+            } else {
+                BulkPlaylistImportItem(
+                    request = request,
+                    status = BulkPlaylistImportStatus.FAILED,
+                    error = request.validationError,
+                )
+            }
+        }
+        if (requests.none { it.playlistId != null }) return
+        if (!settings.value.streamingEnabled) {
+            _bulkImportItems.update { items ->
+                items.map { item ->
+                    if (item.request.playlistId == null) item else item.copy(
+                        status = BulkPlaylistImportStatus.FAILED,
+                        error = "YouTube engine is not enabled, please enable it in settings to import YouTube playlists",
+                    )
+                }
+            }
+            return
+        }
+        viewModelScope.launch {
+            val permits = Semaphore(BULK_IMPORT_CONCURRENCY)
+            requests.filter { it.playlistId != null }.map { request ->
+                async { permits.withPermit { importPublicPlaylist(request) } }
+            }.awaitAll()
+        }
+    }
+
+    fun retryBulkPlaylistImport(key: String) {
+        val request = _bulkImportItems.value.firstOrNull { it.request.key == key }?.request ?: return
+        if (request.playlistId == null || !settings.value.streamingEnabled) return
+        viewModelScope.launch { importPublicPlaylist(request) }
+    }
+
+    fun clearBulkPlaylistImport() {
+        _bulkImportItems.value = emptyList()
+    }
+
+    private suspend fun importPublicPlaylist(request: BulkPlaylistRequest) {
+        val playlistId = request.playlistId ?: return
+        updateBulkImportItem(request.key) {
+            it.copy(status = BulkPlaylistImportStatus.IMPORTING, error = null)
+        }
+        var createdPlaylistId: Long? = null
+        try {
+            val metadata = youtubeMusicRepository.playlistMetadata(playlistId).getOrThrow()
+            val tracks = youtubeMusicRepository.playlistTracks(playlistId, preferCache = false).getOrThrow()
+            val existing = playlistRepository.crossSyncLinks()
+                .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlistId && it.autoLinked }
+            val localPlaylistId = existing?.localPlaylistId
+                ?: playlistRepository.createPlaylist(metadata.title.ifBlank { "YouTube Music playlist" }).also {
+                    createdPlaylistId = it
+                }
+            if (existing == null) {
+                playlistRepository.linkYouTubeMusicPlaylist(
+                    localPlaylistId = localPlaylistId,
+                    remotePlaylistId = playlistId,
+                    primary = CrossSyncPrimary.YOUTUBE_MUSIC,
+                    missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                    autoLinked = true,
+                )
+            } else {
+                playlistRepository.renamePlaylist(localPlaylistId, metadata.title)
+            }
+            playlistRepository.setPlaylistCover(localPlaylistId, metadata.thumbnailUrl)
+            val now = Instant.now().epochSecond
+            playlistRepository.recordYouTubeMusicRemoteItems(
+                remotePlaylistId = playlistId,
+                tracks = tracks,
+                firstLoad = existing?.lastSyncedAtSec == null,
+                loadedAtSec = now,
+            )
+            playlistRepository.markYouTubeMusicPlaylistSynced(localPlaylistId, now)
+            updateBulkImportItem(request.key) {
+                it.copy(
+                    status = BulkPlaylistImportStatus.SUCCEEDED,
+                    playlist = metadata.copy(trackCount = metadata.trackCount ?: tracks.size),
+                    error = null,
+                )
+            }
+        } catch (error: CancellationException) {
+            createdPlaylistId?.let { cleanupFailedBulkImport(it) }
+            throw error
+        } catch (error: Throwable) {
+            createdPlaylistId?.let { cleanupFailedBulkImport(it) }
+            updateBulkImportItem(request.key) {
+                it.copy(
+                    status = BulkPlaylistImportStatus.FAILED,
+                    error = error.message ?: "Could not import this playlist",
+                )
+            }
+        }
+    }
+
+    private suspend fun cleanupFailedBulkImport(playlistId: Long) {
+        runCatching { playlistRepository.unlinkYouTubeMusicPlaylist(playlistId) }
+        runCatching { playlistRepository.deletePlaylist(playlistId) }
+    }
+
+    private fun updateBulkImportItem(
+        key: String,
+        transform: (BulkPlaylistImportItem) -> BulkPlaylistImportItem,
+    ) {
+        _bulkImportItems.update { items ->
+            items.map { item -> if (item.request.key == key) transform(item) else item }
+        }
+    }
+
     fun playPlaylist(playlistId: Long) {
         viewModelScope.launch {
             val tracks = playlistRepository.observePlaylistTracks(playlistId).first()
@@ -945,6 +1065,7 @@ class PlaylistViewModel @Inject constructor(
 
     private companion object {
         const val MAX_STREAM_PREFETCH_COUNT = 24
+        const val BULK_IMPORT_CONCURRENCY = 3
     }
 }
 
