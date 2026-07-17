@@ -63,6 +63,8 @@ class PlayerControllerImpl @Inject constructor(
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
+    private var streamPreloadJob: Job? = null
+    private var streamPreloadAnchorMediaId: String? = null
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
@@ -101,6 +103,7 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            resetStreamPreload()
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             _state.value = _state.value.copy(playbackError = null)
@@ -172,6 +175,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        resetStreamPreload()
         pendingStreamMediaId = null
         ensureConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
@@ -197,6 +201,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        resetStreamPreload()
         val queue = items.map { it.toPendingSong() }
         val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
         pendingStreamMediaId = items.getOrNull(safeIndex)?.id
@@ -510,12 +515,75 @@ class PlayerControllerImpl @Inject constructor(
                         positionMs = player.currentPosition.coerceAtLeast(0L),
                         durationMs = player.duration.coerceAtLeast(0L),
                     )
+                    maybePreloadUpcomingStreams(player)
                 }
             }
         } else {
             tickerJob?.cancel()
             tickerJob = null
         }
+    }
+
+    private fun maybePreloadUpcomingStreams(player: Player) {
+        val currentItem = player.currentMediaItem ?: return
+        if (
+            player.currentPosition < STREAM_PRELOAD_DELAY_MS ||
+            !MediaItemMapper.isStream(currentItem) ||
+            streamPreloadAnchorMediaId == currentItem.mediaId
+        ) {
+            return
+        }
+        val targetIndices = streamPreloadIndices(
+            currentIndex = player.currentMediaItemIndex,
+            streamItems = (0 until player.mediaItemCount).map { index ->
+                MediaItemMapper.isStream(player.getMediaItemAt(index))
+            },
+        )
+        if (targetIndices.isEmpty()) return
+
+        streamPreloadAnchorMediaId = currentItem.mediaId
+        streamPreloadJob?.cancel()
+        streamPreloadJob = scope.launch {
+            targetIndices.forEachIndexed { order, index ->
+                if (order > 0) delay(STREAM_PRELOAD_STAGGER_MS)
+                val liveController = controller ?: return@launch
+                if (index !in 0 until liveController.mediaItemCount) return@forEachIndexed
+                val pendingItem = liveController.getMediaItemAt(index)
+                if (!MediaItemMapper.isPendingStream(pendingItem)) return@forEachIndexed
+                val track = pendingItem.toRemoteTrack() ?: return@forEachIndexed
+                val resolved = streamingRepository.prefetchToSpec(track)
+                if (resolved is InamiResult.Success) {
+                    val resolvedItem = MediaItemMapper.fromSpec(resolved.data)
+                    if (
+                        index in 0 until liveController.mediaItemCount &&
+                        liveController.getMediaItemAt(index).mediaId == pendingItem.mediaId
+                    ) {
+                        liveController.replaceMediaItem(index, resolvedItem)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resetStreamPreload() {
+        streamPreloadJob?.cancel()
+        streamPreloadJob = null
+        streamPreloadAnchorMediaId = null
+    }
+
+    private fun MediaItem.toRemoteTrack(): RemoteTrack? {
+        val sourceUrl = MediaItemMapper.streamSourceUrlOf(this) ?: return null
+        val backend = MediaItemMapper.streamBackendOf(this)
+            ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() }
+            ?: return null
+        return RemoteTrack(
+            sourceId = mediaId,
+            sourceUrl = sourceUrl,
+            title = mediaMetadata.title?.toString().orEmpty(),
+            artist = mediaMetadata.artist?.toString(),
+            thumbnailUrl = mediaMetadata.artworkUri?.toString(),
+            backend = backend,
+        )
     }
 
     private fun MediaItem.toSong(): Song {
@@ -583,6 +651,8 @@ class PlayerControllerImpl @Inject constructor(
 
     private companion object {
         const val POSITION_POLL_MS = 500L
+        const val STREAM_PRELOAD_DELAY_MS = 10_000L
+        const val STREAM_PRELOAD_STAGGER_MS = 750L
     }
 }
 
