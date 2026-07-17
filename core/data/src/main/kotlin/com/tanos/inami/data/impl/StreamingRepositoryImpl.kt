@@ -312,8 +312,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         return@withContext InamiResult.Success(it)
                     }
             }
+            val eligibleBackends = eligibleResolverBackends(track.backend, onlyBackend)
             val ordered = resolveOrder
-                .filter { onlyBackend == null || it.backend == onlyBackend }
+                .filter { it.backend in eligibleBackends }
                 .sortedByDescending { it.backend == track.backend }
             if (ordered.isEmpty()) {
                 return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
@@ -537,6 +538,15 @@ internal fun <T> roundRobinMerge(groups: List<List<T>>, limit: Int): List<T> {
         index++
     }
     return result
+}
+
+internal fun eligibleResolverBackends(
+    trackBackend: StreamSource,
+    requestedBackend: StreamSource?,
+): Set<StreamSource> = requestedBackend?.let(::setOf) ?: when (trackBackend) {
+    StreamSource.SOUNDCLOUD -> setOf(StreamSource.SOUNDCLOUD)
+    StreamSource.SOULSEEK -> emptySet()
+    StreamSource.NEWPIPE, StreamSource.YT_DLP -> setOf(StreamSource.NEWPIPE, StreamSource.YT_DLP)
 }
 
 internal fun applyStrictYouTubeSearch(
