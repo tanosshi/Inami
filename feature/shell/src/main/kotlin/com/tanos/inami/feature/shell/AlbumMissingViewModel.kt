@@ -3,9 +3,13 @@ package com.tanos.inami.feature.shell
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.CatalogTrack
+import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -23,24 +27,29 @@ data class AlbumMissingUiState(
     val isLoading: Boolean = false,
     val tracks: List<CatalogTrack> = emptyList(),
     val streamMatches: Map<String, RemoteTrack> = emptyMap(),
+    val resolvingTrackKeys: Set<String> = emptySet(),
+    val message: String? = null,
 )
 
 @HiltViewModel
 class AlbumMissingViewModel @Inject constructor(
     private val streamingRepository: StreamingRepository,
     private val playerController: PlayerController,
-    private val settingsRepository: com.tanos.inami.data.SettingsRepository,
+    private val settingsRepository: SettingsRepository,
+    private val downloadRepository: DownloadRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AlbumMissingUiState())
     val state: StateFlow<AlbumMissingUiState> = _state.asStateFlow()
     private var loadedKey: String? = null
     private var loadJob: Job? = null
+    private var currentAlbum: String = ""
 
     fun load(artist: String, album: String, ownedTitles: List<String>) {
         val key = listOf(artist, album, *ownedTitles.sorted().toTypedArray()).joinToString("\u0000")
         if (key == loadedKey) return
         loadJob?.cancel()
         loadedKey = key
+        currentAlbum = album
         loadJob = viewModelScope.launch {
             if (!settingsRepository.observeSettings().first().findMissingAlbumSongs) {
                 loadedKey = null
@@ -87,7 +96,7 @@ class AlbumMissingViewModel @Inject constructor(
                 online.firstOrNull { candidate ->
                     val candidateTitle = candidate.title.catalogKey()
                     candidateTitle.contains(keyTitle) || keyTitle.contains(candidateTitle)
-                }?.let { keyTitle to it }
+                }?.let { keyTitle to it.enrichedBy(catalog) }
             }.toMap()
             _state.update { it.copy(streamMatches = matches) }
             matches.values.firstOrNull()?.let { first ->
@@ -97,30 +106,111 @@ class AlbumMissingViewModel @Inject constructor(
     }
 
     fun play(track: CatalogTrack) {
-        viewModelScope.launch {
-            val cachedMatch = state.value.streamMatches[track.title.catalogKey()]
-            if (cachedMatch != null) {
-                playRemote(cachedMatch)
-                return@launch
-            }
-            val result = streamingRepository.search("${track.artist} ${track.title}", limit = 5)
-                .first { it !is InamiResult.Loading }
-            val hits = when (result) {
-                is InamiResult.Success -> result.data
-                is InamiResult.Error, InamiResult.Loading -> emptyList()
-            }
-            val hit = hits.firstOrNull { candidate ->
-                candidate.title.catalogKey().contains(track.title.catalogKey())
-            } ?: hits.firstOrNull()
-                ?: return@launch
-            playRemote(hit)
+        launchTrackAction(track) { remote ->
+            val spec = resolvedSpec(track, remote) ?: return@launchTrackAction
+            playerController.setQueue(listOf(spec), startIndex = 0)
+            playerController.play()
         }
     }
 
-    private suspend fun playRemote(track: RemoteTrack) {
-        val resolved = streamingRepository.resolveToSpec(track) as? InamiResult.Success ?: return
-        playerController.setQueue(listOf(resolved.data), startIndex = 0)
-        playerController.play()
+    fun playNext(track: CatalogTrack) {
+        launchTrackAction(track) { remote ->
+            resolvedSpec(track, remote)?.let(playerController::playNext)
+        }
+    }
+
+    fun download(track: CatalogTrack) {
+        launchTrackAction(track) { remote ->
+            val settings = settingsRepository.observeSettings().first()
+            val treeUri = settings.downloadTreeUri?.takeIf(String::isNotBlank)
+            if (treeUri == null) {
+                showMessage("Pick a downloads folder in Settings > Downloads first.")
+                return@launchTrackAction
+            }
+            downloadRepository.enqueue(
+                DownloadRequest(
+                    track = remote,
+                    format = settings.defaultDownloadFormat,
+                    destTreeUri = treeUri,
+                ),
+            )
+            showMessage("Download queued.")
+        }
+    }
+
+    fun showProperties(track: CatalogTrack, onReady: (RemoteTrack) -> Unit) {
+        launchTrackAction(track) { onReady(it) }
+    }
+
+    fun share(track: CatalogTrack, onReady: (String) -> Unit) {
+        launchTrackAction(track) { onReady(it.sourceUrl) }
+    }
+
+    fun consumeMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    private fun launchTrackAction(
+        track: CatalogTrack,
+        action: suspend (RemoteTrack) -> Unit,
+    ) {
+        val stateKey = track.title
+        if (stateKey in state.value.resolvingTrackKeys) return
+        viewModelScope.launch {
+            _state.update { it.copy(resolvingTrackKeys = it.resolvingTrackKeys + stateKey) }
+            try {
+                val remote = resolveRemote(track)
+                if (remote == null) {
+                    showMessage("Could not find an online source for ${track.title}.")
+                    return@launch
+                }
+                action(remote)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showMessage(error.message ?: "Could not load ${track.title}.")
+            } finally {
+                _state.update { it.copy(resolvingTrackKeys = it.resolvingTrackKeys - stateKey) }
+            }
+        }
+    }
+
+    private suspend fun resolveRemote(track: CatalogTrack): RemoteTrack? {
+        val key = track.title.catalogKey()
+        state.value.streamMatches[key]?.let { return it.enrichedBy(track) }
+        val result = streamingRepository.search("${track.artist} ${track.title}", limit = 5)
+            .first { it !is InamiResult.Loading }
+        val hits = when (result) {
+            is InamiResult.Success -> result.data
+            is InamiResult.Error, InamiResult.Loading -> emptyList()
+        }
+        val hit = hits.firstOrNull { candidate ->
+            val candidateTitle = candidate.title.catalogKey()
+            candidateTitle.contains(key) || key.contains(candidateTitle)
+        } ?: hits.firstOrNull() ?: return null
+        val enriched = hit.enrichedBy(track)
+        _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
+        return enriched
+    }
+
+    private suspend fun resolvedSpec(track: CatalogTrack, remote: RemoteTrack): MediaItemSpec? {
+        val result = streamingRepository.resolveToSpec(remote)
+        val spec = (result as? InamiResult.Success)?.data ?: return null
+        return spec.copy(
+            title = track.title,
+            artist = track.artist,
+            artworkUri = remote.thumbnailUrl ?: spec.artworkUri,
+        )
+    }
+
+    private fun RemoteTrack.enrichedBy(track: CatalogTrack): RemoteTrack = copy(
+        title = track.title,
+        artist = track.artist,
+        album = currentAlbum.takeIf(String::isNotBlank) ?: album,
+    )
+
+    private fun showMessage(message: String) {
+        _state.update { it.copy(message = message) }
     }
 
     private fun String.catalogKey(): String = lowercase()

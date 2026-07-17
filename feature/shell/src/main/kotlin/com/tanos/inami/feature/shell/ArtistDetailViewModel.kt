@@ -33,6 +33,7 @@ data class ArtistOnlineUiState(
     val displayName: String? = null,
     val imageUrl: String? = null,
     val isLoading: Boolean = false,
+    val hasMoreSongs: Boolean = true,
     val songs: List<RemoteTrack> = emptyList(),
     val resolvingIds: Set<String> = emptySet(),
     val message: String? = null,
@@ -68,6 +69,7 @@ class ArtistDetailViewModel @Inject constructor(
                         onlineSongsEnabled = onlineSongsEnabled,
                         songs = if (onlineSongsEnabled) it.songs else emptyList(),
                         isLoading = if (onlineSongsEnabled) it.isLoading else false,
+                        hasMoreSongs = onlineSongsEnabled && it.hasMoreSongs,
                     )
                 }
                 if (onlineSongsEnabled) loadedArtist?.let { load(it, requestedLimit) } else searchJob?.cancel()
@@ -85,7 +87,9 @@ class ArtistDetailViewModel @Inject constructor(
         loadedArtist = name
         requestedLimit = normalizedLimit
         if (artistChanged) {
-            _state.update { it.copy(displayName = null, imageUrl = null, songs = emptyList()) }
+            _state.update {
+                it.copy(displayName = null, imageUrl = null, songs = emptyList(), hasMoreSongs = true)
+            }
             canonicalNameJob?.cancel()
             canonicalNameJob = viewModelScope.launch {
                 if (!anyOnlineProviderEnabled()) return@launch
@@ -118,20 +122,34 @@ class ArtistDetailViewModel @Inject constructor(
                         val songs = result.data
                             .filter { track -> track.matchesArtist(name) }
                             .dedupeArtistTracks()
+                        val previousSize = state.value.songs.size
+                        val hasMore = artistHasMoreSongs(
+                            previousSize = previousSize,
+                            resultSize = songs.size,
+                            requestedLimit = normalizedLimit,
+                            maxLimit = MAX_ONLINE_SONG_LIMIT,
+                        )
                         enrichMetadata(songs)
                         prefetchStreams(songs)
-                        _state.update { it.copy(isLoading = false, songs = songs) }
+                        _state.update {
+                            it.copy(isLoading = false, songs = songs, hasMoreSongs = hasMore)
+                        }
                         pendingPlayShuffle?.let { shuffle ->
                             pendingPlayShuffle = null
                             if (songs.isNotEmpty()) playAll(emptyList(), shuffle)
                         }
                     }
                     is InamiResult.Error -> _state.update {
-                        it.copy(isLoading = false, songs = emptyList(), message = result.throwable.message)
+                        it.copy(isLoading = false, message = result.throwable.message)
                     }
                 }
             }
         }
+    }
+
+    fun loadMoreOnlineSongs() {
+        if (state.value.isLoading || !state.value.hasMoreSongs) return
+        loadedArtist?.let { load(it, requestedLimit + ONLINE_SONG_LIMIT) }
     }
 
     fun loadAllOnlineSongs() {
@@ -280,6 +298,15 @@ class ArtistDetailViewModel @Inject constructor(
         val METADATA_DISPATCHER = kotlinx.coroutines.Dispatchers.IO.limitedParallelism(2)
     }
 }
+
+internal fun artistHasMoreSongs(
+    previousSize: Int,
+    resultSize: Int,
+    requestedLimit: Int,
+    maxLimit: Int,
+): Boolean = resultSize >= requestedLimit &&
+    requestedLimit < maxLimit &&
+    (previousSize == 0 || resultSize > previousSize)
 
 internal fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
     distinctBy { track ->

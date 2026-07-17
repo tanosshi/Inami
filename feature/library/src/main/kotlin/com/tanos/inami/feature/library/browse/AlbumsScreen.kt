@@ -75,7 +75,12 @@ private fun AlbumsContent(
 }
 
 @Composable
-private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun AlbumTile(
+    album: Album,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String = album.artistName,
+) {
     val haptic = LocalHapticController.current
     val shape = RoundedCornerShape(12.dp)
     LaunchedEffect(Unit) {
@@ -111,7 +116,7 @@ private fun AlbumTile(album: Album, onClick: () -> Unit, modifier: Modifier = Mo
         ) {
             androidx.compose.foundation.layout.Column {
                 Text(
-                    text = album.artistName,
+                    text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1,

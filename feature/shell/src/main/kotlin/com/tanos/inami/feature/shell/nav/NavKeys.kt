@@ -72,10 +72,22 @@ data class ArtistOnlineSongs(
 ) : NavKey
 
 @Serializable
+data class ArtistLocalSongs(
+    val artistId: Long,
+    val artistName: String,
+) : NavKey
+
+@Serializable
 data class PlaylistDetail(val id: Long) : NavKey
 
 @Serializable
 data class PlaylistCrossSync(val id: Long) : NavKey
+
+@Serializable
+data object BulkPlaylistImport : NavKey
+
+@Serializable
+data object YouTubeLogin : NavKey
 
 @Serializable
 data class OnlinePlaylistDetail(
