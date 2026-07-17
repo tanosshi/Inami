@@ -71,7 +71,7 @@ class ProfileViewModel @Inject constructor(
 
     fun refresh() {
         val current = uiState.value
-        if (refreshing.value || !current.lastFmEnabled || !current.profile.isLoggedIn) return
+        if (refreshing.value || !current.profile.isLoggedIn) return
         viewModelScope.launch {
             refreshing.value = true
             refreshError.value = null

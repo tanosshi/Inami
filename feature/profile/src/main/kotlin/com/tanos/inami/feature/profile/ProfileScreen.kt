@@ -77,7 +77,7 @@ fun ProfileScreen(
                 title = "Profile",
                 onNavigateUp = onNavigateUp,
             )
-            ProfileContent(
+            ProfileDashboard(
                 uiState = uiState,
                 onRefresh = profileViewModel::refresh,
                 onConnectLastFm = onConnectLastFm,
