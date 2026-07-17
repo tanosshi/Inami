@@ -10,6 +10,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.wifi.WifiManager
@@ -70,6 +71,7 @@ class AutomaticSleepTimerEngine(
     private var settingsJob: Job? = null
     private var evalJob: Job? = null
     private var receiversRegistered = false
+    private var audioDeviceCallbackRegistered = false
     private var sensorRegistered = false
 
     // Inactivity-signal state. All timestamps are SystemClock.elapsedRealtime(); 0 = not active.
@@ -78,7 +80,6 @@ class AutomaticSleepTimerEngine(
     @Volatile private var lastInteractionMs = 0L
     @Volatile private var stillSinceMs = 0L
     @Volatile private var autoStreak = 0
-    private var consecutiveHolds = 0
     private var lastAutoTriggerAtMs = 0L
     private var cooldownUntilMs = 0L
     private var lastTriggeredWindowKey = Long.MIN_VALUE
@@ -97,6 +98,17 @@ class AutomaticSleepTimerEngine(
                     lastInteractionMs = now
                 }
             }
+            evaluateSafely("broadcast ${intent.action}")
+        }
+    }
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            evaluateSafely("audio device connected")
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            evaluateSafely("audio device disconnected")
         }
     }
 
@@ -124,10 +136,13 @@ class AutomaticSleepTimerEngine(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying && lastAutoTriggerAtMs > 0L) {
+            if (!isPlaying) return
+            if (lastAutoTriggerAtMs > 0L) {
                 // User resumed after an automatic pause — don't immediately pause again.
                 cooldownUntilMs = SystemClock.elapsedRealtime() + RESUME_COOLDOWN_MS
                 lastAutoTriggerAtMs = 0L
+            } else {
+                evaluateSafely("playback started")
             }
         }
     }
@@ -170,14 +185,13 @@ class AutomaticSleepTimerEngine(
             .distinctUntilChanged()
             .onEach { updated ->
                 config = updated
-                consecutiveHolds = 0
                 syncMonitors()
+                evaluateSafely("settings changed")
             }
             .launchIn(scope)
         evalJob = scope.launch {
             while (isActive) {
-                runCatching { evaluate() }
-                    .onFailure { Log.e(TAG, "automatic sleep evaluation failed", it) }
+                evaluateSafely("poll")
                 delay(EVAL_INTERVAL_MS)
             }
         }
@@ -190,22 +204,31 @@ class AutomaticSleepTimerEngine(
         evalJob = null
         player.removeListener(playerListener)
         unregisterReceivers()
+        unregisterAudioDeviceCallback()
         unregisterMotionSensor()
     }
 
     private fun syncMonitors() {
         val wantsInactivity = config.enabled && config.schedule == AutomaticSleepTimerSchedule.PHONE_INACTIVITY
-        if (wantsInactivity) registerReceivers() else unregisterReceivers()
+        if (wantsInactivity) {
+            registerReceivers()
+            registerAudioDeviceCallback()
+        } else {
+            unregisterReceivers()
+            unregisterAudioDeviceCallback()
+        }
         val wantsMotion = wantsInactivity && AutomaticSleepTimerInactivityCheck.LOW_MOTION in config.checks
         if (wantsMotion) registerMotionSensor() else unregisterMotionSensor()
     }
 
+    private fun evaluateSafely(source: String) {
+        runCatching { evaluate() }
+            .onFailure { Log.e(TAG, "automatic sleep evaluation failed: $source", it) }
+    }
+
     private fun evaluate() {
         val current = config
-        if (!current.enabled || !player.isPlaying) {
-            consecutiveHolds = 0
-            return
-        }
+        if (!current.enabled || !player.isPlaying) return
         if (sleepTimer.state.value != SleepTimerState.Inactive) return
         val now = SystemClock.elapsedRealtime()
         if (now < cooldownUntilMs) return
@@ -236,16 +259,7 @@ class AutomaticSleepTimerEngine(
         val anyHolds = AutomaticSleepRules.shouldTriggerInactivity(
             current.checks.map { holds(it, now) },
         )
-        if (!anyHolds) {
-            consecutiveHolds = 0
-            return
-        }
-        // Require two consecutive evaluations so a momentary blip can't pause the music.
-        consecutiveHolds++
-        if (consecutiveHolds >= REQUIRED_CONSECUTIVE_HOLDS) {
-            consecutiveHolds = 0
-            trigger(current, "inactivity checks ${current.checks}")
-        }
+        if (anyHolds) trigger(current, "inactivity checks ${current.checks}")
     }
 
     private fun refreshPolledSignals(now: Long) {
@@ -303,6 +317,10 @@ class AutomaticSleepTimerEngine(
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
         }
         runCatching { context.registerReceiver(screenReceiver, filter) }
             .onSuccess { receiversRegistered = true }
@@ -312,6 +330,21 @@ class AutomaticSleepTimerEngine(
         if (!receiversRegistered) return
         runCatching { context.unregisterReceiver(screenReceiver) }
         receiversRegistered = false
+    }
+
+    private fun registerAudioDeviceCallback() {
+        if (audioDeviceCallbackRegistered || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return
+        runCatching { audioManager.registerAudioDeviceCallback(audioDeviceCallback, null) }
+            .onSuccess { audioDeviceCallbackRegistered = true }
+            .onFailure { Log.e(TAG, "audio device callback registration failed", it) }
+    }
+
+    private fun unregisterAudioDeviceCallback() {
+        if (!audioDeviceCallbackRegistered || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        context.getSystemService(AudioManager::class.java)
+            ?.let { audioManager -> runCatching { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback) } }
+        audioDeviceCallbackRegistered = false
     }
 
     private fun registerMotionSensor() {
@@ -334,10 +367,9 @@ class AutomaticSleepTimerEngine(
 
     private companion object {
         const val TAG = "InamiAutoSleep"
-        const val EVAL_INTERVAL_MS = 30_000L
+        const val EVAL_INTERVAL_MS = 5_000L
         const val MINUTE_MS = 60_000L
         const val RESUME_COOLDOWN_MS = 30 * MINUTE_MS
-        const val REQUIRED_CONSECUTIVE_HOLDS = 2
         const val GRAVITY_MS2 = 9.81f
         const val MOTION_THRESHOLD_MS2 = 1.2f
 
