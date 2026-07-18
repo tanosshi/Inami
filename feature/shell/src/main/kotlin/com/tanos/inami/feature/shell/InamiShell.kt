@@ -115,6 +115,7 @@ import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
+import com.tanos.inami.data.work.TranslationBatchWorker
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.UiPreset
@@ -233,6 +234,10 @@ fun InamiShell(
             RecyclingBinRepository.ACTION_OPEN_RECYCLE_BIN -> {
                 showSettings = false
                 showRecyclingBin = true
+            }
+            TranslationBatchWorker.ACTION_OPEN_PROGRESS -> {
+                showSettings = false
+                backStack.add(TranslationProgress)
             }
             ACTION_OPEN_DOWNLOADS -> openDownloads()
             null -> return@LaunchedEffect

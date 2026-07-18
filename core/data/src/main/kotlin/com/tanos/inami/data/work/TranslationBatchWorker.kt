@@ -1,10 +1,18 @@
 package com.tanos.inami.data.work
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -43,9 +51,13 @@ class TranslationBatchWorker @AssistedInject constructor(
     private val controller: TranslationBatchController,
 ) : CoroutineWorker(appContext, params) {
 
+    private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
+
     override suspend fun doWork(): Result {
-        val runId = inputData.getLong(KEY_RUN_ID, Long.MIN_VALUE)
-        if (!controller.isCurrentRun(runId)) return Result.success()
+        val runId = inputData.getString(KEY_RUN_ID) ?: return Result.success()
+        if (!controller.claimRun(runId)) return Result.success()
+        ensureNotificationChannel()
+        setForeground(foregroundInfo("Preparing your library", completed = 0, total = 0))
         val settings = settingsRepository.observeSettings().first()
         val providers = effectiveTranslationProviders(
             settings.translationProviderOrder,
@@ -69,6 +81,13 @@ class TranslationBatchWorker @AssistedInject constructor(
         controller.log("Translating ${pending.size} songs to \"$target\" ($cached already saved).")
         controller.begin(
             pending.map { TranslationBatchItem(songId = it.songId, title = it.title, artist = it.artist) },
+        )
+        setForeground(
+            foregroundInfo(
+                text = if (pending.isEmpty()) "All translations are already saved" else "0 of ${pending.size} songs processed",
+                completed = 0,
+                total = pending.size,
+            ),
         )
         if (pending.isEmpty()) {
             controller.complete(translated = 0, skipped = cached, failed = 0)
@@ -125,6 +144,13 @@ class TranslationBatchWorker @AssistedInject constructor(
                     val done = completed.incrementAndGet()
                     if (controller.isCurrentRun(runId) && !controller.stopRequested) {
                         controller.updateStatus(currentTitle = "", done = done, total = pending.size)
+                        setForeground(
+                            foregroundInfo(
+                                text = "$done of ${pending.size} songs processed",
+                                completed = done,
+                                total = pending.size,
+                            ),
+                        )
                     }
                 }
             }
@@ -144,11 +170,57 @@ class TranslationBatchWorker @AssistedInject constructor(
         return Result.success()
     }
 
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
+            notificationManager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Translation saving",
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+    }
+
+    private fun foregroundInfo(text: String, completed: Int, total: Int): ForegroundInfo {
+        val notification = Notification.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Saving translations")
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setProgress(total, completed, total <= 0)
+            .setContentIntent(openProgressIntent())
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun openProgressIntent(): PendingIntent {
+        val launchIntent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?.apply { action = ACTION_OPEN_PROGRESS }
+            ?: Intent()
+        return PendingIntent.getActivity(
+            applicationContext,
+            NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     companion object {
         const val WORK_NAME = "inami_translation_batch"
+        const val ACTION_OPEN_PROGRESS = "com.tanos.inami.action.OPEN_TRANSLATION_PROGRESS"
         private const val KEY_RUN_ID = "translation_batch_run_id"
+        private const val CHANNEL_ID = "inami_translation_saving"
+        private const val NOTIFICATION_ID = 7_203
 
-        fun enqueue(context: Context, runId: Long) {
+        fun enqueue(context: Context, runId: String) {
             val request = OneTimeWorkRequestBuilder<TranslationBatchWorker>()
                 .setInputData(workDataOf(KEY_RUN_ID to runId))
                 .setConstraints(
