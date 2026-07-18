@@ -17,7 +17,6 @@ import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
 import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.PlaylistSongEntity
-import com.tanos.inami.database.removedLinkedMembers
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.CrossSyncPendingDownloadEntity
@@ -438,15 +437,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         replaceExisting: Boolean,
         firstSync: Boolean,
         syncedAtSec: Long,
-        softDeleteRemovals: Boolean,
     ): PlaylistImportLog = withContext(ioDispatcher) {
         val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
         val matchedSongIds = matches.mapNotNull { it.song?.id }
-        val existingSongIds = if (softDeleteRemovals) {
-            playlistDao.playlistMembers(playlistId).map { it.songId }
-        } else {
-            emptyList()
-        }
         playlistDao.syncLinkedPlaylistMembers(
             playlistId = playlistId,
             matchedSongIds = matchedSongIds,
@@ -454,14 +447,6 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             firstSync = firstSync,
             syncedAtSec = syncedAtSec,
         )
-        if (softDeleteRemovals) {
-            val removed = removedLinkedMembers(existingSongIds, matchedSongIds, replaceExisting, firstSync)
-            if (removed.isNotEmpty()) {
-                val stillReferenced = playlistDao.songIdsAlsoInOtherPlaylists(removed, playlistId).toHashSet()
-                val toRecycle = removed.filter { it !in stillReferenced }
-                if (toRecycle.isNotEmpty()) songDao.recycle(toRecycle, syncedAtSec)
-            }
-        }
         PlaylistImportLog(
             sourceName = "YouTube Music",
             importedAtSec = syncedAtSec,

@@ -345,12 +345,6 @@ interface PlaylistDao {
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId")
     suspend fun clearMembers(playlistId: Long)
 
-    @Query(
-        "SELECT DISTINCT songId FROM playlist_songs " +
-            "WHERE songId IN (:songIds) AND playlistId != :playlistId",
-    )
-    suspend fun songIdsAlsoInOtherPlaylists(songIds: List<Long>, playlistId: Long): List<Long>
-
     @Transaction
     suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) {
         // never observed mid-rewrite.
@@ -394,17 +388,6 @@ internal fun planOnlineTrackReplacement(
             },
         )
     }
-}
-
-fun removedLinkedMembers(
-    existing: List<Long>,
-    matchedSongIds: List<Long>,
-    replaceExisting: Boolean,
-    firstSync: Boolean,
-): List<Long> {
-    if (!replaceExisting || firstSync) return emptyList()
-    val kept = matchedSongIds.toHashSet()
-    return existing.distinct().filter { it !in kept }
 }
 
 internal fun planLinkedPlaylistMembers(
