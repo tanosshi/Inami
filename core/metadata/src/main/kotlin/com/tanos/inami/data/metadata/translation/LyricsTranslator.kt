@@ -58,11 +58,41 @@ class LyricsTranslator internal constructor(
     private fun translateGtx(lines: List<String>, target: String, ua: String): List<String>? {
         val batched = gtxRequest(lines.joinToString("\n"), target, ua)
             ?.let { alignTranslated(lines, it) }
-        if (batched != null) return batched
-        // Some inputs make Google merge segments; retry line by line.
+        if (batched != null) {
+            val isolated = mutableMapOf<String, String?>()
+            return batched.mapIndexed { index, translated ->
+                val original = lines[index]
+                if (!shouldRetryCjkLine(original, translated)) {
+                    translated
+                } else {
+                    if (!isolated.containsKey(original)) {
+                        isolated[original] = gtxRequest(original, target, ua)?.trim()?.takeIf { it.isNotBlank() }
+                    }
+                    isolated[original] ?: translated
+                }
+            }
+        }
+        // Some inputs make Google merge segments; retry every non-blank line individually.
         return lines.map { line ->
             if (line.isBlank()) line else gtxRequest(line, target, ua)?.trim() ?: return null
         }
+    }
+
+    private fun shouldRetryCjkLine(original: String, translated: String): Boolean {
+        if (original.trim() != translated.trim()) return false
+        var index = 0
+        while (index < original.length) {
+            val codePoint = Character.codePointAt(original, index)
+            when (Character.UnicodeScript.of(codePoint)) {
+                Character.UnicodeScript.HAN,
+                Character.UnicodeScript.HIRAGANA,
+                Character.UnicodeScript.KATAKANA,
+                Character.UnicodeScript.HANGUL -> return true
+                else -> Unit
+            }
+            index += Character.charCount(codePoint)
+        }
+        return false
     }
 
     private fun gtxRequest(text: String, target: String, ua: String): String? {

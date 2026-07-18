@@ -84,6 +84,27 @@ class LyricsTranslatorTest {
     }
 
     @Test
+    fun `gtx retries an unchanged CJK batch line in isolation`() = runTest {
+        val server = FakeServer()
+        val mixedLines = listOf("君の名前を呼ぶよ", "嘟嘟噜", "ずっとそばにいる")
+        server.enqueue(
+            "translate.googleapis.com",
+            """[[["I'll call your name\n","君の名前を呼ぶよ\n",null,null,1],["嘟嘟噜\n","嘟嘟噜\n",null,null,1],["I'll always be by your side","ずっとそばにいる",null,null,1]],null,"ja"]""",
+        )
+        server.enqueue(
+            "translate.googleapis.com",
+            """[[["Dudulu","嘟嘟噜",null,null,1]],null,"zh-CN"]""",
+        )
+
+        val result = translator(server).translate(
+            mixedLines, "en", "ja", listOf(TranslationProvider.GOOGLE_GTX), null,
+        )
+
+        assertEquals(listOf("I'll call your name", "Dudulu", "I'll always be by your side"), result?.lines)
+        assertEquals(2, server.requestedUrls.size)
+    }
+
+    @Test
     fun `failed provider falls through to the next in priority order`() = runTest {
         val server = FakeServer()
         // No gtx route → 404; clients5 succeeds.
