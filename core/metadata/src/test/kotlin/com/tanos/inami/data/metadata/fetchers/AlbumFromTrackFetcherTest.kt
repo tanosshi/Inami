@@ -49,6 +49,86 @@ class AlbumFromTrackFetcherTest {
     }
 
     @Test
+    fun `prefers canonical recording over mixed variants`() {
+        val results = JSONArray()
+            .put(song("Freestyler (Mixed)", "Bomfunk MC's", "Tomorrowland 2022", 54_419L))
+            .put(song("Freestyler", "Bomfunk MC's", "In Stereo", 306_000L))
+
+        val selected = AlbumFromTrackFetcher.selectBestItunesSong(
+            results = results,
+            artist = "Bomfunk MC's",
+            track = "Freestyler",
+        )
+
+        assertEquals("Freestyler", selected?.result?.optString("trackName"))
+        assertEquals("In Stereo", selected?.result?.optString("collectionName"))
+    }
+
+    @Test
+    fun `uses duration to break otherwise identical recording ties`() {
+        val results = JSONArray()
+            .put(song("Freestyler", "Bomfunk MC's", "Short DJ Mix", 54_419L))
+            .put(song("Freestyler", "Bomfunk MC's", "In Stereo", 306_000L))
+
+        val selected = AlbumFromTrackFetcher.selectBestItunesSong(
+            results = results,
+            artist = "Bomfunk MC's",
+            track = "Freestyler",
+            expectedDurationMs = 305_500L,
+        )
+
+        assertEquals("In Stereo", selected?.result?.optString("collectionName"))
+    }
+
+    @Test
+    fun `musicbrainz fallback corrects artist typo and prefers canonical album`() = runTest {
+        var rateLimitCalls = 0
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val body = JSONObject()
+                    .put(
+                        "recordings",
+                        JSONArray()
+                            .put(musicBrainzRecording(
+                                title = "Gate openerz",
+                                artist = "DJ SHARPNEL",
+                                album = "BASTARD POP TERRORISTS VOL.10",
+                                secondaryTypes = listOf("Compilation"),
+                            ))
+                            .put(musicBrainzRecording(
+                                title = "GATE OPENERZ",
+                                artist = "DJ SHARPNEL",
+                                album = "Cyclick: 再帰進化論",
+                                secondaryTypes = emptyList(),
+                            )),
+                    )
+                    .toString()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val fetcher = AlbumFromTrackFetcher(MetadataHttp(client)) { rateLimitCalls += 1 }
+
+        val result = fetcher.fetch(
+            artist = "Dj Shaprnel",
+            track = "Gate openerz",
+            allowItunes = false,
+        )
+
+        assertEquals(1, rateLimitCalls)
+        assertEquals("DJ SHARPNEL", result?.canonicalArtist)
+        assertEquals("GATE OPENERZ", result?.canonicalTitle)
+        assertEquals("Cyclick", result?.colName)
+        assertEquals("release-id", result?.musicBrainzReleaseId)
+        assertTrue((result?.confidence ?: 0.0) >= 0.9)
+    }
+
+    @Test
     fun `retries full contributor artist when primary artist search has no valid result`() = runTest {
         val terms = mutableListOf<String>()
         val client = OkHttpClient.Builder()
@@ -79,8 +159,38 @@ class AlbumFromTrackFetcherTest {
         assertEquals("Artist One & Artist Two", result?.songResult?.optString("artistName"))
     }
 
-    private fun song(track: String, artist: String, album: String) = JSONObject()
+    private fun song(
+        track: String,
+        artist: String,
+        album: String,
+        durationMs: Long? = null,
+    ) = JSONObject()
         .put("trackName", track)
         .put("artistName", artist)
         .put("collectionName", album)
+        .apply { durationMs?.let { put("trackTimeMillis", it) } }
+
+    private fun musicBrainzRecording(
+        title: String,
+        artist: String,
+        album: String,
+        secondaryTypes: List<String>,
+    ) = JSONObject()
+        .put("title", title)
+        .put("artist-credit", JSONArray().put(JSONObject().put("name", artist)))
+        .put(
+            "releases",
+            JSONArray().put(
+                JSONObject()
+                    .put("title", album)
+                    .put("id", "release-id")
+                    .put("status", "Official")
+                    .put(
+                        "release-group",
+                        JSONObject()
+                            .put("primary-type", "Album")
+                            .put("secondary-types", JSONArray(secondaryTypes)),
+                    ),
+            ),
+        )
 }

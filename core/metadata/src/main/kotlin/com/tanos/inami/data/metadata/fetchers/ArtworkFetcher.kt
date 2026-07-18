@@ -23,6 +23,15 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         return ArtworkResult(null, null, null)
     }
 
+    fun fetchMusicBrainzCover(releaseId: String): ArtworkResult {
+        if (releaseId.isBlank()) return ArtworkResult(null, null, null)
+        val url = http.finalUrl(
+            "https://coverartarchive.org/release/${releaseId.metaEncoded()}/front-1200",
+            mapOf("User-Agent" to randomBrowserUserAgent()),
+        )
+        return ArtworkResult(url, url?.let { "Cover Art Archive" }, null)
+    }
+
     private fun fetchItunesAlbumCover(artist: String, album: String): Pair<String, String?>? {
         val searchArtist = if (artist.isMetaUnknownArtist()) "" else artist
         val term = "$searchArtist $album".trim()
