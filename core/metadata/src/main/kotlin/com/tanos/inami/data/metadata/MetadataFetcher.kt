@@ -452,7 +452,12 @@ class MetadataFetcher(
                 trackSmallInfo = info.trackSmallInfo
                 trackBigInfo = info.trackBigInfo
                 lastFmMbid = info.mbid
-                info.album?.takeIf(String::isNotBlank)?.let { album = it }
+                val hasTrustedTrackAlbum = mainAlRes?.let { match ->
+                    match.confidence >= TRUSTED_ITUNES_CONFIDENCE && !match.colName.isNullOrBlank()
+                } == true
+                if (!hasTrustedTrackAlbum) {
+                    info.album?.takeIf(String::isNotBlank)?.let { album = it }
+                }
             }
         }
         if (listeners != null && hasLastFmTags) sources += "Listeners (Last.fm/SoundCloud)"

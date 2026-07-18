@@ -1,9 +1,15 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.data.work.forEachBounded
+import com.tanos.inami.data.work.translationSongParallelism
 import com.tanos.inami.database.TranslationCandidateRow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class TranslationBatchControllerTest {
 
@@ -64,6 +70,7 @@ class TranslationBatchControllerTest {
     fun `complete and markStopped set terminal statuses`() {
         val controller = TranslationBatchController()
         controller.begin(listOf(TranslationBatchItem(1, "Song A", "Artist")))
+        controller.updateItem(1, TranslationItemState.TRANSLATING)
         controller.complete(translated = 3, skipped = 2, failed = 1)
         assertEquals(
             TranslationBatchStatus.Completed(translated = 3, skipped = 2, failed = 1),
@@ -71,6 +78,34 @@ class TranslationBatchControllerTest {
         )
         controller.markStopped()
         assertEquals(TranslationBatchStatus.Stopped, controller.status.value)
+        assertEquals(TranslationItemState.STOPPED, controller.items.value.single().state)
+    }
+
+    @Test
+    fun `song parallelism remains bulk even with every provider enabled`() {
+        assertEquals(4, translationSongParallelism(providerCount = 1))
+        assertEquals(2, translationSongParallelism(providerCount = 5))
+    }
+
+    @Test
+    fun `bounded processor translates multiple songs concurrently within limit`() = runTest {
+        val active = AtomicInteger()
+        val maxActive = AtomicInteger()
+        val firstPairStarted = CompletableDeferred<Unit>()
+        val processed = mutableListOf<Int>()
+
+        listOf(1, 2, 3, 4).forEachBounded(parallelism = 2) { item ->
+            val running = active.incrementAndGet()
+            maxActive.updateAndGet { current -> maxOf(current, running) }
+            if (running == 2) firstPairStarted.complete(Unit)
+            firstPairStarted.await()
+            yield()
+            processed += item
+            active.decrementAndGet()
+        }
+
+        assertEquals(2, maxActive.get())
+        assertEquals(listOf(1, 2, 3, 4), processed.sorted())
     }
 
     @Test

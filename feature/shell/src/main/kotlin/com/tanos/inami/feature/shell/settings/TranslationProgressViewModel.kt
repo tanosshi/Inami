@@ -21,4 +21,6 @@ class TranslationProgressViewModel @Inject constructor(
     val logs: StateFlow<List<TranslationLogEntry>> = controller.logs
 
     fun stop() = controller.stop(context)
+
+    fun resume() = controller.resume(context)
 }
