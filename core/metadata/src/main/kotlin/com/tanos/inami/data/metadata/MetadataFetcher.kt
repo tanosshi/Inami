@@ -155,6 +155,14 @@ class MetadataFetcher(
         var artist = input.artist.unescapeHtml().trim()
         var album = input.album.unescapeHtml().trim()
         val useItunes = MetadataEnricherOption.TAGS_ITUNES in options
+        val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
+        splitTitle(artist)?.let { (embeddedArtist, embeddedTitle) ->
+            if (title.isLikelyArtistChannel(embeddedArtist)) {
+                artist = embeddedArtist
+                title = embeddedTitle.cleanTitle()
+                notes += "Recovered artist/title from uploader-shaped metadata."
+            }
+        }
 
         onProgress("Identifying track...")
         if (artist.isMetaUnknownArtist() && useItunes) {
@@ -170,13 +178,23 @@ class MetadataFetcher(
                     title = p0
                     notes += "Split artist/title via faulty-unicode quality gate (p1=artist)."
                 } else {
-                    val tryA = albumFromTrack.fetch(p0, p1, allowMusicBrainzFallback = false)
+                    val tryA = albumFromTrack.fetch(
+                        artist = p0,
+                        track = p1,
+                        expectedDurationMs = input.durationMs,
+                        allowMusicBrainzFallback = false,
+                    )
                     if (tryA != null && (tryA.colName != null || tryA.songResult != null)) {
                         artist = p0
                         title = p1
                         notes += "Split artist/title resolved by getAlbumFromTrack A."
                     } else {
-                        val tryB = albumFromTrack.fetch(p1, p0, allowMusicBrainzFallback = false)
+                        val tryB = albumFromTrack.fetch(
+                            artist = p1,
+                            track = p0,
+                            expectedDurationMs = input.durationMs,
+                            allowMusicBrainzFallback = false,
+                        )
                         artist = p1
                         title = p0
                         if (tryB != null && (tryB.colName != null || tryB.songResult != null)) {
@@ -190,22 +208,33 @@ class MetadataFetcher(
         }
 
         val mainAlRes: AlbumFromTrack?
-        val resA = if (useItunes) {
-            albumFromTrack.fetch(artist.ifBlank { " " }, title, allowMusicBrainzFallback = false)
+        val resA = if (useItunes || useMusicBrainz) {
+            albumFromTrack.fetch(
+                artist = artist.ifBlank { " " },
+                track = title,
+                expectedDurationMs = input.durationMs,
+                allowItunes = useItunes,
+                allowMusicBrainzFallback = useMusicBrainz,
+            )
         } else null
         val resB = if (resA?.songResult != null && resA.confidence >= TRUSTED_ITUNES_CONFIDENCE) {
             null
+        } else if (useItunes) {
+            albumFromTrack.fetch(
+                artist = title,
+                track = artist.ifBlank { " " },
+                expectedDurationMs = input.durationMs,
+                allowMusicBrainzFallback = false,
+            )
         } else {
-            if (useItunes) {
-                albumFromTrack.fetch(title, artist.ifBlank { " " }, allowMusicBrainzFallback = false)
-            } else null
+            null
         }
         val scoreA = resA?.confidence ?: 0.0
         val scoreB = resB?.confidence ?: 0.0
         if (scoreB > scoreA) {
-            val prevArtist = artist
+            val previousArtist = artist
             artist = title
-            title = prevArtist
+            title = previousArtist
             mainAlRes = resB
             notes += "Artist/title swapped by getAlbumFromTrack score (B>A)."
         } else {
@@ -217,20 +246,26 @@ class MetadataFetcher(
             sources += "iTunes song search"
             val iTunesArtist = songResult.optStr("artistName")
             val iTunesTitle = songResult.optStr("trackName")
-            val sim = metaSimilarity("$artist $title", "${iTunesArtist.orEmpty()} ${iTunesTitle.orEmpty()}")
-            if (sim >= 0.35 || artist.isMetaUnknownArtist()) {
+            val similarity = metaSimilarity(
+                "$artist $title",
+                "${iTunesArtist.orEmpty()} ${iTunesTitle.orEmpty()}",
+            )
+            if (similarity >= 0.35 || artist.isMetaUnknownArtist()) {
                 artist = iTunesArtist ?: artist
                 title = iTunesTitle ?: title
             } else {
                 notes += "iTunes result looked weak, so input title/artist were preserved."
             }
+        } else if (mainAlRes != null && mainAlRes.confidence >= TRUSTED_ITUNES_CONFIDENCE) {
+            mainAlRes.canonicalArtist?.takeIf(String::isNotBlank)?.let { artist = it }
+            mainAlRes.canonicalTitle?.takeIf(String::isNotBlank)?.let { title = it }
+            sources += "MusicBrainz recording search"
         }
 
-        if (album.isBlank() || hasFaultyUnicode(album) || album.equals("Unknown Album", true)) {
-            val fromTrack = mainAlRes?.colName
-            if (fromTrack != null) {
-                album = fromTrack
-                notes += "Album resolved from getAlbumFromTrack (quality gate)."
+        if (mainAlRes != null && mainAlRes.confidence >= TRUSTED_ITUNES_CONFIDENCE) {
+            mainAlRes.colName?.takeIf(String::isNotBlank)?.let { matchedAlbum ->
+                album = matchedAlbum
+                notes += "Album resolved from trusted track match."
             }
         }
 
@@ -265,21 +300,37 @@ class MetadataFetcher(
                 }
             }
             val artworkDeferred = async {
-                if (!existing?.artworkUrl.isNullOrBlank()) {
-                    ArtworkResult(existing.artworkUrl, "Existing cache", existing.releaseDate)
+                val useItunesArtwork = MetadataEnricherOption.COVERS_ITUNES in options
+                val useBandcampArtwork = MetadataEnricherOption.COVERS_BANDCAMP in options
+                if (!useItunesArtwork && !useBandcampArtwork) {
+                    ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
                 } else {
-                    val songArt = if (MetadataEnricherOption.COVERS_ITUNES in options) {
+                    val songArt = if (useItunesArtwork) {
                         songResult?.optStr("artworkUrl100")?.replace("100x100", "1000x1000")
-                    } else null
-                    when {
-                        songArt != null -> ArtworkResult(songArt, "iTunes song artwork", null)
-                        resolvedAlbum.isNotBlank() && (MetadataEnricherOption.COVERS_ITUNES in options || MetadataEnricherOption.COVERS_BANDCAMP in options) -> artworkFetcher.fetch(
+                    } else {
+                        null
+                    }
+                    val catalogueArtwork = when {
+                        !songArt.isNullOrBlank() -> ArtworkResult(songArt, "iTunes song artwork", null)
+                        resolvedAlbum.isNotBlank() -> artworkFetcher.fetch(
                             resolvedArtist,
                             resolvedAlbum,
-                            useItunes = MetadataEnricherOption.COVERS_ITUNES in options,
-                            useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options,
+                            useItunes = useItunesArtwork,
+                            useBandcamp = useBandcampArtwork,
                         )
                         else -> ArtworkResult(null, null, null)
+                    }
+                    val refreshedArtwork = if (catalogueArtwork.imageUrl.isNullOrBlank() && useMusicBrainz) {
+                        mainAlRes?.musicBrainzReleaseId
+                            ?.let(artworkFetcher::fetchMusicBrainzCover)
+                            ?: catalogueArtwork
+                    } else {
+                        catalogueArtwork
+                    }
+                    if (!refreshedArtwork.imageUrl.isNullOrBlank()) {
+                        refreshedArtwork
+                    } else {
+                        ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
                     }
                 }
             }
@@ -401,7 +452,7 @@ class MetadataFetcher(
                 trackSmallInfo = info.trackSmallInfo
                 trackBigInfo = info.trackBigInfo
                 lastFmMbid = info.mbid
-                if (album.isBlank()) info.album?.let { album = it }
+                info.album?.takeIf(String::isNotBlank)?.let { album = it }
             }
         }
         if (listeners != null && hasLastFmTags) sources += "Listeners (Last.fm/SoundCloud)"

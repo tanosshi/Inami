@@ -48,6 +48,29 @@ fun String.isMetaUnknownArtist(): Boolean {
         equals("<Unknown>", true)
 }
 
+private val ARTIST_CHANNEL_SUFFIXES = listOf(
+    "officialchannel",
+    "officialmusic",
+    "official",
+    "records",
+    "music",
+    "topic",
+    "vevo",
+    "tv",
+)
+
+internal fun String.isLikelyArtistChannel(artist: String): Boolean {
+    val channelKey = metadataIdentityKey()
+    val artistKey = artist.metadataIdentityKey()
+    if (channelKey.isBlank() || artistKey.isBlank()) return false
+    return channelKey == artistKey || ARTIST_CHANNEL_SUFFIXES.any { suffix ->
+        channelKey.removeSuffix(suffix) == artistKey
+    }
+}
+
+private fun String.metadataIdentityKey(): String =
+    lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "")
+
 fun String.cleanLyricsText(): String {
     val lines = unescapeHtml()
         .replace("\\n", "\n")
