@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -8,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +35,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,13 +55,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.browse.rememberTrackSelectionController
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
+import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.routeMeta
@@ -95,11 +104,16 @@ fun TopNavShell(
     val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
     val scope = rememberCoroutineScope()
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
+    val trackSelection = rememberTrackSelectionController()
+    val selectionActive = atTabRoot && backStack.topLevelRoute == Tracks && trackSelection.isActive
     val detailVisible = remember { mutableStateOf(!atTabRoot) }
     val closingDetail = remember { mutableStateOf(false) }
     LaunchedEffect(atTabRoot) {
         if (!atTabRoot && !closingDetail.value) detailVisible.value = true
         if (atTabRoot) detailVisible.value = false
+    }
+    LaunchedEffect(backStack.topLevelRoute) {
+        if (backStack.topLevelRoute != Tracks) trackSelection.clear()
     }
     val navigateBack: () -> Unit = {
         when {
@@ -150,48 +164,115 @@ fun TopNavShell(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            if (atTabRoot) Column {
-                TopAppBar(
-                    title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    actions = {
-                        DownloadsAction(
-                            visible = showDownloadsAction,
-                            onClick = onOpenDownloads,
-                        )
-                        IconButton(onClick = onOpenSearch) {
-                            Icon(Icons.Filled.Search, contentDescription = "Search")
-                        }
-                        if (showProfileAction) {
-                            IconButton(onClick = onOpenProfile) {
-                                if (avatarUrl.isNullOrEmpty()) {
+            if (atTabRoot) {
+                AnimatedContent(
+                    targetState = selectionActive,
+                    transitionSpec = {
+                        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+                    },
+                    label = "trackSelectionHeader",
+                ) { selecting ->
+                    if (selecting) {
+                        TopAppBar(
+                            title = {
+                                Text(
+                                    text = "${trackSelection.selectedIds.size} selected",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            actions = {
+                                IconButton(onClick = trackSelection::selectAll) {
                                     Icon(
-                                        Icons.Filled.AccountCircle,
-                                        contentDescription = "Profile",
-                                        modifier = Modifier.size(32.dp),
-                                    )
-                                } else {
-                                    ArtworkImage(
-                                        model = avatarUrl,
-                                        contentDescription = "Profile",
-                                        modifier = Modifier.size(32.dp),
-                                        shape = CircleShape,
+                                        imageVector = if (trackSelection.allSelected) {
+                                            Icons.Filled.CheckCircle
+                                        } else {
+                                            Icons.Filled.RadioButtonUnchecked
+                                        },
+                                        contentDescription = "Select all tracks",
                                     )
                                 }
-                            }
-                        } else {
-                            IconButton(onClick = onOpenSettings) {
-                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                            }
+                                if (showDownloadsAction) {
+                                    IconButton(onClick = {}, enabled = false) {
+                                        Icon(Icons.Filled.Download, contentDescription = "Downloads disabled")
+                                    }
+                                }
+                                IconButton(onClick = {}, enabled = false) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Search disabled")
+                                }
+                                if (showProfileAction) {
+                                    IconButton(onClick = {}, enabled = false) {
+                                        if (avatarUrl.isNullOrEmpty()) {
+                                            Icon(
+                                                Icons.Filled.AccountCircle,
+                                                contentDescription = "Profile disabled",
+                                                modifier = Modifier.size(32.dp),
+                                            )
+                                        } else {
+                                            ArtworkImage(
+                                                model = avatarUrl,
+                                                contentDescription = "Profile disabled",
+                                                modifier = Modifier.size(32.dp).alpha(0.38f),
+                                                shape = CircleShape,
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    IconButton(onClick = {}, enabled = false) {
+                                        Icon(Icons.Filled.Settings, contentDescription = "Settings disabled")
+                                    }
+                                }
+                                IconButton(onClick = trackSelection::clear) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                                }
+                            },
+                        )
+                    } else {
+                        Column {
+                            TopAppBar(
+                                title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                actions = {
+                                    DownloadsAction(
+                                        visible = showDownloadsAction,
+                                        onClick = onOpenDownloads,
+                                    )
+                                    IconButton(onClick = onOpenSearch) {
+                                        Icon(Icons.Filled.Search, contentDescription = "Search")
+                                    }
+                                    if (showProfileAction) {
+                                        IconButton(onClick = onOpenProfile) {
+                                            if (avatarUrl.isNullOrEmpty()) {
+                                                Icon(
+                                                    Icons.Filled.AccountCircle,
+                                                    contentDescription = "Profile",
+                                                    modifier = Modifier.size(32.dp),
+                                                )
+                                            } else {
+                                                ArtworkImage(
+                                                    model = avatarUrl,
+                                                    contentDescription = "Profile",
+                                                    modifier = Modifier.size(32.dp),
+                                                    shape = CircleShape,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        IconButton(onClick = onOpenSettings) {
+                                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                        }
+                                    }
+                                },
+                            )
+                            SwipeLinkedTabRow(
+                                tabs = tabs,
+                                pagerState = pagerState,
+                                selectedIndex = selectedIndex,
+                                indicatorStyle = tabIndicatorStyle,
+                                onTabClick = ::goToPage,
+                            )
                         }
-                    },
-                )
-                SwipeLinkedTabRow(
-                    tabs = tabs,
-                    pagerState = pagerState,
-                    selectedIndex = selectedIndex,
-                    indicatorStyle = tabIndicatorStyle,
-                    onTabClick = ::goToPage,
-                )
+                    }
+                }
             }
         },
         bottomBar = {
@@ -205,6 +286,7 @@ fun TopNavShell(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
+                userScrollEnabled = !selectionActive,
             ) { page ->
                 TabPageContent(
                     route = tabs[page],
@@ -212,6 +294,7 @@ fun TopNavShell(
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
                     miniPlayerActive = miniPlayerActive,
+                    trackSelectionController = trackSelection,
                 )
             }
             AnimatedVisibility(

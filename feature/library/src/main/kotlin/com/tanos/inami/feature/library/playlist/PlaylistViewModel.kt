@@ -744,6 +744,55 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    fun playSelection(songs: List<Song>, onlineTracks: List<RemoteTrack>) {
+        if (songs.isEmpty() && onlineTracks.isEmpty()) return
+        viewModelScope.launch {
+            val remoteSpecs = onlineTracks.map { launchResolve(it) }.awaitAll().mapNotNull { result ->
+                (result as? InamiResult.Success)?.data
+            }
+            val specs = songs.map { it.toSpec() } + remoteSpecs
+            if (specs.isNotEmpty()) {
+                playerController.setShuffleEnabled(false)
+                playerController.setQueue(specs, 0)
+            }
+        }
+    }
+
+    fun removeSelection(
+        playlistId: Long,
+        localSongIds: Set<Long>,
+        onlineTrackIds: Set<String>,
+    ) {
+        if (localSongIds.isEmpty() && onlineTrackIds.isEmpty()) return
+        viewModelScope.launch {
+            localSongIds.forEach { songId -> playlistRepository.removeFromPlaylist(playlistId, songId) }
+            if (onlineTrackIds.isNotEmpty()) {
+                val retained = playlistRepository.observeResolvedOnlineTracks(playlistId).first()
+                    .filterNot { it.sourceId in onlineTrackIds }
+                playlistRepository.clearResolvedOnlineTracks(playlistId)
+                playlistRepository.addResolvedOnlineTracks(playlistId, retained)
+            }
+        }
+    }
+
+    fun removeOnlinePlaylistSelection(remotePlaylistId: String, onlineTrackIds: Set<String>) {
+        if (onlineTrackIds.isEmpty()) return
+        viewModelScope.launch {
+            youtubeMusicRepository.removeFromPlaylist(
+                remotePlaylistId = remotePlaylistId,
+                setVideoIdByVideoId = onlineTrackIds.associateWith { it },
+            ).onSuccess {
+                _youtubeMusicDetail.update { state ->
+                    state.copy(tracks = state.tracks.filterNot { it.sourceId in onlineTrackIds })
+                }
+            }.onFailure { error ->
+                _youtubeMusicDetail.update { state ->
+                    state.copy(error = error.message ?: "Could not remove the selected songs.")
+                }
+            }
+        }
+    }
+
     fun sharePlaylist(playlist: Playlist, onReady: (String) -> Unit) {
         viewModelScope.launch {
             val tracks = playlistRepository.observePlaylistTracks(playlist.id).first()
@@ -767,6 +816,10 @@ class PlaylistViewModel @Inject constructor(
     fun addToPlaylist(playlistId: Long, songIds: List<Long>) {
         if (songIds.isEmpty()) return
         viewModelScope.launch { playlistRepository.addToPlaylist(playlistId, songIds) }
+    }
+
+    fun addOnlineTrackToPlaylist(playlistId: Long, track: RemoteTrack) {
+        viewModelScope.launch { playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track)) }
     }
 
     fun removeFromPlaylist(playlistId: Long, songId: Long) {

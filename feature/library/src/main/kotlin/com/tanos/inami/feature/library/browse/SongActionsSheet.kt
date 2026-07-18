@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
@@ -27,6 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,16 +41,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
+import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -53,14 +65,32 @@ class SongActionsViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val musicRepository: MusicRepository,
     private val recyclingBinRepository: RecyclingBinRepository,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
 
+    val playlists = playlistRepository.observePlaylists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun play(song: Song) = playerController.setQueue(listOf(song.toSpec()), 0)
+
+    fun play(songs: List<Song>) {
+        if (songs.isNotEmpty()) playerController.setQueue(songs.map { it.toSpec() }, 0)
+    }
 
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
     fun recycle(song: Song) {
         viewModelScope.launch { recyclingBinRepository.recycle(listOf(song.id)) }
+    }
+
+    fun recycle(songIds: Set<Long>) {
+        if (songIds.isNotEmpty()) {
+            viewModelScope.launch { recyclingBinRepository.recycle(songIds.toList()) }
+        }
+    }
+
+    fun addToPlaylist(songId: Long, playlistId: Long) {
+        viewModelScope.launch { playlistRepository.addToPlaylist(playlistId, listOf(songId)) }
     }
 
     fun goToArtist(song: Song, onFound: (Long) -> Unit) {
@@ -94,7 +124,12 @@ class SongActionsViewModel @Inject constructor(
     )
 }
 
-private data class SongAction(val label: String, val icon: ImageVector, val run: () -> Unit)
+private data class SongAction(
+    val label: String,
+    val icon: ImageVector,
+    val dismiss: Boolean = true,
+    val run: () -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,6 +139,7 @@ fun SongActionsSheet(
     onOpenArtist: (Long) -> Unit,
     onOpenAlbum: (Long) -> Unit,
     onOpenProperties: (Long) -> Unit,
+    onSelect: (() -> Unit)? = null,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
     val haptic = LocalHapticController.current
@@ -111,7 +147,9 @@ fun SongActionsSheet(
         haptic.accordionUnfold()
     }
     val context = LocalContext.current
-    val actions = listOf(
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    var showPlaylistPicker by remember { mutableStateOf(false) }
+    val actions = listOfNotNull(
         SongAction("Play", Icons.Filled.PlayArrow) { 
             haptic.microDialPrecision()
             viewModel.play(song) 
@@ -119,6 +157,10 @@ fun SongActionsSheet(
         SongAction("Play next", Icons.Filled.QueueMusic) { 
             haptic.screenTransition()
             viewModel.playNext(song) 
+        },
+        SongAction("Add to playlist", Icons.Filled.PlaylistAdd, dismiss = false) {
+            haptic.screenTransition()
+            showPlaylistPicker = true
         },
         SongAction("Go to artist", Icons.Filled.Person) { 
             haptic.screenTransition()
@@ -132,6 +174,12 @@ fun SongActionsSheet(
             haptic.screenTransition()
             onOpenProperties(song.id) 
         },
+        onSelect?.let { select ->
+            SongAction("Select", Icons.Filled.CheckCircle) {
+                haptic.screenTransition()
+                select()
+            }
+        },
         SongAction("Delete", Icons.Filled.DeleteOutline) { 
             haptic.screenTransition()
             viewModel.recycle(song) 
@@ -141,7 +189,24 @@ fun SongActionsSheet(
             shareSong(context, song) 
         },
     )
-    ModalBottomSheet(
+    if (showPlaylistPicker) {
+        PlaylistPickerSheet(
+            items = playlists.map { playlist ->
+                PlaylistPickerItem(
+                    id = playlist.id.toString(),
+                    title = playlist.name,
+                    supportingText = "${playlist.trackCount} songs",
+                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                )
+            },
+            onSelect = { item ->
+                viewModel.addToPlaylist(song.id, item.id.toLong())
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+    } else {
+        ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -187,7 +252,7 @@ fun SongActionsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            onDismiss()
+                            if (action.dismiss) onDismiss()
                             action.run()
                         }
                         .padding(horizontal = 24.dp, vertical = 14.dp),
@@ -199,6 +264,7 @@ fun SongActionsSheet(
                 }
             }
         }
+    }
     }
 }
 

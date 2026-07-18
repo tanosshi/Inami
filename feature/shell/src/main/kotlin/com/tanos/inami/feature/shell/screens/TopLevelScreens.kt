@@ -95,6 +95,7 @@ import com.tanos.inami.feature.library.browse.FavouritesScreen as LibraryFavouri
 import com.tanos.inami.feature.library.browse.FoldersScreen as LibraryFoldersScreen
 import com.tanos.inami.feature.library.browse.GenreDetailScreen as LibraryGenreDetailScreen
 import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
+import com.tanos.inami.feature.library.browse.TrackSelectionController
 import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
 import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
@@ -170,6 +171,7 @@ fun TracksScreen(
     onOpenArtist: (Long) -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
+    selectionController: TrackSelectionController? = null,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryTracksScreen(
@@ -182,6 +184,7 @@ fun TracksScreen(
         onOpenArtist = onOpenArtist,
         onOpenAlbum = onOpenAlbum,
         onOpenProperties = onOpenProperties,
+        selectionController = selectionController,
     )
 }
 
@@ -252,6 +255,7 @@ fun TabPageContent(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSettings: () -> Unit = {},
     miniPlayerActive: Boolean = false,
+    trackSelectionController: TrackSelectionController? = null,
 ) {
     when (route) {
         Home -> HomeScreen(
@@ -271,6 +275,7 @@ fun TabPageContent(
             onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
             onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
             onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+            selectionController = trackSelectionController,
         )
         Albums -> AlbumsScreen(onOpen = backStack::add, contentPadding = contentPadding)
         Artists -> ArtistsScreen(onOpen = backStack::add, contentPadding = contentPadding)
