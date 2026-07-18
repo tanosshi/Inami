@@ -19,6 +19,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
@@ -54,6 +55,7 @@ class PlayerControllerImpl @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
     private val favoritesRepository: FavoritesRepository,
+    private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
 ) : PlayerController {
 
@@ -63,6 +65,8 @@ class PlayerControllerImpl @Inject constructor(
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
+    private var activeSongObserverJob: Job? = null
+    private var observedSongId: Long? = null
     private var streamPreloadJob: Job? = null
     private var streamPreloadAnchorMediaId: String? = null
     private var crossfadeTargetMediaId: String? = null
@@ -107,6 +111,7 @@ class PlayerControllerImpl @Inject constructor(
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             _state.value = _state.value.copy(playbackError = null)
+            observeActiveSong(mediaItem)
             if (mediaItem != null && MediaItemMapper.isPendingStream(mediaItem)) {
                 // Skipped onto a not-yet-resolved online track: never let the player
                 // parse the placeholder watch-page URI — stop, resolve, then swap it in.
@@ -169,6 +174,7 @@ class PlayerControllerImpl @Inject constructor(
             c.addListener(listener)
             crossfadeTargetMediaId = c.sessionExtras.getString(CROSSFADE_TARGET_MEDIA_ID)
             pushState(c)
+            observeActiveSong(c.currentMediaItem)
             pendingControllerActions.toList().also { pendingControllerActions.clear() }
                 .forEach { action -> action(c) }
         }
@@ -431,6 +437,8 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun release() {
         tickerJob?.cancel()
+        activeSongObserverJob?.cancel()
+        observedSongId = null
         connectJob?.cancel()
         scope.launch {
             controller?.let {
@@ -438,6 +446,30 @@ class PlayerControllerImpl @Inject constructor(
                 it.release()
             }
             controller = null
+        }
+    }
+
+    private fun observeActiveSong(mediaItem: MediaItem?) {
+        val songId = mediaItem?.mediaId?.toLongOrNull()
+        if (songId == observedSongId) return
+
+        observedSongId = songId
+        activeSongObserverJob?.cancel()
+        activeSongObserverJob = songId?.let { id ->
+            musicRepository.observeSong(id)
+                .onEach { song -> song?.let(::refreshQueuedSongMetadata) }
+                .launchIn(scope)
+        }
+    }
+
+    private fun refreshQueuedSongMetadata(song: Song) {
+        val liveController = controller ?: return
+        val mediaId = song.id.toString()
+        for (index in 0 until liveController.mediaItemCount) {
+            val item = liveController.getMediaItemAt(index)
+            if (item.mediaId == mediaId && !MediaItemMapper.hasSongMetadata(item, song)) {
+                liveController.replaceMediaItem(index, MediaItemMapper.withSongMetadata(item, song))
+            }
         }
     }
 

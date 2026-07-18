@@ -65,8 +65,40 @@ object MediaItemMapper {
     fun streamBackendOf(item: MediaItem): String? =
         item.requestMetadata.extras?.getString(EXTRA_STREAM_BACKEND)
 
-    fun fromSong(song: Song): MediaItem {
-        val metadata = MediaMetadata.Builder()
+    fun fromSong(song: Song): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(song.id.toString())
+            .setUri(song.sourceUri)
+            .setRequestMetadata(
+                MediaItem.RequestMetadata.Builder()
+                    .setExtras(
+                        android.os.Bundle().apply {
+                            song.streamSourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
+                            song.streamSourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it.name) }
+                        },
+                    )
+                    .build(),
+            )
+            .setMediaMetadata(metadataFromSong(song))
+            .build()
+
+    fun withSongMetadata(item: MediaItem, song: Song): MediaItem =
+        item.buildUpon()
+            .setMediaMetadata(metadataFromSong(song))
+            .build()
+
+    fun hasSongMetadata(item: MediaItem, song: Song): Boolean {
+        val metadata = item.mediaMetadata
+        return metadata.title?.toString() == song.title &&
+            metadata.artist?.toString() == song.artist &&
+            metadata.albumTitle?.toString() == song.album &&
+            metadata.trackNumber == song.trackNumber.takeIf { it > 0 } &&
+            metadata.recordingYear == song.year.takeIf { it > 0 } &&
+            metadata.artworkUri?.toString() == song.artworkUri
+    }
+
+    private fun metadataFromSong(song: Song): MediaMetadata =
+        MediaMetadata.Builder()
             .setTitle(song.title)
             .setArtist(song.artist)
             .setAlbumTitle(song.album)
@@ -83,22 +115,6 @@ object MediaItemMapper {
                 },
             )
             .build()
-        return MediaItem.Builder()
-            .setMediaId(song.id.toString())
-            .setUri(song.sourceUri)
-            .setRequestMetadata(
-                MediaItem.RequestMetadata.Builder()
-                    .setExtras(
-                        android.os.Bundle().apply {
-                            song.streamSourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
-                            song.streamSourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it.name) }
-                        },
-                    )
-                    .build(),
-            )
-            .setMediaMetadata(metadata)
-            .build()
-    }
 
     fun sourceOf(item: MediaItem): SongSource =
         item.mediaMetadata.extras?.getString(EXTRA_SOURCE)
