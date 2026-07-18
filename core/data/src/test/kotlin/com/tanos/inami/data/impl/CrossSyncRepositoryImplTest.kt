@@ -301,7 +301,6 @@ private class FakePlaylistRepository(
         replaceExisting: Boolean,
         firstSync: Boolean,
         syncedAtSec: Long,
-        softDeleteRemovals: Boolean,
     ): PlaylistImportLog {
         syncedPlaylistIds += playlistId
         contents += m3uContent

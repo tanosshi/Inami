@@ -434,7 +434,6 @@ class PlaylistResolveController @Inject constructor(
                 replaceExisting = false,
                 firstSync = false,
                 syncedAtSec = Instant.now().epochSecond,
-                softDeleteRemovals = false,
             )
         }.onFailure { Log.w(TAG, "playlist merge failed for ${item.displayTitle}", it) }
         val localSongId = syncResult.getOrNull()?.added?.singleOrNull()?.matchedSongId ?: return

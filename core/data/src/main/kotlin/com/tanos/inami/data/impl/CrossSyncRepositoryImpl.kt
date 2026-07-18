@@ -90,7 +90,6 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                         replaceExisting = true,
                         firstSync = firstSync,
                         syncedAtSec = syncedAtSec,
-                        softDeleteRemovals = true,
                     )
                     playlistRepository.markYouTubeMusicPlaylistSynced(link.localPlaylistId, syncedAtSec)
                     playlistsSynced++
