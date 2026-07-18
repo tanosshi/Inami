@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,7 +19,7 @@ sealed interface TranslationBatchStatus {
     data object Stopped : TranslationBatchStatus
 }
 
-enum class TranslationItemState { PENDING, TRANSLATING, TRANSLATED, SKIPPED, FAILED }
+enum class TranslationItemState { PENDING, TRANSLATING, TRANSLATED, SKIPPED, FAILED, STOPPED }
 
 data class TranslationBatchItem(
     val songId: Long,
@@ -42,25 +43,44 @@ class TranslationBatchController @Inject constructor() {
     private val _logs = MutableStateFlow<List<TranslationLogEntry>>(emptyList())
     val logs: StateFlow<List<TranslationLogEntry>> = _logs.asStateFlow()
 
+    private val runSequence = AtomicLong()
+
     @Volatile
     var stopRequested: Boolean = false
         private set
 
     fun start(context: Context) {
+        val runId = runSequence.incrementAndGet()
         stopRequested = false
         _status.value = TranslationBatchStatus.Running(currentTitle = "", done = 0, total = 0)
         _items.value = emptyList()
         _logs.value = emptyList()
-        TranslationBatchWorker.enqueue(context)
+        TranslationBatchWorker.enqueue(context, runId)
     }
 
     fun stop(context: Context) {
+        if (_status.value !is TranslationBatchStatus.Running) return
         stopRequested = true
         WorkManager.getInstance(context).cancelUniqueWork(TranslationBatchWorker.WORK_NAME)
-        _status.update { current ->
-            if (current is TranslationBatchStatus.Running) TranslationBatchStatus.Stopped else current
-        }
+        markStopped()
     }
+
+    fun resume(context: Context) {
+        if (_status.value !is TranslationBatchStatus.Stopped) return
+        val runId = runSequence.incrementAndGet()
+        stopRequested = false
+        _items.update { items ->
+            items.map { item ->
+                if (item.state == TranslationItemState.STOPPED) item.copy(state = TranslationItemState.PENDING) else item
+            }
+        }
+        val pending = _items.value.count { it.state == TranslationItemState.PENDING }
+        _status.value = TranslationBatchStatus.Running(currentTitle = "", done = 0, total = pending)
+        log("Resuming translation batch.")
+        TranslationBatchWorker.enqueue(context, runId)
+    }
+
+    internal fun isCurrentRun(runId: Long): Boolean = runSequence.get() == runId
 
     fun begin(items: List<TranslationBatchItem>) {
         _items.value = items
@@ -82,6 +102,15 @@ class TranslationBatchController @Inject constructor() {
     }
 
     fun markStopped() {
+        _items.update { items ->
+            items.map { item ->
+                if (item.state == TranslationItemState.PENDING || item.state == TranslationItemState.TRANSLATING) {
+                    item.copy(state = TranslationItemState.STOPPED)
+                } else {
+                    item
+                }
+            }
+        }
         _status.value = TranslationBatchStatus.Stopped
     }
 

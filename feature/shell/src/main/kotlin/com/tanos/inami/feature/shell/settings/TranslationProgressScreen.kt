@@ -64,9 +64,12 @@ fun TranslationProgressScreen(
                 Text(
                     text = when (val current = status) {
                         TranslationBatchStatus.Idle -> "No translation run yet."
-                        is TranslationBatchStatus.Running ->
-                            "Translating ${current.done + 1} of ${current.total}" +
+                        is TranslationBatchStatus.Running -> if (current.total == 0) {
+                            "Preparing translations…"
+                        } else {
+                            "${current.done.coerceAtMost(current.total)} of ${current.total} translated" +
                                 current.currentTitle.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+                        }
                         is TranslationBatchStatus.Completed ->
                             "Finished — ${current.translated} translated, " +
                                 "${current.skipped} skipped, ${current.failed} failed"
@@ -75,8 +78,12 @@ fun TranslationProgressScreen(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (status is TranslationBatchStatus.Running) {
-                    TextButton(onClick = viewModel::stop) { Text("Stop") }
+                when (status) {
+                    is TranslationBatchStatus.Running ->
+                        TextButton(onClick = viewModel::stop) { Text("Stop") }
+                    TranslationBatchStatus.Stopped ->
+                        TextButton(onClick = viewModel::resume) { Text("Resume") }
+                    else -> Unit
                 }
             }
             (status as? TranslationBatchStatus.Running)?.let { running ->
@@ -148,6 +155,7 @@ private fun TranslationItemRow(item: TranslationBatchItem) {
                 TranslationItemState.TRANSLATED -> item.detail?.let { "Translated via $it" } ?: "Translated"
                 TranslationItemState.SKIPPED -> item.detail ?: "Skipped"
                 TranslationItemState.FAILED -> item.detail ?: "Failed"
+                TranslationItemState.STOPPED -> "Stopped"
             }
             Text(
                 text = if (item.artist.isBlank()) text else "${item.artist} — $text",
@@ -170,7 +178,7 @@ private fun TranslationItemRow(item: TranslationBatchItem) {
                     Icon(Icons.Filled.SkipNext, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 TranslationItemState.FAILED ->
                     Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                TranslationItemState.PENDING -> Unit
+                TranslationItemState.PENDING, TranslationItemState.STOPPED -> Unit
             }
         },
     )

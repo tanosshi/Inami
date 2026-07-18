@@ -14,16 +14,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class LyricsTranslatorTest {
 
     /** Routes requests by URL substring; unmatched URLs get a 404. Each route pops a queue. */
     private class FakeServer {
-        val requestedUrls = mutableListOf<String>()
-        private val routes = mutableMapOf<String, MutableList<String>>()
+        val requestedUrls = Collections.synchronizedList(mutableListOf<String>())
+        private val routes = ConcurrentHashMap<String, ConcurrentLinkedQueue<String>>()
 
         fun enqueue(urlPart: String, body: String) {
-            routes.getOrPut(urlPart) { mutableListOf() }.add(body)
+            routes.computeIfAbsent(urlPart) { ConcurrentLinkedQueue() }.add(body)
         }
 
         fun client(): OkHttpClient = OkHttpClient.Builder()
@@ -31,7 +34,7 @@ class LyricsTranslatorTest {
                 val url = chain.request().url.toString()
                 requestedUrls += url
                 val queue = routes.entries.firstOrNull { url.contains(it.key) }?.value
-                val body = if (queue.isNullOrEmpty()) null else queue.removeAt(0)
+                val body = queue?.poll()
                 Response.Builder()
                     .request(chain.request())
                     .protocol(Protocol.HTTP_1_1)
@@ -93,9 +96,32 @@ class LyricsTranslatorTest {
             listOf(TranslationProvider.GOOGLE_GTX, TranslationProvider.GOOGLE_CLIENTS5),
             null,
         )
-        assertEquals(TranslationProvider.GOOGLE_CLIENTS5, result?.provider)
+        assertEquals(server.requestedUrls.toString(), TranslationProvider.GOOGLE_CLIENTS5, result?.provider)
         assertEquals(listOf("Hello", "World"), result?.lines)
         assertTrue(server.requestedUrls.any { it.contains("translate.googleapis.com") })
+    }
+
+    @Test
+    fun `all providers run concurrently while configured preference wins`() = runTest {
+        val server = FakeServer()
+        server.enqueue(
+            "translate.googleapis.com",
+            """[[["Preferred\n","こんにちは\n",null,null,1],["Result","世界",null,null,1]],null,"ja"]""",
+        )
+        server.enqueue("clients5.google.com", """["Secondary\nResult"]""")
+
+        val result = translator(server).translate(
+            lines,
+            "en",
+            "ja",
+            listOf(TranslationProvider.GOOGLE_GTX, TranslationProvider.GOOGLE_CLIENTS5),
+            null,
+        )
+
+        assertEquals(TranslationProvider.GOOGLE_GTX, result?.provider)
+        assertEquals(listOf("Preferred", "Result"), result?.lines)
+        assertTrue(server.requestedUrls.any { it.contains("translate.googleapis.com") })
+        assertTrue(server.requestedUrls.any { it.contains("clients5.google.com") })
     }
 
     @Test
@@ -210,7 +236,7 @@ class LyricsTranslatorTest {
             listOf(TranslationProvider.MUSIXMATCH, TranslationProvider.MOZHI),
             LyricsTranslator.TrackContext(artist = "Artist", title = "Song"),
         )
-        assertEquals(TranslationProvider.MOZHI, result?.provider)
+        assertEquals(server.requestedUrls.toString(), TranslationProvider.MOZHI, result?.provider)
     }
 
     @Test

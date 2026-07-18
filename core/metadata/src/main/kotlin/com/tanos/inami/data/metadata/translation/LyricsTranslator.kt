@@ -5,11 +5,16 @@ import com.tanos.inami.data.metadata.fetchers.MusixmatchSession
 import com.tanos.inami.data.metadata.fetchers.randomBrowserUserAgent
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.model.TranslationProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
 
 /**
- * Translates lyric lines using the user's ordered keyless providers. Providers are attempted
- * SEQUENTIALLY in priority order — the most-preferred provider that succeeds wins. Every
- * provider must return exactly one translated line per input line.
+ * Translates lyric lines with every enabled provider concurrently. Results retain configured
+ * priority order, so the most-preferred successful provider wins regardless of completion time.
+ * Every provider must return exactly one translated line per input line.
  */
 class LyricsTranslator internal constructor(
     private val http: MetadataHttp,
@@ -28,19 +33,26 @@ class LyricsTranslator internal constructor(
     ): Result? {
         if (lines.isEmpty() || targetLang.isBlank()) return null
         val ua = randomBrowserUserAgent()
-        for (provider in providers) {
-            val translated = runCatching {
-                when (provider) {
-                    TranslationProvider.GOOGLE_GTX -> translateGtx(lines, targetLang, ua)
-                    TranslationProvider.GOOGLE_CLIENTS5 -> translateClients5(lines, targetLang, ua)
-                    TranslationProvider.MOZHI -> translateMozhi(lines, targetLang, ua)
-                    TranslationProvider.MYMEMORY -> translateMyMemory(lines, targetLang, sourceLangHint, ua)
-                    TranslationProvider.MUSIXMATCH -> translateMusixmatch(lines, targetLang, track, ua)
+        return supervisorScope {
+            providers.map { provider ->
+                async(Dispatchers.IO) {
+                    val translated = try {
+                        when (provider) {
+                            TranslationProvider.GOOGLE_GTX -> translateGtx(lines, targetLang, ua)
+                            TranslationProvider.GOOGLE_CLIENTS5 -> translateClients5(lines, targetLang, ua)
+                            TranslationProvider.MOZHI -> translateMozhi(lines, targetLang, ua)
+                            TranslationProvider.MYMEMORY -> translateMyMemory(lines, targetLang, sourceLangHint, ua)
+                            TranslationProvider.MUSIXMATCH -> translateMusixmatch(lines, targetLang, track, ua)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    translated?.let { Result(it, provider) }
                 }
-            }.getOrNull()
-            if (translated != null) return Result(translated, provider)
+            }.awaitAll().filterNotNull().firstOrNull()
         }
-        return null
     }
 
     private fun translateGtx(lines: List<String>, target: String, ua: String): List<String>? {
