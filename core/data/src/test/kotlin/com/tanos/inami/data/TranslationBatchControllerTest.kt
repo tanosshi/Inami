@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -32,6 +33,16 @@ class TranslationBatchControllerTest {
     fun `all cached yields empty pending`() {
         val candidates = listOf(row(1, "en", true), row(2, "en", true))
         assertTrue(pendingTranslationCandidates(candidates, "en").isEmpty())
+    }
+
+    @Test
+    fun `persisted worker reclaims its run after process recreation`() {
+        val controller = TranslationBatchController()
+
+        assertTrue(controller.claimRun("persisted-run"))
+        assertTrue(controller.isCurrentRun("persisted-run"))
+        assertTrue(controller.claimRun("persisted-run"))
+        assertFalse(controller.claimRun("newer-run"))
     }
 
     @Test

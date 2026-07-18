@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicLong
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,14 +44,15 @@ class TranslationBatchController @Inject constructor() {
     private val _logs = MutableStateFlow<List<TranslationLogEntry>>(emptyList())
     val logs: StateFlow<List<TranslationLogEntry>> = _logs.asStateFlow()
 
-    private val runSequence = AtomicLong()
+    private val currentRunId = AtomicReference<String?>(null)
 
     @Volatile
     var stopRequested: Boolean = false
         private set
 
     fun start(context: Context) {
-        val runId = runSequence.incrementAndGet()
+        val runId = UUID.randomUUID().toString()
+        currentRunId.set(runId)
         stopRequested = false
         _status.value = TranslationBatchStatus.Running(currentTitle = "", done = 0, total = 0)
         _items.value = emptyList()
@@ -67,7 +69,8 @@ class TranslationBatchController @Inject constructor() {
 
     fun resume(context: Context) {
         if (_status.value !is TranslationBatchStatus.Stopped) return
-        val runId = runSequence.incrementAndGet()
+        val runId = UUID.randomUUID().toString()
+        currentRunId.set(runId)
         stopRequested = false
         _items.update { items ->
             items.map { item ->
@@ -80,7 +83,15 @@ class TranslationBatchController @Inject constructor() {
         TranslationBatchWorker.enqueue(context, runId)
     }
 
-    internal fun isCurrentRun(runId: Long): Boolean = runSequence.get() == runId
+    /** Lets persisted WorkManager work reclaim its run after the app process is recreated. */
+    internal fun claimRun(runId: String): Boolean {
+        val current = currentRunId.get()
+        if (current == runId) return true
+        return current == null &&
+            (currentRunId.compareAndSet(null, runId) || currentRunId.get() == runId)
+    }
+
+    internal fun isCurrentRun(runId: String): Boolean = currentRunId.get() == runId
 
     fun begin(items: List<TranslationBatchItem>) {
         _items.value = items
