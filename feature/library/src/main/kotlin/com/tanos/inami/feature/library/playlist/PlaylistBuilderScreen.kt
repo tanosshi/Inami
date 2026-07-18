@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedContent
@@ -36,8 +37,12 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -138,6 +143,11 @@ fun PlaylistBuilderScreen(
         PlaylistDetailState(playlistId = playlistId)
     }
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val playlistsState by viewModel.playlists.collectAsStateWithLifecycle()
+    val availablePlaylists = when (val state = playlistsState) {
+        is UiState.Content -> state.data.filterNot { it.id == playlistId }
+        else -> emptyList()
+    }
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val resolveLogs by viewModel.resolveLogs.collectAsStateWithLifecycle()
@@ -148,6 +158,15 @@ fun PlaylistBuilderScreen(
         contentPadding = contentPadding,
         showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,
+        availablePlaylists = availablePlaylists,
+        onAddSongToPlaylist = { targetPlaylistId, song ->
+            viewModel.addToPlaylist(targetPlaylistId, listOf(song.id))
+        },
+        onAddOnlineTrackToPlaylist = viewModel::addOnlineTrackToPlaylist,
+        onPlaySelection = viewModel::playSelection,
+        onRemoveSelection = { localSongIds, onlineTrackIds ->
+            viewModel.removeSelection(playlistId, localSongIds, onlineTrackIds)
+        },
         onNavigateUp = onNavigateUp,
         // Songs opened from a playlist queue ONLY that playlist's tracks.
         onSongClick = { songId ->
@@ -216,6 +235,11 @@ fun OnlinePlaylistScreen(
         viewModel.openYouTubeMusicPlaylistById(playlistId, title, thumbnailUrl, null)
     }
     val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val playlistsState by viewModel.playlists.collectAsStateWithLifecycle()
+    val availablePlaylists = when (val state = playlistsState) {
+        is UiState.Content -> state.data
+        else -> emptyList()
+    }
     val collectedYtm by viewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
     val ytm = currentOnlinePlaylistState(playlistId, collectedYtm)
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -244,6 +268,15 @@ fun OnlinePlaylistScreen(
         detail = detail,
         showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,
+        availablePlaylists = availablePlaylists,
+        onAddSongToPlaylist = { targetPlaylistId, song ->
+            viewModel.addToPlaylist(targetPlaylistId, listOf(song.id))
+        },
+        onAddOnlineTrackToPlaylist = viewModel::addOnlineTrackToPlaylist,
+        onPlaySelection = viewModel::playSelection,
+        onRemoveSelection = { _, onlineTrackIds ->
+            viewModel.removeOnlinePlaylistSelection(playlistId, onlineTrackIds)
+        },
         onNavigateUp = onNavigateUp,
         onSongClick = {},
         onMoveTrack = { _, _ -> },
@@ -309,6 +342,11 @@ private fun PlaylistBuilderContent(
     onRenamePlaylist: (String) -> Unit,
     onSetCover: (String?) -> Unit,
     libraryTracks: UiState<List<Song>>,
+    availablePlaylists: List<Playlist>,
+    onAddSongToPlaylist: (Long, Song) -> Unit,
+    onAddOnlineTrackToPlaylist: (Long, RemoteTrack) -> Unit,
+    onPlaySelection: (List<Song>, List<RemoteTrack>) -> Unit,
+    onRemoveSelection: (Set<Long>, Set<String>) -> Unit,
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
     onMoveTrack: (Int, Int) -> Unit,
@@ -340,11 +378,36 @@ private fun PlaylistBuilderContent(
     var showResolveLogs by remember { mutableStateOf(false) }
     var songOptions by remember { mutableStateOf<Song?>(null) }
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
+    var playlistPickerSong by remember { mutableStateOf<Song?>(null) }
+    var playlistPickerOnlineTrack by remember { mutableStateOf<RemoteTrack?>(null) }
+    var showSelectionPlaylistPicker by remember { mutableStateOf(false) }
+    var showRemoveSelectionConfirmation by remember { mutableStateOf(false) }
+    var selectedSongIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedOnlineTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var downloadTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     var showRename by remember { mutableStateOf(false) }
     var showCoverPicker by remember { mutableStateOf(false) }
     var showShareOptions by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val selectedSongs = detail.tracks.filter { it.id in selectedSongIds }
+    val selectedOnlineTracks = detail.onlineTracks.filter { it.sourceId in selectedOnlineTrackIds }
+    val selectionCount = selectedSongIds.size + selectedOnlineTrackIds.size
+    val selectionActive = selectionCount > 0
+    val allSelectableCount = detail.tracks.size + detail.onlineTracks.size
+    val allSelected = allSelectableCount > 0 && selectionCount == allSelectableCount
+
+    fun clearSelection() {
+        selectedSongIds = emptySet()
+        selectedOnlineTrackIds = emptySet()
+    }
+
+    LaunchedEffect(detail.tracks, detail.onlineTracks) {
+        selectedSongIds = selectedSongIds.intersect(detail.tracks.mapTo(hashSetOf(), Song::id))
+        selectedOnlineTrackIds = selectedOnlineTrackIds.intersect(
+            detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId),
+        )
+    }
+    BackHandler(enabled = selectionActive) { clearSelection() }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -373,16 +436,66 @@ private fun PlaylistBuilderContent(
     Scaffold(
         modifier = modifier,
         topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onNavigateUp) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            AnimatedContent(
+                targetState = selectionActive,
+                transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) },
+                label = "playlistSelectionHeader",
+            ) { selecting ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (selecting) {
+                        Text(
+                            text = "$selectionCount selected",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f).padding(start = 12.dp),
+                        )
+                        IconButton(
+                            onClick = {
+                                selectedSongIds = detail.tracks.mapTo(hashSetOf(), Song::id)
+                                selectedOnlineTrackIds = detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId)
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = "Select all songs",
+                            )
+                        }
+                        IconButton(onClick = ::clearSelection) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                        }
+                    } else {
+                        IconButton(onClick = onNavigateUp) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
                 }
+            }
+        },
+        bottomBar = {
+            if (selectionActive) {
+                SelectionActionBar(
+                    actions = listOf(
+                        SelectionAction("Play", Icons.Filled.PlayArrow) {
+                            onPlaySelection(selectedSongs, selectedOnlineTracks)
+                            clearSelection()
+                        },
+                        SelectionAction("Add to playlist", Icons.Filled.PlaylistAdd) {
+                            showSelectionPlaylistPicker = true
+                        },
+                        SelectionAction("Share", Icons.Filled.Share) {
+                            sharePlaylistSelection(context, selectedSongs, selectedOnlineTracks)
+                            clearSelection()
+                        },
+                        SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
+                            showRemoveSelectionConfirmation = true
+                        },
+                    ),
+                )
             }
         },
     ) { innerPadding ->
@@ -440,6 +553,23 @@ private fun PlaylistBuilderContent(
                 onlinePlaylistCanDelete = onlinePlaylistCanDelete,
                 playingSongId = playingSongId,
                 isOnlineOnly = isOnlineOnly,
+                selectionActive = selectionActive,
+                selectedSongIds = selectedSongIds,
+                selectedOnlineTrackIds = selectedOnlineTrackIds,
+                onToggleSongSelection = { songId ->
+                    selectedSongIds = if (songId in selectedSongIds) {
+                        selectedSongIds - songId
+                    } else {
+                        selectedSongIds + songId
+                    }
+                },
+                onToggleOnlineTrackSelection = { sourceId ->
+                    selectedOnlineTrackIds = if (sourceId in selectedOnlineTrackIds) {
+                        selectedOnlineTrackIds - sourceId
+                    } else {
+                        selectedOnlineTrackIds + sourceId
+                    }
+                },
                 modifier = content,
             )
         }
@@ -454,10 +584,12 @@ private fun PlaylistBuilderContent(
             options = listOf(
                 SheetOption("Play", Icons.Filled.PlayArrow) { onSongClick(song.id) },
                 SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
+                SheetOption("Add to playlist", Icons.Filled.PlaylistAdd) { playlistPickerSong = song },
                 SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) },
                 SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
                 SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
                 SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) },
+                SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id },
                 SheetOption("Delete", Icons.Filled.DeleteOutline) { songActions.onRecycleSong(song.id) },
                 SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) },
             ),
@@ -475,13 +607,75 @@ private fun PlaylistBuilderContent(
                 add(SheetOption("Play", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
                 add(SheetOption("Download", Icons.Filled.Download) { downloadTrack = track })
                 add(SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
+                add(SheetOption("Add to playlist", Icons.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
                 }
                 add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
+                add(SheetOption("Select", Icons.Filled.CheckCircle) {
+                    selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId
+                })
                 add(SheetOption("Share", Icons.Filled.Share) { shareOnlineTrack(context, track) })
             },
             onDismiss = { onlineOptions = null },
+        )
+    }
+
+    playlistPickerSong?.let { song ->
+        PlaylistPickerSheet(
+            items = availablePlaylists.map(Playlist::toPickerItem),
+            onSelect = { item ->
+                onAddSongToPlaylist(item.id.toLong(), song)
+                playlistPickerSong = null
+            },
+            onDismiss = { playlistPickerSong = null },
+        )
+    }
+
+    playlistPickerOnlineTrack?.let { track ->
+        PlaylistPickerSheet(
+            items = availablePlaylists.map(Playlist::toPickerItem),
+            onSelect = { item ->
+                onAddOnlineTrackToPlaylist(item.id.toLong(), track)
+                playlistPickerOnlineTrack = null
+            },
+            onDismiss = { playlistPickerOnlineTrack = null },
+        )
+    }
+
+    if (showSelectionPlaylistPicker) {
+        PlaylistPickerSheet(
+            items = availablePlaylists.map(Playlist::toPickerItem),
+            onSelect = { item ->
+                val targetPlaylistId = item.id.toLong()
+                selectedSongs.forEach { song -> onAddSongToPlaylist(targetPlaylistId, song) }
+                selectedOnlineTracks.forEach { track -> onAddOnlineTrackToPlaylist(targetPlaylistId, track) }
+                showSelectionPlaylistPicker = false
+                clearSelection()
+            },
+            onDismiss = { showSelectionPlaylistPicker = false },
+        )
+    }
+
+    if (showRemoveSelectionConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showRemoveSelectionConfirmation = false },
+            title = { Text("Remove selected songs?") },
+            text = {
+                Text("This removes the selected songs from this playlist, but does not delete them from your library.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveSelection(selectedSongIds, selectedOnlineTrackIds)
+                        showRemoveSelectionConfirmation = false
+                        clearSelection()
+                    },
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveSelectionConfirmation = false }) { Text("Cancel") }
+            },
         )
     }
 
@@ -794,6 +988,11 @@ private fun PlaylistTrackList(
     onlinePlaylistLibraryUpdating: Boolean = false,
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
     hasResolveLogs: Boolean = false,
+    selectionActive: Boolean,
+    selectedSongIds: Set<Long>,
+    selectedOnlineTrackIds: Set<String>,
+    onToggleSongSelection: (Long) -> Unit,
+    onToggleOnlineTrackSelection: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
@@ -811,6 +1010,7 @@ private fun PlaylistTrackList(
                 tracks = tracks,
                 onlineTracks = onlineTracks,
                 onlineTrackCount = onlineTracks.size + pendingTracks.size,
+                selectionActive = selectionActive,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -860,9 +1060,12 @@ private fun PlaylistTrackList(
                         showCover = showCovers,
                         dragging = dragging,
                         isCurrent = row.song.id == playingSongId,
-                        onClick = { onSongClick(row.song.id) },
+                        selected = row.song.id in selectedSongIds,
+                        onClick = {
+                            if (selectionActive) onToggleSongSelection(row.song.id) else onSongClick(row.song.id)
+                        },
                         onOptions = { onSongOptions(row.song) },
-                        reorderModifier = if (pendingTracks.isEmpty()) {
+                        reorderModifier = if (!selectionActive && pendingTracks.isEmpty()) {
                             Modifier.reorderHandle(reorderState, row.localIndex)
                         } else {
                             Modifier
@@ -897,7 +1100,10 @@ private fun PlaylistTrackList(
                     track = track,
                     showCover = showCovers,
                     isCurrent = playingSongId == onlineTrackPlaybackSongId(track),
-                    onClick = { onOnlineTrackClick(track) },
+                    selected = track.sourceId in selectedOnlineTrackIds,
+                    onClick = {
+                        if (selectionActive) onToggleOnlineTrackSelection(track.sourceId) else onOnlineTrackClick(track)
+                    },
                     onOptions = { onOnlineOptions(track) },
                 )
             }
@@ -912,6 +1118,7 @@ private fun PlaylistHeader(
     tracks: List<Song>,
     onlineTracks: List<RemoteTrack>,
     onlineTrackCount: Int,
+    selectionActive: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -964,16 +1171,16 @@ private fun PlaylistHeader(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.offset(x = (-12).dp)) {
-                    IconButton(onClick = { liked = !liked }) {
+                    IconButton(onClick = { liked = !liked }, enabled = !selectionActive) {
                         Icon(
                             imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = if (liked) "Unlike playlist" else "Like playlist",
                         )
                     }
-                    IconButton(onClick = onAddMusic) {
+                    IconButton(onClick = onAddMusic, enabled = !selectionActive) {
                         Icon(Icons.Filled.Add, contentDescription = "Add music")
                     }
-                    IconButton(onClick = { showActionsSheet = true }) {
+                    IconButton(onClick = { showActionsSheet = true }, enabled = !selectionActive) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
                     }
                 }
@@ -983,7 +1190,7 @@ private fun PlaylistHeader(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onPlay,
-                enabled = totalTracks > 0,
+                enabled = totalTracks > 0 && !selectionActive,
                 modifier = Modifier.weight(1f).height(42.dp),
                 shape = RoundedCornerShape(21.dp),
             ) {
@@ -998,7 +1205,7 @@ private fun PlaylistHeader(
                         haptic.successPulse()
                         onToggleOnlinePlaylistLibrary()
                     },
-                    enabled = !onlinePlaylistLibraryUpdating,
+                    enabled = !onlinePlaylistLibraryUpdating && !selectionActive,
                     modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(21.dp),
                     colors = ButtonDefaults.outlinedButtonColors(),
@@ -1021,7 +1228,7 @@ private fun PlaylistHeader(
             } else {
                 OutlinedButton(
                     onClick = onShuffle,
-                    enabled = totalTracks > 0,
+                    enabled = totalTracks > 0 && !selectionActive,
                     modifier = Modifier.weight(1f).height(42.dp),
                     shape = RoundedCornerShape(21.dp),
                     colors = ButtonDefaults.outlinedButtonColors(),
@@ -1073,16 +1280,17 @@ private fun PlaylistTrackRow(
     showCover: Boolean,
     dragging: Boolean,
     isCurrent: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
     reorderModifier: Modifier,
     modifier: Modifier = Modifier,
 ) {
     val highlightColor by animateColorAsState(
-        targetValue = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            Color.Transparent
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else -> Color.Transparent
         },
         animationSpec = tween(220),
         label = "current playlist song highlight",
@@ -1150,6 +1358,13 @@ private fun PlaylistTrackRow(
         }
     }
 }
+
+private fun Playlist.toPickerItem() = PlaylistPickerItem(
+    id = id.toString(),
+    title = name,
+    supportingText = "$trackCount songs",
+    artworkUri = customArtworkUri ?: artworkUris.firstOrNull(),
+)
 
 private data class SheetOption(
     val label: String,
@@ -1251,6 +1466,38 @@ private fun buildM3u(tracks: List<Song>, onlineTracks: List<RemoteTrack>): Strin
         if (!track.artist.isNullOrBlank()) append(track.artist).append(" - ")
         appendLine(track.title)
         appendLine(track.sourceUrl)
+    }
+}
+
+private fun sharePlaylistSelection(
+    context: android.content.Context,
+    songs: List<Song>,
+    onlineTracks: List<RemoteTrack>,
+) {
+    if (songs.isEmpty() && onlineTracks.isEmpty()) return
+    runCatching {
+        val intent = if (onlineTracks.isEmpty()) {
+            android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "audio/*"
+                putParcelableArrayListExtra(
+                    android.content.Intent.EXTRA_STREAM,
+                    ArrayList(songs.map { android.net.Uri.parse(it.sourceUri) }),
+                )
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(
+                    android.content.Intent.EXTRA_TEXT,
+                    buildString {
+                        songs.forEach { appendLine("${it.artist} - ${it.title}") }
+                        onlineTracks.forEach { appendLine("${it.title}: ${it.sourceUrl}") }
+                    }.trim(),
+                )
+            }
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, "Share songs"))
     }
 }
 
@@ -1424,15 +1671,16 @@ private fun OnlineTrackRow(
     track: RemoteTrack,
     showCover: Boolean,
     isCurrent: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val highlightColor by animateColorAsState(
-        targetValue = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            Color.Transparent
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else -> Color.Transparent
         },
         animationSpec = tween(220),
         label = "current online song highlight",
@@ -1523,6 +1771,11 @@ private fun PlaylistBuilderContentPreview() {
                 tracks = sampleSongs,
             ),
             libraryTracks = UiState.Content(sampleSongs),
+            availablePlaylists = emptyList(),
+            onAddSongToPlaylist = { _, _ -> },
+            onAddOnlineTrackToPlaylist = { _, _ -> },
+            onPlaySelection = { _, _ -> },
+            onRemoveSelection = { _, _ -> },
             onRenamePlaylist = {},
             onSetCover = {},
             songActions = SongSheetActions(

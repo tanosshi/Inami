@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -17,13 +18,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -125,6 +129,7 @@ fun SongRow(
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     val haptic = LocalHapticController.current
     LaunchedEffect(Unit) {
@@ -151,8 +156,13 @@ fun SongRow(
             onClick()
         }
     }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        label = "songSelectionColor",
+    )
     ListItem(
         modifier = modifier.then(clickModifier),
+        colors = ListItemDefaults.colors(containerColor = containerColor),
         headlineContent = {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
