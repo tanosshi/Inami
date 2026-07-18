@@ -109,6 +109,7 @@ import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.artistSongPages
 import com.tanos.inami.feature.shell.nav.AlbumDetail
+import com.tanos.inami.feature.shell.nav.BulkPlaylistImport
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.Albums
@@ -285,6 +286,7 @@ fun TabPageContent(
             onOpenOnlinePlaylist = { pl ->
                 backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
             },
+            onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
             contentPadding = contentPadding,
         )
         Folders -> FoldersScreen(contentPadding = contentPadding)

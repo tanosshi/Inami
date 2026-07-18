@@ -115,6 +115,7 @@ fun keyId(key: NavKey): String = when (key) {
     Albums -> "albums"
     Artists -> "artists"
     Playlists -> "playlists"
+    BulkPlaylistImport -> "bulkPlaylistImport"
     Folders -> "folders"
     Genres -> "genres"
     Favourites -> "favourites"
@@ -151,6 +152,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "albums" -> Albums
     id == "artists" -> Artists
     id == "playlists" -> Playlists
+    id == "bulkPlaylistImport" -> BulkPlaylistImport
     id == "folders" -> Folders
     id == "genres" -> Genres
     id == "favourites" -> Favourites
