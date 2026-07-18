@@ -205,6 +205,7 @@ fun SettingsRoute(
     onOpenPlayerLook: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
+    onOpenHigherQualitySongs: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
@@ -487,6 +488,7 @@ fun SettingsRoute(
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
+            onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onMaxConcurrentDownloadsChange = viewModel::setMaxConcurrentDownloads,
@@ -1330,6 +1332,7 @@ fun SettingsScreen(
     onAutoEnrichChange: (Boolean) -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
+    onOpenHigherQualitySongs: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onMaxConcurrentDownloadsChange: (Int) -> Unit = {},
@@ -1946,6 +1949,23 @@ fun SettingsScreen(
                 checked = settings.autoEnrichEnabled,
                 onCheckedChange = onAutoEnrichChange,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Redownload songs in a higher quality", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenHigherQualitySongs() }) {
+                    Text("Scan")
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

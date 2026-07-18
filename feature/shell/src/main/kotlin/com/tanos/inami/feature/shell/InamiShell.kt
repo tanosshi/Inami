@@ -90,6 +90,7 @@ import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
+import com.tanos.inami.feature.shell.nav.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
@@ -582,6 +583,11 @@ fun InamiShell(
                 onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
+                onOpenHigherQualitySongs = {
+                    showSettings = false
+                    haptic.screenTransition()
+                    backStack.add(HigherQualitySongs)
+                },
                 onOpenEnrichmentProgress = {
                     showSettings = false
                     haptic.screenTransition()

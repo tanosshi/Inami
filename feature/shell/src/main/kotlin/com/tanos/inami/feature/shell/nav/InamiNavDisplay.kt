@@ -49,6 +49,7 @@ import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
+import com.tanos.inami.feature.shell.settings.HigherQualitySongsScreen
 import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
@@ -330,6 +331,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenPlayerPresets = { backStack.add(PlayerPresets) },
@@ -377,6 +379,9 @@ fun InamiNavDisplay(
                     onNavigateUp = { onNavigateBack() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
                 )
+            }
+            entry<HigherQualitySongs> {
+                HigherQualitySongsScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<ResolveProgress> {
                 ResolveProgressScreen(onNavigateUp = { onNavigateBack() })
