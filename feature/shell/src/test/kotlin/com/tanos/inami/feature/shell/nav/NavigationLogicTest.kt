@@ -15,7 +15,7 @@ class NavigationLogicTest {
         assertEquals(TOP_NAV_ROUTES, topNavRoutes(emptyList()))
 
         val keys = listOf(
-            Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites,
+            Home, Tracks, Albums, Artists, Playlists, BulkPlaylistImport, Folders, Genres, Favourites,
             Profile, Settings, Search, Help, AlbumDetail("album:id"), ArtistDetail("artist:id"),
             PlaylistDetail(42), TagEditor(7), SmartPlaylistEditor(null), SmartPlaylistEditor(9),
             MostPlayed, FolderPicker, MetadataInspector, MetadataEnricherSettings,
@@ -58,6 +58,17 @@ class NavigationLogicTest {
         assertEquals(1, stack.currentTabDepth)
         stack.removeLast()
         assertEquals(Tracks, stack.topLevelRoute)
+    }
+
+    @Test
+    fun `bulk playlist import stays on the playlist stack after restoration`() {
+        val original = TopLevelBackStack(Playlists).apply { add(BulkPlaylistImport) }
+        val saver = TopLevelBackStack.saver(Playlists, ::resolveKey)
+        val saved = with(saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(original) }
+        val restored = saver.restore(saved!!)
+
+        assertEquals(BulkPlaylistImport, restored!!.currentTop)
+        assertEquals(listOf(Playlists, BulkPlaylistImport), restored.entries)
     }
 
     @Test
