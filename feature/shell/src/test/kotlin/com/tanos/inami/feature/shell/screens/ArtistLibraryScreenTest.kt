@@ -50,6 +50,14 @@ class ArtistLibraryScreenTest {
         assertFalse(artistHasMoreSongs(previousSize = 45, resultSize = 50, requestedLimit = 50, maxLimit = 50))
     }
 
+    @Test
+    fun `artist header offset follows both scroll directions and clamps`() {
+        assertEquals(-90f, updatedArtistHeaderOffset(0f, -90f, 180f))
+        assertEquals(-180f, updatedArtistHeaderOffset(-90f, -180f, 180f))
+        assertEquals(-90f, updatedArtistHeaderOffset(-180f, 90f, 180f))
+        assertEquals(0f, updatedArtistHeaderOffset(-90f, 180f, 180f))
+    }
+
     private fun song(
         id: Long,
         title: String,
