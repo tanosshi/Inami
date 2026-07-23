@@ -1,5 +1,6 @@
 package com.tanos.inami.common
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -14,4 +15,7 @@ sealed interface InamiResult<out T> {
 fun <T> Flow<T>.asResult(): Flow<InamiResult<T>> =
     map<T, InamiResult<T>> { InamiResult.Success(it) }
         .onStart { emit(InamiResult.Loading) }
-        .catch { emit(InamiResult.Error(it)) }
+        .catch { error ->
+            if (error is CancellationException) throw error
+            emit(InamiResult.Error(error))
+        }
