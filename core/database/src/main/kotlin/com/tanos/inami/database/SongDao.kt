@@ -4,9 +4,11 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -15,6 +17,15 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY title COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<SongEntity>>
+
+    @RawQuery(observedEntities = [SongEntity::class])
+    fun observeVisibleWindow(query: SupportSQLiteQuery): Flow<List<SongListRow>>
+
+    @Query(
+        "SELECT id FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
+            "ORDER BY title COLLATE NOCASE ASC, id ASC",
+    )
+    fun observeVisibleIds(): Flow<List<Long>>
 
     @Query("SELECT * FROM songs WHERE isDeleted = 0")
     suspend fun getAllActive(): List<SongEntity>
@@ -27,6 +38,9 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE id = :songId")
     suspend fun getById(songId: Long): SongEntity?
+
+    @Query("SELECT * FROM songs WHERE id IN (:songIds)")
+    suspend fun getByIds(songIds: List<Long>): List<SongEntity>
 
     @Query("SELECT * FROM songs WHERE mediaUri = :mediaUri")
     suspend fun getByUri(mediaUri: String): SongEntity?

@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -15,10 +16,12 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.database.SongListRow
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.data.metadata.LrcParser
 import kotlinx.coroutines.CoroutineDispatcher
@@ -59,6 +62,22 @@ internal class MusicRepositoryImpl @Inject constructor(
                 if (sortOrder == SortOrder.TITLE_ASC) songs else songs.sortedWith(comparator(sortOrder))
             }
             .flowOn(defaultDispatcher)
+
+    override fun observeSongWindow(sortOrder: SortOrder, limit: Int): Flow<List<SongListItem>> =
+        songDao.observeVisibleWindow(songWindowQuery(sortOrder, limit))
+            .map { rows -> rows.map(SongListRow::toSongListItem) }
+            .flowOn(defaultDispatcher)
+
+    override fun observeVisibleSongIds(): Flow<List<Long>> = songDao.observeVisibleIds()
+
+    override suspend fun getSongs(songIds: List<Long>): List<Song> = withContext(defaultDispatcher) {
+        if (songIds.isEmpty()) return@withContext emptyList()
+        val rowsById = songIds.distinct()
+            .chunked(SQLITE_BIND_LIMIT)
+            .flatMap { ids -> songDao.getByIds(ids) }
+            .associateBy(SongEntity::id)
+        songIds.mapNotNull { id -> rowsById[id]?.toSong() }
+    }
 
     override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
         allSongs.map { rows ->
@@ -243,6 +262,47 @@ internal class MusicRepositoryImpl @Inject constructor(
         -> compareBy { it.title.lowercase() }
     }
 }
+
+private fun songWindowQuery(sortOrder: SortOrder, limit: Int): SimpleSQLiteQuery =
+    SimpleSQLiteQuery(
+        """
+        SELECT id, title, artist, album, durationMs, artworkUri
+        FROM songs
+        WHERE isDeleted = 0 AND isUnavailable = 0
+        ORDER BY ${sortOrder.songWindowOrderBy()}
+        LIMIT ?
+        """.trimIndent(),
+        arrayOf(limit.coerceAtLeast(1)),
+    )
+
+private fun SortOrder.songWindowOrderBy(): String = when (this) {
+    SortOrder.TITLE_ASC -> "title COLLATE NOCASE ASC, id ASC"
+    SortOrder.TITLE_DESC -> "title COLLATE NOCASE DESC, id DESC"
+    SortOrder.ARTIST_ASC -> "artist COLLATE NOCASE ASC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.ARTIST_DESC -> "artist COLLATE NOCASE DESC, title COLLATE NOCASE DESC, id DESC"
+    SortOrder.ALBUM_ASC -> "album COLLATE NOCASE ASC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.ALBUM_DESC -> "album COLLATE NOCASE DESC, title COLLATE NOCASE DESC, id DESC"
+    SortOrder.DATE_ADDED_DESC -> "dateAddedSec DESC, id DESC"
+    SortOrder.DATE_ADDED_ASC -> "dateAddedSec ASC, id ASC"
+    SortOrder.YEAR_DESC -> "year DESC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.YEAR_ASC -> "year ASC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.DURATION_ASC -> "durationMs ASC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.DURATION_DESC -> "durationMs DESC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.PLAY_COUNT_DESC,
+    SortOrder.LAST_PLAYED_DESC,
+    -> "title COLLATE NOCASE ASC, id ASC"
+}
+
+private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    artworkUri = artworkUri,
+)
+
+private const val SQLITE_BIND_LIMIT = 900
 
 private fun String.searchTerms(): List<String> =
     trim().lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)

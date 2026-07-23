@@ -77,6 +77,19 @@ class SongActionsViewModel @Inject constructor(
         if (songs.isNotEmpty()) playerController.setQueue(songs.map { it.toSpec() }, 0)
     }
 
+    fun play(songIds: List<Long>, onComplete: () -> Unit = {}) {
+        if (songIds.isEmpty()) return
+        viewModelScope.launch {
+            play(musicRepository.getSongs(songIds))
+            onComplete()
+        }
+    }
+
+    fun loadSongs(songIds: List<Long>, onLoaded: (List<Song>) -> Unit) {
+        if (songIds.isEmpty()) return
+        viewModelScope.launch { onLoaded(musicRepository.getSongs(songIds)) }
+    }
+
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
     fun recycle(song: Song) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.MoreVert
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +50,9 @@ import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.SelectionAction
 import com.tanos.inami.feature.library.playlist.SelectionActionBar
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 fun TracksScreen(
@@ -66,30 +71,37 @@ fun TracksScreen(
 ) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
-    val state by viewModel.tracks.collectAsStateWithLifecycle()
+    val state by viewModel.trackWindow.collectAsStateWithLifecycle()
+    val hasMore by viewModel.trackWindowHasMore.collectAsStateWithLifecycle()
+    val visibleTrackIds by viewModel.visibleTrackIds.collectAsStateWithLifecycle()
     val playlists by actionsViewModel.playlists.collectAsStateWithLifecycle()
     val internalSelection = rememberTrackSelectionController()
     val selection = selectionController ?: internalSelection
-    val songs = (state as? UiState.Content)?.data.orEmpty()
-    val selectedSongs = songs.filter { it.id in selection.selectedIds }
+    var sheetSongId by remember { mutableStateOf<Long?>(null) }
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
 
-    LaunchedEffect(songs) { selection.syncAvailable(songs.map(Song::id)) }
+    LaunchedEffect(visibleTrackIds) { selection.syncAvailable(visibleTrackIds) }
+    LaunchedEffect(sheetSongId) {
+        val songId = sheetSongId
+        sheetSong = if (songId == null) null else viewModel.getSong(songId)
+    }
     BackHandler(enabled = selection.isActive) { selection.clear() }
 
     TracksContent(
         state = state,
+        hasMore = hasMore,
         selectedIds = selection.selectedIds,
         onSongClick = { songId ->
             haptic.microDialPrecision()
             if (selection.isActive) selection.toggle(songId) else onSongClick(songId)
         },
-        onSongOptions = {
+        onSongOptions = { songId ->
             haptic.accordionUnfold()
-            sheetSong = it
+            sheetSongId = songId
         },
+        onLoadNext = viewModel::loadNextTrackWindow,
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
@@ -100,15 +112,16 @@ fun TracksScreen(
             SelectionActionBar(
                 actions = listOf(
                     SelectionAction("Play", Icons.Filled.PlayArrow) {
-                        actionsViewModel.play(selectedSongs)
-                        selection.clear()
+                        actionsViewModel.play(selection.selectedIds.toList()) { selection.clear() }
                     },
                     SelectionAction("Add playlist", Icons.Filled.PlaylistAdd) {
                         showPlaylistPicker = true
                     },
                     SelectionAction("Share", Icons.Filled.Share) {
-                        shareSongs(context, selectedSongs)
-                        selection.clear()
+                        actionsViewModel.loadSongs(selection.selectedIds.toList()) { selectedSongs ->
+                            shareSongs(context, selectedSongs)
+                            selection.clear()
+                        }
                     },
                     SelectionAction("Delete", Icons.Filled.DeleteOutline) {
                         showDeleteConfirmation = true
@@ -124,7 +137,7 @@ fun TracksScreen(
     sheetSong?.let { song ->
         SongActionsSheet(
             song = song,
-            onDismiss = { sheetSong = null },
+            onDismiss = { sheetSongId = null },
             onOpenArtist = onOpenArtist,
             onOpenAlbum = onOpenAlbum,
             onOpenProperties = onOpenProperties,
@@ -177,10 +190,12 @@ fun TracksScreen(
 
 @Composable
 private fun TracksContent(
-    state: UiState<List<Song>>,
+    state: UiState<List<SongListItem>>,
+    hasMore: Boolean,
     selectedIds: Set<Long>,
     onSongClick: (Long) -> Unit,
-    onSongOptions: (Song) -> Unit = {},
+    onSongOptions: (Long) -> Unit = {},
+    onLoadNext: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
@@ -197,11 +212,29 @@ private fun TracksContent(
         onEmptyAction = onOpenFolderPicker,
         modifier = modifier,
     ) { songs ->
+        val listState = rememberLazyListState()
+        LaunchedEffect(listState, songs.size, hasMore) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+                .distinctUntilChanged()
+                .collectLatest { lastVisibleIndex ->
+                    if (
+                        hasMore &&
+                        lastVisibleIndex >= songs.lastIndex - TRACK_PREFETCH_DISTANCE
+                    ) {
+                        onLoadNext()
+                    }
+                }
+        }
+
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = contentPadding,
+            ) {
                 items(
                     items = songs,
-                    key = Song::id,
+                    key = SongListItem::id,
                     contentType = { "track" },
                 ) { song ->
                     val haptic = LocalHapticController.current
@@ -211,12 +244,12 @@ private fun TracksContent(
                         album = song.album,
                         artworkUri = song.artworkUri,
                         onClick = { onSongClick(song.id) },
-                        onLongClick = { onSongOptions(song) },
+                        onLongClick = { onSongOptions(song.id) },
                         selected = song.id in selectedIds,
                         trailing = {
                             IconButton(onClick = {
                                 haptic.accordionUnfold()
-                                onSongOptions(song)
+                                onSongOptions(song.id)
                             }) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "Song options")
                             }
@@ -267,14 +300,26 @@ private fun shareSongs(context: Context, songs: List<Song>) {
     }
 }
 
+private const val TRACK_PREFETCH_DISTANCE = 12
+
 @Preview
 @Composable
 private fun TracksContentPreview() {
     InamiTheme {
         TracksContent(
             state = UiState.Content(
-                listOf(Song(1, "Track", "Artist", "Album", 180_000, sourceUri = "content://track")),
+                listOf(
+                    SongListItem(
+                        id = 1,
+                        title = "Track",
+                        artist = "Artist",
+                        album = "Album",
+                        durationMs = 180_000,
+                        artworkUri = null,
+                    ),
+                ),
             ),
+            hasMore = false,
             selectedIds = setOf(1),
             onSongClick = {},
             selectionActive = true,
