@@ -64,11 +64,16 @@ data class ProviderFailure(
     val diagnosticCode: String,
     val userMessage: String,
     val userAction: ProviderUserAction,
+    val attempt: Int = 1,
+    val maxAttempts: Int = 1,
+    val nextRetryAtMillis: Long? = null,
 ) {
     init {
         require(provider.isNotBlank())
         require(operation.isNotBlank())
         require(retryAfterMillis == null || retryAfterMillis >= 0L)
+        require(attempt in 1..maxAttempts)
+        require(nextRetryAtMillis == null || retrySafe)
         require(diagnosticCode.matches(DIAGNOSTIC_CODE_PATTERN))
         require(userMessage.isNotBlank())
     }

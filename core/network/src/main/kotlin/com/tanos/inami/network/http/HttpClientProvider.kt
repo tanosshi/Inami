@@ -1,6 +1,7 @@
 package com.tanos.inami.network.http
 
 import com.tanos.inami.common.InamiConstants
+import com.tanos.inami.network.health.ProviderHealthRegistry
 import okhttp3.OkHttpClient
 import okhttp3.Interceptor
 import okhttp3.logging.HttpLoggingInterceptor
@@ -11,6 +12,9 @@ object HttpClientProvider {
     private const val CONNECT_TIMEOUT_SECONDS = 15L
     private const val READ_TIMEOUT_SECONDS = 30L
     private const val WRITE_TIMEOUT_SECONDS = 30L
+    private const val CALL_TIMEOUT_SECONDS = 45L
+
+    val providerHealthRegistry = ProviderHealthRegistry()
 
     fun build(
         enableLogging: Boolean = false,
@@ -20,10 +24,12 @@ object HttpClientProvider {
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
-            .retryOnConnectionFailure(true)
+            .retryOnConnectionFailure(false)
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
+            .addInterceptor(BoundedRetryInterceptor(healthRegistry = providerHealthRegistry))
 
         extraInterceptors.forEach(builder::addInterceptor)
 

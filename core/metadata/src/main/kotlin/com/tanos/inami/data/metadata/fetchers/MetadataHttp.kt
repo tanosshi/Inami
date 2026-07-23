@@ -1,12 +1,15 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -25,16 +28,24 @@ class MetadataHttp(private val client: OkHttpClient) {
 
     private val failureSequence = AtomicLong(0)
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+
     fun checkpoint(): Long = failureSequence.get()
 
     fun failuresSince(checkpoint: Long): List<MetadataHttpFailure> =
         failures.filter { it.sequence > checkpoint }
 
     fun cancelActiveRequests() {
-        client.dispatcher.cancelAll()
+        activeCalls.toList().forEach(Call::cancel)
     }
 
-    fun getJson(url: String, headers: Map<String, String> = emptyMap(), callTimeoutMs: Long? = null): JSONObject? {
+    internal fun activeRequestCount(): Int = activeCalls.size
+
+    fun getJson(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        callTimeoutMs: Long? = null,
+    ): JSONObject? {
         val body = getText(url, headers, callTimeoutMs) ?: return null
         return runCatching { JSONObject(body) }.getOrNull()
     }
@@ -44,14 +55,51 @@ class MetadataHttp(private val client: OkHttpClient) {
         return runCatching { JSONArray(body) }.getOrNull()
     }
 
-    fun getText(url: String, headers: Map<String, String> = emptyMap(), callTimeoutMs: Long? = null): String? {
-        val isLastFm = url.isLastFmUrl()
+    fun getText(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        callTimeoutMs: Long? = null,
+    ): String? {
         val builder = Request.Builder().url(url)
-        headers.forEach { (k, v) -> builder.header(k, v) }
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { url.isLastFmUrl() }
+            ?: DEFAULT_CALL_TIMEOUT_MS
+        return execute(url, builder.build(), timeout) { response -> response.body?.string() }
+    }
+
+    fun postJson(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+        callTimeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS,
+    ): String? {
+        val builder = Request.Builder()
+            .url(url)
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        return execute(url, builder.build(), callTimeoutMs) { response -> response.body?.string() }
+    }
+
+    fun finalUrl(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        callTimeoutMs: Long = DEFAULT_CALL_TIMEOUT_MS,
+    ): String? {
+        val builder = Request.Builder().url(url)
+        headers.forEach { (key, value) -> builder.header(key, value) }
+        return execute(url, builder.build(), callTimeoutMs) { response -> response.request.url.toString() }
+    }
+
+    private fun <T> execute(
+        url: String,
+        request: Request,
+        callTimeoutMs: Long,
+        read: (Response) -> T?,
+    ): T? {
+        val call = client.newCall(request)
+        activeCalls += call
         return try {
-            val call = client.newCall(builder.build())
-            val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { isLastFm }
-            timeout?.let { call.timeout().timeout(it, TimeUnit.MILLISECONDS) }
+            call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
@@ -60,65 +108,24 @@ class MetadataHttp(private val client: OkHttpClient) {
                         MetadataHttpFailureKind.HTTP
                     }
                     recordFailure(url, kind, "HTTP ${response.code}", response.code)
-                    return null
+                    null
+                } else {
+                    read(response)
                 }
-                response.body?.string()
             }
         } catch (error: IOException) {
-            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
+            val cancelled = call.isCanceled()
+            recordFailure(
+                url = url,
+                kind = if (cancelled) MetadataHttpFailureKind.CANCELLED else MetadataHttpFailureKind.NETWORK,
+                message = if (cancelled) "cancelled" else error.javaClass.simpleName,
+            )
             null
         } catch (error: RuntimeException) {
-            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
+            recordFailure(url, MetadataHttpFailureKind.OTHER, error.javaClass.simpleName)
             null
-        }
-    }
-
-    fun postJson(url: String, body: String, headers: Map<String, String> = emptyMap()): String? {
-        val builder = Request.Builder()
-            .url(url)
-            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
-        headers.forEach { (k, v) -> builder.header(k, v) }
-        return try {
-            client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
-                        MetadataHttpFailureKind.OVERLOADED
-                    } else {
-                        MetadataHttpFailureKind.HTTP
-                    }
-                    recordFailure(url, kind, "HTTP ${response.code}", response.code)
-                    return null
-                }
-                response.body?.string()
-            }
-        } catch (error: IOException) {
-            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
-            null
-        } catch (error: RuntimeException) {
-            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
-            null
-        }
-    }
-
-    fun finalUrl(url: String, headers: Map<String, String> = emptyMap()): String? {
-        val builder = Request.Builder().url(url)
-        headers.forEach { (k, v) -> builder.header(k, v) }
-        return try {
-            client.newCall(builder.build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    if (response.code == 429 || response.code in 500..599) {
-                        recordFailure(url, MetadataHttpFailureKind.OVERLOADED, "HTTP ${response.code}")
-                    }
-                    return null
-                }
-                response.request.url.toString()
-            }
-        } catch (error: IOException) {
-            recordFailure(url, MetadataHttpFailureKind.NETWORK, error.message)
-            null
-        } catch (error: RuntimeException) {
-            recordFailure(url, MetadataHttpFailureKind.OTHER, error.message)
-            null
+        } finally {
+            activeCalls -= call
         }
     }
 
@@ -141,10 +148,11 @@ class MetadataHttp(private val client: OkHttpClient) {
     private companion object {
         const val MAX_RECORDED_FAILURES = 200
         const val LAST_FM_CALL_TIMEOUT_MS = 7_000L
+        const val DEFAULT_CALL_TIMEOUT_MS = 20_000L
     }
 }
 
-enum class MetadataHttpFailureKind { NETWORK, OVERLOADED, HTTP, OTHER }
+enum class MetadataHttpFailureKind { NETWORK, OVERLOADED, HTTP, CANCELLED, OTHER }
 
 data class MetadataHttpFailure(
     val sequence: Long,
