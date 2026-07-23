@@ -2,6 +2,7 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -269,6 +270,29 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals("probably jazz idk", playlist.title)
         assertEquals(6, playlist.trackCount)
         assertEquals("https://i.ytimg.com/playlist.jpg", playlist.thumbnailUrl)
+    }
+
+    @Test
+    fun `cached playlist survives refresh failure`() {
+        val cached = listOf("one", "two")
+        var preserved = false
+
+        val result = Result.failure<List<String>>(IllegalStateException("provider down"))
+            .preserveCachedValue(cached) { _, value -> preserved = value === cached }
+
+        assertEquals(cached, result.getOrThrow())
+        assertTrue(preserved)
+    }
+
+    @Test
+    fun `cached playlist does not swallow cancellation`() {
+        try {
+            Result.failure<List<String>>(CancellationException("replaced"))
+                .preserveCachedValue(listOf("cached"))
+            error("CancellationException was swallowed")
+        } catch (error: CancellationException) {
+            assertEquals("replaced", error.message)
+        }
     }
 
     @Test

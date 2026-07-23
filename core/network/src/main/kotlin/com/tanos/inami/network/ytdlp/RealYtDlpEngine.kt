@@ -14,6 +14,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -186,6 +187,9 @@ class RealYtDlpEngine @Inject constructor(
             YtDlpResult.Ok(outputFile.absolutePath)
         } catch (cancel: YoutubeDL.CanceledException) {
             YtDlpResult.Err("Download cancelled", cancel)
+        } catch (cancel: CancellationException) {
+            cancel(processId)
+            throw cancel
         } catch (t: Throwable) {
             Log.w(TAG, "yt-dlp download failed for $sourceUrl", t)
             YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
@@ -274,6 +278,8 @@ class RealYtDlpEngine @Inject constructor(
         } catch (e: YoutubeDLException) {
             Log.w(TAG, "yt-dlp $op failed", e)
             YtDlpResult.Err(e.message ?: "yt-dlp $op failed", e)
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (t: Throwable) {
             // Native/JNI load failures (e.g. missing ABI) surface here; degrade gracefully.
             Log.w(TAG, "yt-dlp $op crashed (native?)", t)

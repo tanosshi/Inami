@@ -93,7 +93,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary> = withContext(ioDispatcher) {
-        runCatching {
+        runCatchingCancellable {
             val normalized = normalizeCookies(cookieText)
             require(normalized.isNotBlank()) { "No YouTube Music cookies were found in that file." }
             require(authCookieValue(normalized) != null) {
@@ -131,7 +131,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             _connection.value = YouTubeMusicConnection.Connected(cached)
         }
         Log.d(TAG, "refreshLibrary: fetching library")
-        runCatching { fetchLibrary(cookies) }
+        runCatchingCancellable { fetchLibrary(cookies) }
             .onSuccess {
                 cacheLibrary(it)
                 Log.d(TAG, "refreshLibrary: loaded ${it.playlists.size} playlists")
@@ -150,7 +150,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         withContext(ioDispatcher) {
             val cookies = savedCookies().orEmpty()
             val id = playlistId.removePrefix("VL")
-            runCatching {
+            runCatchingCancellable {
                 parsePlaylistMetadata(
                     root = fetchBrowse(cookies, "VL$id", "innertube_playlist_metadata"),
                     playlistId = id,
@@ -165,21 +165,20 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         withContext(ioDispatcher) {
             val cookies = savedCookies().orEmpty()
             val id = playlistId.removePrefix("VL")
-            if (preferCache) {
-                cachedPlaylistTracks(id)?.let { cached ->
-                    Log.d(TAG, "playlistTracks: cache hit ${cached.size} tracks for playlist=$playlistId")
-                    return@withContext Result.success(cached)
-                }
+            val cachedBefore = cachedPlaylistTracks(id)
+            if (preferCache && cachedBefore != null) {
+                Log.d(TAG, "playlistTracks: cache hit ${cachedBefore.size} tracks for playlist=$playlistId")
+                return@withContext Result.success(cachedBefore)
             }
             Log.d(TAG, "playlistTracks: fetching playlist=$playlistId")
-            runCatching {
-                val apiAttempt = runCatching {
+            runCatchingCancellable {
+                val apiAttempt = runCatchingCancellable {
                     parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
                 }
                 apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: innertube loaded ${it.size} tracks for playlist=$playlistId")
                     cachePlaylistTracks(id, it)
-                    return@runCatching it
+                    return@runCatchingCancellable it
                 }
 
                 when (
@@ -204,13 +203,13 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         if (tracks.isNotEmpty()) {
                             Log.d(TAG, "playlistTracks: yt-dlp loaded ${tracks.size} tracks for playlist=$playlistId")
                             cachePlaylistTracks(id, tracks)
-                            return@runCatching tracks
+                            return@runCatchingCancellable tracks
                         }
                     }
                     is YtDlpResult.Err -> Unit
                 }
 
-                val htmlAttempt = runCatching {
+                val htmlAttempt = runCatchingCancellable {
                     val html = get("$BASE_URL/playlist?list=$id", cookies)
                     val data = extractInitialData(html)
                         ?: error("playlist HTML did not contain ytInitialData")
@@ -219,7 +218,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 htmlAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: html loaded ${it.size} tracks for playlist=$playlistId")
                     cachePlaylistTracks(id, it)
-                    return@runCatching it
+                    return@runCatchingCancellable it
                 }
 
                 error(
@@ -227,6 +226,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         "API: ${apiAttempt.exceptionOrNull()?.message ?: "no tracks returned"}. " +
                         "HTML fallback: ${htmlAttempt.exceptionOrNull()?.message ?: "no tracks returned"}.",
                 )
+            }.preserveCachedValue(cachedBefore) { error, cached ->
+                Log.w(TAG, "playlistTracks: refresh failed; keeping ${cached.size} cached tracks", error)
             }
         }
 
@@ -236,7 +237,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         playlists.forEach { playlist ->
             val id = playlist.id.removePrefix("VL")
             if (cachedPlaylistTracks(id) != null) return@forEach
-            runCatching { playlistTracks(playlist.id, preferCache = false) }
+            runCatchingCancellable { playlistTracks(playlist.id, preferCache = false) }
             delay(WARM_CACHE_DELAY_MS)
         }
     }
@@ -266,7 +267,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     private fun cachedPlaylistTracks(id: String): List<RemoteTrack>? {
         val encoded = preferences.getString(TRACKS_CACHE_KEY_PREFIX + id, null) ?: return null
-        val cached = runCatching {
+        val cached = runCatchingCancellable {
             ytmJson.decodeFromString(CachedPlaylistTracks.serializer(), encoded)
         }.getOrNull() ?: return null
         val ageSec = System.currentTimeMillis() / 1_000L - cached.savedAtSec
@@ -286,7 +287,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     }
 
     private fun cachePlaylistTracks(id: String, tracks: List<RemoteTrack>) {
-        runCatching {
+        runCatchingCancellable {
             val cached = CachedPlaylistTracks(
                 savedAtSec = System.currentTimeMillis() / 1_000L,
                 tracks = tracks.map { track ->
@@ -310,7 +311,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun searchTrack(query: String): Result<RemoteTrack?> = withContext(ioDispatcher) {
-        runCatching {
+        runCatchingCancellable {
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             val root = postInnertube(cookies, "search", buildSearchBody(query), "innertube_search")
             parseTracks(root).firstOrNull()
@@ -341,8 +342,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         remotePlaylistId: String,
         videoIds: List<String>,
     ): Result<Map<String, String>> = withContext(ioDispatcher) {
-        runCatching {
-            if (videoIds.isEmpty()) return@runCatching emptyMap()
+        runCatchingCancellable {
+            if (videoIds.isEmpty()) return@runCatchingCancellable emptyMap()
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             val playlistId = remotePlaylistId.removePrefix("VL")
             val root = postInnertube(
@@ -359,8 +360,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         remotePlaylistId: String,
         setVideoIdByVideoId: Map<String, String>,
     ): Result<Int> = withContext(ioDispatcher) {
-        runCatching {
-            if (setVideoIdByVideoId.isEmpty()) return@runCatching 0
+        runCatchingCancellable {
+            if (setVideoIdByVideoId.isEmpty()) return@runCatchingCancellable 0
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             val playlistId = remotePlaylistId.removePrefix("VL")
             postInnertube(
@@ -374,7 +375,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> = withContext(ioDispatcher) {
-        runCatching {
+        runCatchingCancellable {
             val cookies = savedCookies() ?: error("YouTube Music is not linked.")
             postInnertube(
                 cookies = cookies,
@@ -424,7 +425,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             val responseText = response.body?.string().orEmpty()
-            val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
+            val parsed = runCatchingCancellable { ytmJson.parseToJsonElement(responseText) }.getOrNull()
             recordDiagnostic(
                 RequestDiagnostic(
                     transport = transport,
@@ -505,11 +506,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }.toString()
     }
 
-    private fun fetchLibrary(cookies: String): YouTubeMusicLibrary {
+    private suspend fun fetchLibrary(cookies: String): YouTubeMusicLibrary {
         lastDiagnostics = emptyList()
-        val apiResult = runCatching { fetchLibraryBrowse(cookies) }
+        val apiResult = runCatchingCancellable { fetchLibraryBrowse(cookies) }
         val data = apiResult.getOrElse { apiError ->
-            val htmlResult = runCatching { fetchLibraryHtml(cookies) }
+            val htmlResult = runCatchingCancellable { fetchLibraryHtml(cookies) }
             htmlResult.getOrElse { htmlError ->
                 error(
                     "Could not load the YouTube Music account library. " +
@@ -533,11 +534,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         )
     }
 
-    private fun fetchLibraryBrowse(cookies: String): JsonElement {
+    private suspend fun fetchLibraryBrowse(cookies: String): JsonElement {
         return fetchBrowse(cookies, "FEmusic_liked_playlists", "innertube_browse")
     }
 
-    private fun fetchBrowse(
+    private suspend fun fetchBrowse(
         cookies: String,
         browseId: String,
         transport: String,
@@ -570,10 +571,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 }
             }
             .build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             val responseText = response.body?.string().orEmpty()
-            val parsed = runCatching { ytmJson.parseToJsonElement(responseText) }.getOrNull()
+            val parsed = runCatchingCancellable { ytmJson.parseToJsonElement(responseText) }.getOrNull()
             val diagnostic = RequestDiagnostic(
                 transport = transport,
                 requestUrl = url.substringBefore("&key=") + "&key=<redacted>",
@@ -593,7 +594,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun fetchLibraryHtml(cookies: String): JsonElement {
+    private suspend fun fetchLibraryHtml(cookies: String): JsonElement {
         val url = "$BASE_URL/library/playlists"
         val request = Request.Builder()
             .url(url)
@@ -601,7 +602,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             .header("User-Agent", DESKTOP_USER_AGENT)
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).awaitResponse().use { response ->
             val html = response.body?.string().orEmpty()
             val parsed = extractInitialData(html)
             val diagnostic = RequestDiagnostic(
@@ -626,14 +627,14 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun get(url: String, cookies: String): String {
+    private suspend fun get(url: String, cookies: String): String {
         val request = Request.Builder()
             .url(url)
             .header("Cookie", cookies)
             .header("User-Agent", DESKTOP_USER_AGENT)
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}.")
             response.body?.string() ?: error("YouTube Music returned an empty response.")
@@ -642,7 +643,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     private fun persistRotatedCookies(requestCookies: String, setCookieHeaders: List<String>) {
         if (setCookieHeaders.isEmpty()) return
-        runCatching {
+        runCatchingCancellable {
             val merged = mergeSetCookies(requestCookies, setCookieHeaders)
             if (merged != requestCookies && authCookieValue(merged) != null) {
                 preferences.edit().putString(COOKIES_KEY, merged).apply()
@@ -655,7 +656,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     private fun cachedLibrary(): YouTubeMusicLibrary? =
         preferences.getString(LIBRARY_CACHE_KEY, null)?.let { encoded ->
-            runCatching {
+            runCatchingCancellable {
                 val root = ytmJson.parseToJsonElement(encoded).jsonObject
                 YouTubeMusicLibrary(
                     playlists = root["playlists"]?.jsonArray.orEmpty().mapNotNull { item ->
@@ -748,7 +749,7 @@ fun normalizeCookies(input: String): String {
         return withoutPrefix.trimEnd(';')
     }
     if (withoutPrefix.startsWith("[") || withoutPrefix.startsWith("{")) {
-        val root = runCatching { ytmJson.parseToJsonElement(withoutPrefix) }.getOrNull()
+        val root = runCatchingCancellable { ytmJson.parseToJsonElement(withoutPrefix) }.getOrNull()
         if (root != null) {
             (root as? JsonObject)?.entries?.firstOrNull { it.key.equals("cookie", ignoreCase = true) }
                 ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it.trimEnd(';') }
@@ -785,7 +786,7 @@ fun normalizeCookies(input: String): String {
 fun extractAuthUser(input: String): String {
     val trimmed = input.trim()
     if (trimmed.startsWith("{")) {
-        val root = runCatching { ytmJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+        val root = runCatchingCancellable { ytmJson.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
         root?.entries?.firstOrNull { it.key.equals("x-goog-authuser", ignoreCase = true) }
             ?.value?.stringValue()?.takeIf(String::isNotBlank)?.let { return it }
     }
@@ -915,7 +916,7 @@ fun extractInitialData(html: String): JsonElement? {
         if (markerIndex < 0) continue
         val start = html.indexOf('{', markerIndex + marker.length)
         val json = extractBalancedObject(html, start) ?: continue
-        runCatching { ytmJson.parseToJsonElement(json) }.getOrNull()?.let { return it }
+        runCatchingCancellable { ytmJson.parseToJsonElement(json) }.getOrNull()?.let { return it }
     }
     return null
 }
@@ -1109,6 +1110,25 @@ private fun JsonElement.allRunTexts(): List<String> =
 
 private fun JsonElement?.stringValue(): String? =
     (this as? JsonPrimitive)?.contentOrNull
+
+internal inline fun <T> Result<T>.preserveCachedValue(
+    cached: T?,
+    onPreserved: (Throwable, T) -> Unit = { _, _ -> },
+): Result<T> {
+    if (isSuccess || cached == null) return this
+    val error = exceptionOrNull() ?: return this
+    if (error is CancellationException) throw error
+    onPreserved(error, cached)
+    return Result.success(cached)
+}
+
+private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
+    Result.success(block())
+} catch (cancel: CancellationException) {
+    throw cancel
+} catch (error: Throwable) {
+    Result.failure(error)
+}
 
 private fun JsonObject.string(key: String): String =
     this[key]?.jsonPrimitive?.contentOrNull.orEmpty()

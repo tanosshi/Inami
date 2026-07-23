@@ -10,6 +10,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class MetadataHttpTest {
@@ -47,6 +52,37 @@ class MetadataHttpTest {
         assertTrue(result.completed)
         assertTrue(result.notFound)
         assertTrue(result.comments.isEmpty())
+    }
+
+    @Test
+    fun `cancellation stops owned in flight request`() {
+        val entered = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                entered.countDown()
+                while (!chain.call().isCanceled()) Thread.yield()
+                cancelled.set(true)
+                throw IOException("cancelled")
+            })
+            .build()
+        val http = MetadataHttp(client)
+        val executor = Executors.newSingleThreadExecutor()
+
+        try {
+            val request = executor.submit<String?> { http.getText("https://metadata.test/item") }
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            assertEquals(1, http.activeRequestCount())
+
+            http.cancelActiveRequests()
+
+            assertNull(request.get(2, TimeUnit.SECONDS))
+            assertTrue(cancelled.get())
+            assertEquals(MetadataHttpFailureKind.CANCELLED, http.failuresSince(0).single().kind)
+            assertEquals(0, http.activeRequestCount())
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     private fun clientReturning(calls: AtomicInteger, status: Int): OkHttpClient =

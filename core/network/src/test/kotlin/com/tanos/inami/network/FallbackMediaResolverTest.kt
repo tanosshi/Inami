@@ -7,6 +7,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.resolver.CircuitBreaker
 import com.tanos.inami.network.resolver.FallbackMediaResolver
 import com.tanos.inami.network.resolver.ResolveException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,6 +68,45 @@ class FallbackMediaResolverTest {
         val ex = result.exceptionOrNull()
         assertTrue(ex is ResolveException)
         assertEquals(ResolveError.AllBackendsExhausted, (ex as ResolveException).error)
+    }
+
+    @Test
+    fun `cancellation stops fallback resolution`() = runTest {
+        var fallbackCalls = 0
+        val resolver = FallbackMediaResolver(
+            ytDlp = extractor(StreamSource.YT_DLP, { throw CancellationException("replaced") }),
+            newPipe = extractor(StreamSource.NEWPIPE, {
+                fallbackCalls++
+                StreamResult(url = "must-not-run", backend = StreamSource.NEWPIPE)
+            }),
+            breaker = CircuitBreaker(),
+        )
+
+        try {
+            resolver.resolve(track)
+            error("CancellationException was swallowed")
+        } catch (error: CancellationException) {
+            assertEquals("replaced", error.message)
+        }
+        assertEquals(0, fallbackCalls)
+    }
+
+    @Test
+    fun `permanent primary failure does not run fallback`() = runTest {
+        var fallbackCalls = 0
+        val resolver = FallbackMediaResolver(
+            ytDlp = extractor(StreamSource.YT_DLP, { error("Video unavailable") }),
+            newPipe = extractor(StreamSource.NEWPIPE, {
+                fallbackCalls++
+                StreamResult(url = "must-not-run", backend = StreamSource.NEWPIPE)
+            }),
+            breaker = CircuitBreaker(),
+        )
+
+        val result = resolver.resolve(track)
+
+        assertTrue(result.isFailure)
+        assertEquals(0, fallbackCalls)
     }
 
     @Test
