@@ -1,5 +1,6 @@
 package com.tanos.inami.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -12,6 +13,7 @@ import androidx.room.PrimaryKey
         Index("albumId"),
         Index("artistId"),
         Index(value = ["dateModifiedSec", "sizeBytes"]),
+        Index(value = ["isDeleted", "isUnavailable", "sortTitle"]),
     ],
     foreignKeys = [
         ForeignKey(
@@ -36,6 +38,8 @@ data class SongEntity(
     val isSafSourced: Boolean = false,
     val displayName: String,
     val title: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE, defaultValue = "''")
+    val sortTitle: String = title,
     val artist: String,
     val album: String,
     val artistId: Long? = null,

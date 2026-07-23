@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.Flow
 interface SongDao {
 
 
-    @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY title COLLATE NOCASE ASC")
+    @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY sortTitle ASC, id ASC")
     fun observeAll(): Flow<List<SongEntity>>
 
     @RawQuery(observedEntities = [SongEntity::class])
@@ -23,7 +23,7 @@ interface SongDao {
 
     @Query(
         "SELECT id FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
-            "ORDER BY title COLLATE NOCASE ASC, id ASC",
+            "ORDER BY sortTitle ASC, id ASC",
     )
     fun observeVisibleIds(): Flow<List<Long>>
 

@@ -48,7 +48,7 @@ class MusicRepositoryWindowTest {
         val result = repository.observeSongWindow(SortOrder.TITLE_DESC, 100).first()
 
         assertEquals(listOf(7L), result.map { it.id })
-        assertTrue(query.captured.sql.contains("ORDER BY title COLLATE NOCASE DESC, id DESC"))
+        assertTrue(query.captured.sql.contains("ORDER BY sortTitle DESC, id DESC"))
         assertTrue(query.captured.sql.endsWith("LIMIT ?"))
         assertEquals(1, query.captured.argCount)
         verify(exactly = 1) { songDao.observeAll() }

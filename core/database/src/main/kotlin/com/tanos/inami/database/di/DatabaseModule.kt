@@ -3,6 +3,7 @@ package com.tanos.inami.database.di
 import android.content.Context
 import androidx.room.Room
 import com.tanos.inami.database.ALL_MIGRATIONS
+import com.tanos.inami.database.INAMI_DATABASE_CALLBACK
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.CommentDao
@@ -31,7 +32,7 @@ object DatabaseModule {
     fun provideInamiDatabase(@ApplicationContext context: Context): InamiDatabase =
         Room.databaseBuilder(context, InamiDatabase::class.java, InamiDatabase.NAME)
             .addMigrations(*ALL_MIGRATIONS)
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            .addCallback(INAMI_DATABASE_CALLBACK)
             .build()
 
     @Provides fun provideSongDao(db: InamiDatabase): SongDao = db.songDao()

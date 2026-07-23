@@ -83,7 +83,7 @@ class DatabaseDaoContractTest {
                 SELECT id, title, artist, album, durationMs, artworkUri
                 FROM songs
                 WHERE isDeleted = 0 AND isUnavailable = 0
-                ORDER BY title COLLATE NOCASE ASC, id ASC
+                ORDER BY sortTitle ASC, id ASC
                 LIMIT ?
                 """.trimIndent(),
                 arrayOf(100),
@@ -93,6 +93,19 @@ class DatabaseDaoContractTest {
         assertEquals(100, rows.size)
         assertEquals("Song 001", rows.first().title)
         assertEquals("Song 100", rows.last().title)
+
+        val queryPlan = db.openHelper.readableDatabase.query(
+            "EXPLAIN QUERY PLAN SELECT id FROM songs " +
+                "WHERE isDeleted = 0 AND isUnavailable = 0 " +
+                "ORDER BY sortTitle ASC, id ASC LIMIT 100",
+        ).use { cursor ->
+            buildList {
+                val detailColumn = cursor.getColumnIndexOrThrow("detail")
+                while (cursor.moveToNext()) add(cursor.getString(detailColumn))
+            }
+        }
+        assertTrue(queryPlan.any { it.contains("index_songs_isDeleted_isUnavailable_sortTitle") })
+        assertTrue(queryPlan.none { it.contains("USE TEMP B-TREE") })
     }
 
     @Test

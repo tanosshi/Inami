@@ -28,7 +28,7 @@ import androidx.room.TypeConverters
         LyricsSearchIndexEntity::class,
         LyricsIndexStateEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
