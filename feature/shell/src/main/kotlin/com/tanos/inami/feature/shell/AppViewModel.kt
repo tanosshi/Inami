@@ -82,8 +82,6 @@ class AppViewModel @Inject constructor(
                 }.onFailure { error ->
                     Log.w(TAG, "Streaming engine cache check failed", error)
                 }
-                runCatching { libraryRepository.get().rescan() }
-                    .onFailure { error -> Log.w(TAG, "Periodic library reconciliation failed", error) }
             }
         }
     }
