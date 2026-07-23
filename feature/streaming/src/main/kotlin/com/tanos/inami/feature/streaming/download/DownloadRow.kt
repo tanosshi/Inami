@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadState
 
 @Composable
@@ -29,6 +30,7 @@ fun DownloadRow(
     item: DownloadItem,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onRecoverPermission: () -> Unit = onRetry,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -54,7 +56,7 @@ fun DownloadRow(
                         targetValue = state.progress.coerceIn(0f, 1f),
                         label = "downloadProgress",
                     )
-                    if (state.progress <= 0f) {
+                    if (state.totalBytes == null || state.progress <= 0f) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
                         LinearProgressIndicator(
@@ -64,11 +66,19 @@ fun DownloadRow(
                     }
                     val pct = (state.progress.coerceIn(0f, 1f) * 100).toInt()
                     val eta = state.etaSeconds.takeIf { it > 0 }?.let { " · ${it}s left" }.orEmpty()
+                    val transfer = buildString {
+                        if (state.bytesReceived > 0L) append(" · ${formatBytes(state.bytesReceived)} received")
+                        if (state.bytesPerSecond > 0L) append(" · ${formatBytes(state.bytesPerSecond)}/s")
+                    }
+                    val progressText = if (state.totalBytes == null) transfer.removePrefix(" · ") else "$pct%$eta$transfer"
                     StatusLine(
-                        text = "$pct%$eta${state.line.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()}",
+                        text = "${state.phase.label()}${progressText.takeIf(String::isNotBlank)?.let { " · $it" }.orEmpty()}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+
+                is DownloadState.WaitingForPermission ->
+                    StatusLine("${state.reason} · ${state.recoveryAction}", MaterialTheme.colorScheme.error)
 
                 is DownloadState.Completed ->
                     StatusLine("Saved to ${state.libraryUri}", MaterialTheme.colorScheme.primary)
@@ -81,7 +91,12 @@ fun DownloadRow(
             }
         }
 
-        DownloadActions(state = item.state, onCancel = onCancel, onRetry = onRetry)
+        DownloadActions(
+            state = item.state,
+            onCancel = onCancel,
+            onRetry = onRetry,
+            onRecoverPermission = onRecoverPermission,
+        )
     }
 }
 
@@ -90,6 +105,7 @@ private fun DownloadActions(
     state: DownloadState,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    onRecoverPermission: () -> Unit,
 ) {
     when (state) {
         DownloadState.Queued, is DownloadState.Running ->
@@ -97,10 +113,16 @@ private fun DownloadActions(
                 Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
             }
 
-        is DownloadState.Failed, DownloadState.Cancelled ->
-            IconButton(onClick = onRetry) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Retry download")
+        is DownloadState.WaitingForPermission ->
+            IconButton(onClick = onRecoverPermission) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Choose download folder")
             }
+
+        is DownloadState.Failed,
+        DownloadState.Cancelled,
+        -> IconButton(onClick = onRetry) {
+            Icon(Icons.Filled.Refresh, contentDescription = "Retry download")
+        }
 
         is DownloadState.Completed ->
             Icon(
@@ -120,6 +142,26 @@ private fun StatusLine(text: String, color: androidx.compose.ui.graphics.Color) 
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+internal fun DownloadPhase.label(): String = when (this) {
+    DownloadPhase.PREPARING -> "Preparing"
+    DownloadPhase.RESOLVING -> "Resolving source"
+    DownloadPhase.CONNECTING -> "Connecting"
+    DownloadPhase.DOWNLOADING -> "Downloading"
+    DownloadPhase.PROCESSING -> "Processing"
+    DownloadPhase.TAGGING -> "Writing tags"
+    DownloadPhase.MOVING_TO_DESTINATION -> "Moving to destination"
+}
+
+internal fun formatBytes(bytes: Long): String {
+    val safe = bytes.coerceAtLeast(0L)
+    return when {
+        safe >= 1_073_741_824L -> "%.1f GiB".format(safe / 1_073_741_824.0)
+        safe >= 1_048_576L -> "%.1f MiB".format(safe / 1_048_576.0)
+        safe >= 1_024L -> "%.1f KiB".format(safe / 1_024.0)
+        else -> "$safe B"
+    }
 }
 
 @Composable

@@ -3,6 +3,7 @@ package com.tanos.inami.data.impl
 import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -16,6 +17,8 @@ import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.work.DownloadWorker
+import com.tanos.inami.model.DownloadFailureKind
+import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.network.YtDlpEngine
@@ -110,7 +113,8 @@ internal class DownloadRepositoryImpl @Inject constructor(
         ).map { infos -> infos.size }
 
     override suspend fun cancel(downloadId: String) = withContext(ioDispatcher) {
-        ytDlpEngine.cancel(downloadId)
+        workManager.getWorkInfosByTag(downloadTag(downloadId)).get()
+            .forEach { work -> ytDlpEngine.cancel(work.id.toString()) }
         workManager.cancelAllWorkByTag(downloadTag(downloadId))
         Unit
     }
@@ -144,15 +148,35 @@ internal class DownloadRepositoryImpl @Inject constructor(
             progress = progress.getFloat(DownloadWorker.KEY_PROGRESS, 0f),
             etaSeconds = progress.getLong(DownloadWorker.KEY_ETA, -1L),
             line = progress.getString(DownloadWorker.KEY_LINE).orEmpty(),
+            phase = progress.getString(DownloadWorker.KEY_PHASE)
+                ?.let { value -> runCatching { DownloadPhase.valueOf(value) }.getOrNull() }
+                ?: DownloadPhase.PREPARING,
+            bytesReceived = progress.getLong(DownloadWorker.KEY_BYTES_RECEIVED, 0L),
+            totalBytes = progress.getLong(DownloadWorker.KEY_TOTAL_BYTES, -1L).takeIf { it >= 0L },
+            bytesPerSecond = progress.getLong(DownloadWorker.KEY_BYTES_PER_SECOND, 0L),
         )
         WorkInfo.State.SUCCEEDED -> DownloadState.Completed(
             libraryUri = outputData.getString(DownloadWorker.KEY_LIBRARY_URI).orEmpty(),
         )
-        WorkInfo.State.FAILED -> DownloadState.Failed(
-            reason = outputData.getString(DownloadWorker.KEY_FAILURE)
-                ?: "Download worker failed before it could report a reason. Check Logcat for DownloadWorker.",
-        )
+        WorkInfo.State.FAILED -> outputData.toFailedDownloadState()
         WorkInfo.State.CANCELLED -> DownloadState.Cancelled
+    }
+
+    private fun Data.toFailedDownloadState(): DownloadState {
+        val reason = getString(DownloadWorker.KEY_FAILURE)
+            ?: "The download stopped before a failure reason was recorded."
+        val kind = getString(DownloadWorker.KEY_FAILURE_KIND)
+            ?.let { value -> runCatching { DownloadFailureKind.valueOf(value) }.getOrNull() }
+            ?: DownloadFailureKind.UNKNOWN
+        val recoveryAction = getString(DownloadWorker.KEY_RECOVERY_ACTION)?.takeIf(String::isNotBlank)
+        return if (kind == DownloadFailureKind.DESTINATION_PERMISSION) {
+            DownloadState.WaitingForPermission(
+                reason = reason,
+                recoveryAction = recoveryAction ?: "Choose download folder",
+            )
+        } else {
+            DownloadState.Failed(reason, kind, recoveryAction)
+        }
     }
 
     private fun nextDownloadLane(maxConcurrentDownloads: Int): Int = synchronized(historyPreferences) {

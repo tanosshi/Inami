@@ -113,6 +113,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
             val terminal = downloadRepository.observeDownload(pending.downloadId).first { state ->
                 state is DownloadState.Completed ||
                     state is DownloadState.Failed ||
+                    state is DownloadState.WaitingForPermission ||
                     state is DownloadState.Cancelled
             }
             handleTerminalState(pending, terminal)
@@ -150,7 +151,10 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 state = PendingCrossSyncState.CANCELLED,
                 errorReason = "Download cancelled",
             )
-            DownloadState.Queued, is DownloadState.Running -> Unit
+            DownloadState.Queued,
+            is DownloadState.Running,
+            is DownloadState.WaitingForPermission,
+            -> Unit
         }
     }
 

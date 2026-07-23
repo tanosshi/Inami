@@ -17,6 +17,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.LibraryRepository
@@ -26,19 +27,56 @@ import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 internal fun preferredDownloadAlbum(sourceAlbum: String?, enrichedAlbum: String?): String? =
     enrichedAlbum?.takeIf(String::isNotBlank) ?: sourceAlbum?.takeIf(String::isNotBlank)
+
+internal data class DownloadTransfer(
+    val bytesReceived: Long,
+    val totalBytes: Long?,
+    val bytesPerSecond: Long,
+)
+
+internal fun parseYtDlpTransfer(line: String, progress: Float): DownloadTransfer {
+    val totalBytes = TRANSFER_TOTAL_REGEX.find(line)?.toBytes()
+    val bytesPerSecond = TRANSFER_SPEED_REGEX.find(line)?.toBytes() ?: 0L
+    val reportedBytes = TRANSFER_RECEIVED_REGEX.find(line)?.toBytes()
+    val bytesReceived = totalBytes?.times(progress.coerceIn(0f, 1f))?.toLong()
+        ?: reportedBytes
+        ?: 0L
+    return DownloadTransfer(bytesReceived, totalBytes, bytesPerSecond)
+}
+
+private fun MatchResult.toBytes(): Long {
+    val value = groupValues[1].toDoubleOrNull() ?: return 0L
+    val multiplier = when (groupValues[2].uppercase()) {
+        "KIB" -> 1_024.0
+        "MIB" -> 1_048_576.0
+        "GIB" -> 1_073_741_824.0
+        "KB" -> 1_000.0
+        "MB" -> 1_000_000.0
+        "GB" -> 1_000_000_000.0
+        else -> 1.0
+    }
+    return (value * multiplier).toLong().coerceAtLeast(0L)
+}
+
+private val TRANSFER_TOTAL_REGEX = Regex("(?i)\\bof\\s+~?\\s*([0-9]+(?:\\.[0-9]+)?)\\s*(KiB|MiB|GiB|KB|MB|GB)\\b")
+private val TRANSFER_SPEED_REGEX = Regex("(?i)\\bat\\s+([0-9]+(?:\\.[0-9]+)?)\\s*(KiB|MiB|GiB|KB|MB|GB)/s\\b")
+private val TRANSFER_RECEIVED_REGEX = Regex("(?i)\\b([0-9]+(?:\\.[0-9]+)?)\\s*(KiB|MiB|GiB|KB|MB|GB)\\s+at\\b")
 
 @HiltWorker
 internal class DownloadWorker @AssistedInject constructor(
@@ -62,12 +100,12 @@ internal class DownloadWorker @AssistedInject constructor(
         val embedThumb = inputData.getBoolean(KEY_EMBED_THUMB, true)
         val processId = id.toString()
 
-        Log.i(TAG, "Starting $format download $processId for $sourceUrl")
+        Log.i(TAG, "Starting $format download $processId")
         setForeground(foregroundInfo(0f, title))
 
         // Ensure the native runtime is up (idempotent). TODO: YoutubeDL.init(context) must
         if (!ytDlpEngine.isInitialized) {
-            setProgress(workDataOf(KEY_PROGRESS to 0f, KEY_ETA to 0L, KEY_LINE to "Initializing yt-dlp runtime"))
+            reportProgress(DownloadPhase.PREPARING, 0f, 0L, "Preparing download engine")
             when (val init = ytDlpEngine.init()) {
                 is YtDlpResult.Err -> return@withContext fail("yt-dlp init failed: ${init.message}")
                 is YtDlpResult.Ok -> Unit
@@ -75,12 +113,13 @@ internal class DownloadWorker @AssistedInject constructor(
         }
 
         val cacheDir = File(appContext.cacheDir, "downloads").apply { mkdirs() }
-        setProgress(
-            workDataOf(
-                KEY_PROGRESS to 0f,
-                KEY_ETA to 0L,
-                KEY_LINE to "Starting yt-dlp ${format.name} extraction and conversion",
-            ),
+        val processDir = File(cacheDir, processId)
+        try {
+        reportProgress(
+            DownloadPhase.RESOLVING,
+            0f,
+            0L,
+            "Resolving ${format.name} audio source",
         )
         val downloaded = ytDlpEngine.download(
             sourceUrl = sourceUrl,
@@ -89,7 +128,13 @@ internal class DownloadWorker @AssistedInject constructor(
             audioFormat = format.ytArg,
             embedThumbnail = embedThumb,
         ) { progress, eta, line ->
-            setProgressAsync(workDataOf(KEY_PROGRESS to progress, KEY_ETA to eta, KEY_LINE to line))
+            val transfer = parseYtDlpTransfer(line, progress)
+            val phase = if (progress <= 0f && transfer.bytesReceived == 0L) {
+                DownloadPhase.CONNECTING
+            } else {
+                DownloadPhase.DOWNLOADING
+            }
+            setProgressAsync(downloadProgressData(phase, progress, eta, line, transfer))
             setForegroundAsync(foregroundInfo(progress, title))
         }
 
@@ -99,7 +144,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 val cacheFile = File(downloaded.value)
                 if (!cacheFile.exists()) return@withContext fail("download produced no file")
 
-                setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Writing tags"))
+                reportProgress(DownloadPhase.PROCESSING, 1f, 0L, "Processing downloaded audio")
                 val settings = settingsRepository.observeSettings().first()
                 val enriched = if (settings.autoEnrichEnabled) {
                     val options = settings.metadataEnricherOptions.ifEmpty {
@@ -111,10 +156,11 @@ internal class DownloadWorker @AssistedInject constructor(
                             existing = null,
                             onRetry = { retryLabel ->
                                 setProgressAsync(
-                                    workDataOf(
-                                        KEY_PROGRESS to 1f,
-                                        KEY_ETA to 0L,
-                                        KEY_LINE to "Enriching metadata: retrying with $retryLabel",
+                                    downloadProgressData(
+                                        DownloadPhase.PROCESSING,
+                                        1f,
+                                        0L,
+                                        "Enriching metadata: retrying with $retryLabel",
                                     ),
                                 )
                             },
@@ -126,21 +172,24 @@ internal class DownloadWorker @AssistedInject constructor(
                                 customProviders = settings.customMetadataProviders.filter { it.enabled },
                                 onProgress = { step ->
                                     setProgressAsync(
-                                        workDataOf(
-                                            KEY_PROGRESS to 1f,
-                                            KEY_ETA to 0L,
-                                            KEY_LINE to "Enriching metadata: $step",
+                                        downloadProgressData(
+                                            DownloadPhase.PROCESSING,
+                                            1f,
+                                            0L,
+                                            "Enriching metadata: $step",
                                         ),
                                     )
                                 },
                             )
                         }
                     }.onFailure { error ->
+                        if (error is CancellationException) throw error
                         Log.w(TAG, "Download metadata enrichment failed for $title", error)
                     }.getOrNull()
                 } else {
                     null
                 }
+                reportProgress(DownloadPhase.TAGGING, 1f, 0L, "Writing metadata tags")
                 val resolvedAlbum = preferredDownloadAlbum(album, enriched?.album)
                 if (enriched == null) {
                     runCatching { tagWriter.writeBasicTags(cacheFile, title, artist, resolvedAlbum) }
@@ -160,12 +209,21 @@ internal class DownloadWorker @AssistedInject constructor(
                     )
                 }
 
-                setProgress(workDataOf(KEY_PROGRESS to 1f, KEY_ETA to 0L, KEY_LINE to "Copying into the music library"))
-                val libraryUri = copyIntoTree(destTreeUri, cacheFile, format)
-                    ?: return@withContext fail("could not copy into download tree")
+                reportProgress(
+                    DownloadPhase.MOVING_TO_DESTINATION,
+                    1f,
+                    0L,
+                    "Publishing completed file",
+                )
+                val libraryUri = when (val publish = copyIntoTree(destTreeUri, cacheFile, format)) {
+                    is PublishResult.Success -> publish.uri
+                    is PublishResult.Failure -> return@withContext fail(
+                        publish.reason,
+                        publish.kind,
+                        publish.recoveryAction,
+                    )
+                }
 
-                runCatching { cacheFile.delete() }
-                runCatching { cacheFile.parentFile?.delete() }
                 mediaScan(libraryUri)
                 runCatching { libraryRepository.addSafTree(destTreeUri) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
@@ -173,17 +231,145 @@ internal class DownloadWorker @AssistedInject constructor(
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
         }
+        } catch (cancel: CancellationException) {
+            ytDlpEngine.cancel(processId)
+            throw cancel
+        } finally {
+            runCatching { processDir.deleteRecursively() }
+                .onFailure { Log.w(TAG, "Could not clean temporary download files", it) }
+        }
     }
 
-    /** Copies [cacheFile] into the persisted SAF [treeUri] and returns the new document URI. */
-    private fun copyIntoTree(treeUri: String, cacheFile: File, format: DownloadFormat): String? {
-        val tree = DocumentFile.fromTreeUri(appContext, Uri.parse(treeUri)) ?: return null
+    /** Publishes [cacheFile] into [treeUri] without exposing a partial or overwritten final file. */
+    private fun copyIntoTree(treeUri: String, cacheFile: File, format: DownloadFormat): PublishResult {
+        val tree = runCatching { DocumentFile.fromTreeUri(appContext, Uri.parse(treeUri)) }.getOrNull()
+            ?: return PublishResult.Failure(
+                "The download folder is no longer available.",
+                DownloadFailureKind.DESTINATION_PERMISSION,
+                "Choose download folder",
+            )
+        val canWrite = runCatching { tree.canWrite() }.getOrDefault(false)
+        if (!canWrite) {
+            return PublishResult.Failure(
+                "Inami no longer has permission to write to the download folder.",
+                DownloadFailureKind.DESTINATION_PERMISSION,
+                "Choose download folder",
+            )
+        }
+        val existing = runCatching { tree.findFile(cacheFile.name) }
+            .getOrElse {
+                return PublishResult.Failure(
+                    "Inami could not inspect the download folder.",
+                    DownloadFailureKind.DESTINATION_PERMISSION,
+                    "Choose download folder",
+                )
+            }
+        if (existing != null) {
+            return PublishResult.Failure(
+                "A file named ${cacheFile.name} already exists. It was not overwritten.",
+                DownloadFailureKind.DESTINATION_EXISTS,
+                "Choose another folder or remove the existing file",
+            )
+        }
+
         val mime = if (format == DownloadFormat.FLAC) "audio/flac" else "audio/mpeg"
-        val target = tree.createFile(mime, cacheFile.name) ?: return null
-        appContext.contentResolver.openOutputStream(target.uri)?.use { out ->
-            cacheFile.inputStream().use { it.copyTo(out) }
-        } ?: return null
-        return target.uri.toString()
+        val temporaryName = ".inami-${id}.part"
+        runCatching { tree.findFile(temporaryName)?.delete() }
+        var temporary: DocumentFile? = null
+        return try {
+            temporary = tree.createFile(mime, temporaryName)
+                ?: return PublishResult.Failure(
+                    "The destination refused to create a temporary file.",
+                    DownloadFailureKind.DESTINATION_PERMISSION,
+                    "Choose download folder",
+                )
+            val output = appContext.contentResolver.openOutputStream(temporary.uri, "w")
+            if (output == null) {
+                temporary.delete()
+                return PublishResult.Failure(
+                    "The destination refused the file write.",
+                    DownloadFailureKind.DESTINATION_PERMISSION,
+                    "Choose download folder",
+                )
+            }
+            output.use { stream ->
+                cacheFile.inputStream().use { input -> input.copyTo(stream) }
+            }
+            if (!temporary.renameTo(cacheFile.name)) {
+                temporary.delete()
+                return PublishResult.Failure(
+                    "The destination could not publish the completed file.",
+                    DownloadFailureKind.PROCESSING,
+                )
+            }
+            PublishResult.Success(temporary.uri.toString())
+        } catch (error: SecurityException) {
+            runCatching { temporary?.delete() }
+            PublishResult.Failure(
+                "Inami no longer has permission to write to the download folder.",
+                DownloadFailureKind.DESTINATION_PERMISSION,
+                "Choose download folder",
+            )
+        } catch (error: Throwable) {
+            runCatching { temporary?.delete() }
+            val kind = failureKind(error.message.orEmpty())
+            PublishResult.Failure(
+                reason = if (kind == DownloadFailureKind.STORAGE_FULL) {
+                    "The destination is out of storage space. Free space and retry."
+                } else {
+                    "The completed file could not be moved to the destination."
+                },
+                kind = kind,
+                recoveryAction = if (kind == DownloadFailureKind.STORAGE_FULL) "Free storage space" else null,
+            )
+        }
+    }
+
+    private sealed interface PublishResult {
+        data class Success(val uri: String) : PublishResult
+        data class Failure(
+            val reason: String,
+            val kind: DownloadFailureKind,
+            val recoveryAction: String? = null,
+        ) : PublishResult
+    }
+
+    private suspend fun reportProgress(
+        phase: DownloadPhase,
+        progress: Float,
+        etaSeconds: Long,
+        line: String,
+    ) {
+        setProgress(downloadProgressData(phase, progress, etaSeconds, line))
+    }
+
+    private fun downloadProgressData(
+        phase: DownloadPhase,
+        progress: Float,
+        etaSeconds: Long,
+        line: String,
+        transfer: DownloadTransfer = DownloadTransfer(0L, null, 0L),
+    ) = workDataOf(
+        KEY_PHASE to phase.name,
+        KEY_PROGRESS to progress.coerceIn(0f, 1f),
+        KEY_ETA to etaSeconds,
+        KEY_LINE to ProviderDiagnostics.redact(line).take(MAX_PROGRESS_LINE_LENGTH),
+        KEY_BYTES_RECEIVED to transfer.bytesReceived,
+        KEY_TOTAL_BYTES to (transfer.totalBytes ?: UNKNOWN_TOTAL_BYTES),
+        KEY_BYTES_PER_SECOND to transfer.bytesPerSecond,
+    )
+
+    private fun failureKind(reason: String): DownloadFailureKind {
+        val normalized = reason.lowercase()
+        return when {
+            listOf("no space", "enospc", "disk full", "storage full").any(normalized::contains) ->
+                DownloadFailureKind.STORAGE_FULL
+            listOf("permission", "access denied", "eacces", "securityexception").any(normalized::contains) ->
+                DownloadFailureKind.DESTINATION_PERMISSION
+            listOf("timeout", "network", "connection", "dns", "http").any(normalized::contains) ->
+                DownloadFailureKind.NETWORK
+            else -> DownloadFailureKind.PROCESSING
+        }
     }
 
     private fun mediaScan(uri: String) {
@@ -193,10 +379,25 @@ internal class DownloadWorker @AssistedInject constructor(
         }
     }
 
-    private fun fail(reason: String): Result {
-        Log.e(TAG, "Download $id failed: $reason")
+    private fun fail(
+        reason: String,
+        kind: DownloadFailureKind = failureKind(reason),
+        recoveryAction: String? = when (kind) {
+            DownloadFailureKind.STORAGE_FULL -> "Free storage space"
+            DownloadFailureKind.DESTINATION_PERMISSION -> "Choose download folder"
+            else -> null
+        },
+    ): Result {
+        val safeReason = ProviderDiagnostics.redact(reason).take(MAX_FAILURE_LENGTH)
+        Log.e(TAG, "Download $id failed: $safeReason")
         SharedHaptics.playCastSearch(appContext)
-        return Result.failure(workDataOf(KEY_FAILURE to reason))
+        return Result.failure(
+            workDataOf(
+                KEY_FAILURE to safeReason,
+                KEY_FAILURE_KIND to kind.name,
+                KEY_RECOVERY_ACTION to recoveryAction.orEmpty(),
+            ),
+        )
     }
 
     private fun foregroundInfo(progress: Float, title: String): ForegroundInfo {
@@ -245,11 +446,21 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_ALBUM = "album"
         const val KEY_EMBED_THUMB = "embed_thumb"
 
+        const val KEY_PHASE = "phase"
         const val KEY_PROGRESS = "progress"
         const val KEY_ETA = "eta"
         const val KEY_LINE = "line"
+        const val KEY_BYTES_RECEIVED = "bytes_received"
+        const val KEY_TOTAL_BYTES = "total_bytes"
+        const val KEY_BYTES_PER_SECOND = "bytes_per_second"
         const val KEY_LIBRARY_URI = "library_uri"
         const val KEY_FAILURE = "failure"
+        const val KEY_FAILURE_KIND = "failure_kind"
+        const val KEY_RECOVERY_ACTION = "recovery_action"
+
+        private const val UNKNOWN_TOTAL_BYTES = -1L
+        private const val MAX_PROGRESS_LINE_LENGTH = 240
+        private const val MAX_FAILURE_LENGTH = 500
 
         const val CHANNEL_ID = "inami_downloads"
         private const val NOTIFICATION_ID_BASE = 4201

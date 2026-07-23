@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.EnrichmentRunSnapshot
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LibraryRepository
@@ -26,6 +27,7 @@ data class EnrichmentProgressUiState(
     val pending: List<Song> = emptyList(),
     val totalCount: Int = 0,
     val status: EnrichmentStatus = EnrichmentStatus.Idle,
+    val run: EnrichmentRunSnapshot? = null,
     val logs: List<EnrichmentLogEntry> = emptyList(),
     val retries: Map<Long, List<String>> = emptyMap(),
     val selectedOptions: Set<MetadataEnricherOption> = emptySet(),
@@ -70,9 +72,14 @@ class EnrichmentProgressViewModel @Inject constructor(
 
     val uiState: StateFlow<EnrichmentProgressUiState> = combine(
         enrichmentState,
+        metadataRepository.observeEnrichmentRun(),
         diagnostics,
-    ) { enrichment, diagnostics ->
-        enrichment.copy(logs = diagnostics.first, retries = diagnostics.second)
+    ) { enrichment, run, diagnostics ->
+        enrichment.copy(
+            run = run,
+            logs = diagnostics.first,
+            retries = diagnostics.second,
+        )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), EnrichmentProgressUiState())
 
@@ -103,6 +110,10 @@ class EnrichmentProgressViewModel @Inject constructor(
 
     fun retryAllFailed() {
         viewModelScope.launch { metadataRepository.retryFailedEnrichment() }
+    }
+
+    fun dismissEnrichmentResult() {
+        metadataRepository.dismissEnrichmentRun()
     }
 
 }

@@ -1634,7 +1634,10 @@ private fun PendingTrackRow(
                 text = status,
                 style = MaterialTheme.typography.labelSmall,
                 color = when (item.downloadState) {
-                    is DownloadState.Failed, DownloadState.Cancelled -> MaterialTheme.colorScheme.error
+                    is DownloadState.Failed,
+                    is DownloadState.WaitingForPermission,
+                    DownloadState.Cancelled,
+                    -> MaterialTheme.colorScheme.error
                     else -> MaterialTheme.colorScheme.primary
                 },
                 maxLines = 1,
@@ -1655,7 +1658,10 @@ private fun PendingTrackRow(
                 modifier = Modifier.padding(12.dp).size(24.dp),
                 strokeWidth = 2.dp,
             )
-            is DownloadState.Failed, DownloadState.Cancelled -> Column(
+            is DownloadState.Failed,
+            is DownloadState.WaitingForPermission,
+            DownloadState.Cancelled,
+            -> Column(
                 horizontalAlignment = Alignment.End,
             ) {
                 TextButton(onClick = onRetry) { Text("Retry") }
