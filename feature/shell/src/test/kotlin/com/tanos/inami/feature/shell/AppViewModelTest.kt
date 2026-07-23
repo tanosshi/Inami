@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import android.util.Log
+
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.CrossSyncRepository
@@ -13,15 +15,20 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppViewModelTest {
@@ -48,6 +55,38 @@ class AppViewModelTest {
     }
 
     @Test
+    fun `optional startup work runs independently with one settings snapshot and a timeout`() = runTest {
+        val fixture = fixture()
+        val cacheWarmupCancelled = AtomicBoolean(false)
+        mockkStatic(Log::class)
+        every { Log.w(any(), any<String>()) } returns 0
+        try {
+            coEvery { fixture.libraryRepository.refreshOnLaunch() } coAnswers { awaitCancellation() }
+            coEvery { fixture.youtubeMusicRepository.warmPlaylistTracksCache() } coAnswers {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cacheWarmupCancelled.set(true)
+                }
+            }
+
+            fixture.viewModel.onFirstFrameRendered()
+            runCurrent()
+
+            coVerify(exactly = 1) { fixture.youtubeMusicRepository.warmPlaylistTracksCache() }
+            verify(exactly = 2) { fixture.settingsRepository.observeSettings() }
+
+            advanceTimeBy(OPTIONAL_STARTUP_TIMEOUT_MS + 1)
+            runCurrent()
+
+            assertTrue(cacheWarmupCancelled.get())
+        } finally {
+            fixture.viewModel.viewModelScope.cancel()
+            unmockkStatic(Log::class)
+        }
+    }
+
+    @Test
     fun `permission grant still starts a MediaStore scan`() = runTest {
         val fixture = fixture()
 
@@ -70,6 +109,7 @@ class AppViewModelTest {
         val crossSyncRepository = mockk<CrossSyncRepository>(relaxed = true)
         val youtubeMusicRepository = mockk<YouTubeMusicRepository>(relaxed = true)
         return Fixture(
+            settingsRepository = settingsRepository,
             libraryRepository = libraryRepository,
             youtubeMusicRepository = youtubeMusicRepository,
             viewModel = AppViewModel(
@@ -82,12 +122,14 @@ class AppViewModelTest {
     }
 
     private data class Fixture(
+        val settingsRepository: SettingsRepository,
         val viewModel: AppViewModel,
         val libraryRepository: LibraryRepository,
         val youtubeMusicRepository: YouTubeMusicRepository,
     )
 
     private companion object {
+        const val OPTIONAL_STARTUP_TIMEOUT_MS = 15_000L
         const val TWO_HOURS_MS = 2 * 60 * 60 * 1_000L
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,8 @@ import com.tanos.inami.model.visualPreviousSong
 
 import com.tanos.inami.designsystem.LocalHapticController
 
+private val MiniPlayerContentHeight = 83.dp
+
 @Composable
 fun MiniPlayerBar(
     state: PlaybackState,
@@ -50,8 +53,11 @@ fun MiniPlayerBar(
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
+    val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(MiniPlayerContentHeight + navigationBarHeight),
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
@@ -137,40 +143,41 @@ fun MiniPlayerBar(
                     )
                 }
             }
-            if (state.durationMs > 0L) {
-                val progress = (state.positionMs.toFloat() / state.durationMs.toFloat())
-                    .coerceIn(0f, 1f)
-                val progressColor = MaterialTheme.colorScheme.primary
-                val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .height(3.dp),
-                ) {
-                    val playhead = size.width * progress
-                    val halfGap = 3.dp.toPx()
-                    val playedEnd = (playhead - halfGap).coerceAtLeast(0f)
-                    val remainingStart = (playhead + halfGap).coerceAtMost(size.width)
+            val progress = if (state.durationMs > 0L) {
+                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val progressColor = MaterialTheme.colorScheme.primary
+            val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(3.dp),
+            ) {
+                val playhead = size.width * progress
+                val halfGap = if (state.durationMs > 0L) 3.dp.toPx() else 0f
+                val playedEnd = (playhead - halfGap).coerceAtLeast(0f)
+                val remainingStart = (playhead + halfGap).coerceAtMost(size.width)
 
-                    if (playedEnd > 0f) {
-                        drawLine(
-                            color = progressColor,
-                            start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                            end = androidx.compose.ui.geometry.Offset(playedEnd, size.height / 2f),
-                            strokeWidth = size.height,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                    if (remainingStart < size.width) {
-                        drawLine(
-                            color = trackColor,
-                            start = androidx.compose.ui.geometry.Offset(remainingStart, size.height / 2f),
-                            end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
-                            strokeWidth = size.height,
-                            cap = StrokeCap.Round,
-                        )
-                    }
+                if (playedEnd > 0f) {
+                    drawLine(
+                        color = progressColor,
+                        start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
+                        end = androidx.compose.ui.geometry.Offset(playedEnd, size.height / 2f),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                if (remainingStart < size.width) {
+                    drawLine(
+                        color = trackColor,
+                        start = androidx.compose.ui.geometry.Offset(remainingStart, size.height / 2f),
+                        end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
+                        strokeWidth = size.height,
+                        cap = StrokeCap.Round,
+                    )
                 }
             }
             androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
