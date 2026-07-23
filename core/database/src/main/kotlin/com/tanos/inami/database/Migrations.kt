@@ -1,5 +1,6 @@
 package com.tanos.inami.database
 
+import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
@@ -260,6 +261,26 @@ val MIGRATION_18_19: Migration = object : Migration(18, 19) {
     }
 }
 
+val MIGRATION_19_20: Migration = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE songs ADD COLUMN sortTitle TEXT COLLATE NOCASE NOT NULL DEFAULT ''",
+        )
+        db.execSQL("UPDATE songs SET sortTitle = title")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_songs_isDeleted_isUnavailable_sortTitle " +
+                "ON songs(isDeleted, isUnavailable, sortTitle)",
+        )
+        installSongSortTitleTriggers(db)
+    }
+}
+
+val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) {
+        installSongSortTitleTriggers(db)
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -279,6 +300,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_16_17,
     MIGRATION_17_18,
     MIGRATION_18_19,
+    MIGRATION_19_20,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
@@ -445,6 +467,29 @@ private fun migrateCrossSyncRemoteItems(db: SupportSQLiteDatabase) {
     db.execSQL(
         "CREATE INDEX IF NOT EXISTS index_cross_sync_remote_items_provider_remotePlaylistId_position " +
             "ON cross_sync_remote_items(provider, remotePlaylistId, position)",
+    )
+}
+
+private fun installSongSortTitleTriggers(db: SupportSQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TRIGGER IF NOT EXISTS trigger_songs_sort_title_after_insert
+        AFTER INSERT ON songs
+        WHEN NEW.sortTitle <> NEW.title
+        BEGIN
+            UPDATE songs SET sortTitle = NEW.title WHERE id = NEW.id;
+        END
+        """.trimIndent(),
+    )
+    db.execSQL(
+        """
+        CREATE TRIGGER IF NOT EXISTS trigger_songs_sort_title_after_update
+        AFTER UPDATE OF title, sortTitle ON songs
+        WHEN NEW.sortTitle <> NEW.title
+        BEGIN
+            UPDATE songs SET sortTitle = NEW.title WHERE id = NEW.id;
+        END
+        """.trimIndent(),
     )
 }
 

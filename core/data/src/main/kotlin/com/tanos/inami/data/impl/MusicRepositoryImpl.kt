@@ -276,21 +276,21 @@ private fun songWindowQuery(sortOrder: SortOrder, limit: Int): SimpleSQLiteQuery
     )
 
 private fun SortOrder.songWindowOrderBy(): String = when (this) {
-    SortOrder.TITLE_ASC -> "title COLLATE NOCASE ASC, id ASC"
-    SortOrder.TITLE_DESC -> "title COLLATE NOCASE DESC, id DESC"
-    SortOrder.ARTIST_ASC -> "artist COLLATE NOCASE ASC, title COLLATE NOCASE ASC, id ASC"
-    SortOrder.ARTIST_DESC -> "artist COLLATE NOCASE DESC, title COLLATE NOCASE DESC, id DESC"
-    SortOrder.ALBUM_ASC -> "album COLLATE NOCASE ASC, title COLLATE NOCASE ASC, id ASC"
-    SortOrder.ALBUM_DESC -> "album COLLATE NOCASE DESC, title COLLATE NOCASE DESC, id DESC"
+    SortOrder.TITLE_ASC -> "sortTitle ASC, id ASC"
+    SortOrder.TITLE_DESC -> "sortTitle DESC, id DESC"
+    SortOrder.ARTIST_ASC -> "artist COLLATE NOCASE ASC, sortTitle ASC, id ASC"
+    SortOrder.ARTIST_DESC -> "artist COLLATE NOCASE DESC, sortTitle DESC, id DESC"
+    SortOrder.ALBUM_ASC -> "album COLLATE NOCASE ASC, sortTitle ASC, id ASC"
+    SortOrder.ALBUM_DESC -> "album COLLATE NOCASE DESC, sortTitle DESC, id DESC"
     SortOrder.DATE_ADDED_DESC -> "dateAddedSec DESC, id DESC"
     SortOrder.DATE_ADDED_ASC -> "dateAddedSec ASC, id ASC"
-    SortOrder.YEAR_DESC -> "year DESC, title COLLATE NOCASE ASC, id ASC"
-    SortOrder.YEAR_ASC -> "year ASC, title COLLATE NOCASE ASC, id ASC"
-    SortOrder.DURATION_ASC -> "durationMs ASC, title COLLATE NOCASE ASC, id ASC"
-    SortOrder.DURATION_DESC -> "durationMs DESC, title COLLATE NOCASE ASC, id ASC"
+    SortOrder.YEAR_DESC -> "year DESC, sortTitle ASC, id ASC"
+    SortOrder.YEAR_ASC -> "year ASC, sortTitle ASC, id ASC"
+    SortOrder.DURATION_ASC -> "durationMs ASC, sortTitle ASC, id ASC"
+    SortOrder.DURATION_DESC -> "durationMs DESC, sortTitle ASC, id ASC"
     SortOrder.PLAY_COUNT_DESC,
     SortOrder.LAST_PLAYED_DESC,
-    -> "title COLLATE NOCASE ASC, id ASC"
+    -> "sortTitle ASC, id ASC"
 }
 
 private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
