@@ -52,6 +52,10 @@ import com.tanos.inami.model.ThemePresetId
 
 import com.tanos.inami.designsystem.LocalHapticController
 
+private val SpotifyMiniPlayerHeight = 58.dp
+private val YtmMiniPlayerHeight = 60.dp
+private val SamsungMiniPlayerHeight = 68.dp
+
 @Composable
 fun SpotifyMiniPlayer(
     state: PlaybackState,
@@ -64,7 +68,10 @@ fun SpotifyMiniPlayer(
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SpotifyMiniPlayerHeight)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -149,7 +156,10 @@ fun YtmMiniPlayer(
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
-        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(YtmMiniPlayerHeight)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(0.dp),
         color = MaterialTheme.colorScheme.background,
     ) {
@@ -211,7 +221,10 @@ fun SamsungMiniPlayer(
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     Surface(
-        modifier = modifier.fillMaxWidth().height(68.dp).clickable(onClick = onClick),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SamsungMiniPlayerHeight)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(34.dp),
         color = Color(0xFF1A3341),
     ) {
