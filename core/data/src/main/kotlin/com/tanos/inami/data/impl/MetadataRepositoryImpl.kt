@@ -9,6 +9,11 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.EnrichmentCategoryProgress
+import com.tanos.inami.data.EnrichmentRunCodec
+import com.tanos.inami.data.EnrichmentRunSnapshot
+import com.tanos.inami.data.EnrichmentRunState
+import com.tanos.inami.data.newEnrichmentRun
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.LyricsIndexController
@@ -90,6 +95,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 ) : MetadataRepository {
 
     private val _enrichmentStatus = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
+    private val _enrichmentRun = MutableStateFlow<EnrichmentRunSnapshot?>(null)
     private val _enrichmentLogs = MutableStateFlow<List<EnrichmentLogEntry>>(emptyList())
     private val _enrichmentRetries = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
     private val diagnosticsPrefs = context.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
@@ -134,6 +140,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
                         step = step,
                         completed = batchCompleted,
                         total = batchTotal,
+                        runId = _enrichmentRun.value?.runId,
+                        failedCategories = _enrichmentRun.value?.warningCount ?: 0,
                     )
                     onProgress(song, step)
                 }
@@ -389,8 +397,26 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     override fun triggerEnrichment() {
         activeEnrichmentCategories = null
-        _enrichmentStatus.value = EnrichmentStatus.Waiting("Queued", System.currentTimeMillis())
-        BatchMetadataWorker.enqueue(context, manualRun = true)
+        val runId = BatchMetadataWorker.enqueue(context, manualRun = true)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting("Queued", System.currentTimeMillis(), runId)
+    }
+
+    private fun EnrichmentRunSnapshot.toRestoredStatus(): EnrichmentStatus = when (state) {
+        EnrichmentRunState.RUNNING,
+        EnrichmentRunState.WAITING,
+        -> EnrichmentStatus.Waiting("Restoring enrichment run", updatedAtMillis, runId)
+        EnrichmentRunState.PAUSED -> EnrichmentStatus.Paused("Paused by you", runId)
+        EnrichmentRunState.COMPLETED,
+        EnrichmentRunState.COMPLETED_WITH_WARNINGS,
+        -> EnrichmentStatus.Completed(completedSongs, failedSongs, runId)
+        EnrichmentRunState.FAILED -> EnrichmentStatus.Failed(
+            message = "Metadata enrichment stopped with failures",
+            runId = runId,
+            failedCount = failedSongs.coerceAtLeast(warningCount),
+        )
+        EnrichmentRunState.CANCELLED -> EnrichmentStatus.Paused("Enrichment cancelled", runId)
+        EnrichmentRunState.SUPERSEDED -> EnrichmentStatus.Paused("Replaced by a newer enrichment run", runId)
+        EnrichmentRunState.DISMISSED -> EnrichmentStatus.Idle
     }
 
     override suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
@@ -401,8 +427,12 @@ internal class MetadataRepositoryImpl @Inject constructor(
             currentEnrichJob?.cancel()
             activeEnrichmentCategories = categories
             dao.markAllNeedsEnrichment()
-            _enrichmentStatus.value = EnrichmentStatus.Waiting("Preparing selected categories", System.currentTimeMillis())
-            BatchMetadataWorker.enqueue(context, manualRun = true, categories = categories)
+            val runId = BatchMetadataWorker.enqueue(context, manualRun = true, categories = categories)
+            _enrichmentStatus.value = EnrichmentStatus.Waiting(
+                "Preparing selected categories",
+                System.currentTimeMillis(),
+                runId,
+            )
         }
 
     private suspend fun persistProviderComments(
@@ -461,6 +491,73 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun observeEnrichmentStatus(): Flow<EnrichmentStatus> =
         _enrichmentStatus.asStateFlow()
 
+    override fun observeEnrichmentRun(): Flow<EnrichmentRunSnapshot?> =
+        _enrichmentRun.asStateFlow()
+
+    override fun startEnrichmentRun(runId: String, requestedCategories: Set<String>, totalSongs: Int) {
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value
+            val snapshot = if (current?.runId == runId) {
+                current.copy(
+                    state = EnrichmentRunState.RUNNING,
+                    requestedCategories = requestedCategories,
+                    totalSongs = totalSongs,
+                    updatedAtMillis = System.currentTimeMillis(),
+                )
+            } else {
+                newEnrichmentRun(
+                    runId = runId,
+                    requestedCategories = requestedCategories,
+                    totalSongs = totalSongs,
+                    previous = current,
+                    nowMillis = System.currentTimeMillis(),
+                )
+            }
+            setEnrichmentRun(snapshot)
+        }
+    }
+
+    override fun updateEnrichmentCategory(runId: String, progress: EnrichmentCategoryProgress) {
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value?.takeIf { it.runId == runId } ?: return
+            setEnrichmentRun(current.updateCategory(progress))
+        }
+    }
+
+    override fun finishEnrichmentRun(
+        runId: String,
+        state: EnrichmentRunState,
+        completedSongs: Int,
+        failedSongs: Int,
+    ) {
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value?.takeIf { it.runId == runId } ?: return
+            setEnrichmentRun(
+                current.copy(
+                    state = state,
+                    completedSongs = completedSongs,
+                    failedSongs = failedSongs,
+                    updatedAtMillis = System.currentTimeMillis(),
+                    currentSongId = null,
+                    currentSongTitle = null,
+                    currentCategory = null,
+                ),
+            )
+        }
+    }
+
+    override fun dismissEnrichmentRun() {
+        synchronized(diagnosticsPrefs) {
+            val current = _enrichmentRun.value ?: return
+            setEnrichmentRun(
+                current.copy(
+                    state = EnrichmentRunState.DISMISSED,
+                    updatedAtMillis = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
     override fun skipCurrent() {
         skipRequested.set(true)
         fetcher.cancelActiveRequests()
@@ -470,13 +567,25 @@ internal class MetadataRepositoryImpl @Inject constructor(
         androidx.work.WorkManager.getInstance(context)
             .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
         currentEnrichJob?.cancel()
-        _enrichmentStatus.value = EnrichmentStatus.Paused()
+        val current = _enrichmentRun.value
+        if (current != null) {
+            setEnrichmentRun(current.copy(state = EnrichmentRunState.PAUSED, updatedAtMillis = System.currentTimeMillis()))
+        }
+        _enrichmentStatus.value = EnrichmentStatus.Paused(runId = current?.runId)
     }
 
     override fun restartEnrichment() {
         androidx.work.WorkManager.getInstance(context).cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
-        _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
-        BatchMetadataWorker.enqueue(context, manualRun = true, categories = activeEnrichmentCategories)
+        val runId = BatchMetadataWorker.enqueue(
+            context,
+            manualRun = true,
+            categories = activeEnrichmentCategories,
+        )
+        _enrichmentStatus.value = EnrichmentStatus.Waiting(
+            "Restarting queue",
+            System.currentTimeMillis(),
+            runId,
+        )
     }
 
     override suspend fun resetEnrichmentQueue() = withContext(ioDispatcher) {
@@ -485,8 +594,12 @@ internal class MetadataRepositoryImpl @Inject constructor(
         currentEnrichJob?.cancel()
         activeEnrichmentCategories = null
         dao.markAllNeedsEnrichment()
-        _enrichmentStatus.value = EnrichmentStatus.Waiting("Restarting queue", System.currentTimeMillis())
-        BatchMetadataWorker.enqueue(context, manualRun = true)
+        val runId = BatchMetadataWorker.enqueue(context, manualRun = true)
+        _enrichmentStatus.value = EnrichmentStatus.Waiting(
+            "Restarting queue",
+            System.currentTimeMillis(),
+            runId,
+        )
     }
 
     override fun updateEnrichmentStatus(status: EnrichmentStatus) {
@@ -601,6 +714,13 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
     }
 
+    private fun setEnrichmentRun(snapshot: EnrichmentRunSnapshot) {
+        _enrichmentRun.value = snapshot
+        diagnosticsPrefs.edit()
+            .putString(KEY_RUN, EnrichmentRunCodec.encode(snapshot))
+            .commit()
+    }
+
     private fun restoreEnrichmentDiagnostics() {
         runCatching {
             val retryJson = JSONObject(diagnosticsPrefs.getString(KEY_RETRIES, "{}") ?: "{}")
@@ -618,6 +738,10 @@ internal class MetadataRepositoryImpl @Inject constructor(
                     message = item.optString("message"),
                     isError = item.optBoolean("error"),
                 )
+            }
+            EnrichmentRunCodec.decode(diagnosticsPrefs.getString(KEY_RUN, null))?.let { snapshot ->
+                _enrichmentRun.value = snapshot
+                _enrichmentStatus.value = snapshot.toRestoredStatus()
             }
         }
     }
@@ -650,6 +774,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"
         const val KEY_RETRIES = "retries"
         const val KEY_LOGS = "logs"
+        const val KEY_RUN = "run"
     }
 
 }

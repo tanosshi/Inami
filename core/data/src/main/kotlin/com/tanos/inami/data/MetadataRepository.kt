@@ -9,6 +9,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 sealed interface EnrichmentStatus {
     data object Idle : EnrichmentStatus
@@ -17,11 +18,28 @@ sealed interface EnrichmentStatus {
         val step: String,
         val completed: Int = 0,
         val total: Int = 0,
+        val runId: String? = null,
+        val failedCategories: Int = 0,
     ) : EnrichmentStatus
-    data class Paused(val reason: String = "Paused by you") : EnrichmentStatus
-    data class Waiting(val reason: String, val resumesAtMillis: Long) : EnrichmentStatus
-    data class Failed(val message: String) : EnrichmentStatus
-    data class Completed(val enriched: Int, val failed: Int) : EnrichmentStatus
+    data class Paused(
+        val reason: String = "Paused by you",
+        val runId: String? = null,
+    ) : EnrichmentStatus
+    data class Waiting(
+        val reason: String,
+        val resumesAtMillis: Long,
+        val runId: String? = null,
+    ) : EnrichmentStatus
+    data class Failed(
+        val message: String,
+        val runId: String? = null,
+        val failedCount: Int = 0,
+    ) : EnrichmentStatus
+    data class Completed(
+        val enriched: Int,
+        val failed: Int,
+        val runId: String? = null,
+    ) : EnrichmentStatus
 }
 
 interface MetadataRepository {
@@ -61,6 +79,21 @@ interface MetadataRepository {
     fun observeEnrichedSongs(): Flow<List<Song>>
 
     fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
+
+    fun observeEnrichmentRun(): Flow<EnrichmentRunSnapshot?> = flowOf(null)
+
+    fun startEnrichmentRun(runId: String, requestedCategories: Set<String>, totalSongs: Int) = Unit
+
+    fun updateEnrichmentCategory(runId: String, progress: EnrichmentCategoryProgress) = Unit
+
+    fun finishEnrichmentRun(
+        runId: String,
+        state: EnrichmentRunState,
+        completedSongs: Int,
+        failedSongs: Int,
+    ) = Unit
+
+    fun dismissEnrichmentRun() = Unit
 
     fun skipCurrent()
 

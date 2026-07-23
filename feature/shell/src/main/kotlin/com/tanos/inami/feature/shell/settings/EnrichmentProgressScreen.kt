@@ -88,6 +88,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.MetadataFileApplyPhase
@@ -185,6 +186,8 @@ fun EnrichmentProgressScreen(
                         }
                         else viewModel.forceRestart()
                     },
+                    onRetryFailed = viewModel::retryAllFailed,
+                    onDismiss = viewModel::dismissEnrichmentResult,
                 )
             }
 
@@ -625,29 +628,55 @@ private fun ProgressHero(
     isRunning: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onRetryFailed: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     val status = state.status
-    val completed = (status as? EnrichmentStatus.Processing)?.completed ?: state.done.size
-    val total = (status as? EnrichmentStatus.Processing)?.total?.takeIf { it > 0 } ?: state.totalCount
+    val run = state.run
+    val completed = when (status) {
+        is EnrichmentStatus.Processing -> status.completed
+        is EnrichmentStatus.Completed -> status.enriched
+        else -> run?.completedSongs ?: state.done.size
+    }
+    val total = (status as? EnrichmentStatus.Processing)?.total?.takeIf { it > 0 }
+        ?: run?.totalSongs?.takeIf { it > 0 }
+        ?: state.totalCount
+    val warningCount = maxOf(
+        run?.warningCount ?: 0,
+        when (status) {
+            is EnrichmentStatus.Processing -> status.failedCategories
+            is EnrichmentStatus.Failed -> status.failedCount
+            is EnrichmentStatus.Completed -> status.failed
+            else -> 0
+        },
+    )
+    val completedWithWarnings = run?.state == EnrichmentRunState.COMPLETED_WITH_WARNINGS ||
+        (status is EnrichmentStatus.Completed && warningCount > 0)
+    val failedOrStopped = run?.state in setOf(
+        EnrichmentRunState.FAILED,
+        EnrichmentRunState.CANCELLED,
+    ) || status is EnrichmentStatus.Failed
+    val needsAttention = completedWithWarnings || failedOrStopped || status is EnrichmentStatus.Paused
     val progress = if (total > 0) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(500),
         label = "enrichment progress",
     )
-    val (label, detail) = when (status) {
-        is EnrichmentStatus.Processing -> "Running" to "You can leave Inami, we'll keep working in the background."
-        is EnrichmentStatus.Waiting -> status.reason to "The queue will resume automatically."
-        is EnrichmentStatus.Paused -> "Paused" to "Your place is safe. Resume whenever you're ready."
-        is EnrichmentStatus.Failed -> "Needs attention" to status.message
-        is EnrichmentStatus.Completed -> "All done" to "${status.enriched} songs enriched"
-        EnrichmentStatus.Idle -> "Ready" to "Start enrichment to fill in artwork, lyrics, tags and more."
+    val (label, detail) = when {
+        completedWithWarnings -> "Completed with warnings" to "$completed succeeded · $warningCount failed"
+        failedOrStopped -> "Needs attention" to ((status as? EnrichmentStatus.Failed)?.message ?: "Enrichment stopped")
+        status is EnrichmentStatus.Processing -> "Running" to "You can leave Inami, we'll keep working in the background."
+        status is EnrichmentStatus.Waiting -> status.reason to "The queue will resume automatically."
+        status is EnrichmentStatus.Paused -> "Paused" to "Your place is safe. Resume whenever you're ready."
+        status is EnrichmentStatus.Completed -> "All done" to "${status.enriched} songs enriched"
+        else -> "Ready" to "Start enrichment to fill in artwork, lyrics, tags and more."
     }
 
     val heroColor by animateColorAsState(
-        targetValue = when (status) {
-            is EnrichmentStatus.Paused, is EnrichmentStatus.Failed -> MaterialTheme.colorScheme.errorContainer
-            is EnrichmentStatus.Completed -> MaterialTheme.colorScheme.secondaryContainer
+        targetValue = when {
+            needsAttention -> MaterialTheme.colorScheme.errorContainer
+            status is EnrichmentStatus.Completed -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.primaryContainer
         },
         animationSpec = tween(350),
@@ -715,28 +744,42 @@ private fun ProgressHero(
             }
 
             AnimatedContent(
-                targetState = isRunning,
+                targetState = Triple(isRunning, needsAttention, status is EnrichmentStatus.Paused),
                 modifier = Modifier.fillMaxWidth(),
                 transitionSpec = {
                     (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.96f)) togetherWith
                         (fadeOut(tween(130)) + scaleOut(tween(170), targetScale = 0.98f))
                 },
-                label = "pause resume control",
-            ) { running ->
-                if (running) {
-                    OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth()) {
+                label = "enrichment controls",
+            ) { (running, attention, paused) ->
+                when {
+                    running -> OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Pause, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Pause enrichment")
                     }
-                } else {
-                    Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
-                        Icon(
-                            if (status is EnrichmentStatus.Paused) Icons.Default.PlayArrow else Icons.Default.Refresh,
-                            contentDescription = null,
-                        )
+                    paused -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
-                        Text(if (status is EnrichmentStatus.Paused) "Resume enrichment" else "Run enrichment")
+                        Text("Resume enrichment")
+                    }
+                    attention -> Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(onClick = onRetryFailed, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Retry failed")
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text("Dismiss")
+                        }
+                    }
+                    else -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text("Run enrichment")
                     }
                 }
             }

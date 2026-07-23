@@ -152,12 +152,21 @@ class DownloadsViewModel @Inject constructor(
         download(payload.track, payload.format, payload.embedThumbnail)
     }
 
+    fun retryToFolder(id: String, folderUri: String) {
+        val payload = retryPayloads.value[id] ?: run {
+            message.value = "Nothing to retry."
+            return
+        }
+        viewModelScope.launch {
+            settingsRepository.setDownloadTreeUri(folderUri)
+            download(payload.track, payload.format, payload.embedThumbnail)
+        }
+    }
+
     fun updateYtDlp() {
         if (ytDlpStatus.value is YtDlpStatus.Updating) return
         ytDlpStatus.value = YtDlpStatus.Updating
         viewModelScope.launch {
-            // TODO: DownloadRepository.updateYtDlp() invokes the youtubedl-android native
-            // this branch reports it gracefully rather than crashing.
             when (val result = downloadRepository.updateYtDlp()) {
                 is DownloadState.Completed -> {
                     ytDlpStatus.value = YtDlpStatus.Updated("yt-dlp is up to date")
@@ -167,6 +176,11 @@ class DownloadsViewModel @Inject constructor(
                 is DownloadState.Failed -> {
                     ytDlpStatus.value = YtDlpStatus.Error(result.reason)
                     message.value = "yt-dlp update failed: ${result.reason}"
+                }
+
+                is DownloadState.WaitingForPermission -> {
+                    ytDlpStatus.value = YtDlpStatus.Error(result.reason)
+                    message.value = result.reason
                 }
 
                 DownloadState.Cancelled -> ytDlpStatus.value = YtDlpStatus.Unknown
@@ -190,6 +204,8 @@ class DownloadsViewModel @Inject constructor(
                     when (state) {
                         is DownloadState.Completed -> message.value = "Saved \"$title\" as ${format.name}"
                         is DownloadState.Failed -> message.value = "Download failed: ${state.reason}"
+                        is DownloadState.WaitingForPermission -> message.value =
+                            "${state.reason} ${state.recoveryAction}."
                         DownloadState.Cancelled -> message.value = "Download cancelled: \"$title\""
                         DownloadState.Queued, is DownloadState.Running -> Unit
                     }
@@ -205,10 +221,14 @@ class DownloadsViewModel @Inject constructor(
         is DownloadState.Running -> {
             val percent = (progress * 100).toInt().coerceIn(0, 100)
             val eta = etaSeconds.takeIf { it > 0 }?.let { ", ETA ${it}s" }.orEmpty()
-            val detail = line.trim().takeLast(180).takeIf(String::isNotBlank)
-            "Downloading \"$title\" as ${format.name}: $percent%$eta" +
-                detail?.let { "\n$it" }.orEmpty()
+            val transfer = buildString {
+                if (bytesReceived > 0L) append(", ${formatBytes(bytesReceived)} received")
+                if (bytesPerSecond > 0L) append(" at ${formatBytes(bytesPerSecond)}/s")
+            }
+            val amount = if (totalBytes == null) transfer else ": $percent%$eta$transfer"
+            "${phase.label()} \"$title\" as ${format.name}$amount"
         }
+        is DownloadState.WaitingForPermission -> "$reason $recoveryAction."
         is DownloadState.Completed -> "Saved \"$title\" as ${format.name} to $libraryUri"
         is DownloadState.Failed -> "Download failed for \"$title\": $reason"
         DownloadState.Cancelled -> "Download cancelled: \"$title\""
@@ -227,9 +247,10 @@ class DownloadsViewModel @Inject constructor(
     private fun DownloadState.sortKey(): Int = when (this) {
         is DownloadState.Running -> 0
         DownloadState.Queued -> 1
-        is DownloadState.Failed -> 2
-        DownloadState.Cancelled -> 3
-        is DownloadState.Completed -> 4
+        is DownloadState.WaitingForPermission -> 2
+        is DownloadState.Failed -> 3
+        DownloadState.Cancelled -> 4
+        is DownloadState.Completed -> 5
     }
 
     private data class RetryPayload(

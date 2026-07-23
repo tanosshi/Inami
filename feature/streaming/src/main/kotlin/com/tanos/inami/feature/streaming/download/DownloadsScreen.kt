@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.streaming.download
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,9 +30,13 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,10 +57,25 @@ fun DownloadsScreen(
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var permissionRecoveryId by rememberSaveable { mutableStateOf<String?>(null) }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val downloadId = permissionRecoveryId
+        permissionRecoveryId = null
+        if (uri != null && downloadId != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            viewModel.retryToFolder(downloadId, uri.toString())
+        }
+    }
     DownloadsScreen(
         state = state,
         onCancel = viewModel::cancel,
         onRetry = viewModel::retry,
+        onRecoverPermission = { id ->
+            permissionRecoveryId = id
+            folderPicker.launch(null)
+        },
         onClearCompleted = viewModel::clearCompleted,
         onConsumeMessage = viewModel::consumeMessage,
         modifier = modifier,
@@ -69,6 +91,7 @@ fun DownloadsScreen(
     onRetry: (String) -> Unit,
     onClearCompleted: () -> Unit,
     onConsumeMessage: () -> Unit,
+    onRecoverPermission: (String) -> Unit = onRetry,
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
 ) {
@@ -87,7 +110,9 @@ fun DownloadsScreen(
     }
     val completedCount = state.items.count { it.state is DownloadState.Completed }
     val failedCount = state.items.count {
-        it.state is DownloadState.Failed || it.state is DownloadState.Cancelled
+        it.state is DownloadState.Failed ||
+            it.state is DownloadState.WaitingForPermission ||
+            it.state is DownloadState.Cancelled
     }
     val overallProgress = activeItems
         .map { item -> (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f }
@@ -132,8 +157,10 @@ fun DownloadsScreen(
                     supportingText = workflow.supportingText,
                     animationSpeed = state.animationSpeed,
                     progress = overallProgress.takeIf { activeItems.isNotEmpty() },
-                    indeterminateProgress = activeItems.any { it.state is DownloadState.Queued } &&
-                        activeItems.none { it.state is DownloadState.Running },
+                    indeterminateProgress = activeItems.any { item ->
+                        item.state is DownloadState.Queued ||
+                            (item.state as? DownloadState.Running)?.totalBytes == null
+                    },
                 )
             }
             item(key = "download_metrics") {
@@ -172,6 +199,7 @@ fun DownloadsScreen(
                             item = item,
                             onCancel = { onCancel(item.id) },
                             onRetry = { onRetry(item.id) },
+                            onRecoverPermission = { onRecoverPermission(item.id) },
                         )
                     }
                 }

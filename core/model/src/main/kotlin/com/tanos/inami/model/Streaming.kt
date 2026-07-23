@@ -83,10 +83,45 @@ data class DownloadRequest(
     val embedThumbnail: Boolean = true,
 )
 
+enum class DownloadPhase {
+    PREPARING,
+    RESOLVING,
+    CONNECTING,
+    DOWNLOADING,
+    PROCESSING,
+    TAGGING,
+    MOVING_TO_DESTINATION,
+}
+
+enum class DownloadFailureKind {
+    NETWORK,
+    STORAGE_FULL,
+    DESTINATION_PERMISSION,
+    DESTINATION_EXISTS,
+    PROCESSING,
+    UNKNOWN,
+}
+
 sealed interface DownloadState {
     data object Queued : DownloadState
-    data class Running(val progress: Float, val etaSeconds: Long, val line: String) : DownloadState
+    data class Running(
+        val progress: Float,
+        val etaSeconds: Long,
+        val line: String,
+        val phase: DownloadPhase = DownloadPhase.DOWNLOADING,
+        val bytesReceived: Long = 0L,
+        val totalBytes: Long? = null,
+        val bytesPerSecond: Long = 0L,
+    ) : DownloadState
+    data class WaitingForPermission(
+        val reason: String,
+        val recoveryAction: String = "Choose download folder",
+    ) : DownloadState
     data class Completed(val libraryUri: String) : DownloadState
-    data class Failed(val reason: String) : DownloadState
+    data class Failed(
+        val reason: String,
+        val kind: DownloadFailureKind = DownloadFailureKind.UNKNOWN,
+        val recoveryAction: String? = null,
+    ) : DownloadState
     data object Cancelled : DownloadState
 }

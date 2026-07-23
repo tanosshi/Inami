@@ -23,6 +23,9 @@ import androidx.work.workDataOf
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.EnrichmentStatus
+import com.tanos.inami.data.EnrichmentCategoryProgress
+import com.tanos.inami.data.EnrichmentCategoryState
+import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.model.CustomProviderCategory
@@ -33,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 @HiltWorker
@@ -49,21 +53,28 @@ class BatchMetadataWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val manualRun = inputData.getBoolean(KEY_MANUAL_RUN, false)
         if (!manualRun && !settings.observeAutoEnrichEnabled().first()) return Result.success()
+        val runId = inputData.getString(KEY_RUN_ID) ?: id.toString()
         val categories = inputData.getStringArray(KEY_CATEGORIES)?.mapNotNullTo(mutableSetOf()) { name ->
             runCatching { CustomProviderCategory.valueOf(name) }.getOrNull()
         }
         val options = settings.observeOptions().first()
             .filterTo(mutableSetOf()) { categories == null || it.providerCategory in categories }
-        val hasCustomProviders = settings.observeCustomProviders().first()
-            .any { it.enabled && (categories == null || it.category in categories) }
-        if (options.isEmpty() && !hasCustomProviders) {
-            repository.updateEnrichmentStatus(EnrichmentStatus.Failed("Choose at least one metadata provider first"))
+        val customProviders = settings.observeCustomProviders().first()
+            .filter { it.enabled && (categories == null || it.category in categories) }
+        val requestedCategories = (options.map { it.providerCategory.name.lowercase() } +
+            customProviders.map { it.category.name.lowercase() }).toSet()
+        val total = repository.observeCountNeedingEnrichment().first()
+        repository.startEnrichmentRun(runId, requestedCategories, total)
+        if (options.isEmpty() && customProviders.isEmpty()) {
+            repository.updateEnrichmentStatus(
+                EnrichmentStatus.Failed("Choose at least one metadata provider first", runId = runId),
+            )
+            repository.finishEnrichmentRun(runId, EnrichmentRunState.FAILED, 0, 0)
             return Result.success()
         }
 
         ensureChannels()
         setForeground(foregroundInfo("Preparing your library", "Metadata enrichment is starting", 0, 0))
-        val total = repository.observeCountNeedingEnrichment().first()
         var completed = 0
         var failed = 0
         var consecutiveFailures = 0
@@ -71,10 +82,16 @@ class BatchMetadataWorker @AssistedInject constructor(
             songSource.songsNeedingEnrichment(total.coerceAtLeast(PAGE_SIZE))
         }.getOrElse { error ->
             if (error is CancellationException) throw error
-            return handleQueueFailure(error)
+            return handleQueueFailure(error, runId)
         }
 
         for (item in pending) {
+            updateCategories(
+                runId = runId,
+                item = item,
+                categories = requestedCategories,
+                state = EnrichmentCategoryState.RUNNING,
+            )
                 var processed = false
                 while (!processed) {
                     try {
@@ -103,27 +120,63 @@ class BatchMetadataWorker @AssistedInject constructor(
                             attempts = outcome.sourceAttempts,
                             missingFields = outcome.missingFields,
                         )
+                        requestedCategories.forEach { category ->
+                            updateCategory(
+                                runId = runId,
+                                item = item,
+                                category = category,
+                                state = if (categoryMissing(category, outcome.missingFields)) {
+                                    EnrichmentCategoryState.NO_MATCH
+                                } else {
+                                    EnrichmentCategoryState.SUCCESSFUL
+                                },
+                                reason = if (categoryMissing(category, outcome.missingFields)) {
+                                    "No matching $category data"
+                                } else {
+                                    null
+                                },
+                            )
+                        }
                         completed++
                         consecutiveFailures = 0
                         processed = true
                     } catch (error: SkipEnrichmentException) {
+                        updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.SKIPPED)
                         processed = true
                     } catch (error: CancellationException) {
+                        updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.CANCELLED)
+                        repository.finishEnrichmentRun(runId, EnrichmentRunState.CANCELLED, completed, failed)
                         throw error
                     } catch (error: Throwable) {
                         Log.e(TAG, "Failed to enrich ${item.input.artist} - ${item.input.title}", error)
                         when (classify(error)) {
                             FailureKind.OFFLINE -> {
+                                updateCategories(
+                                    runId,
+                                    item,
+                                    requestedCategories,
+                                    EnrichmentCategoryState.RETRYING,
+                                    reason = "No connection",
+                                    retrySafe = true,
+                                )
                                 repository.updateEnrichmentStatus(
-                                    EnrichmentStatus.Waiting("No connection", System.currentTimeMillis()),
+                                    EnrichmentStatus.Waiting("No connection", System.currentTimeMillis(), runId),
                                 )
                                 showAlert("No connection", "Metadata enrichment will continue when you're online.")
                                 return Result.retry()
                             }
                             FailureKind.OVERLOADED -> {
                                 val resumesAt = System.currentTimeMillis() + OVERLOAD_COOLDOWN_MS
+                                updateCategories(
+                                    runId,
+                                    item,
+                                    requestedCategories,
+                                    EnrichmentCategoryState.RETRYING,
+                                    reason = "Provider overloaded",
+                                    retrySafe = true,
+                                )
                                 repository.updateEnrichmentStatus(
-                                    EnrichmentStatus.Waiting("Overloaded, waiting for a little bit", resumesAt),
+                                    EnrichmentStatus.Waiting("Overloaded, waiting for a little bit", resumesAt, runId),
                                 )
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
@@ -136,6 +189,13 @@ class BatchMetadataWorker @AssistedInject constructor(
                             }
                             FailureKind.OTHER -> {
                                 failed++
+                                updateCategories(
+                                    runId,
+                                    item,
+                                    requestedCategories,
+                                    EnrichmentCategoryState.FAILED,
+                                    reason = "Provider request failed",
+                                )
                                 consecutiveFailures++
                                 processed = true
                                 showAlert(
@@ -145,7 +205,15 @@ class BatchMetadataWorker @AssistedInject constructor(
                                 )
                                 if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
                                     val message = "Paused after three songs failed in a row"
-                                    repository.updateEnrichmentStatus(EnrichmentStatus.Failed(message))
+                                    repository.updateEnrichmentStatus(
+                                        EnrichmentStatus.Failed(message, runId = runId, failedCount = failed),
+                                    )
+                                    repository.finishEnrichmentRun(
+                                        runId,
+                                        EnrichmentRunState.FAILED,
+                                        completed,
+                                        failed,
+                                    )
                                     showAlert("Metadata enrichment paused", "$message. Tap to view debug logs.", true)
                                     return Result.failure()
                                 }
@@ -156,7 +224,17 @@ class BatchMetadataWorker @AssistedInject constructor(
         }
 
         val stillMissing = repository.observeEnrichmentRetries().first().size
-        repository.updateEnrichmentStatus(EnrichmentStatus.Completed(completed, failed))
+        repository.updateEnrichmentStatus(EnrichmentStatus.Completed(completed, failed, runId))
+        repository.finishEnrichmentRun(
+            runId = runId,
+            state = if (failed > 0 || stillMissing > 0) {
+                EnrichmentRunState.COMPLETED_WITH_WARNINGS
+            } else {
+                EnrichmentRunState.COMPLETED
+            },
+            completedSongs = completed,
+            failedSongs = failed,
+        )
         notificationManager.notify(
             NOTIFICATION_ID,
             statusNotification(
@@ -167,13 +245,68 @@ class BatchMetadataWorker @AssistedInject constructor(
         return Result.success()
     }
 
-    private fun handleQueueFailure(error: Throwable): Result = when (classify(error)) {
+    private fun updateCategories(
+        runId: String,
+        item: PendingEnrichment,
+        categories: Set<String>,
+        state: EnrichmentCategoryState,
+        reason: String? = null,
+        retrySafe: Boolean = false,
+    ) {
+        categories.forEach { category ->
+            updateCategory(runId, item, category, state, reason, retrySafe)
+        }
+    }
+
+    private fun updateCategory(
+        runId: String,
+        item: PendingEnrichment,
+        category: String,
+        state: EnrichmentCategoryState,
+        reason: String? = null,
+        retrySafe: Boolean = false,
+    ) {
+        repository.updateEnrichmentCategory(
+            runId,
+            EnrichmentCategoryProgress(
+                songId = item.songId,
+                songTitle = item.input.title,
+                category = category,
+                state = state,
+                reason = reason,
+                retrySafe = retrySafe,
+                attempt = runAttemptCount + 1,
+                updatedAtMillis = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun categoryMissing(category: String, missingFields: List<String>): Boolean {
+        val missing = missingFields.map(String::lowercase)
+        return when (category) {
+            "lyrics" -> missing.any { "lyric" in it || "translation" in it }
+            "artwork" -> missing.any { "artwork" in it || "cover" in it }
+            "artist_image" -> missing.any { "artist image" in it || "artist_image" in it }
+            "comments" -> missing.any { "comment" in it }
+            "tags" -> missing.any {
+                "genre" in it || "album" in it || "artist" in it || "release" in it || "title" in it
+            }
+            else -> missing.any { category in it }
+        }
+    }
+
+    private fun handleQueueFailure(error: Throwable, runId: String): Result = when (classify(error)) {
         FailureKind.OFFLINE -> {
+            repository.finishEnrichmentRun(runId, EnrichmentRunState.WAITING, 0, 0)
             showAlert("No connection", "Metadata enrichment will continue when you're online.")
             Result.retry()
         }
-        FailureKind.OVERLOADED -> Result.retry()
+        FailureKind.OVERLOADED -> {
+            repository.finishEnrichmentRun(runId, EnrichmentRunState.WAITING, 0, 0)
+            Result.retry()
+        }
         FailureKind.OTHER -> {
+            repository.finishEnrichmentRun(runId, EnrichmentRunState.FAILED, 0, 1)
             showAlert("Metadata enrichment failed", "Tap to view debug logs.", openLogs = true)
             Result.failure()
         }
@@ -282,22 +415,28 @@ class BatchMetadataWorker @AssistedInject constructor(
 
         private const val KEY_MANUAL_RUN = "manual_run"
         private const val KEY_CATEGORIES = "categories"
+        private const val KEY_RUN_ID = "run_id"
 
         fun enqueue(
             context: Context,
             manualRun: Boolean = false,
             categories: Set<CustomProviderCategory>? = null,
-        ) {
+            runId: String = UUID.randomUUID().toString(),
+        ): String {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .build()
             val inputData = if (categories == null) {
-                workDataOf(KEY_MANUAL_RUN to manualRun)
+                workDataOf(
+                    KEY_MANUAL_RUN to manualRun,
+                    KEY_RUN_ID to runId,
+                )
             } else {
                 workDataOf(
                     KEY_MANUAL_RUN to manualRun,
                     KEY_CATEGORIES to categories.map { it.name }.toTypedArray(),
+                    KEY_RUN_ID to runId,
                 )
             }
             val request = OneTimeWorkRequestBuilder<BatchMetadataWorker>()
@@ -310,6 +449,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                 ExistingWorkPolicy.REPLACE,
                 request,
             )
+            return runId
         }
     }
 }
