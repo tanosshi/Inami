@@ -1,0 +1,93 @@
+package com.tanos.inami.feature.shell
+
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.CrossSyncRepository
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ScanSource
+import dagger.Lazy
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AppViewModelTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `two idle hours keep streaming checks without rescanning the library`() = runTest {
+        val fixture = fixture()
+
+        fixture.viewModel.onFirstFrameRendered()
+        runCurrent()
+        advanceTimeBy(TWO_HOURS_MS + 1)
+        runCurrent()
+
+        coVerify(exactly = 2) {
+            fixture.youtubeMusicRepository.onStreamingEngineState(enabled = true)
+        }
+        coVerify(exactly = 0) { fixture.libraryRepository.rescan(null) }
+        verify(exactly = 1) { fixture.libraryRepository.startWatchingForChanges() }
+        coVerify(exactly = 1) { fixture.libraryRepository.refreshOnLaunch() }
+        fixture.viewModel.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `permission grant still starts a MediaStore scan`() = runTest {
+        val fixture = fixture()
+
+        fixture.viewModel.onAudioPermissionGranted()
+        runCurrent()
+
+        coVerify(exactly = 1) { fixture.libraryRepository.onAudioPermissionState(granted = true) }
+        coVerify(exactly = 1) { fixture.libraryRepository.rescan(ScanSource.MEDIA_STORE) }
+        fixture.viewModel.viewModelScope.cancel()
+    }
+
+    private fun fixture(): Fixture {
+        val settingsRepository = mockk<SettingsRepository> {
+            every { observeSettings() } returns MutableStateFlow(AppSettings(streamingEnabled = true))
+        }
+        val libraryRepository = mockk<LibraryRepository>(relaxed = true) {
+            coEvery { refreshOnLaunch() } returns InamiResult.Success(Unit)
+            coEvery { rescan(any()) } returns InamiResult.Success(Unit)
+        }
+        val crossSyncRepository = mockk<CrossSyncRepository>(relaxed = true)
+        val youtubeMusicRepository = mockk<YouTubeMusicRepository>(relaxed = true)
+        return Fixture(
+            libraryRepository = libraryRepository,
+            youtubeMusicRepository = youtubeMusicRepository,
+            viewModel = AppViewModel(
+                settingsRepository = settingsRepository,
+                libraryRepository = Lazy { libraryRepository },
+                crossSyncRepository = Lazy { crossSyncRepository },
+                youtubeMusicRepository = Lazy { youtubeMusicRepository },
+            ),
+        )
+    }
+
+    private data class Fixture(
+        val viewModel: AppViewModel,
+        val libraryRepository: LibraryRepository,
+        val youtubeMusicRepository: YouTubeMusicRepository,
+    )
+
+    private companion object {
+        const val TWO_HOURS_MS = 2 * 60 * 60 * 1_000L
+    }
+}
