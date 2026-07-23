@@ -1,6 +1,7 @@
 package com.tanos.inami.database
 
 import androidx.room.Room
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tanos.inami.model.RuleCombine
@@ -63,6 +64,35 @@ class DatabaseDaoContractTest {
         assertEquals(1, db.songDao().activeCount())
         db.songDao().undelete("content://music/folder/a.mp3")
         assertEquals(2, db.songDao().activeCount())
+    }
+
+    @Test
+    fun visibleSongWindowReturnsOnlyRequestedRows() = runTest {
+        db.songDao().upsert(
+            (1..250).map { index ->
+                song(
+                    uri = "content://window/$index",
+                    title = "Song ${index.toString().padStart(3, '0')}",
+                )
+            },
+        )
+
+        val rows = db.songDao().observeVisibleWindow(
+            SimpleSQLiteQuery(
+                """
+                SELECT id, title, artist, album, durationMs, artworkUri
+                FROM songs
+                WHERE isDeleted = 0 AND isUnavailable = 0
+                ORDER BY title COLLATE NOCASE ASC, id ASC
+                LIMIT ?
+                """.trimIndent(),
+                arrayOf(100),
+            ),
+        ).first()
+
+        assertEquals(100, rows.size)
+        assertEquals("Song 001", rows.first().title)
+        assertEquals("Song 100", rows.last().title)
     }
 
     @Test

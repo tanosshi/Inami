@@ -19,6 +19,7 @@ import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -57,6 +58,24 @@ class LibraryViewModel @Inject constructor(
 
     private val _searchActive = MutableStateFlow(false)
     val searchActive: StateFlow<Boolean> = _searchActive.asStateFlow()
+
+    private val _trackWindowLimit = MutableStateFlow(TRACK_PAGE_SIZE)
+
+    val visibleTrackIds: StateFlow<List<Long>> =
+        musicRepository.observeVisibleSongIds()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val trackWindow: StateFlow<UiState<List<SongListItem>>> =
+        combine(_sortOrder, _trackWindowLimit) { order, limit -> order to limit }
+            .flatMapLatest { (order, limit) -> musicRepository.observeSongWindow(order, limit) }
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val trackWindowHasMore: StateFlow<Boolean> =
+        combine(trackWindow, visibleTrackIds) { state, visibleIds ->
+            val loadedCount = (state as? UiState.Content)?.data?.size ?: 0
+            loadedCount < visibleIds.size
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val tracks: StateFlow<UiState<List<Song>>> =
         _sortOrder
@@ -116,7 +135,19 @@ class LibraryViewModel @Inject constructor(
     private val _userMessage = MutableStateFlow<String?>(null)
     val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
 
-    fun setSortOrder(order: SortOrder) = _sortOrder.update { order }
+    fun setSortOrder(order: SortOrder) {
+        if (_sortOrder.value == order) return
+        _sortOrder.value = order
+        _trackWindowLimit.value = TRACK_PAGE_SIZE
+    }
+
+    fun loadNextTrackWindow() {
+        _trackWindowLimit.update { current ->
+            minOf(current + TRACK_PAGE_SIZE, visibleTrackIds.value.size).coerceAtLeast(current)
+        }
+    }
+
+    suspend fun getSong(songId: Long): Song? = musicRepository.getSong(songId)
 
     fun onSearchQueryChange(query: String) = _searchQuery.update { query }
 
@@ -192,6 +223,9 @@ class LibraryViewModel @Inject constructor(
         catch { emit(UiState.Error(it.message ?: "Failed to load")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 }
+
+
+private const val TRACK_PAGE_SIZE = 100
 
 /** SAF trees + the live scan progress, surfaced together to the scan/picker UI. */
 data class ScanUiState(
