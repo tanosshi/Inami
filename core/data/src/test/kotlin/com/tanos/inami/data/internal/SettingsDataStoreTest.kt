@@ -1,0 +1,38 @@
+package com.tanos.inami.data.internal
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.model.ThemeMode
+import com.tanos.inami.model.UiPreset
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+
+class SettingsDataStoreTest {
+
+    @Test
+    fun `visual settings are persisted and decoded`() = runTest {
+        val file = File(createTempDirectory("inami-ui-settings").toFile(), "settings.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        val store = SettingsDataStore(dataStore)
+
+        store.edit { preferences ->
+            preferences.setThemeMode(ThemeMode.DARK)
+            preferences.setUiPreset(UiPreset.SPOTIFY)
+            preferences.setUseDynamicColor(false)
+            preferences.setAmoledDark(false)
+        }
+
+        val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
+        assertEquals(ThemeMode.DARK, saved.themeMode)
+        assertEquals(UiPreset.SPOTIFY, saved.uiPreset)
+        assertFalse(saved.useDynamicColor)
+        assertFalse(saved.amoledDark)
+    }
+}
