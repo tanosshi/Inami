@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -296,7 +298,7 @@ fun SettingsRoute(
                         ?: error("The selected cookies file could not be read.")
                 }
             }.onSuccess(viewModel::connectYouTubeMusic)
-                .onFailure { viewModel.notify(it.message ?: "The selected cookies file could not be read.") }
+                .onFailure { viewModel.notify(it.userMessage ?: "The selected cookies file could not be read.") }
         }
     }
 
