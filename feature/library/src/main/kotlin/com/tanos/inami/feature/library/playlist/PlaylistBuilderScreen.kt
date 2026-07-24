@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -1191,7 +1192,7 @@ private fun PlaylistHeader(
             Button(
                 onClick = onPlay,
                 enabled = totalTracks > 0 && !selectionActive,
-                modifier = Modifier.weight(1f).height(42.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(21.dp),
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -1206,7 +1207,7 @@ private fun PlaylistHeader(
                         onToggleOnlinePlaylistLibrary()
                     },
                     enabled = !onlinePlaylistLibraryUpdating && !selectionActive,
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(21.dp),
                     colors = ButtonDefaults.outlinedButtonColors(),
                 ) {
@@ -1229,7 +1230,7 @@ private fun PlaylistHeader(
                 OutlinedButton(
                     onClick = onShuffle,
                     enabled = totalTracks > 0 && !selectionActive,
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = RoundedCornerShape(21.dp),
                     colors = ButtonDefaults.outlinedButtonColors(),
                 ) {
