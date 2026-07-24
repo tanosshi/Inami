@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.profile.viewmodel
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -77,7 +79,7 @@ class ProfileViewModel @Inject constructor(
             refreshError.value = null
             when (val result = lastFmRepository.refreshProfile()) {
                 is InamiResult.Error ->
-                    refreshError.value = result.throwable.message ?: "Could not refresh Last.fm"
+                    refreshError.value = result.throwable.userMessage ?: "Could not refresh Last.fm"
                 InamiResult.Loading, is InamiResult.Success -> Unit
             }
             refreshing.value = false

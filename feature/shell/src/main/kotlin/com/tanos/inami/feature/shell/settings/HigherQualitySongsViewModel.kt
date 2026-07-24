@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MetadataRepository
@@ -121,7 +123,7 @@ class HigherQualitySongsViewModel @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    showMessage(error.message ?: "Could not replace ${original.title}.")
+                    showMessage(error.userMessage ?: "Could not replace ${original.title}.")
                 }
             }
             _state.update {

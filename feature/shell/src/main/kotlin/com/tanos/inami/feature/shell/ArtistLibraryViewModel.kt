@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.FavoritesRepository
@@ -101,7 +103,7 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { playlistRepository.addToPlaylist(playlistId, songIds) }
                 .onSuccess { message.value = "Added ${songIds.size} songs to playlist" }
-                .onFailure { message.value = it.message ?: "Could not add songs to playlist" }
+                .onFailure { message.value = it.userMessage ?: "Could not add songs to playlist" }
         }
     }
 
@@ -111,7 +113,7 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { recyclingBinRepository.recycle(songIds) }
                 .onSuccess { message.value = "Moved ${songIds.size} songs to the recycling bin" }
-                .onFailure { message.value = it.message ?: "Could not remove songs from library" }
+                .onFailure { message.value = it.userMessage ?: "Could not remove songs from library" }
         }
     }
 

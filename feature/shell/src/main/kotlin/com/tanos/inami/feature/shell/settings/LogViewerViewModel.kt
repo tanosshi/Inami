@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import android.os.Process
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,7 +54,7 @@ class LogViewerViewModel @Inject constructor() : ViewModel() {
             reader.readLines().filterNot { line -> NOISE_PATTERNS.any { line.contains(it) } }
         }
     }.getOrElse { error ->
-        listOf("Could not read device logs: ${error.message ?: error.javaClass.simpleName}")
+        listOf(error.userMessage ?: "Could not read device logs.")
     }
 
     private companion object {

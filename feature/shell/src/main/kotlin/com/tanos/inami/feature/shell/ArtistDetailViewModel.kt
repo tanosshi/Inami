@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -140,7 +142,7 @@ class ArtistDetailViewModel @Inject constructor(
                         }
                     }
                     is InamiResult.Error -> _state.update {
-                        it.copy(isLoading = false, message = result.throwable.message)
+                        it.copy(isLoading = false, message = result.throwable.userMessage)
                     }
                 }
             }
@@ -177,7 +179,7 @@ class ArtistDetailViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _state.update { it.copy(message = error.message ?: "Could not play this song") }
+                _state.update { it.copy(message = error.userMessage ?: "Could not play this song") }
             } finally {
                 _state.update { it.copy(resolvingIds = it.resolvingIds - track.sourceId) }
             }
@@ -214,7 +216,7 @@ class ArtistDetailViewModel @Inject constructor(
                     playerController.play()
                 }
                 is InamiResult.Error -> {
-                    _state.update { it.copy(message = result.throwable.message ?: "Could not play this artist") }
+                    _state.update { it.copy(message = result.throwable.userMessage ?: "Could not play this artist") }
                     return@launch
                 }
                 InamiResult.Loading -> return@launch

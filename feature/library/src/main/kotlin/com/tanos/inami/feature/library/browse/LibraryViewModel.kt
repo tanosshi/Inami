@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
@@ -129,7 +131,7 @@ class LibraryViewModel @Inject constructor(
                 ignoredSafTrees = ignoredTrees,
             )
         }
-            .catch { emit(ScanUiState(scan = ScanState.Error(it.message ?: "Scan state unavailable"))) }
+            .catch { emit(ScanUiState(scan = ScanState.Error(it.userMessage ?: "Scan state unavailable"))) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
 
     private val _userMessage = MutableStateFlow<String?>(null)
@@ -160,7 +162,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = libraryRepository.rescan(source)) {
                 is InamiResult.Error ->
-                    _userMessage.update { result.throwable.message ?: "Rescan failed" }
+                    _userMessage.update { result.throwable.userMessage ?: "Rescan failed" }
                 else -> Unit
             }
         }
@@ -181,7 +183,7 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching { libraryRepository.addSafTree(treeUri) }
                 .onSuccess { rescan(ScanSource.SAF_TREE) }
-                .onFailure { error -> _userMessage.update { error.message ?: "Could not add folder" } }
+                .onFailure { error -> _userMessage.update { error.userMessage ?: "Could not add folder" } }
         }
     }
 
@@ -197,7 +199,7 @@ class LibraryViewModel @Inject constructor(
                     rescan()
                 }
                 .onFailure { error ->
-                    _userMessage.update { error.message ?: "Could not ignore folder" }
+                    _userMessage.update { error.userMessage ?: "Could not ignore folder" }
                 }
         }
     }
@@ -210,7 +212,7 @@ class LibraryViewModel @Inject constructor(
                     rescan()
                 }
                 .onFailure { error ->
-                    _userMessage.update { error.message ?: "Could not restore folder" }
+                    _userMessage.update { error.userMessage ?: "Could not restore folder" }
                 }
         }
     }
@@ -220,7 +222,7 @@ class LibraryViewModel @Inject constructor(
     fun songsInFolder(songs: List<Song>, path: String): List<Song> = songs.songsInFolder(path)
 
     private fun <T> kotlinx.coroutines.flow.Flow<UiState<T>>.asUiStateFlow(): StateFlow<UiState<T>> =
-        catch { emit(UiState.Error(it.message ?: "Failed to load")) }
+        catch { emit(UiState.Error(it.userMessage ?: "Failed to load")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 }
 

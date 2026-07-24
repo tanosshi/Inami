@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MetadataRepository
@@ -132,7 +134,7 @@ class MetadataInspectorViewModel @Inject constructor(
                 appendLog("Done: ${song.title}")
             }
             .onFailure { e ->
-                appendLog("Failed: ${song.title} (${e.message ?: "error"})")
+                appendLog("Failed: ${song.title} (${e.userMessage ?: "Could not refresh metadata"})")
             }
         refreshing.update { it - song.id }
         processing.value = null

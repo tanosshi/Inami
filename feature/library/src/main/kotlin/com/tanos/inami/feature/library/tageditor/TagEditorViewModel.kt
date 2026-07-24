@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.tageditor
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MetadataRepository
@@ -86,7 +88,7 @@ class TagEditorViewModel @Inject constructor(
                 }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(phase = TagEditorPhase.Error, errorMessage = e.message ?: "Enrichment failed")
+                        it.copy(phase = TagEditorPhase.Error, errorMessage = e.userMessage ?: "Enrichment failed")
                     }
                 }
         }
@@ -110,7 +112,7 @@ class TagEditorViewModel @Inject constructor(
                 newTrackNumber = editable.trackNumber.toIntOrNull()?.takeIf { it > 0 },
             )
             val result = runCatching { tagEditRepository.write(request) }
-                .getOrElse { TagWriteResult.Failed(it.message ?: "Tag write failed") }
+                .getOrElse { TagWriteResult.Failed(it.userMessage ?: "Tag write failed") }
             when (result) {
                 is TagWriteResult.Success -> _state.update { it.copy(phase = TagEditorPhase.Written) }
                 is TagWriteResult.NeedsSafGrant -> _state.update {

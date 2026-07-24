@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.lyrics
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -174,7 +176,7 @@ class LyricsViewModel @Inject constructor(
                     is InamiResult.Error ->
                         current.copy(
                             loadingSongId = null,
-                            errorForSongId = result.throwable.message ?: "Couldn't load lyrics",
+                            errorForSongId = result.throwable.userMessage ?: "Couldn't load lyrics",
                             errorSongId = song.id,
                         )
 
@@ -216,7 +218,7 @@ class LyricsViewModel @Inject constructor(
                 is InamiResult.Error -> transient.update {
                     it.copy(
                         translatingSongId = null,
-                        translationError = result.throwable.message ?: "Translation failed",
+                        translationError = result.throwable.userMessage ?: "Translation failed",
                         translationErrorSongId = songId,
                     )
                 }

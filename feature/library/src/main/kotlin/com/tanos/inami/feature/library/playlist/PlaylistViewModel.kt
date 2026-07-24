@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.DownloadRepository
@@ -80,7 +82,7 @@ class PlaylistViewModel @Inject constructor(
     val playlists: StateFlow<UiState<List<Playlist>>> =
         playlistRepository.observePlaylists()
             .map { it.toUiState() }
-            .catch { emit(UiState.Error(it.message ?: "Failed to load playlists")) }
+            .catch { emit(UiState.Error(it.userMessage ?: "Failed to load playlists")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
     val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
@@ -179,7 +181,7 @@ class PlaylistViewModel @Inject constructor(
                 .onFailure { error ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         loading = false,
-                        error = error.message ?: "Could not load this YouTube Music playlist.",
+                        error = error.userMessage ?: "Could not load this YouTube Music playlist.",
                     )
                 }
         }
@@ -237,7 +239,7 @@ class PlaylistViewModel @Inject constructor(
                 if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         libraryUpdating = false,
-                        error = error.message ?: "Could not update this playlist in your library.",
+                        error = error.userMessage ?: "Could not update this playlist in your library.",
                     )
                 }
             }
@@ -272,7 +274,7 @@ class PlaylistViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        error = error.message ?: "Could not add songs to this playlist.",
+                        error = error.userMessage ?: "Could not add songs to this playlist.",
                     )
                 }
         }
@@ -307,7 +309,7 @@ class PlaylistViewModel @Inject constructor(
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.message ?: "Could not open this YouTube Music playlist.",
+                    error.userMessage ?: "Could not open this YouTube Music playlist.",
                 )
             }
         }
@@ -328,7 +330,7 @@ class PlaylistViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _importState.value = PlaylistImportState.Error(
-                        error.message ?: "Could not play this YouTube Music playlist.",
+                        error.userMessage ?: "Could not play this YouTube Music playlist.",
                     )
                 }
         }
@@ -376,7 +378,7 @@ class PlaylistViewModel @Inject constructor(
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.message ?: "Could not download this playlist.",
+                    error.userMessage ?: "Could not download this playlist.",
                 )
             }
         }
@@ -398,7 +400,7 @@ class PlaylistViewModel @Inject constructor(
                 onDeleted()
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.message ?: "Could not delete this YouTube Music playlist.",
+                    error.userMessage ?: "Could not delete this YouTube Music playlist.",
                 )
             }
         }
@@ -490,7 +492,7 @@ class PlaylistViewModel @Inject constructor(
                 is InamiResult.Error -> {
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         resolvingIds = _youtubeMusicDetail.value.resolvingIds - track.sourceId,
-                        error = result.throwable.message ?: "Could not resolve ${cleanedTrack.title}.",
+                        error = result.throwable.userMessage ?: "Could not resolve ${cleanedTrack.title}.",
                     )
                 }
                 InamiResult.Loading -> Unit
@@ -536,7 +538,7 @@ class PlaylistViewModel @Inject constructor(
                 )
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
-                    error.message ?: "Could not start the download.",
+                    error.userMessage ?: "Could not start the download.",
                 )
             }
         }
@@ -609,7 +611,7 @@ class PlaylistViewModel @Inject constructor(
                     _importState.value = PlaylistImportState.Complete(playlistId, name.trim(), log)
                 }
                 .onFailure { error ->
-                    _importState.value = PlaylistImportState.Error(error.message ?: "Could not import playlist")
+                    _importState.value = PlaylistImportState.Error(error.userMessage ?: "Could not import playlist")
                 }
         }
     }
@@ -715,7 +717,7 @@ class PlaylistViewModel @Inject constructor(
             updateBulkImportItem(request.key) {
                 it.copy(
                     status = BulkPlaylistImportStatus.FAILED,
-                    error = error.message ?: "Could not import this playlist",
+                    error = error.userMessage ?: "Could not import this playlist",
                 )
             }
         }
@@ -787,7 +789,7 @@ class PlaylistViewModel @Inject constructor(
                 }
             }.onFailure { error ->
                 _youtubeMusicDetail.update { state ->
-                    state.copy(error = error.message ?: "Could not remove the selected songs.")
+                    state.copy(error = error.userMessage ?: "Could not remove the selected songs.")
                 }
             }
         }
@@ -912,7 +914,7 @@ class PlaylistViewModel @Inject constructor(
             }
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {
-                        it.copy(error = error.message ?: "Could not load playlist details")
+                        it.copy(error = error.userMessage ?: "Could not load playlist details")
                     }
                 }
                 .collect { update ->

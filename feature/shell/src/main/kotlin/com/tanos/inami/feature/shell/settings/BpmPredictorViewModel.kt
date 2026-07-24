@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import android.net.Uri
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
@@ -100,7 +102,7 @@ class BpmPredictorViewModel @Inject constructor(
                     }
                 },
                 onFailure = { error ->
-                    _state.value = BpmUiState.Failed(song, error.message ?: "Analysis failed")
+                    _state.value = BpmUiState.Failed(song, error.userMessage ?: "Analysis failed")
                 },
             )
         }

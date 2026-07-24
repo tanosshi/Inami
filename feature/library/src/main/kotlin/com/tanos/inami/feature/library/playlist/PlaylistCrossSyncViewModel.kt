@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.CrossSyncPlaylistLink
@@ -62,7 +64,7 @@ class PlaylistCrossSyncViewModel @Inject constructor(
             runCatching { playlistRepository.updateCrossSyncPrimary(link.localPlaylistId, primary) }
                 .onFailure { error ->
                     runState.value = PlaylistCrossSyncRunState.Error(
-                        error.message ?: "Could not update the sync direction.",
+                        error.userMessage ?: "Could not update the sync direction.",
                     )
                 }
             primaryUpdating.value = false
@@ -86,7 +88,7 @@ class PlaylistCrossSyncViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     runState.value = PlaylistCrossSyncRunState.Error(
-                        error.message ?: "Cross-sync failed.",
+                        error.userMessage ?: "Cross-sync failed.",
                     )
                 }
         }
