@@ -885,7 +885,10 @@ private fun PlaylistBuilderContent(
             title = { Text("Resolve logs") },
             text = {
                 LazyColumn {
-                    items(resolveLogs.asReversed()) { entry ->
+                    items(
+                        items = resolveLogs.asReversed(),
+                        key = ::resolveLogStableKey,
+                    ) { entry ->
                         Text(
                             text = entry.message,
                             style = MaterialTheme.typography.bodySmall,
