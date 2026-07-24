@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -168,7 +170,7 @@ class AlbumMissingViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                showMessage(error.message ?: "Could not load ${track.title}.")
+                showMessage(error.userMessage ?: "Could not load ${track.title}.")
             } finally {
                 _state.update { it.copy(resolvingTrackKeys = it.resolvingTrackKeys - stateKey) }
             }

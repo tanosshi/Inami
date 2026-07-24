@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.common.userMessage
+
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -756,7 +758,7 @@ fun CreatePlaylistDialog(
                 }
             }.onSuccess { (playlistName, sourceName, content) ->
                 onImport(playlistName, sourceName, content)
-            }.onFailure { onError(it.message ?: "The selected file could not be read") }
+            }.onFailure { onError(it.userMessage ?: "The selected file could not be read") }
         }
     }
     if (showImportChoice) {

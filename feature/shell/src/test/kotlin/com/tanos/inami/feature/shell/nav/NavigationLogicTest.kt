@@ -15,10 +15,60 @@ class NavigationLogicTest {
         assertEquals(TOP_NAV_ROUTES, topNavRoutes(emptyList()))
 
         val keys = listOf(
-            Home, Tracks, Albums, Artists, Playlists, BulkPlaylistImport, Folders, Genres, Favourites,
-            Profile, Settings, Search, Help, AlbumDetail("album:id"), ArtistDetail("artist:id"),
-            PlaylistDetail(42), TagEditor(7), SmartPlaylistEditor(null), SmartPlaylistEditor(9),
-            MostPlayed, FolderPicker, MetadataInspector, MetadataEnricherSettings,
+            Home,
+            Tracks,
+            Albums,
+            Artists,
+            Playlists,
+            Folders,
+            Genres,
+            Favourites,
+            Profile,
+            Settings,
+            PlayerPresets,
+            PlayerLook,
+            NotificationStyle,
+            ProgressBarStyles,
+            Downloads,
+            Search,
+            Help,
+            AlbumDetail("album:/id|with separators"),
+            ArtistDetail("artist:/id", "Artist | Name", "https://example.com/a|b.jpg"),
+            ArtistOnlineSongs("Online | Artist", "https://example.com/online.jpg"),
+            ArtistLocalSongs(11, "Local | Artist"),
+            PlaylistDetail(42),
+            PlaylistCrossSync(42),
+            BulkPlaylistImport,
+            YouTubeLogin,
+            OnlinePlaylistDetail("list|id", "Long | playlist", "https://example.com/art.jpg", 18),
+            GenreDetail(7, "Alt | Rock"),
+            TagEditor(7),
+            MetadataInspector,
+            MetadataEnricherSettings,
+            RecyclingBin,
+            TrueSongs,
+            CrossSyncing,
+            SmartPlaylistEditor(null),
+            SmartPlaylistEditor(9),
+            SongProperties(5),
+            OnlineSongProperties(
+                title = "Online | title",
+                artist = "Artist/name",
+                artworkUrl = "https://example.com/a|b.jpg",
+                sourceUrl = "https://example.com/watch?v=1|2",
+                durationMs = 241_000,
+            ),
+            MostPlayed,
+            FolderPicker,
+            Lyrics,
+            Streaming,
+            ProfileFull,
+            Comments(null),
+            Comments(8),
+            EnrichmentProgress,
+            HigherQualitySongs,
+            ResolveProgress,
+            TranslationProgress,
         )
         keys.forEach { key -> assertEquals("key=$key", key, resolveKey(keyId(key))) }
         assertNull(resolveKey("playlist:not-a-number"))
@@ -58,6 +108,18 @@ class NavigationLogicTest {
         assertEquals(1, stack.currentTabDepth)
         stack.removeLast()
         assertEquals(Tracks, stack.topLevelRoute)
+    }
+
+    @Test
+    fun `repeated navigation to the visible destination is single top`() {
+        val stack = TopLevelBackStack(Home)
+        val detail = AlbumDetail("same")
+
+        stack.add(detail)
+        stack.add(detail)
+
+        assertEquals(listOf(Home, detail), stack.entries)
+        assertEquals(2, stack.currentTabDepth)
     }
 
     @Test

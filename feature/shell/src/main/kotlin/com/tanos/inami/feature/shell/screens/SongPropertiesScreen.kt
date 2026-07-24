@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.common.userMessage
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -177,7 +179,7 @@ class SongPropertiesViewModel @Inject constructor(
             } catch (error: Throwable) {
                 _state.value = _state.value.copy(
                     selectiveEnriching = false,
-                    selectiveMessage = error.message?.takeIf { it.isNotBlank() }
+                    selectiveMessage = error.userMessage?.takeIf { it.isNotBlank() }
                         ?: "Metadata download failed",
                     selectiveFailed = true,
                 )
@@ -210,7 +212,7 @@ class SongPropertiesViewModel @Inject constructor(
                     _state.value = _state.value.copy(
                         trueSongChecking = false,
                         trueSongVerdict = TrueSongVerdict.UNAVAILABLE,
-                        trueSongMessage = error.message ?: "Song check failed",
+                        trueSongMessage = error.userMessage ?: "Song check failed",
                     )
                 }
         }
@@ -237,7 +239,7 @@ class SongPropertiesViewModel @Inject constructor(
             }.onFailure { error ->
                 _state.value = _state.value.copy(
                     resolvingOriginal = false,
-                    trueSongMessage = error.message ?: "Original download failed",
+                    trueSongMessage = error.userMessage ?: "Original download failed",
                 )
             }
         }

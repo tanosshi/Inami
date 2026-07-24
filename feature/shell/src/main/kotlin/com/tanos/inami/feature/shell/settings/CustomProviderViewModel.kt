@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.ProviderDiagnostics
@@ -95,7 +97,7 @@ class CustomProviderViewModel @Inject constructor(
                 }
                 .onFailure { error ->
                     _testState.value = CustomProviderTestState.Failure(
-                        ProviderDiagnostics.redact(error.message ?: "Test request failed"),
+                        ProviderDiagnostics.redact(error.userMessage ?: "Test request failed"),
                     )
                 }
         }

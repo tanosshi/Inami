@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.profile.viewmodel
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -64,7 +66,7 @@ class LastFmConnectViewModel @Inject constructor(
                             LastFmDebugLog.e("ui/requestAuth", "Token request failed", result.throwable)
                             setState(
                                 LastFmAuthState.Error(
-                                    result.throwable.message ?: "Could not start Last.fm sign-in",
+                                    result.throwable.userMessage ?: "Could not start Last.fm sign-in",
                                 ),
                                 "Token request error",
                             )
@@ -102,7 +104,7 @@ class LastFmConnectViewModel @Inject constructor(
                             LastFmDebugLog.e("ui/completeAuth", "Session exchange failed", result.throwable)
                             setState(
                                 LastFmAuthState.Error(
-                                    result.throwable.message ?: "Last.fm sign-in failed",
+                                    result.throwable.userMessage ?: "Last.fm sign-in failed",
                                 ),
                                 "Session exchange error",
                             )
@@ -134,7 +136,7 @@ class LastFmConnectViewModel @Inject constructor(
                     LastFmDebugLog.e("ui/confirm", "Connection save failed", result.throwable)
                     setState(
                         verification.copy(
-                            errorMessage = result.throwable.message ?: "Could not save Last.fm connection",
+                            errorMessage = result.throwable.userMessage ?: "Could not save Last.fm connection",
                         ),
                         "Connection save error",
                     )

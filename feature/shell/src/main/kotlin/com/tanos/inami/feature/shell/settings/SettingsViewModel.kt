@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -764,7 +766,7 @@ class SettingsViewModel @Inject constructor(
                 .onSuccess { _crossSyncState.value = CrossSyncUiState.Complete(it) }
                 .onFailure { error ->
                     _crossSyncState.value = CrossSyncUiState.Error(
-                        error.message ?: "Cross-sync failed.",
+                        error.userMessage ?: "Cross-sync failed.",
                     )
                 }
         }
@@ -788,7 +790,7 @@ class SettingsViewModel @Inject constructor(
                 syncNow()
             }.onFailure { error ->
                 _crossSyncState.value = CrossSyncUiState.Error(
-                    error.message ?: "Could not link those playlists.",
+                    error.userMessage ?: "Could not link those playlists.",
                 )
             }
         }
@@ -992,7 +994,7 @@ class SettingsViewModel @Inject constructor(
                 )
             ) {
                 is InamiResult.Success -> "Library backup exported"
-                is InamiResult.Error -> "Export failed: ${result.throwable.message ?: "unknown error"}"
+                is InamiResult.Error -> "Export failed: ${result.throwable.userMessage ?: "unknown error"}"
                 InamiResult.Loading -> null
             }
         }
@@ -1007,7 +1009,7 @@ class SettingsViewModel @Inject constructor(
                 is InamiResult.Error -> {
                     _showBackupSheet.value = false
                     _backupUiState.value = BackupUiState.Idle
-                    _userMessage.value = "Cannot inspect backup: ${result.throwable.message ?: "unknown error"}"
+                    _userMessage.value = "Cannot inspect backup: ${result.throwable.userMessage ?: "unknown error"}"
                 }
                 InamiResult.Loading -> Unit
             }
@@ -1029,7 +1031,7 @@ class SettingsViewModel @Inject constructor(
                         if (r.metadataRestored > 0) append("${r.metadataRestored} metadata items restored. ")
                     }.trim()
                 }
-                is InamiResult.Error -> "Import failed: ${result.throwable.message ?: "unknown error"}"
+                is InamiResult.Error -> "Import failed: ${result.throwable.userMessage ?: "unknown error"}"
                 InamiResult.Loading -> null
             }
         }

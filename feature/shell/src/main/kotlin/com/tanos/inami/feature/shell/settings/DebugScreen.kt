@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -208,7 +210,7 @@ class DebugViewModel @Inject constructor(
                     _state.value = _state.value.copy(loginMessage = "Login sessions exported.")
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(loginMessage = "Export failed: " + (it.message ?: "unknown error"))
+                    _state.value = _state.value.copy(loginMessage = "Export failed: " + (it.userMessage ?: "unknown error"))
                 }
         }
     }
@@ -218,7 +220,7 @@ class DebugViewModel @Inject constructor(
             loginTransferRepository.importAll(json)
                 .onSuccess { result -> _state.value = _state.value.copy(loginMessage = result.message) }
                 .onFailure {
-                    _state.value = _state.value.copy(loginMessage = "Import failed: " + (it.message ?: "invalid file"))
+                    _state.value = _state.value.copy(loginMessage = "Import failed: " + (it.userMessage ?: "invalid file"))
                 }
         }
     }
@@ -242,7 +244,7 @@ class DebugViewModel @Inject constructor(
                 action { message = it }
                 DebugUiState(message = message)
             }.getOrElse { error ->
-                DebugUiState(message = "Debug action failed: ${error.message ?: "unknown error"}")
+                DebugUiState(message = "Debug action failed: ${error.userMessage ?: "unknown error"}")
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.common.userMessage
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -58,7 +60,7 @@ class GenreDetailViewModel @Inject constructor(
         genreId.filterNotNull()
             .flatMapLatest { musicRepository.observeGenreTracks(it) }
             .map { it.toUiState() }
-            .catch { emit(UiState.Error(it.message ?: "Failed to load genre")) }
+            .catch { emit(UiState.Error(it.userMessage ?: "Failed to load genre")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 }
 

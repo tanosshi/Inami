@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.common.userMessage
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -114,7 +116,7 @@ class TrueSongsViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                _state.value = _state.value.copy(scanning = false, message = error.message ?: "Scan failed")
+                _state.value = _state.value.copy(scanning = false, message = error.userMessage ?: "Scan failed")
             }
         }
     }
@@ -136,7 +138,7 @@ class TrueSongsViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                _state.value = _state.value.copy(resolving = false, message = error.message ?: "Resolve failed")
+                _state.value = _state.value.copy(resolving = false, message = error.userMessage ?: "Resolve failed")
             }
         }
     }

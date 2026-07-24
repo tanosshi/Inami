@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.download
 
+import com.tanos.inami.common.userMessage
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.DownloadRepository
@@ -117,7 +119,7 @@ class DownloadsViewModel @Inject constructor(
                     monitorDownload(id, track.title, format)
                 }
                 .onFailure { error ->
-                    val status = "Could not start $formatName download: ${error.message ?: error.javaClass.simpleName}"
+                    val status = "Could not start $formatName download: ${error.userMessage ?: error.javaClass.simpleName}"
                     activityStatus.value = status
                     message.value = status
                 }

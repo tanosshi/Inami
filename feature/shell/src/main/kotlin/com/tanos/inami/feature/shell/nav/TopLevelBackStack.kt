@@ -50,7 +50,8 @@ class TopLevelBackStack(
     }
 
     fun add(key: NavKey) {
-        stacks.getOrPut(topLevelRoute) { mutableStateListOf(topLevelRoute) }.add(key)
+        val current = stacks.getOrPut(topLevelRoute) { mutableStateListOf(topLevelRoute) }
+        if (current.lastOrNull() != key) current.add(key)
     }
 
     fun removeLast() {
@@ -115,35 +116,63 @@ fun keyId(key: NavKey): String = when (key) {
     Albums -> "albums"
     Artists -> "artists"
     Playlists -> "playlists"
-    BulkPlaylistImport -> "bulkPlaylistImport"
     Folders -> "folders"
     Genres -> "genres"
     Favourites -> "favourites"
     Profile -> "profile"
     ProfileFull -> "profileFull"
     Settings -> "settings"
-    Search -> "search"
-    Help -> "help"
-    is AlbumDetail -> "album:${key.albumId}"
-    is ArtistDetail -> "artist:${key.artistId}"
-    is ArtistOnlineSongs -> "artistOnline:${android.net.Uri.encode(key.artistName)}"
-    is PlaylistDetail -> "playlist:${key.id}"
-    is OnlinePlaylistDetail -> "ytmPlaylist:${android.net.Uri.encode(key.playlistId)}|" +
-        "${android.net.Uri.encode(key.title)}|${android.net.Uri.encode(key.thumbnailUrl ?: "")}|${key.trackCount ?: ""}"
-    is SongProperties -> "songProps:${key.songId}"
-    is GenreDetail -> "genre:${key.genreId}:${android.net.Uri.encode(key.genreName)}"
     PlayerPresets -> "playerPresets"
     PlayerLook -> "playerLook"
     NotificationStyle -> "notificationStyle"
     ProgressBarStyles -> "progressStyles"
     Downloads -> "downloads"
+    Search -> "search"
+    Help -> "help"
+    is AlbumDetail -> "album:${encodeRoutePart(key.albumId)}"
+    is ArtistDetail -> listOf(key.artistId, key.artistName.orEmpty(), key.imageUrl.orEmpty())
+        .joinToString("|") { encodeRoutePart(it) }
+        .let { "artist:$it" }
+    is ArtistOnlineSongs -> listOf(key.artistName, key.imageUrl.orEmpty())
+        .joinToString("|") { encodeRoutePart(it) }
+        .let { "artistOnline:$it" }
+    is ArtistLocalSongs -> "artistLocal:${key.artistId}|${encodeRoutePart(key.artistName)}"
+    is PlaylistDetail -> "playlist:${key.id}"
+    is PlaylistCrossSync -> "playlistCrossSync:${key.id}"
+    BulkPlaylistImport -> "bulkPlaylistImport"
+    YouTubeLogin -> "youtubeLogin"
+    is OnlinePlaylistDetail -> listOf(
+        key.playlistId,
+        key.title,
+        key.thumbnailUrl.orEmpty(),
+        key.trackCount?.toString().orEmpty(),
+    ).joinToString("|") { encodeRoutePart(it) }.let { "ytmPlaylist:$it" }
+    is GenreDetail -> "genre:${key.genreId}:${encodeRoutePart(key.genreName)}"
     is TagEditor -> "tagEditor:${key.songId}"
-    is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
-    MostPlayed -> "mostPlayed"
-    FolderPicker -> "folderPicker"
     MetadataInspector -> "metaInspector"
     MetadataEnricherSettings -> "metadataEnricherSettings"
-    else -> key.toString()
+    RecyclingBin -> "recyclingBin"
+    TrueSongs -> "trueSongs"
+    CrossSyncing -> "crossSyncing"
+    is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
+    is SongProperties -> "songProps:${key.songId}"
+    is OnlineSongProperties -> listOf(
+        key.title,
+        key.artist.orEmpty(),
+        key.artworkUrl.orEmpty(),
+        key.sourceUrl,
+        key.durationMs.toString(),
+    ).joinToString("|") { encodeRoutePart(it) }.let { "onlineSongProps:$it" }
+    MostPlayed -> "mostPlayed"
+    FolderPicker -> "folderPicker"
+    Lyrics -> "lyrics"
+    Streaming -> "streaming"
+    is Comments -> "comments:${key.trackId ?: ""}"
+    EnrichmentProgress -> "enrichmentProgress"
+    HigherQualitySongs -> "higherQualitySongs"
+    ResolveProgress -> "resolveProgress"
+    TranslationProgress -> "translationProgress"
+    else -> error("Unsupported navigation key: ${key::class.qualifiedName}")
 }
 
 fun resolveKey(id: String): NavKey? = when {
@@ -152,58 +181,101 @@ fun resolveKey(id: String): NavKey? = when {
     id == "albums" -> Albums
     id == "artists" -> Artists
     id == "playlists" -> Playlists
-    id == "bulkPlaylistImport" -> BulkPlaylistImport
     id == "folders" -> Folders
     id == "genres" -> Genres
     id == "favourites" -> Favourites
     id == "profile" -> Profile
     id == "profileFull" -> ProfileFull
     id == "settings" -> Settings
-    id == "search" -> Search
-    id == "help" -> Help
-    id.startsWith("album:") -> AlbumDetail(id.removePrefix("album:"))
-    id.startsWith("artist:") -> ArtistDetail(id.removePrefix("artist:"))
-    id.startsWith("artistOnline:") -> ArtistOnlineSongs(android.net.Uri.decode(id.removePrefix("artistOnline:")))
-    id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
-    id.startsWith("ytmPlaylist:") -> {
-        val parts = id.removePrefix("ytmPlaylist:").split("|")
-        if (parts.size >= 2) {
-            OnlinePlaylistDetail(
-                playlistId = android.net.Uri.decode(parts[0]),
-                title = android.net.Uri.decode(parts[1]),
-                thumbnailUrl = parts.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let(android.net.Uri::decode),
-                trackCount = parts.getOrNull(3)?.toIntOrNull(),
-            )
-        } else {
-            null
-        }
-    }
-    id.startsWith("songProps:") -> id.removePrefix("songProps:").toLongOrNull()?.let(::SongProperties)
-    id.startsWith("genre:") -> {
-        val rest = id.removePrefix("genre:")
-        val sep = rest.indexOf(':')
-        if (sep > 0) {
-            rest.substring(0, sep).toLongOrNull()?.let { gid ->
-                GenreDetail(gid, android.net.Uri.decode(rest.substring(sep + 1)))
-            }
-        } else {
-            null
-        }
-    }
     id == "playerPresets" -> PlayerPresets
     id == "playerLook" -> PlayerLook
     id == "notificationStyle" -> NotificationStyle
     id == "progressStyles" -> ProgressBarStyles
     id == "downloads" -> Downloads
+    id == "search" -> Search
+    id == "help" -> Help
+    id.startsWith("album:") -> AlbumDetail(decodeRoutePart(id.removePrefix("album:")))
+    id.startsWith("artist:") -> id.removePrefix("artist:").split('|').let { parts ->
+        ArtistDetail(
+            artistId = decodeRoutePart(parts[0]),
+            artistName = decodeOptionalRoutePart(parts.getOrNull(1)),
+            imageUrl = decodeOptionalRoutePart(parts.getOrNull(2)),
+        )
+    }
+    id.startsWith("artistOnline:") -> id.removePrefix("artistOnline:").split('|').let { parts ->
+        ArtistOnlineSongs(
+            artistName = decodeRoutePart(parts[0]),
+            imageUrl = decodeOptionalRoutePart(parts.getOrNull(1)),
+        )
+    }
+    id.startsWith("artistLocal:") -> id.removePrefix("artistLocal:").split('|', limit = 2).let { parts ->
+        parts.firstOrNull()?.toLongOrNull()?.let { artistId ->
+            ArtistLocalSongs(artistId, decodeRoutePart(parts.getOrElse(1) { "" }))
+        }
+    }
+    id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
+    id.startsWith("playlistCrossSync:") ->
+        id.removePrefix("playlistCrossSync:").toLongOrNull()?.let(::PlaylistCrossSync)
+    id == "bulkPlaylistImport" -> BulkPlaylistImport
+    id == "youtubeLogin" -> YouTubeLogin
+    id.startsWith("ytmPlaylist:") -> id.removePrefix("ytmPlaylist:").split('|').let { parts ->
+        if (parts.size >= 2) {
+            OnlinePlaylistDetail(
+                playlistId = decodeRoutePart(parts[0]),
+                title = decodeRoutePart(parts[1]),
+                thumbnailUrl = decodeOptionalRoutePart(parts.getOrNull(2)),
+                trackCount = decodeOptionalRoutePart(parts.getOrNull(3))?.toIntOrNull(),
+            )
+        } else {
+            null
+        }
+    }
+    id.startsWith("genre:") -> id.removePrefix("genre:").split(':', limit = 2).let { parts ->
+        parts.firstOrNull()?.toLongOrNull()?.let { genreId ->
+            GenreDetail(genreId, decodeRoutePart(parts.getOrElse(1) { "" }))
+        }
+    }
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
-    id.startsWith("smartEditor:") ->
-        SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
-    id == "mostPlayed" -> MostPlayed
-    id == "folderPicker" -> FolderPicker
     id == "metaInspector" -> MetadataInspector
     id == "metadataEnricherSettings" -> MetadataEnricherSettings
+    id == "recyclingBin" -> RecyclingBin
+    id == "trueSongs" -> TrueSongs
+    id == "crossSyncing" -> CrossSyncing
+    id.startsWith("smartEditor:") -> SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
+    id.startsWith("songProps:") -> id.removePrefix("songProps:").toLongOrNull()?.let(::SongProperties)
+    id.startsWith("onlineSongProps:") -> id.removePrefix("onlineSongProps:").split('|').let { parts ->
+        if (parts.size >= 5) {
+            OnlineSongProperties(
+                title = decodeRoutePart(parts[0]),
+                artist = decodeOptionalRoutePart(parts[1]),
+                artworkUrl = decodeOptionalRoutePart(parts[2]),
+                sourceUrl = decodeRoutePart(parts[3]),
+                durationMs = decodeRoutePart(parts[4]).toLongOrNull() ?: 0L,
+            )
+        } else {
+            null
+        }
+    }
+    id == "mostPlayed" -> MostPlayed
+    id == "folderPicker" -> FolderPicker
+    id == "lyrics" -> Lyrics
+    id == "streaming" -> Streaming
+    id.startsWith("comments:") -> Comments(id.removePrefix("comments:").toLongOrNull())
+    id == "enrichmentProgress" -> EnrichmentProgress
+    id == "higherQualitySongs" -> HigherQualitySongs
+    id == "resolveProgress" -> ResolveProgress
+    id == "translationProgress" -> TranslationProgress
     else -> null
 }
+
+private fun encodeRoutePart(value: String): String =
+    java.net.URLEncoder.encode(value, Charsets.UTF_8.name())
+
+private fun decodeRoutePart(value: String): String =
+    java.net.URLDecoder.decode(value, Charsets.UTF_8.name())
+
+private fun decodeOptionalRoutePart(value: String?): String? =
+    value?.takeIf { it.isNotEmpty() }?.let(::decodeRoutePart)
 
 @Composable
 fun rememberTopLevelBackStack(startRoute: NavKey): TopLevelBackStack =
