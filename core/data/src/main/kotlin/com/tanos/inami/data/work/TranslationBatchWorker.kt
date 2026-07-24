@@ -9,11 +9,9 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.hilt.work.HiltWorker
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -223,9 +221,7 @@ class TranslationBatchWorker @AssistedInject constructor(
         fun enqueue(context: Context, runId: String) {
             val request = OneTimeWorkRequestBuilder<TranslationBatchWorker>()
                 .setInputData(workDataOf(KEY_RUN_ID to runId))
-                .setConstraints(
-                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
-                )
+                .setConstraints(NetworkWorkPolicies.translationConstraints())
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 WORK_NAME,

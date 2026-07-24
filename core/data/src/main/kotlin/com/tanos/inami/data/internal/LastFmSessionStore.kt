@@ -19,7 +19,7 @@ import kotlinx.serialization.json.Json
 
 internal class LastFmSessionStore(context: Context) {
 
-    private val securePrefsAttempt = runCatching {
+    private val securePrefs = runCatching {
         val masterKey = MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
@@ -30,22 +30,30 @@ internal class LastFmSessionStore(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-    }
-
-    private val encrypted = securePrefsAttempt.isSuccess
-    private val prefs = securePrefsAttempt.getOrElse { error ->
-        LastFmDebugLog.w(
+    }.getOrElse { error ->
+        LastFmDebugLog.e(
             stage = "storage/init",
-            message = "EncryptedSharedPreferences failed; using private SharedPreferences fallback so login still works",
+            message = "Encrypted credential storage is unavailable; Last.fm login is disabled",
             error = error,
         )
-        context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        null
     }
+    private val queuePrefs = context.getSharedPreferences(QUEUE_PREFS_NAME, Context.MODE_PRIVATE)
+    private val legacyPrefs = context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+    private val encrypted = securePrefs != null
 
     private val _profile = MutableStateFlow(readProfile())
     val profile: StateFlow<LastFmProfile?> = _profile.asStateFlow()
 
     init {
+        val migratedQueue = queuePrefs.getString(KEY_QUEUE, null)
+            ?: securePrefs?.getString(KEY_QUEUE, null)
+            ?: legacyPrefs.getString(KEY_QUEUE, null)
+        if (!migratedQueue.isNullOrBlank()) {
+            queuePrefs.edit { putString(KEY_QUEUE, migratedQueue) }
+        }
+        securePrefs?.edit { remove(KEY_QUEUE) }
+        legacyPrefs.edit { clear() }
         LastFmDebugLog.i(
             stage = "storage/init",
             message = "Session store ready: encrypted=$encrypted, existingProfile=${_profile.value != null}",
@@ -53,6 +61,7 @@ internal class LastFmSessionStore(context: Context) {
     }
 
     fun save(profile: LastFmProfile): Boolean {
+        val prefs = securePrefs ?: return false
         LastFmDebugLog.d(
             stage = "storage/save",
             message = "Saving profile username=${profile.username}, sessionKey=${LastFmDebugLog.redacted(profile.sessionKey)}, " +
@@ -80,11 +89,14 @@ internal class LastFmSessionStore(context: Context) {
     fun clear() {
         LastFmDebugLog.d("storage/clear", "Clearing stored Last.fm session")
         val cleared = runCatching {
-            prefs.edit()
-                .remove(KEY_USERNAME)
-                .remove(KEY_SESSION)
-                .remove(KEY_AVATAR)
-                .commit()
+            val secureCleared = securePrefs?.edit()
+                ?.remove(KEY_USERNAME)
+                ?.remove(KEY_SESSION)
+                ?.remove(KEY_AVATAR)
+                ?.commit()
+                ?: true
+            legacyPrefs.edit { clear() }
+            secureCleared
         }.onFailure {
             LastFmDebugLog.e("storage/clear", "Session clear threw", it)
         }.getOrDefault(false)
@@ -93,6 +105,7 @@ internal class LastFmSessionStore(context: Context) {
     }
 
     private fun readProfile(): LastFmProfile? {
+        val prefs = securePrefs ?: return null
         return runCatching {
             val username = prefs.getString(KEY_USERNAME, null)?.takeIf(String::isNotBlank) ?: return null
             val session = prefs.getString(KEY_SESSION, null)?.takeIf(String::isNotBlank) ?: return null
@@ -124,19 +137,19 @@ internal class LastFmSessionStore(context: Context) {
     fun pending(): List<Scrobble> = readQueue().map { it.toModel() }
 
     fun clearPending() {
-        prefs.edit { remove(KEY_QUEUE) }
+        queuePrefs.edit { remove(KEY_QUEUE) }
         LastFmDebugLog.d("storage/scrobbles", "Cleared pending scrobble queue")
     }
 
     private fun readQueue(): List<ScrobbleDto> {
-        val raw = prefs.getString(KEY_QUEUE, null) ?: return emptyList()
+        val raw = queuePrefs.getString(KEY_QUEUE, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<ScrobbleDto>>(raw) }
             .onFailure { LastFmDebugLog.w("storage/scrobbles", "Pending queue JSON was invalid", it) }
             .getOrDefault(emptyList())
     }
 
     private fun writeQueue(queue: List<ScrobbleDto>) {
-        prefs.edit { putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)) }
+        queuePrefs.edit { putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)) }
     }
 
     @Serializable
@@ -155,6 +168,7 @@ internal class LastFmSessionStore(context: Context) {
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
         const val SECURE_PREFS_NAME = "lastfm_secure"
+        const val QUEUE_PREFS_NAME = "lastfm_non_secret"
         const val FALLBACK_PREFS_NAME = "lastfm_fallback"
         const val KEY_USERNAME = "username"
         const val KEY_SESSION = "session_key"

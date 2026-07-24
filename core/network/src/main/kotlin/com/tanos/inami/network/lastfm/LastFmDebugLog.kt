@@ -1,6 +1,7 @@
 package com.tanos.inami.network.lastfm
 
 import android.util.Log
+import com.tanos.inami.common.ProviderDiagnostics
 import java.util.concurrent.atomic.AtomicLong
 
 object LastFmDebugLog {
@@ -20,24 +21,24 @@ object LastFmDebugLog {
     data class ApiError(val code: Int, val message: String)
 
     fun d(stage: String, message: String) {
-        runCatching { Log.d(TAG, line(stage, message)) }
+        runCatching { Log.d(TAG, line(stage, ProviderDiagnostics.redact(message))) }
     }
 
     fun i(stage: String, message: String) {
-        runCatching { Log.i(TAG, line(stage, message)) }
+        runCatching { Log.i(TAG, line(stage, ProviderDiagnostics.redact(message))) }
     }
 
     fun w(stage: String, message: String, error: Throwable? = null) {
         runCatching {
-            if (error == null) Log.w(TAG, line(stage, message))
-            else Log.w(TAG, line(stage, "$message | ${describe(error)}"), error)
+            if (error == null) Log.w(TAG, line(stage, ProviderDiagnostics.redact(message)))
+            else Log.w(TAG, line(stage, ProviderDiagnostics.redact("$message | ${describe(error)}")))
         }
     }
 
     fun e(stage: String, message: String, error: Throwable? = null) {
         runCatching {
-            if (error == null) Log.e(TAG, line(stage, message))
-            else Log.e(TAG, line(stage, "$message | ${describe(error)}"), error)
+            if (error == null) Log.e(TAG, line(stage, ProviderDiagnostics.redact(message)))
+            else Log.e(TAG, line(stage, ProviderDiagnostics.redact("$message | ${describe(error)}")))
         }
     }
 
@@ -46,7 +47,7 @@ object LastFmDebugLog {
             val shown = when (key.lowercase()) {
                 "token", "api_sig", "sk", "password" -> redacted(value)
                 "api_key" -> fingerprint(value)
-                else -> value.take(300)
+                else -> ProviderDiagnostics.redact(value).take(300)
             }
             "$key=$shown"
         }
@@ -58,8 +59,9 @@ object LastFmDebugLog {
         val redactedQuery = sensitiveQueryValue.replace(redactedJson) { match ->
             match.groupValues[1] + "<redacted>"
         }
-        return redactedQuery.take(MAX_BODY_CHARS).let {
-            if (redactedQuery.length > MAX_BODY_CHARS) "$it…<truncated>" else it
+        val safe = ProviderDiagnostics.redact(redactedQuery)
+        return safe.take(MAX_BODY_CHARS).let {
+            if (safe.length > MAX_BODY_CHARS) "$it…<truncated>" else it
         }
     }
 

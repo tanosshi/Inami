@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.model.CustomMetadataProvider
@@ -60,6 +61,7 @@ class CustomProviderViewModel @Inject constructor(
                             song = "$TEST_SONG — $TEST_ARTIST",
                             summary = values.joinToString().ifBlank { "Provider returned usable data" },
                             values = buildList {
+                                result.finalHost?.let { add("Final host" to it) }
                                 result.title?.let { add("Title" to it) }
                                 result.artist?.let { add("Artist" to it) }
                                 result.album?.let { add("Album" to it) }
@@ -92,7 +94,9 @@ class CustomProviderViewModel @Inject constructor(
                     }
                 }
                 .onFailure { error ->
-                    _testState.value = CustomProviderTestState.Failure(error.message ?: "Test request failed")
+                    _testState.value = CustomProviderTestState.Failure(
+                        ProviderDiagnostics.redact(error.message ?: "Test request failed"),
+                    )
                 }
         }
     }

@@ -55,7 +55,7 @@ class RealSoulseekClient @Inject constructor(
                 listener.soTimeout = SOCKET_POLL_TIMEOUT_MS
                 SoulseekCodec.writeSetListenPort(connection.socket.getOutputStream(), listener.localPort)
                 val token = Random.nextInt(1, Int.MAX_VALUE)
-                Log.i(TAG, "search start query=\"${query.trim()}\" token=$token listenPort=${listener.localPort} limit=$limit")
+                Log.i(TAG, "search start listenPort=${listener.localPort} limit=$limit")
                 val items = ConcurrentLinkedQueue<SoulseekSearchItem>()
                 val users = Collections.synchronizedSet(mutableSetOf<String>())
 
@@ -141,7 +141,7 @@ class RealSoulseekClient @Inject constructor(
                 val serverOut = connection.socket.getOutputStream()
                 SoulseekCodec.writeSetListenPort(serverOut, listener.localPort)
                 val transferToken = Random.nextInt(1, Int.MAX_VALUE)
-                Log.i(TAG, "listening on ${listener.localPort}, token=$transferToken")
+                Log.i(TAG, "listening for Soulseek transfer on ${listener.localPort}")
 
                 val address = resolvePeerAddress(connection, item.username)
                 if (address == null) {
@@ -197,7 +197,7 @@ class RealSoulseekClient @Inject constructor(
                                 if (SoulseekCodec.serverCode(frame) != SoulseekCodec.CONNECT_TO_PEER) continue
                                 val peerInfo = runCatching { SoulseekCodec.parseConnectToPeer(frame) }.getOrNull()
                                     ?: continue
-                                Log.i(TAG, "server CONNECT_TO_PEER type=${peerInfo.type} from=${peerInfo.username} token=${peerInfo.token}")
+                                Log.i(TAG, "server CONNECT_TO_PEER type=${peerInfo.type}")
                                 launch {
                                     val out = connectToPeer(peerInfo) ?: return@launch
                                     runCatching { SoulseekCodec.writePierceFirewall(out.getOutputStream(), peerInfo.token) }
@@ -235,7 +235,7 @@ class RealSoulseekClient @Inject constructor(
                                     failure = wait.reason ?: "Upload was denied or timed out"
                                     Log.w(TAG, "transfer not granted: $failure")
                                 } else {
-                                    Log.i(TAG, "TransferRequest token=${request.token} size=${request.filesize}; accepting")
+                                    Log.i(TAG, "TransferRequest size=${request.filesize}; accepting")
                                     SoulseekCodec.writeTransferResponse(peer.getOutputStream(), request.token, allowed = true)
                                     val total = if (request.filesize > 0) request.filesize else item.sizeBytes
                                     val transfer = fileSocket.get() ?: awaitSocket(fileSocket, FILE_WAIT_MS)
@@ -376,7 +376,7 @@ class RealSoulseekClient @Inject constructor(
         val input = socket.getInputStream()
         val downloadToken = runCatching { SoulseekCodec.readRawIntLe(input) }.getOrNull() ?: return 0L
         if (downloadToken != uploadToken) {
-            Log.w(TAG, "file token mismatch: got $downloadToken expected $uploadToken")
+            Log.w(TAG, "Soulseek file transfer token mismatch")
             return 0L
         }
         SoulseekCodec.writeRawLongLe(socket.getOutputStream(), 0L)

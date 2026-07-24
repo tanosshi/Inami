@@ -7,6 +7,7 @@ import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomProviderFields
 import com.tanos.inami.model.CustomProviderHttpMethod
 import com.tanos.inami.model.CustomProviderResponseFormat
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.unescapeHtml
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,6 +28,7 @@ data class CustomProviderResult(
     val comments: List<SongComment> = emptyList(),
     val error: String? = null,
     val responseSample: String? = null,
+    val finalHost: String? = null,
 ) {
     val worked: Boolean
         get() = error == null && (
@@ -46,27 +48,30 @@ class CustomMetadataProviderFetcher(
     private val http: MetadataHttp,
 ) {
     fun fetch(provider: CustomMetadataProvider, input: MetadataInput): CustomProviderResult {
-        if (!provider.urlTemplate.startsWith("https://", ignoreCase = true)) {
-            return CustomProviderResult(provider, error = "Only HTTPS endpoints are allowed")
-        }
         val url = provider.urlTemplate.expand(input, encode = true)
         val response = runCatching {
             when (provider.method) {
-                CustomProviderHttpMethod.GET -> http.getText(url, provider.headers)
-                CustomProviderHttpMethod.POST -> http.postJson(
+                CustomProviderHttpMethod.GET -> http.getCustomProviderText(url, provider.headers)
+                CustomProviderHttpMethod.POST -> http.postCustomProviderJson(
                     url = url,
                     body = provider.requestBodyTemplate.expand(input, encode = false),
                     headers = provider.headers,
                 )
             }
         }.getOrElse { error ->
-            return CustomProviderResult(provider, error = error.message ?: "Invalid provider request")
-        } ?: return CustomProviderResult(provider, error = "Request failed or returned no body")
+            return CustomProviderResult(
+                provider,
+                error = ProviderDiagnostics.redact(error.message ?: "Invalid provider request"),
+            )
+        } ?: return CustomProviderResult(provider, error = "Provider request failed")
 
         return when (provider.responseFormat) {
-            CustomProviderResponseFormat.JSON -> fetchJson(provider, response)
-            CustomProviderResponseFormat.HTML -> fetchHtml(provider, response)
-        }.copy(responseSample = response.take(MAX_RESPONSE_SAMPLE_CHARS))
+            CustomProviderResponseFormat.JSON -> fetchJson(provider, response.body)
+            CustomProviderResponseFormat.HTML -> fetchHtml(provider, response.body)
+        }.copy(
+            responseSample = response.body.take(MAX_RESPONSE_SAMPLE_CHARS),
+            finalHost = response.finalHost,
+        )
     }
 
     private fun fetchJson(provider: CustomMetadataProvider, response: String): CustomProviderResult {

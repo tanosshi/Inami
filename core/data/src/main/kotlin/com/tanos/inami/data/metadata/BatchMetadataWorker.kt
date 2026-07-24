@@ -11,11 +11,8 @@ import android.os.Build
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -27,13 +24,16 @@ import com.tanos.inami.data.EnrichmentCategoryProgress
 import com.tanos.inami.data.EnrichmentCategoryState
 import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.work.NetworkWorkPolicies
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.providerCategory
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.util.UUID
@@ -49,11 +49,23 @@ class BatchMetadataWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     private val notificationManager = appContext.getSystemService(NotificationManager::class.java)
+    @Volatile
+    private var activeRunId: String? = null
+
+    @Volatile
+    private var completedBeforeStop: Int = 0
+
+    @Volatile
+    private var failedBeforeStop: Int = 0
 
     override suspend fun doWork(): Result {
         val manualRun = inputData.getBoolean(KEY_MANUAL_RUN, false)
         if (!manualRun && !settings.observeAutoEnrichEnabled().first()) return Result.success()
         val runId = inputData.getString(KEY_RUN_ID) ?: id.toString()
+        activeRunId = runId
+        currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) finishStoppedRun()
+        }
         val categories = inputData.getStringArray(KEY_CATEGORIES)?.mapNotNullTo(mutableSetOf()) { name ->
             runCatching { CustomProviderCategory.valueOf(name) }.getOrNull()
         }
@@ -138,6 +150,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                             )
                         }
                         completed++
+                        completedBeforeStop = completed
                         consecutiveFailures = 0
                         processed = true
                     } catch (error: SkipEnrichmentException) {
@@ -146,6 +159,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                     } catch (error: CancellationException) {
                         updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.CANCELLED)
                         repository.finishEnrichmentRun(runId, EnrichmentRunState.CANCELLED, completed, failed)
+                        activeRunId = null
                         throw error
                     } catch (error: Throwable) {
                         Log.e(TAG, "Failed to enrich ${item.input.artist} - ${item.input.title}", error)
@@ -189,6 +203,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                             }
                             FailureKind.OTHER -> {
                                 failed++
+                                failedBeforeStop = failed
                                 updateCategories(
                                     runId,
                                     item,
@@ -235,6 +250,7 @@ class BatchMetadataWorker @AssistedInject constructor(
             completedSongs = completed,
             failedSongs = failed,
         )
+        activeRunId = null
         notificationManager.notify(
             NOTIFICATION_ID,
             statusNotification(
@@ -243,6 +259,18 @@ class BatchMetadataWorker @AssistedInject constructor(
             ),
         )
         return Result.success()
+    }
+
+    private fun finishStoppedRun() {
+        activeRunId?.let { runId ->
+            repository.finishEnrichmentRun(
+                runId = runId,
+                state = EnrichmentRunState.CANCELLED,
+                completedSongs = completedBeforeStop,
+                failedSongs = failedBeforeStop,
+            )
+        }
+        activeRunId = null
     }
 
     private fun updateCategories(
@@ -423,10 +451,7 @@ class BatchMetadataWorker @AssistedInject constructor(
             categories: Set<CustomProviderCategory>? = null,
             runId: String = UUID.randomUUID().toString(),
         ): String {
-            val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .setRequiresBatteryNotLow(true)
-                .build()
+            val constraints = NetworkWorkPolicies.enrichmentConstraints()
             val inputData = if (categories == null) {
                 workDataOf(
                     KEY_MANUAL_RUN to manualRun,
@@ -446,7 +471,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 InamiConstants.WORK_ENRICHMENT,
-                ExistingWorkPolicy.REPLACE,
+                NetworkWorkPolicies.enrichmentExistingWorkPolicy,
                 request,
             )
             return runId
