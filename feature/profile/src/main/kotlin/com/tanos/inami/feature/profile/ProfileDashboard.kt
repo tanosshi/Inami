@@ -518,7 +518,12 @@ private fun RecentListening(items: List<LastFmRecentTrack>) {
             EmptySectionText("No recent Last.fm songs.")
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(items) { track -> RecentTrackTile(track) }
+                items(
+                    items = items,
+                    key = ::recentTrackStableKey,
+                ) { track ->
+                    RecentTrackTile(track)
+                }
             }
         }
     }
