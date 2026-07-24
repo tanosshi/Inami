@@ -29,6 +29,7 @@ class MetadataHttp(private val client: OkHttpClient) {
     private val failureSequence = AtomicLong(0)
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val customProviderHttp = CustomProviderHttp(client)
 
     fun checkpoint(): Long = failureSequence.get()
 
@@ -37,6 +38,7 @@ class MetadataHttp(private val client: OkHttpClient) {
 
     fun cancelActiveRequests() {
         activeCalls.toList().forEach(Call::cancel)
+        customProviderHttp.cancelActiveRequests()
     }
 
     internal fun activeRequestCount(): Int = activeCalls.size
@@ -66,6 +68,17 @@ class MetadataHttp(private val client: OkHttpClient) {
             ?: DEFAULT_CALL_TIMEOUT_MS
         return execute(url, builder.build(), timeout) { response -> response.body?.string() }
     }
+
+    internal fun getCustomProviderText(
+        url: String,
+        headers: Map<String, String>,
+    ): CustomProviderHttpResponse? = customProviderHttp.get(url, headers)
+
+    internal fun postCustomProviderJson(
+        url: String,
+        body: String,
+        headers: Map<String, String>,
+    ): CustomProviderHttpResponse? = customProviderHttp.postJson(url, body, headers)
 
     fun postJson(
         url: String,

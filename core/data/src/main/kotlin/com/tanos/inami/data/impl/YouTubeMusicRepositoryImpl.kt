@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.RemoteTrack
@@ -79,7 +80,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         if (savedCookies().isNullOrBlank()) {
             YouTubeMusicConnection.Disconnected
         } else {
-            cachedLibrary()?.let(YouTubeMusicConnection::Connected) ?: YouTubeMusicConnection.Loading
+            YouTubeMusicConnection.Loading
         },
     )
     override val connection: StateFlow<YouTubeMusicConnection> = _connection.asStateFlow()
@@ -109,8 +110,14 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 _connection.value = YouTubeMusicConnection.Connected(library)
             }
         }.onFailure { error ->
-            Log.w(TAG, "connect: failed to load library: ${error.message}")
-            _connection.value = YouTubeMusicConnection.Error(error.message ?: "Could not link YouTube Music")
+            preferences.edit().remove(COOKIES_KEY).remove(AUTH_USER_KEY).apply()
+            val message = if (isYouTubeMusicAuthenticationFailure(error)) {
+                "That YouTube Music session is invalid or expired. Reconnect with fresh cookies."
+            } else {
+                ProviderDiagnostics.redact(error.message ?: "Could not link YouTube Music")
+            }
+            Log.w(TAG, "connect: library validation failed (${error.javaClass.simpleName})")
+            _connection.value = YouTubeMusicConnection.Error(message)
         }
     }
 
@@ -120,16 +127,16 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         val cached = cachedLibrary()
         val nowMs = System.currentTimeMillis()
         val cachedAtMs = preferences.getLong(LIBRARY_CACHE_UPDATED_AT_KEY, 0L)
-        if (cached != null && isYouTubeMusicLibraryCacheFresh(cachedAtMs, nowMs)) {
+        if (
+            _connection.value is YouTubeMusicConnection.Connected &&
+            cached != null &&
+            isYouTubeMusicLibraryCacheFresh(cachedAtMs, nowMs)
+        ) {
             _connection.value = YouTubeMusicConnection.Connected(cached)
             return@withContext Result.success(cached)
         }
 
-        if (cached == null) {
-            _connection.value = YouTubeMusicConnection.Loading
-        } else {
-            _connection.value = YouTubeMusicConnection.Connected(cached)
-        }
+        _connection.value = YouTubeMusicConnection.Loading
         Log.d(TAG, "refreshLibrary: fetching library")
         runCatchingCancellable { fetchLibrary(cookies) }
             .onSuccess {
@@ -137,12 +144,20 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 Log.d(TAG, "refreshLibrary: loaded ${it.playlists.size} playlists")
                 _connection.value = YouTubeMusicConnection.Connected(it)
             }
-            .onFailure {
-                Log.w(TAG, "refreshLibrary: failed: ${it.message}")
-                _connection.value = cached?.let(YouTubeMusicConnection::Connected)
-                    ?: YouTubeMusicConnection.Error(
-                        it.message ?: "Could not refresh YouTube Music playlists",
+            .onFailure { error ->
+                Log.w(TAG, "refreshLibrary: failed (${error.javaClass.simpleName})")
+                _connection.value = if (isYouTubeMusicAuthenticationFailure(error)) {
+                    YouTubeMusicConnection.Error(
+                        "Your YouTube Music session expired. Reconnect with fresh cookies.",
                     )
+                } else {
+                    cached?.let(YouTubeMusicConnection::Connected)
+                        ?: YouTubeMusicConnection.Error(
+                            ProviderDiagnostics.redact(
+                                error.message ?: "Could not refresh YouTube Music playlists",
+                            ),
+                        )
+                }
             }
     }
 
@@ -442,7 +457,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 ),
             )
             if (!response.isSuccessful) {
-                error(parsed?.findFirstString("message") ?: "YouTube Music returned HTTP ${response.code}")
+                failRequest(
+                    response.code,
+                    parsed?.findFirstString("message") ?: "YouTube Music returned HTTP ${response.code}",
+                )
             }
             parsed ?: error("YouTube Music returned a non-JSON response")
         }
@@ -461,14 +479,21 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         })
     }
 
+    private fun failRequest(statusCode: Int, message: String): Nothing {
+        if (statusCode == 401 || statusCode == 403) {
+            _connection.value = YouTubeMusicConnection.Error(
+                "Your YouTube Music session expired. Reconnect with fresh cookies.",
+            )
+        }
+        error(ProviderDiagnostics.redact(message))
+    }
+
     override suspend fun exportSession(): String? = withContext(ioDispatcher) { savedCookies() }
 
     override suspend fun disconnect() = withContext(ioDispatcher) {
         preferences.edit()
             .remove(COOKIES_KEY)
             .remove(AUTH_USER_KEY)
-            .remove(LIBRARY_CACHE_KEY)
-            .remove(LIBRARY_CACHE_UPDATED_AT_KEY)
             .apply()
         _connection.value = YouTubeMusicConnection.Disconnected
     }
@@ -589,7 +614,12 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     ?: "HTTP ${response.code}",
             )
             recordDiagnostic(diagnostic)
-            if (!response.isSuccessful) error(diagnostic.error ?: "YouTube Music returned HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                failRequest(
+                    response.code,
+                    diagnostic.error ?: "YouTube Music returned HTTP ${response.code}",
+                )
+            }
             parsed ?: error("YouTube Music returned non-JSON account data")
         }
     }
@@ -622,7 +652,9 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 },
             )
             recordDiagnostic(diagnostic)
-            if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}")
+            if (!response.isSuccessful) {
+                failRequest(response.code, "YouTube Music returned HTTP ${response.code}")
+            }
             parsed ?: error("ytInitialData was not embedded in the HTML response")
         }
     }
@@ -636,7 +668,9 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             .build()
         return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
-            if (!response.isSuccessful) error("YouTube Music returned HTTP ${response.code}.")
+            if (!response.isSuccessful) {
+                failRequest(response.code, "YouTube Music returned HTTP ${response.code}.")
+            }
             response.body?.string() ?: error("YouTube Music returned an empty response.")
         }
     }
@@ -740,6 +774,22 @@ internal fun isYouTubeMusicLibraryCacheFresh(cachedAtMs: Long, nowMs: Long): Boo
     cachedAtMs > 0L &&
         nowMs >= cachedAtMs &&
         nowMs - cachedAtMs < 3 * 60 * 1_000L
+
+internal fun isYouTubeMusicAuthenticationFailure(error: Throwable): Boolean {
+    val message = generateSequence(error) { it.cause }
+        .mapNotNull(Throwable::message)
+        .joinToString(" ")
+        .lowercase()
+    return listOf(
+        "http 401",
+        "http 403",
+        "unauthorized",
+        "forbidden",
+        "login required",
+        "sign in",
+        "session expired",
+    ).any(message::contains)
+}
 
 fun normalizeCookies(input: String): String {
     val trimmed = input.trim()

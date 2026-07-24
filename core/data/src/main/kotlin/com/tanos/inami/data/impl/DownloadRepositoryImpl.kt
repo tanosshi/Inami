@@ -2,10 +2,8 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import androidx.work.BackoffPolicy
-import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -17,6 +15,7 @@ import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.work.DownloadWorker
+import com.tanos.inami.data.work.NetworkWorkPolicies
 import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadRequest
@@ -65,7 +64,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
     override suspend fun enqueue(request: DownloadRequest): String = withContext(ioDispatcher) {
         val downloadId = UUID.randomUUID().toString()
         val work = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setConstraints(NetworkWorkPolicies.downloadConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .setInputData(request.toWorkerInputData())
             .addTag(downloadTag(downloadId))

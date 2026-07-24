@@ -21,6 +21,7 @@ import com.tanos.inami.model.SoulseekLoginResult
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import com.tanos.inami.network.SoulseekClient
+import com.tanos.inami.network.soulseek.SoulseekLoginException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -44,10 +45,12 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 ) : SoulseekRepository {
     override fun savedUsername(): String? = credentialStore.get()?.username
 
-    override suspend fun login(username: String, password: String): SoulseekLoginResult {
-        val result = client.login(username.trim(), password)
-        credentialStore.save(result.username, password)
-        return result
+    override suspend fun login(username: String, password: String): SoulseekLoginResult = try {
+        client.login(username.trim(), password).also { result ->
+            credentialStore.save(result.username, password)
+        }
+    } catch (error: SoulseekLoginException) {
+        throw clearInvalidSoulseekCredentials(error)
     }
 
     override suspend fun logout() {
@@ -57,7 +60,11 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override suspend fun demoSearch(query: String, limit: Int): SoulseekSearchResult {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before running a demo search")
-        return client.demoSearch(credentials.username, credentials.password, query.trim(), limit)
+        return try {
+            client.demoSearch(credentials.username, credentials.password, query.trim(), limit)
+        } catch (error: SoulseekLoginException) {
+            throw clearInvalidSoulseekCredentials(error)
+        }
     }
 
     override suspend fun download(item: SoulseekSearchItem, destTreeUri: String?): SoulseekDownloadResult {
@@ -72,7 +79,9 @@ internal class SoulseekRepositoryImpl @Inject constructor(
                 ?: error("Soulseek download directory is unavailable")
             val destFile = File(directory, sanitized)
             destFile.parentFile?.mkdirs()
-            val result = client.download(credentials.username, credentials.password, item, destFile)
+            val result = withSoulseekAuthentication {
+                client.download(credentials.username, credentials.password, item, destFile)
+            }
             if (result.ok && result.filePath != null) {
                 MediaScannerConnection.scanFile(context, arrayOf(result.filePath), null, null)
             }
@@ -81,7 +90,9 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
         val cacheDir = File(context.cacheDir, "soulseek").apply { mkdirs() }
         val cacheFile = File(cacheDir, sanitized)
-        val result = client.download(credentials.username, credentials.password, item, cacheFile)
+        val result = withSoulseekAuthentication {
+            client.download(credentials.username, credentials.password, item, cacheFile)
+        }
         if (!result.ok || !cacheFile.exists()) {
             runCatching { cacheFile.delete() }
             return result
@@ -119,12 +130,14 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
         val job = appScope.launch(ioDispatcher) {
             val result = runCatching {
-                client.download(
-                    credentials.username,
-                    credentials.password,
-                    item,
-                    cacheFile,
-                ) { received, _ -> watermark.value = received }
+                withSoulseekAuthentication {
+                    client.download(
+                        credentials.username,
+                        credentials.password,
+                        item,
+                        cacheFile,
+                    ) { received, _ -> watermark.value = received }
+                }
             }.getOrElse { error ->
                 completion.value = SoulseekStreamCompletion(
                     status = SoulseekStreamStatus.FAILED,
@@ -199,6 +212,20 @@ internal class SoulseekRepositoryImpl @Inject constructor(
                 )
             }
         }
+    }
+
+    private suspend fun <T> withSoulseekAuthentication(block: suspend () -> T): T = try {
+        block()
+    } catch (error: SoulseekLoginException) {
+        throw clearInvalidSoulseekCredentials(error)
+    }
+
+    private fun clearInvalidSoulseekCredentials(error: SoulseekLoginException): IllegalStateException {
+        credentialStore.clear()
+        return IllegalStateException(
+            "Your Soulseek login is no longer valid. Reconnect to continue.",
+            error,
+        )
     }
 
     private fun copyIntoTree(treeUri: String, cacheFile: File, name: String): String? {

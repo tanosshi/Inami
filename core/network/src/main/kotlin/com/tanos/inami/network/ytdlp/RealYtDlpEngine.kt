@@ -73,7 +73,7 @@ class RealYtDlpEngine @Inject constructor(
     override suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo> =
         withContext(ioDispatcher) {
             val startedAt = SystemClock.elapsedRealtime()
-            Log.i(TAG, "yt-dlp getInfo starting for $sourceUrl")
+            Log.i(TAG, "yt-dlp getInfo starting")
             ensureYoutubeDl()?.let { return@withContext it }
             val requestOptions = currentRequestOptions()
             val result = runCatchingEngine("getInfo") {
@@ -98,8 +98,8 @@ class RealYtDlpEngine @Inject constructor(
             }
             val elapsedMs = SystemClock.elapsedRealtime() - startedAt
             when (result) {
-                is YtDlpResult.Ok -> Log.i(TAG, "yt-dlp getInfo completed in ${elapsedMs}ms for $sourceUrl")
-                is YtDlpResult.Err -> Log.w(TAG, "yt-dlp getInfo failed in ${elapsedMs}ms for $sourceUrl")
+                is YtDlpResult.Ok -> Log.i(TAG, "yt-dlp getInfo completed in ${elapsedMs}ms")
+                is YtDlpResult.Err -> Log.w(TAG, "yt-dlp getInfo failed in ${elapsedMs}ms")
             }
             result
         }
@@ -191,7 +191,7 @@ class RealYtDlpEngine @Inject constructor(
             cancel(processId)
             throw cancel
         } catch (t: Throwable) {
-            Log.w(TAG, "yt-dlp download failed for $sourceUrl", t)
+            Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
             YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
         }
     }

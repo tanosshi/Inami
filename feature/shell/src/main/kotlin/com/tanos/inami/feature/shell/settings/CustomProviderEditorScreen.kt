@@ -165,6 +165,7 @@ fun CustomProviderEditorScreen(
     var presetMenuExpanded by rememberSaveable { mutableStateOf(false) }
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var testDialogResult by remember { mutableStateOf<CustomProviderTestState?>(null) }
+    var lastVerifiedProvider by remember { mutableStateOf<CustomMetadataProvider?>(null) }
 
     val category = CustomProviderCategory.valueOf(categoryName)
     val responseFormat = CustomProviderResponseFormat.valueOf(responseFormatName)
@@ -199,6 +200,7 @@ fun CustomProviderEditorScreen(
     LaunchedEffect(testState) {
         when (val result = testState) {
             is CustomProviderTestState.Success -> {
+                lastVerifiedProvider = provider
                 delay(TEST_SUCCESS_DURATION_MS)
                 testDialogResult = result
                 onResetTest()
@@ -264,6 +266,8 @@ fun CustomProviderEditorScreen(
                     Button(
                         onClick = {
                             validationMessage = validateProvider(provider)
+                                ?: "Test this exact configuration and review its final host before saving."
+                                    .takeIf { lastVerifiedProvider != provider }
                             if (validationMessage == null) onSave(provider)
                         },
                         modifier = Modifier.weight(1f).widthIn(max = 350.dp).height(48.dp),

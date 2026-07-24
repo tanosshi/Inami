@@ -2,7 +2,9 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.CustomProviderSecretStore
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.data.internal.withoutStoredHeaders
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,10 +52,12 @@ import javax.inject.Singleton
 @Singleton
 internal class SettingsRepositoryImpl @Inject constructor(
     private val store: SettingsDataStore,
+    private val customProviderSecretStore: CustomProviderSecretStore,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
 
     private val settings = store.settings
+        .map(::secureCustomProviderHeaders)
         .distinctUntilChanged()
         .shareIn(
             scope = applicationScope,
@@ -61,6 +66,23 @@ internal class SettingsRepositoryImpl @Inject constructor(
         )
 
     override fun observeSettings(): Flow<AppSettings> = settings
+
+    private suspend fun secureCustomProviderHeaders(settings: AppSettings): AppSettings {
+        val providers = settings.customMetadataProviders
+        if (providers.none { it.headers.isNotEmpty() }) {
+            return settings.copy(
+                customMetadataProviders = customProviderSecretStore.hydrate(providers),
+            )
+        }
+        val secured = customProviderSecretStore.replace(providers)
+        val persisted = providers.withoutStoredHeaders().let { stripped ->
+            if (secured) stripped else stripped.map { it.copy(enabled = false) }
+        }
+        store.edit { it.setCustomMetadataProviders(persisted) }
+        return settings.copy(
+            customMetadataProviders = if (secured) providers else persisted,
+        )
+    }
 
     override suspend fun setNavMode(mode: NavMode) = store.edit { it.setNavMode(mode) }
     override suspend fun setThemeMode(mode: ThemeMode) = store.edit { it.setThemeMode(mode) }
@@ -130,8 +152,13 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setAutoRescanOnPermissionGrant(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         store.edit { it.setMetadataEnricherOptions(options) }
-    override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) =
-        store.edit { it.setCustomMetadataProviders(providers) }
+    override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {
+        val secured = customProviderSecretStore.replace(providers)
+        val persisted = providers.withoutStoredHeaders().let { stripped ->
+            if (secured) stripped else stripped.map { it.copy(enabled = false) }
+        }
+        store.edit { it.setCustomMetadataProviders(persisted) }
+    }
     override suspend fun setFloatingLyricsEnabled(enabled: Boolean) = store.edit { it.setFloatingLyrics(enabled) }
     override suspend fun setFloatingLyricsBgColor(color: Long?) = store.edit { it.setFloatingLyricsBgColor(color) }
     override suspend fun setFloatingLyricsTextColor(color: Long?) = store.edit { it.setFloatingLyricsTextColor(color) }

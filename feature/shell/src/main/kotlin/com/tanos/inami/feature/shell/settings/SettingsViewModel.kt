@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
@@ -1085,8 +1086,9 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun Throwable.readableMessage(): String =
-        message?.takeIf(String::isNotBlank) ?: javaClass.simpleName
+    private fun Throwable.readableMessage(): String = ProviderDiagnostics.redact(
+        message?.takeIf(String::isNotBlank) ?: javaClass.simpleName,
+    )
 }
 
 private fun LyricsIndexSnapshot.toIndexState(): IndexState = when (status) {
