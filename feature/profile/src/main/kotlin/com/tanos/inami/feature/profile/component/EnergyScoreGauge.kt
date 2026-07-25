@@ -20,6 +20,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -53,14 +57,20 @@ private fun ScoreArc(
     arcColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val score = value.coerceIn(0, 100)
     val fraction by animateFloatAsState(
-        targetValue = (value.coerceIn(0, 100)) / 100f,
+        targetValue = score / 100f,
         label = "score-$label",
     )
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
 
     Column(
-        modifier = modifier.padding(8.dp),
+        modifier = modifier
+            .padding(8.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$label score"
+                progressBarRangeInfo = ProgressBarRangeInfo(score / 100f, 0f..1f)
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -90,7 +100,7 @@ private fun ScoreArc(
                 )
             }
             Text(
-                text = value.coerceIn(0, 100).toString(),
+                text = score.toString(),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
