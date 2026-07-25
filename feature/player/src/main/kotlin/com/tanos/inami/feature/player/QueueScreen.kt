@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,6 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -102,11 +106,10 @@ fun QueueScreen(
                 bottom = innerPadding.calculateBottomPadding() + 16.dp,
             ),
         ) {
-            items(
+            itemsIndexed(
                 items = queue,
-                key = { it.id },
-            ) { song ->
-                val index = queue.indexOf(song)
+                key = { _, song -> song.id },
+            ) { index, song ->
                 QueueRow(
                     song = song,
                     isCurrent = index == state.currentIndex,
@@ -119,7 +122,7 @@ fun QueueScreen(
 }
 
 @Composable
-private fun QueueRow(
+internal fun QueueRow(
     song: Song,
     isCurrent: Boolean,
     isPlaying: Boolean,
@@ -140,7 +143,11 @@ private fun QueueRow(
         },
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .semantics {
+                selected = isCurrent
+                if (isCurrent) stateDescription = "Currently playing"
+            }
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier
