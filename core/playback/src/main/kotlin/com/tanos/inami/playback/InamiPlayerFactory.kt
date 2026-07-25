@@ -57,7 +57,10 @@ class InamiPlayerFactory @Inject constructor(
                     .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer))
                     .build()
         }.apply {
-            // Audio offload is opt-in (default OFF) in DefaultRenderersFactory and we never enable
+            // Preserve the device decoder when it works, but let Media3 try the next decoder after
+            // a genuine vendor-codec initialization failure.
+            setEnableDecoderFallback(true)
+            // Audio offload is opt-in (default OFF) in DefaultRenderersFactory and we never enable it.
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
         }
 

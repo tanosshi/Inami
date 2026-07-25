@@ -133,6 +133,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.viewinterop.AndroidView
@@ -239,6 +240,7 @@ fun SettingsRoute(
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticController.current
 
@@ -330,6 +332,19 @@ fun SettingsRoute(
     }
 
     var showOverlayPermissionDialog by remember { mutableStateOf(false) }
+    val settingsModalVisible = showSleepSheet ||
+        showYouTubeMusicBrowser ||
+        showDownloadFolderPrompt ||
+        showLastFmLogout ||
+        showApplyFilesSheet ||
+        showSpecificEnrichmentSheet ||
+        showOverlayPermissionDialog ||
+        showEnrichModal ||
+        showBackupSheet
+    LaunchedEffect(settingsModalVisible) {
+        if (settingsModalVisible) focusManager.clearFocus(force = true)
+    }
+
     val overlayPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
@@ -488,6 +503,7 @@ fun SettingsRoute(
             onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
             onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
+            onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
             onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
@@ -503,7 +519,6 @@ fun SettingsRoute(
             onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
-            onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onYouTubeMusicStartDownloads = { haptic.quickClick(); viewModel.startAllYouTubeMusicDownloads() },
             onNeedDownloadFolder = { showDownloadFolderPrompt = true },
             onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
@@ -1333,6 +1348,7 @@ fun SettingsScreen(
     onPlayerShowLyricsChange: (Boolean) -> Unit = {},
     onSamsungShrinkCoverOnPauseChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
+    onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
@@ -1348,7 +1364,6 @@ fun SettingsScreen(
     onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
-    onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onYouTubeMusicStartDownloads: () -> Unit = {},
     onNeedDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
@@ -1948,6 +1963,12 @@ fun SettingsScreen(
 
         settingsSection("Metadata") {
             SwitchRow(
+                title = "Minimal quick filter",
+                subtitle = "Hide unknown artists and remove release suffixes such as - EP and - Single.",
+                checked = settings.minimalQuickFilterEnabled,
+                onCheckedChange = onMinimalQuickFilterChange,
+            )
+            SwitchRow(
                 title = "Auto-enrich metadata",
                 subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
                 checked = settings.autoEnrichEnabled,
@@ -1962,12 +1983,6 @@ fun SettingsScreen(
                     Text("Redownload songs in a higher quality", style = MaterialTheme.typography.bodyLarge)
                     Text(
                         "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
-            SwitchRow(
-                title = "Minimal quick filter",
-                subtitle = "Hide unknown artists and remove release suffixes such as - EP and - Single.",
-                checked = settings.minimalQuickFilterEnabled,
-                onCheckedChange = onMinimalQuickFilterChange,
-            )
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

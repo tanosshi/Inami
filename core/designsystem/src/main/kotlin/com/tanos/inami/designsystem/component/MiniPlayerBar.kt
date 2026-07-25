@@ -119,7 +119,7 @@ fun MiniPlayerBar(
                     }, 
                     modifier = Modifier.size(48.dp)
                 ) {
-                    if (state.isBuffering && song.source == SongSource.STREAM) {
+                    if (state.isBufferingIndicatorVisible && song.source == SongSource.STREAM) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -190,7 +190,7 @@ fun MiniPlayerBar(
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
     playbackError != null -> "Playback failed: $playbackError"
-    isBuffering && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
+    isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist
 }
 

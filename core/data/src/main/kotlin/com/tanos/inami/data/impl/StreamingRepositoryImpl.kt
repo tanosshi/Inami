@@ -23,6 +23,7 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -594,7 +595,7 @@ private val SEARCH_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")
 /**
  * Runs every task on [scope] (detached from the caller) and returns as soon as one
  * succeeds, without waiting for tasks that ignore cancellation. Losers are cancelled
- * best-effort; every outcome — including late ones — is reported through [onOutcome].
+ * best-effort; every non-cancellation outcome — including late ones — is reported through [onOutcome].
  */
 internal suspend fun <K, V : Any> raceFirstSuccess(
     scope: CoroutineScope,
@@ -606,7 +607,9 @@ internal suspend fun <K, V : Any> raceFirstSuccess(
     val jobs = tasks.map { task ->
         scope.launch {
             val outcome = runCatching { run(task) }
-            runCatching { onOutcome(task, outcome) }
+            if (outcome.exceptionOrNull() !is CancellationException) {
+                runCatching { onOutcome(task, outcome) }
+            }
             results.trySend(task to outcome)
         }
     }

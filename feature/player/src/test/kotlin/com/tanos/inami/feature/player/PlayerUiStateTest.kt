@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.playback.SleepTimerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,6 +41,25 @@ class PlayerUiStateTest {
         assertTrue(PlayerUiState(playback = PlaybackState(isBuffering = true)).isPlaying)
         assertTrue(PlayerUiState(playback = PlaybackState(isPlaying = true)).isPlaying)
         assertFalse(PlayerUiState(playback = PlaybackState()).isPlaying)
+    }
+
+    @Test
+    fun streamingBufferIndicator_ignoresTransientLoading() {
+        val stream = song(1).copy(source = SongSource.STREAM)
+
+        assertFalse(
+            PlayerUiState(playback = PlaybackState(currentSong = stream, isBuffering = true))
+                .isStreamingBuffering,
+        )
+        assertTrue(
+            PlayerUiState(
+                playback = PlaybackState(
+                    currentSong = stream,
+                    isBuffering = true,
+                    isBufferingIndicatorVisible = true,
+                ),
+            ).isStreamingBuffering,
+        )
     }
 
     @Test

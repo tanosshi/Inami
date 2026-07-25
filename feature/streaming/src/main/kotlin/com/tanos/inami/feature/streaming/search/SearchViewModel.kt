@@ -338,10 +338,11 @@ class SearchViewModel @Inject constructor(
                 activityStatus.value = when {
                     playback.playbackError != null ->
                         "Playback failed for \"${song.title}\": ${playback.playbackError}"
+                    playback.isBufferingIndicatorVisible ->
+                        "Buffering \"${song.title}\" from ${song.streamSourceBackend ?: "stream source"}..."
+                    playback.isBuffering -> return@collect
                     playback.isPlaying ->
                         "Playing \"${song.title}\""
-                    playback.isBuffering ->
-                        "Buffering \"${song.title}\" from ${song.streamSourceBackend ?: "stream source"}..."
                     else ->
                         "Player loaded \"${song.title}\" but audio is not playing."
                 }
