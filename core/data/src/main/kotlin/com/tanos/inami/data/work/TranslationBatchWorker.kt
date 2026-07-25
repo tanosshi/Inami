@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.deviceLanguageCode
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.TranslationBatchController
@@ -119,11 +120,17 @@ class TranslationBatchWorker @AssistedInject constructor(
                             )
                         }
                         is InamiResult.Error -> {
-                            val message = result.throwable.message ?: "Translation failed"
-                            if (message.startsWith("Lyrics are already in")) {
+                            val alreadyTranslated = result.throwable.message
+                                ?.startsWith("Lyrics are already in") == true
+                            if (alreadyTranslated) {
                                 skipped.incrementAndGet()
-                                controller.updateItem(item.songId, TranslationItemState.SKIPPED, detail = message)
+                                controller.updateItem(
+                                    item.songId,
+                                    TranslationItemState.SKIPPED,
+                                    detail = "Lyrics already match the target language",
+                                )
                             } else {
+                                val message = result.throwable.toUserMessage("Translation failed")
                                 failed.incrementAndGet()
                                 controller.updateItem(item.songId, TranslationItemState.FAILED, detail = message)
                                 controller.log("${item.title}: $message", isError = true)

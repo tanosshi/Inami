@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.Song
@@ -15,6 +16,7 @@ import com.tanos.inami.model.SongSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -111,7 +113,8 @@ class MetadataFileApplyController @Inject constructor(
                     val result = runCatching {
                         tagEditRepository.write(buildRequest(song))
                     }.getOrElse { error ->
-                        TagWriteResult.Failed(error.message ?: "Metadata write failed")
+                        if (error is CancellationException) throw error
+                        TagWriteResult.Failed(error.toUserMessage("Metadata write failed"))
                     }
                     when (result) {
                         TagWriteResult.Success -> {

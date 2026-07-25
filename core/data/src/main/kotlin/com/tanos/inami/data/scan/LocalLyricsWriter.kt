@@ -3,7 +3,9 @@ package com.tanos.inami.data.scan
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import com.tanos.inami.common.toUserMessage
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -60,7 +62,8 @@ internal class LocalLyricsWriter @Inject constructor(
         } catch (error: SecurityException) {
             files.map { LyricsWriteOutcome.Skipped("Access to the export folder was denied") }
         } catch (error: Exception) {
-            files.map { LyricsWriteOutcome.Failed(error.message ?: "Could not write LRC files") }
+            if (error is CancellationException) throw error
+            files.map { LyricsWriteOutcome.Failed(error.toUserMessage("Could not write LRC files")) }
         }
     }
 
@@ -87,7 +90,8 @@ internal class LocalLyricsWriter @Inject constructor(
         } catch (error: SecurityException) {
             LyricsWriteOutcome.Skipped("Access to $safeFileName was denied")
         } catch (error: Exception) {
-            LyricsWriteOutcome.Failed(error.message ?: "Could not write $safeFileName")
+            if (error is CancellationException) throw error
+            LyricsWriteOutcome.Failed(error.toUserMessage("Could not write $safeFileName"))
         }
     }
 

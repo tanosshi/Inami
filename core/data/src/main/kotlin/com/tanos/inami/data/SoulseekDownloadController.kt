@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
@@ -15,6 +16,7 @@ import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +77,8 @@ class SoulseekDownloadController @Inject constructor(
         val id = "slstream-${streamCounter.incrementAndGet()}"
         val handle = runCatching { soulseek.get().streamDownload(id, item, destTreeUri) }
             .getOrElse { error ->
-                _status.value = "Soulseek stream failed: ${error.message ?: "error"}"
+                if (error is CancellationException) throw error
+                _status.value = error.toUserMessage("Could not start Soulseek stream")
                 return
             }
         val url = streamServer.register(handle)
