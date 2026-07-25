@@ -243,9 +243,10 @@ class DatabaseDaoContractTest {
 
         assertEquals(listOf(songId), db.metadataCacheDao().songIdsNeedingEnrichment(10))
         db.metadataCacheDao().upsert(
-            MetadataCacheEntity(songId = songId, lyrics = "words", commentsJson = "[]", enriched = true),
+            MetadataCacheEntity(songId = songId, lyrics = "words", commentsJson = null, enriched = true),
         )
         assertTrue(db.metadataCacheDao().isEnriched(songId))
+        assertTrue(db.metadataCacheDao().songIdsNeedingEnrichment(10).isEmpty())
         assertEquals("words", db.metadataCacheDao().cachedLyricsForExport().single().lyrics)
         db.metadataCacheDao().markNeedsEnrichment(listOf(songId))
         assertFalse(db.metadataCacheDao().isEnriched(songId))

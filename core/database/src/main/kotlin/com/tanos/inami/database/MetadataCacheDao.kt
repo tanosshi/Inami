@@ -47,7 +47,7 @@ interface MetadataCacheDao {
         """
         SELECT s.id FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
+        WHERE m.songId IS NULL OR m.enriched = 0
         LIMIT :limit
         """,
     )
@@ -57,7 +57,7 @@ interface MetadataCacheDao {
         """
         SELECT COUNT(s.id) FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
+        WHERE m.songId IS NULL OR m.enriched = 0
         """,
     )
     fun observeCountNeedingEnrichment(): Flow<Int>
@@ -66,7 +66,7 @@ interface MetadataCacheDao {
         """
         SELECT s.* FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
-        WHERE m.songId IS NULL OR m.enriched = 0 OR m.commentsJson IS NULL
+        WHERE m.songId IS NULL OR m.enriched = 0
         """,
     )
     fun observeSongsNeedingEnrichment(): Flow<List<SongEntity>>
