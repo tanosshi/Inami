@@ -2,9 +2,11 @@ package com.tanos.inami.feature.shell.uipresets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.metadata.SongComment
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,13 +42,17 @@ class YtmCommentsViewModel @Inject constructor(
         lastKey = key
         _state.value = YtmCommentsUi(loading = true)
         viewModelScope.launch {
-            val result = runCatching {
-                metadataRepository.fetchComments(songId, resolvedArtist, resolvedTitle, sourceUrl)
+            try {
+                val comments = metadataRepository.fetchComments(songId, resolvedArtist, resolvedTitle, sourceUrl)
+                _state.value = YtmCommentsUi(loading = false, comments = comments)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.value = YtmCommentsUi(
+                    loading = false,
+                    error = error.toUserMessage("Couldn't load comments"),
+                )
             }
-            _state.value = result.fold(
-                onSuccess = { YtmCommentsUi(loading = false, comments = it) },
-                onFailure = { YtmCommentsUi(loading = false, error = it.message ?: "Couldn't load comments") },
-            )
         }
     }
 }

@@ -235,7 +235,7 @@ class ShellViewModelContractsTest {
         coEvery { repository.fetchComments(2, "Artist", "Broken", null) } throws IllegalStateException("offline")
         viewModel.load(2, "Artist", "Broken")
         advanceUntilIdle()
-        assertEquals("offline", viewModel.state.value.error)
+        assertEquals("Couldn't load comments", viewModel.state.value.error)
         assertTrue(viewModel.state.value.comments.isEmpty())
     }
 
