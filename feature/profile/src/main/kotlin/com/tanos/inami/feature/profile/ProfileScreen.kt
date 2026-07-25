@@ -60,6 +60,7 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit = {},
     onTagClick: (String) -> Unit = {},
     onArtistClick: (String) -> Unit = {},
+    onRecentTrackClick: (LastFmRecentTrack) -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val uiState by profileViewModel.uiState.collectAsStateWithLifecycle()
@@ -84,6 +85,7 @@ fun ProfileScreen(
                 onConnectLastFm = onConnectLastFm,
                 onOpenSettings = onOpenSettings,
                 onArtistClick = onArtistClick,
+                onRecentTrackClick = onRecentTrackClick,
                 modifier = Modifier.weight(1f),
             )
         }

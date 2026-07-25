@@ -4,6 +4,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.RecommendationRepository
@@ -64,7 +65,7 @@ class ProfileViewModelsTest {
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns settings
         }
-        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats())
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats(), emptyMusic())
         viewModel.uiState.launchIn(backgroundScope)
 
         advanceUntilIdle()
@@ -87,7 +88,7 @@ class ProfileViewModelsTest {
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(AppSettings(scrobblingEnabled = true))
         }
-        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats())
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, emptyPlayStats(), emptyMusic())
         viewModel.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
 
@@ -272,7 +273,7 @@ class ProfileViewModelsTest {
             every { observeTotalPlayCount() } returns flowOf(12L)
             every { observePlayedArtistCount() } returns flowOf(3)
         }
-        val viewModel = ProfileViewModel(lastFm, settingsRepository, stats)
+        val viewModel = ProfileViewModel(lastFm, settingsRepository, stats, emptyMusic())
         viewModel.uiState.launchIn(backgroundScope)
 
         advanceUntilIdle()
@@ -291,6 +292,11 @@ private fun emptyPlayStats() = mockk<PlayStatsRepository> {
     every { observeTotalListeningMs() } returns flowOf(0L)
     every { observeTotalPlayCount() } returns flowOf(0L)
     every { observePlayedArtistCount() } returns flowOf(0)
+}
+
+private fun emptyMusic() = mockk<MusicRepository> {
+    every { observeSongs(any()) } returns flowOf(emptyList())
+    every { observeAlbums(any()) } returns flowOf(emptyList())
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
