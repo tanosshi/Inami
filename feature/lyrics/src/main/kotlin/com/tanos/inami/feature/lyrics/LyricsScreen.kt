@@ -254,7 +254,7 @@ internal fun TranslateIconButton(
     )
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(enabled = !isTranslating, onClick = onClick),
         contentAlignment = Alignment.Center,

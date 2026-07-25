@@ -331,24 +331,37 @@ fun TopNavShell(
                 visible = detailVisible.value,
                 modifier = Modifier.fillMaxSize(),
                 enter = fadeIn(
-                    animationSpec = tween(60, easing = LinearOutSlowInEasing),
+                    animationSpec = tween(
+                        animationDurationMillis(animationSpeed, fastDurationMillis = 60),
+                        easing = LinearOutSlowInEasing,
+                    ),
                     initialAlpha = 0.6f,
                 ) + scaleIn(
                     initialScale = 0.992f,
-                    animationSpec = tween(90, easing = LinearOutSlowInEasing),
+                    animationSpec = tween(
+                        animationDurationMillis(animationSpeed, fastDurationMillis = 90),
+                        easing = LinearOutSlowInEasing,
+                    ),
                 ),
                 exit = fadeOut(
-                    animationSpec = tween(60, easing = LinearOutSlowInEasing),
+                    animationSpec = tween(
+                        animationDurationMillis(animationSpeed, fastDurationMillis = 60),
+                        easing = LinearOutSlowInEasing,
+                    ),
                     targetAlpha = 0.6f,
                 ) + scaleOut(
                     targetScale = 0.992f,
-                    animationSpec = tween(90, easing = LinearOutSlowInEasing),
+                    animationSpec = tween(
+                        animationDurationMillis(animationSpeed, fastDurationMillis = 90),
+                        easing = LinearOutSlowInEasing,
+                    ),
                 ),
             ) {
                 InamiNavDisplay(
                     backStack = backStack,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = innerPadding,
+                    animationSpeed = animationSpeed,
                     onNavigateBack = navigateBack,
                     onOpenSettings = onOpenSettings,
                     onConnectLastFm = onConnectLastFm,

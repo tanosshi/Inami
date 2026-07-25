@@ -34,7 +34,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
@@ -766,9 +766,6 @@ private fun AlbumDetailContent(
                                     contentDescription = if (favorite) "Unlike album" else "Like album",
                                 )
                             }
-                            IconButton(onClick = {}) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Album options")
-                            }
                         }
                     }
                 }
@@ -928,7 +925,7 @@ private fun MissingSongActionsSheet(
 ) {
     val actions = listOf(
         MissingSongAction("Play song", Icons.Filled.PlayArrow, onPlay),
-        MissingSongAction("Play next", Icons.Filled.QueueMusic, onPlayNext),
+        MissingSongAction("Play next", Icons.AutoMirrored.Filled.QueueMusic, onPlayNext),
         MissingSongAction("Download song", Icons.Filled.Download, onDownload),
         MissingSongAction("Show properties", Icons.Filled.Info, onShowProperties),
         MissingSongAction("Share", Icons.Filled.Share, onShare),

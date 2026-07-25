@@ -63,12 +63,15 @@ import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
+import com.tanos.inami.feature.shell.shells.animationDurationMillis
+import com.tanos.inami.model.AnimationSpeed
 
 @Composable
 fun InamiNavDisplay(
     backStack: TopLevelBackStack,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onNavigateBack: () -> Unit = backStack::removeLast,
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
@@ -77,30 +80,42 @@ fun InamiNavDisplay(
     onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
     val twoPane = supportsTwoPane()
+    val enterFadeDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 90)
+    val enterScaleDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 140)
+    val exitDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 70)
     NavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(tween(90)) + scaleIn(
+            (fadeIn(tween(enterFadeDuration)) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(140, easing = FastOutSlowInEasing),
+                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
             )) togetherWith
-                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
+                (fadeOut(tween(exitDuration)) + scaleOut(
+                    targetScale = 0.995f,
+                    animationSpec = tween(exitDuration),
+                ))
         },
         popTransitionSpec = {
-            (fadeIn(tween(90)) + scaleIn(
+            (fadeIn(tween(enterFadeDuration)) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(140, easing = FastOutSlowInEasing),
+                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
             )) togetherWith
-                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
+                (fadeOut(tween(exitDuration)) + scaleOut(
+                    targetScale = 0.995f,
+                    animationSpec = tween(exitDuration),
+                ))
         },
         predictivePopTransitionSpec = {
-            (fadeIn(tween(90)) + scaleIn(
+            (fadeIn(tween(enterFadeDuration)) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(140, easing = FastOutSlowInEasing),
+                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
             )) togetherWith
-                (fadeOut(tween(70)) + scaleOut(targetScale = 0.995f, animationSpec = tween(70)))
+                (fadeOut(tween(exitDuration)) + scaleOut(
+                    targetScale = 0.995f,
+                    animationSpec = tween(exitDuration),
+                ))
         },
         entryProvider = entryProvider {
             entry<Home> {

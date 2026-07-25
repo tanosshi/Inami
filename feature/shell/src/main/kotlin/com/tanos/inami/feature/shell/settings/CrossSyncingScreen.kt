@@ -134,12 +134,6 @@ fun CrossSyncingScreen(
                             },
                             label = { Text("YouTube Music") },
                         )
-                        FilterChip(
-                            selected = false,
-                            enabled = false,
-                            onClick = {},
-                            label = { Text("Spotify (soon)") },
-                        )
                     }
                     if (!connected) {
                         Text(
