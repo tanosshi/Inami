@@ -16,4 +16,9 @@ dependencies {
 
     implementation(libs.palette)
     implementation(libs.material.kolor)
+
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.test.runner)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

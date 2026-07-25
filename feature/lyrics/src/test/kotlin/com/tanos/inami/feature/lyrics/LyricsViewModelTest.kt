@@ -64,7 +64,7 @@ class LyricsViewModelTest {
     }
 
     @Test
-    fun `automatic load surfaces error from repository`() = runTest(dispatcher) {
+    fun `automatic load surfaces a safe repository error`() = runTest(dispatcher) {
         val repo = FakeLyricsRepository(
             MutableStateFlow(Lyrics.None),
             loadResult = InamiResult.Error(IllegalStateException("offline")),
@@ -78,7 +78,7 @@ class LyricsViewModelTest {
             var errored = awaitItem()
             while (errored.errorMessage == null) errored = awaitItem()
             assertFalse(errored.isLoading)
-            assertEquals("offline", errored.errorMessage)
+            assertEquals("Couldn't load lyrics", errored.errorMessage)
             cancelAndIgnoreRemainingEvents()
         }
     }

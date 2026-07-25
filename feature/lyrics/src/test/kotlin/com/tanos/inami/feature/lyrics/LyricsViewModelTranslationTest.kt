@@ -159,7 +159,7 @@ class LyricsViewModelTranslationTest {
     }
 
     @Test
-    fun `translation failure clears the spinner and surfaces the error`() = runTest(dispatcher) {
+    fun `translation failure clears the spinner and surfaces a safe error`() = runTest(dispatcher) {
         val repo = FakeRepo(japaneseSynced) { InamiResult.Error(IllegalStateException("all providers failed")) }
         val vm = LyricsViewModel(repo, controller(), settings(translationSettings))
 
@@ -172,7 +172,7 @@ class LyricsViewModelTranslationTest {
 
             assertFalse(state.isTranslating)
             assertFalse(state.showTranslated)
-            assertEquals("all providers failed", state.translationError)
+            assertEquals("Translation failed", state.translationError)
 
             vm.onTranslationErrorShown()
             while (state.translationError != null) state = awaitItem()
