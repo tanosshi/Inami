@@ -607,14 +607,14 @@ private fun ArtistLibraryCompactHero(
         FilledTonalIconButton(
             onClick = onPlay,
             enabled = actionsEnabled,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
         }
         FilledTonalIconButton(
             onClick = onShuffle,
             enabled = actionsEnabled,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
         }

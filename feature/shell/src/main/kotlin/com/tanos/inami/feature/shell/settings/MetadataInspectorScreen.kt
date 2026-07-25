@@ -16,8 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -188,19 +186,22 @@ private fun MetadataRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     statuses.forEach { status ->
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(status.label) },
-                            colors = if (status.present) {
-                                AssistChipDefaults.assistChipColors(
-                                    labelColor = MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                AssistChipDefaults.assistChipColors(
-                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                        )
+                        val statusColor = if (status.present) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = statusColor.copy(alpha = 0.12f),
+                        ) {
+                            Text(
+                                text = status.label,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                color = statusColor,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
                     }
                 }
             }

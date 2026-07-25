@@ -158,7 +158,7 @@ fun PlayerPresetScreen(
         }
 
         Text(
-            text = "(Hold the preview to customize)",
+            text = "Tap or hold the preview to customize",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 8.dp),
@@ -197,7 +197,7 @@ private fun PlayerLayoutPreview(
     val showLyricsInPreview = isBottomPref
 
     Surface(
-        modifier = modifier.combinedClickable(onClick = {}, onLongClick = onLongPress),
+        modifier = modifier.combinedClickable(onClick = onLongPress, onLongClick = onLongPress),
         shape = RoundedCornerShape(30.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
