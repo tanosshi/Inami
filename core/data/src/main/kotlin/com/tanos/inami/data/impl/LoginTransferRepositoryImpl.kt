@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LoginImportResult
 import com.tanos.inami.data.LoginTransferRepository
@@ -11,6 +12,7 @@ import com.tanos.inami.data.internal.SoulseekCredentialStore
 import com.tanos.inami.model.LastFmProfile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -35,10 +37,12 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
                 lastFm = lastFm?.let { LastFmSession(it.username, it.sessionKey, it.avatarUrl) },
             ),
         )
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
     }
 
-    override suspend fun importAll(jsonText: String): Result<LoginImportResult> = runCatching {
-        val bundle = json.decodeFromString(LoginBundle.serializer(), jsonText)
+    override suspend fun importAll(json: String): Result<LoginImportResult> = runCatching {
+        val bundle = this.json.decodeFromString(LoginBundle.serializer(), json)
         val imported = mutableListOf<String>()
         val rejected = mutableListOf<String>()
 
@@ -46,8 +50,9 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
             val previous = youtubeMusicRepository.exportSession()
             youtubeMusicRepository.connect(cookies)
                 .onSuccess { imported += "YouTube Music" }
-                .onFailure {
-                    rejected += "YouTube Music (" + (it.message ?: "invalid session") + ")"
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    rejected += "YouTube Music (${error.toUserMessage("invalid session")})"
                     if (previous.isNullOrBlank()) youtubeMusicRepository.disconnect()
                     else youtubeMusicRepository.connect(previous)
                 }
@@ -56,7 +61,10 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
         bundle.soulseek?.let { session ->
             runCatching { soulseekRepository.login(session.username, session.password) }
                 .onSuccess { imported += "Soulseek" }
-                .onFailure { rejected += "Soulseek (" + (it.message ?: "invalid credentials") + ")" }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    rejected += "Soulseek (${error.toUserMessage("invalid credentials")})"
+                }
         }
 
         bundle.lastFm?.let { session ->
@@ -64,7 +72,7 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
             lastFmSessionStore.save(LastFmProfile(session.username, session.sessionKey, session.avatarUrl))
             when (val refreshed = lastFmRepository.refreshProfile()) {
                 is InamiResult.Error -> {
-                    rejected += "Last.fm (" + (refreshed.throwable.message ?: "invalid session") + ")"
+                    rejected += "Last.fm (${refreshed.throwable.toUserMessage("invalid session")})"
                     if (previous == null) lastFmSessionStore.clear() else lastFmSessionStore.save(previous)
                 }
                 InamiResult.Loading, is InamiResult.Success -> imported += "Last.fm"
@@ -72,6 +80,8 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
         }
 
         LoginImportResult(imported, rejected)
+    }.onFailure { error ->
+        if (error is CancellationException) throw error
     }
 }
 

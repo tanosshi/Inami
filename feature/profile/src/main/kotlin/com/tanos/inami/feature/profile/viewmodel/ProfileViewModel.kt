@@ -92,8 +92,7 @@ class ProfileViewModel @Inject constructor(
             refreshError.value = null
             when (val result = lastFmRepository.refreshProfile()) {
                 is InamiResult.Error ->
-                    refreshError.value = result.throwable.message
-                        ?: result.throwable.userMessage
+                    refreshError.value = result.throwable.userMessage
                         ?: "Could not refresh Last.fm"
                 InamiResult.Loading, is InamiResult.Success -> Unit
             }

@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
@@ -19,6 +20,7 @@ import com.tanos.inami.model.ScanSource
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -134,10 +136,13 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                     )
                 }
                 if (result.getOrDefault(false)) return
+                val error = result.exceptionOrNull()
+                if (error is CancellationException) throw error
                 playlistRepository.markPendingCrossSyncDownloadTerminal(
                     downloadId = pending.downloadId,
                     state = PendingCrossSyncState.FAILED,
-                    errorReason = result.exceptionOrNull()?.message
+                    errorReason = error
+                        ?.toUserMessage("Downloaded track was not found after library scan")
                         ?: "Downloaded track was not found after library scan",
                 )
             }
