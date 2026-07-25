@@ -3,6 +3,7 @@ package com.tanos.inami.data.impl
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -49,6 +50,24 @@ class StreamingResolveRaceTest {
         assertNull(winner)
         assertEquals(2, failures.size)
         assertEquals(setOf("a:false", "b:false"), outcomes.toSet())
+    }
+
+    @Test
+    fun `cancelled loser is not reported as a backend failure`() = runTest {
+        val outcomes = mutableListOf<String>()
+        val (winner, _) = raceFirstSuccess(
+            scope = this,
+            tasks = listOf("fast", "slow"),
+            run = { task ->
+                delay(if (task == "fast") 10L else 60_000L)
+                task
+            },
+            onOutcome = { task, outcome -> outcomes += "$task:${outcome.isSuccess}" },
+        )
+
+        runCurrent()
+        assertEquals("fast", winner)
+        assertEquals(listOf("fast:true"), outcomes)
     }
 
     @Test

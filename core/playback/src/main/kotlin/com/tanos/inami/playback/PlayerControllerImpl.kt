@@ -72,7 +72,9 @@ class PlayerControllerImpl @Inject constructor(
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
-    private var wasBufferingStream: Boolean = false
+    private var bufferingIndicatorJob: Job? = null
+    private var bufferingIndicatorMediaId: String? = null
+    private var bufferingIndicatorVisible: Boolean = false
 
     private val scope = appScope + mainDispatcher
 
@@ -217,6 +219,7 @@ class PlayerControllerImpl @Inject constructor(
             currentIndex = safeIndex,
             isPlaying = false,
             isBuffering = true,
+            isBufferingIndicatorVisible = true,
             positionMs = 0L,
             durationMs = 0L,
             playbackError = null,
@@ -480,6 +483,7 @@ class PlayerControllerImpl @Inject constructor(
             ?.let(player::getMediaItemAt)
         val pendingId = pendingStreamMediaId
         if (pendingId != null && player.playbackState == Player.STATE_IDLE) {
+            resetBufferingIndicator()
             // Keep the optimistic buffering state while the stream URL resolves,
             // even if the controller hasn't applied the pending timeline yet.
             val pendingSong = displayedItem?.takeIf { it.mediaId == pendingId }?.toSong()
@@ -491,6 +495,7 @@ class PlayerControllerImpl @Inject constructor(
                 currentIndex = if (displayedItem?.mediaId == pendingId) displayedIndex else _state.value.currentIndex,
                 isPlaying = false,
                 isBuffering = true,
+                isBufferingIndicatorVisible = true,
                 positionMs = 0L,
                 durationMs = 0L,
                 playbackError = null,
@@ -509,10 +514,13 @@ class PlayerControllerImpl @Inject constructor(
         }
         val isStream = displayedItem?.let { MediaItemMapper.sourceOf(it) == SongSource.STREAM } ?: false
         val isBufferingNow = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
-        if (isStream && isBufferingNow && !wasBufferingStream) {
-            SharedHaptics.playBufferStutter(context)
-        }
-        wasBufferingStream = isBufferingNow && isStream
+        val visibleStreamBuffering = updateBufferingIndicator(
+            player = player,
+            mediaId = displayedItem?.mediaId,
+            isStream = isStream,
+            isBuffering = isBufferingNow,
+        )
+        val publishedBuffering = if (isStream) visibleStreamBuffering else isBufferingNow
 
         _state.value = _state.value.copy(
             currentSong = displayedItem?.toSong(),
@@ -521,12 +529,54 @@ class PlayerControllerImpl @Inject constructor(
             playOrder = playOrder,
             isPlaying = player.isPlaying,
             isBuffering = isBufferingNow,
+            isBufferingIndicatorVisible = publishedBuffering,
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.coerceAtLeast(0L),
             repeatMode = player.repeatMode.toDomainRepeat(),
             shuffleEnabled = player.shuffleModeEnabled,
             playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
         )
+    }
+
+    private fun updateBufferingIndicator(
+        player: Player,
+        mediaId: String?,
+        isStream: Boolean,
+        isBuffering: Boolean,
+    ): Boolean {
+        if (!isStream || !isBuffering || mediaId == null) {
+            resetBufferingIndicator()
+            return false
+        }
+        if (bufferingIndicatorMediaId != mediaId) {
+            resetBufferingIndicator()
+            bufferingIndicatorMediaId = mediaId
+        }
+        if (bufferingIndicatorVisible) return true
+        if (bufferingIndicatorJob?.isActive != true) {
+            bufferingIndicatorJob = scope.launch {
+                delay(BUFFERING_INDICATOR_DELAY_MS)
+                bufferingIndicatorJob = null
+                val liveItem = player.currentMediaItem
+                val stillBuffering = liveItem?.mediaId == mediaId &&
+                    MediaItemMapper.sourceOf(liveItem) == SongSource.STREAM &&
+                    player.playWhenReady &&
+                    player.playbackState == Player.STATE_BUFFERING
+                if (stillBuffering) {
+                    bufferingIndicatorVisible = true
+                    SharedHaptics.playBufferStutter(context)
+                    pushState(player)
+                }
+            }
+        }
+        return false
+    }
+
+    private fun resetBufferingIndicator() {
+        bufferingIndicatorJob?.cancel()
+        bufferingIndicatorJob = null
+        bufferingIndicatorMediaId = null
+        bufferingIndicatorVisible = false
     }
 
     private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
@@ -683,6 +733,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private companion object {
         const val POSITION_POLL_MS = 500L
+        const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
     }

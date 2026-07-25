@@ -315,7 +315,7 @@ private fun RowScope.MiniSwipeRegion(
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
     playbackError != null -> "Playback failed: $playbackError"
-    isBuffering && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
+    isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist
 }
 
@@ -324,7 +324,7 @@ private fun MiniPlayerPlayIcon(
     state: PlaybackState,
     modifier: Modifier = Modifier,
 ) {
-    if (state.isBuffering && state.currentSong?.source == SongSource.STREAM) {
+    if (state.isBufferingIndicatorVisible && state.currentSong?.source == SongSource.STREAM) {
         CircularProgressIndicator(modifier = modifier.size(22.dp), strokeWidth = 2.5.dp)
     } else {
         Icon(

@@ -14,7 +14,8 @@ data class PlayerUiState(
     val currentSong: Song? get() = playback.currentSong
     val isPlaying: Boolean get() = playback.isPlaying || playback.isBuffering
     val isBuffering: Boolean get() = playback.isBuffering
-    val isStreamingBuffering: Boolean get() = isBuffering && currentSong?.source == SongSource.STREAM
+    val isStreamingBuffering: Boolean
+        get() = playback.isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM
     val positionMs: Long get() = playback.positionMs
     val durationMs: Long get() = playback.durationMs
     val queue: List<Song> get() = playback.queue

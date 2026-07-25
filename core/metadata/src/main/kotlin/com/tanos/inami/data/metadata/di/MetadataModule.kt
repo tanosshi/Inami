@@ -26,6 +26,7 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -134,30 +135,32 @@ private fun Cookie.sameIdentityAs(other: Cookie): Boolean =
 private class LastFmHtmlPacingInterceptor(
     private val minimumIntervalMs: Long = 5_000L,
 ) : Interceptor {
-    private val lock = Any()
-    private var lastRequestStartedAtMs = 0L
+    private val nextRequestAtMs = AtomicLong()
 
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         if (chain.request().url.host.equals("www.last.fm", ignoreCase = true)) {
-            synchronized(lock) {
-                val now = System.nanoTime() / 1_000_000L
-                val nextIntervalStart = lastRequestStartedAtMs + minimumIntervalMs
-                val waitUntilMs = nextIntervalStart
-                while (true) {
-                    if (chain.call().isCanceled()) throw IOException("Last.fm request cancelled")
-                    val remainingMs = waitUntilMs - (System.nanoTime() / 1_000_000L)
-                    if (remainingMs <= 0L) break
-                    try {
-                        Thread.sleep(minOf(remainingMs, CANCELLATION_POLL_MS))
-                    } catch (error: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        throw IOException("Interrupted while pacing Last.fm requests", error)
-                    }
+            val waitUntilMs = reserveRequestSlot(System.nanoTime() / 1_000_000L)
+            while (true) {
+                if (chain.call().isCanceled()) throw IOException("Last.fm request cancelled")
+                val remainingMs = waitUntilMs - (System.nanoTime() / 1_000_000L)
+                if (remainingMs <= 0L) break
+                try {
+                    Thread.sleep(minOf(remainingMs, CANCELLATION_POLL_MS))
+                } catch (error: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IOException("Interrupted while pacing Last.fm requests", error)
                 }
-                lastRequestStartedAtMs = System.nanoTime() / 1_000_000L
             }
         }
         return chain.proceed(chain.request())
+    }
+
+    private fun reserveRequestSlot(nowMs: Long): Long {
+        while (true) {
+            val current = nextRequestAtMs.get()
+            val reserved = maxOf(nowMs, current)
+            if (nextRequestAtMs.compareAndSet(current, reserved + minimumIntervalMs)) return reserved
+        }
     }
 
     private companion object {

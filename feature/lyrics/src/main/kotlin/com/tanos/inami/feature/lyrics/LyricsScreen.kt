@@ -318,7 +318,7 @@ fun YoutubeLyricsHeader(
         }
         IconButton(
             onClick = onTogglePlayPause,
-            modifier = Modifier.size(40.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             YoutubePlaybackGlyph(isPlaying = state.isPlaying)
         }
