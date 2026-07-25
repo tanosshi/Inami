@@ -829,7 +829,7 @@ fun InamiShell(
                 showLibrarySources = true
             },
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomStart)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = if (miniPlayerActive) 80.dp else 0.dp)
         )

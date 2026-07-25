@@ -35,7 +35,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +79,7 @@ internal fun ProfileDashboard(
     uiState: ProfileScreenUiState,
     onRefresh: () -> Unit,
     onConnectLastFm: () -> Unit,
+    onOpenSettings: () -> Unit,
     onArtistClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -96,14 +101,20 @@ internal fun ProfileDashboard(
             verticalArrangement = Arrangement.spacedBy(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (isLastFmLoggedIn) {
-                item {
-                    ProfileModeSwitch(
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 960.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    ProfileOverflowMenu(
                         mode = mode,
+                        isLastFmLoggedIn = isLastFmLoggedIn,
+                        username = uiState.profile.username,
                         onModeChange = { mode = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 960.dp),
+                        onConnectLastFm = onConnectLastFm,
+                        onOpenSettings = onOpenSettings,
                     )
                 }
             }
@@ -149,6 +160,72 @@ internal fun ProfileDashboard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileOverflowMenu(
+    mode: ProfileMode,
+    isLastFmLoggedIn: Boolean,
+    username: String,
+    onModeChange: (ProfileMode) -> Unit,
+    onConnectLastFm: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            modifier = Modifier.size(42.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.MoreHoriz, contentDescription = "Profile menu")
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("Open Last.fm") },
+                onClick = {
+                    expanded = false
+                    val path = username.takeIf(String::isNotBlank)?.let { "/user/$it" }.orEmpty()
+                    uriHandler.openUri("https://www.last.fm$path")
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        when {
+                            !isLastFmLoggedIn -> "Connect Last.fm"
+                            mode == ProfileMode.LAST_FM -> "Show local stats"
+                            else -> "Show Last.fm stats"
+                        },
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    if (isLastFmLoggedIn) {
+                        onModeChange(
+                            if (mode == ProfileMode.LAST_FM) ProfileMode.INAMI else ProfileMode.LAST_FM,
+                        )
+                    } else {
+                        onConnectLastFm()
+                    }
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Settings") },
+                onClick = {
+                    expanded = false
+                    onOpenSettings()
+                },
+            )
         }
     }
 }
@@ -245,9 +322,9 @@ private fun InamiDashboard(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         IdentityCard(
-            title = "Your sound",
-            subtitle = "A private listening profile shaped on this device",
-            badge = "INAMI",
+            title = "User",
+            subtitle = "@unknown",
+            badge = "LOCAL",
             avatarUrl = null,
             isLastFm = false,
         )
