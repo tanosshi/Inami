@@ -59,7 +59,11 @@ internal class MusicRepositoryImpl @Inject constructor(
         allSongs
             .map { rows ->
                 val songs = rows.map { it.toSong() }
-                if (sortOrder == SortOrder.TITLE_ASC) songs else songs.sortedWith(comparator(sortOrder))
+                when (sortOrder) {
+                    SortOrder.TITLE_ASC -> songs
+                    SortOrder.SHUFFLED -> songs.shuffled()
+                    else -> songs.sortedWith(comparator(sortOrder))
+                }
             }
             .flowOn(defaultDispatcher)
 
@@ -255,10 +259,17 @@ internal class MusicRepositoryImpl @Inject constructor(
         SortOrder.YEAR_DESC -> compareByDescending { it.year }
         SortOrder.DURATION_ASC -> compareBy { it.durationMs }
         SortOrder.DURATION_DESC -> compareByDescending { it.durationMs }
-        SortOrder.DATE_ADDED_DESC,
-        SortOrder.DATE_ADDED_ASC,
+        SortOrder.TRACK_NUMBER_ASC -> compareBy { it.trackNumber }
+        SortOrder.TRACK_NUMBER_DESC -> compareByDescending { it.trackNumber }
+        SortOrder.FILE_SIZE_ASC -> compareBy { it.sizeBytes }
+        SortOrder.FILE_SIZE_DESC -> compareByDescending { it.sizeBytes }
+        SortOrder.DATE_ADDED_ASC -> compareBy { it.dateAddedSec }
+        SortOrder.DATE_ADDED_DESC -> compareByDescending { it.dateAddedSec }
+        SortOrder.PLAY_COUNT_ASC,
         SortOrder.PLAY_COUNT_DESC,
+        SortOrder.LAST_PLAYED_ASC,
         SortOrder.LAST_PLAYED_DESC,
+        SortOrder.SHUFFLED,
         -> compareBy { it.title.lowercase() }
     }
 }
@@ -288,9 +299,15 @@ private fun SortOrder.songWindowOrderBy(): String = when (this) {
     SortOrder.YEAR_ASC -> "year ASC, sortTitle ASC, id ASC"
     SortOrder.DURATION_ASC -> "durationMs ASC, sortTitle ASC, id ASC"
     SortOrder.DURATION_DESC -> "durationMs DESC, sortTitle ASC, id ASC"
-    SortOrder.PLAY_COUNT_DESC,
-    SortOrder.LAST_PLAYED_DESC,
-    -> "sortTitle ASC, id ASC"
+    SortOrder.TRACK_NUMBER_ASC -> "trackNumber ASC, sortTitle ASC, id ASC"
+    SortOrder.TRACK_NUMBER_DESC -> "trackNumber DESC, sortTitle ASC, id ASC"
+    SortOrder.FILE_SIZE_ASC -> "sizeBytes ASC, sortTitle ASC, id ASC"
+    SortOrder.FILE_SIZE_DESC -> "sizeBytes DESC, sortTitle ASC, id ASC"
+    SortOrder.PLAY_COUNT_ASC -> "(SELECT COUNT(*) FROM play_events WHERE play_events.songId = songs.id) ASC, sortTitle ASC"
+    SortOrder.PLAY_COUNT_DESC -> "(SELECT COUNT(*) FROM play_events WHERE play_events.songId = songs.id) DESC, sortTitle ASC"
+    SortOrder.LAST_PLAYED_ASC -> "(SELECT MAX(playedAtSec) FROM play_events WHERE play_events.songId = songs.id) ASC, sortTitle ASC"
+    SortOrder.LAST_PLAYED_DESC -> "(SELECT MAX(playedAtSec) FROM play_events WHERE play_events.songId = songs.id) DESC, sortTitle ASC"
+    SortOrder.SHUFFLED -> "RANDOM()"
 }
 
 private fun SongListRow.toSongListItem(): SongListItem = SongListItem(

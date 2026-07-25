@@ -82,6 +82,7 @@ import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.LibraryScreen
+import com.tanos.inami.feature.library.home.HomeDashboardScreen
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
@@ -141,24 +142,25 @@ fun HomeScreen(
     onOpenPlaylist: (Long) -> Unit = {},
     onOpenSmartPlaylist: (Long) -> Unit = {},
     onOpenMostPlayed: () -> Unit = {},
+    onOpenTracks: () -> Unit = {},
+    onOpenFavourites: () -> Unit = {},
     onOpenFolderPicker: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    LibraryScreen(
-        onSongClick = { songId -> handoff.playSong(songId); onSongClick(songId) },
-        onAlbumClick = { albumId -> onOpenAlbum(AlbumDetail(albumId.toString())) },
+    HomeDashboardScreen(
+        onSongClick = { songId ->
+            handoff.playSong(songId)
+            onSongClick(songId)
+        },
         onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
-        onGenreClick = { _, _ -> },
-        onFolderClick = { /* folder browse is reached from the library's folders tab */ },
-        onOpenPlaylist = onOpenPlaylist,
-        onOpenSmartPlaylist = onOpenSmartPlaylist,
-        onOpenFolderPicker = onOpenFolderPicker,
+        onOpenTracks = onOpenTracks,
         onOpenMostPlayed = onOpenMostPlayed,
-        onOpenSettings = onOpenSettings,
-        modifier = modifier.fillMaxSize().padding(contentPadding),
+        onOpenFavourites = onOpenFavourites,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
     )
 }
 
@@ -240,10 +242,14 @@ fun GenreDetailScreen(
 fun FavouritesScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenPlaylist: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryFavouritesScreen(
         onSongClick = handoff::playSong,
+        onAlbumClick = onOpenAlbum,
+        onPlaylistClick = onOpenPlaylist,
         modifier = modifier,
         contentPadding = contentPadding,
     )
@@ -265,6 +271,8 @@ fun TabPageContent(
             onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
             onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
             onOpenMostPlayed = { backStack.add(MostPlayed) },
+            onOpenTracks = { backStack.switchTo(Tracks) },
+            onOpenFavourites = { backStack.add(Favourites) },
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenSettings = onOpenSettings,
             contentPadding = contentPadding,
@@ -294,7 +302,11 @@ fun TabPageContent(
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
             contentPadding = contentPadding,
         )
-        Favourites -> FavouritesScreen(contentPadding = contentPadding)
+        Favourites -> FavouritesScreen(
+            contentPadding = contentPadding,
+            onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+            onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+        )
         else -> TracksScreen(contentPadding = contentPadding)
     }
 }
@@ -451,8 +463,10 @@ fun AlbumDetailScreen(
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     missingViewModel: AlbumMissingViewModel = hiltViewModel(),
+    favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
+    val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     var missingSheetTrack by remember { mutableStateOf<CatalogTrack?>(null) }
@@ -506,6 +520,8 @@ fun AlbumDetailScreen(
                 playEnabled = albumId != null,
                 onPlay = { albumId?.let(handoff::playAlbum) },
                 onShuffle = { albumId?.let(handoff::shuffleAlbum) },
+                favorite = albumId != null && albumId in favoriteAlbumIds,
+                onToggleFavorite = { albumId?.let(favouritesViewModel::toggleAlbum) },
                 songs = songs,
                 onSongClick = handoff::playSong,
                 onSongOptions = { sheetSong = it },
@@ -701,6 +717,8 @@ private fun AlbumDetailContent(
     playEnabled: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    favorite: Boolean,
+    onToggleFavorite: () -> Unit,
     songs: List<Song>,
     onSongClick: (Long) -> Unit,
     onSongOptions: (Song) -> Unit = {},
@@ -742,8 +760,11 @@ private fun AlbumDetailContent(
                         )
                         Spacer(Modifier.height(8.dp))
                         Row {
-                            IconButton(onClick = {}) {
-                                Icon(Icons.Filled.FavoriteBorder, contentDescription = "Like album")
+                            IconButton(onClick = onToggleFavorite, enabled = playEnabled) {
+                                Icon(
+                                    if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                    contentDescription = if (favorite) "Unlike album" else "Like album",
+                                )
                             }
                             IconButton(onClick = {}) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "Album options")

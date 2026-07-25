@@ -13,8 +13,15 @@ enum class SortOrder {
     YEAR_ASC,
     DURATION_ASC,
     DURATION_DESC,
+    TRACK_NUMBER_ASC,
+    TRACK_NUMBER_DESC,
+    FILE_SIZE_ASC,
+    FILE_SIZE_DESC,
+    PLAY_COUNT_ASC,
     PLAY_COUNT_DESC,
+    LAST_PLAYED_ASC,
     LAST_PLAYED_DESC,
+    SHUFFLED,
 }
 
 enum class LibraryFilter {

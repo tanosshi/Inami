@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Share
@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.SelectionAction
@@ -71,8 +72,16 @@ fun TracksScreen(
 ) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
-    val state by viewModel.trackWindow.collectAsStateWithLifecycle()
-    val hasMore by viewModel.trackWindowHasMore.collectAsStateWithLifecycle()
+    val pagedState by viewModel.trackWindow.collectAsStateWithLifecycle()
+    val fullState by viewModel.tracks.collectAsStateWithLifecycle()
+    val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
+    val pagedHasMore by viewModel.trackWindowHasMore.collectAsStateWithLifecycle()
+    val state = if (sortFilter.filters.isEmpty()) {
+        pagedState
+    } else {
+        fullState.mapContent { songs -> songs.map(Song::toSongListItem) }
+    }
+    val hasMore = sortFilter.filters.isEmpty() && pagedHasMore
     val visibleTrackIds by viewModel.visibleTrackIds.collectAsStateWithLifecycle()
     val playlists by actionsViewModel.playlists.collectAsStateWithLifecycle()
     val internalSelection = rememberTrackSelectionController()
@@ -251,7 +260,7 @@ private fun TracksContent(
                                 haptic.accordionUnfold()
                                 onSongOptions(song.id)
                             }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Song options")
+                                Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
                             }
                         },
                     )
@@ -278,7 +287,7 @@ private fun TracksContent(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = if (miniPlayerActive) 88.dp else 20.dp),
+                    .padding(end = 20.dp, bottom = if (miniPlayerActive) 92.dp else 20.dp),
             ) {
                 Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
             }
@@ -299,6 +308,15 @@ private fun shareSongs(context: Context, songs: List<Song>) {
         context.startActivity(Intent.createChooser(intent, "Share songs"))
     }
 }
+
+private fun Song.toSongListItem(): SongListItem = SongListItem(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    artworkUri = artworkUri,
+)
 
 private const val TRACK_PREFETCH_DISTANCE = 12
 

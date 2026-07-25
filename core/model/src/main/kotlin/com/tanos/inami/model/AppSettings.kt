@@ -55,6 +55,7 @@ data class AppSettings(
     val autoEnrichEnabled: Boolean = false,
     val autoRescanOnPermissionGrant: Boolean = true,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
+    val minimalQuickFilterEnabled: Boolean = false,
     val customMetadataProviders: List<CustomMetadataProvider> = emptyList(),
     val floatingLyricsEnabled: Boolean = false,
     val floatingLyricsBgColor: Long? = null,

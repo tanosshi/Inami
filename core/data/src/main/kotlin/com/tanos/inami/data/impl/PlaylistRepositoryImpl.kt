@@ -560,6 +560,7 @@ private fun SongEntity.toSong(): Song = Song(
     bitrate = bitrate,
     sampleRate = sampleRate,
     discNumber = discNumber ?: 0,
+    dateAddedSec = dateAddedSec,
 )
 
 private fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistImportLog(

@@ -9,3 +9,10 @@ sealed interface UiState<out T> {
 
 fun <T> List<T>.toUiState(): UiState<List<T>> =
     if (isEmpty()) UiState.Empty else UiState.Content(this)
+
+fun <T, R> UiState<T>.mapContent(transform: (T) -> R): UiState<R> = when (this) {
+    UiState.Loading -> UiState.Loading
+    UiState.Empty -> UiState.Empty
+    is UiState.Content -> UiState.Content(transform(data))
+    is UiState.Error -> this
+}

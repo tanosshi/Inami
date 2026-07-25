@@ -30,7 +30,32 @@ class FavoritesRepositoryImpl @Inject constructor(
     override suspend fun isFavorite(songId: Long): Boolean =
         observeFavorites().first().contains(songId)
 
+    override fun observeFavoriteAlbums(): Flow<Set<Long>> = observeIds(ALBUM_KEY)
+
+    override suspend fun setAlbumFavorite(albumId: Long, favorite: Boolean) {
+        setFavoriteId(ALBUM_KEY, albumId, favorite)
+    }
+
+    override fun observeFavoritePlaylists(): Flow<Set<Long>> = observeIds(PLAYLIST_KEY)
+
+    override suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean) {
+        setFavoriteId(PLAYLIST_KEY, playlistId, favorite)
+    }
+
+    private fun observeIds(key: Preferences.Key<Set<String>>): Flow<Set<Long>> =
+        dataStore.data.map { prefs -> prefs[key].orEmpty().mapNotNullTo(mutableSetOf()) { it.toLongOrNull() } }
+
+    private suspend fun setFavoriteId(key: Preferences.Key<Set<String>>, id: Long, favorite: Boolean) {
+        dataStore.edit { prefs ->
+            val current = prefs[key].orEmpty().toMutableSet()
+            if (favorite) current.add(id.toString()) else current.remove(id.toString())
+            prefs[key] = current
+        }
+    }
+
     private companion object {
         val KEY = stringSetPreferencesKey("favorite_song_ids")
+        val ALBUM_KEY = stringSetPreferencesKey("favorite_album_ids")
+        val PLAYLIST_KEY = stringSetPreferencesKey("favorite_playlist_ids")
     }
 }

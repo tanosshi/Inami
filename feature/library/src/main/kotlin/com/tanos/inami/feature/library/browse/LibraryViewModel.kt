@@ -8,12 +8,15 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.model.FolderNode
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.songsInFolder
+import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.feature.library.model.toFolderNodes
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Album
@@ -23,6 +26,7 @@ import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.applyMinimalQuickFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,11 +53,31 @@ class LibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
+    private val favoritesRepository: FavoritesRepository,
+    private val playStatsRepository: PlayStatsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val _sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
     val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
+
+    private val _sortFilterState = MutableStateFlow(LibrarySortFilterState())
+    val sortFilterState: StateFlow<LibrarySortFilterState> = _sortFilterState.asStateFlow()
+
+    private val favoriteSongIds: StateFlow<Set<Long>> =
+        favoritesRepository.observeFavorites()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val playedSongIds: StateFlow<Set<Long>> =
+        playStatsRepository.observeTopSongs(Int.MAX_VALUE)
+            .map { songs -> songs.mapTo(mutableSetOf()) { it.songId } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val minimalQuickFilterEnabled: StateFlow<Boolean> =
+        settingsRepository.observeSettings()
+            .map { it.minimalQuickFilterEnabled }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -67,33 +91,61 @@ class LibraryViewModel @Inject constructor(
         musicRepository.observeVisibleSongIds()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val trackWindow: StateFlow<UiState<List<SongListItem>>> =
+    private val rawTrackWindow: StateFlow<UiState<List<SongListItem>>> =
         combine(_sortOrder, _trackWindowLimit) { order, limit -> order to limit }
             .flatMapLatest { (order, limit) -> musicRepository.observeSongWindow(order, limit) }
             .map { it.toUiState() }
             .asUiStateFlow()
 
+    val trackWindow: StateFlow<UiState<List<SongListItem>>> =
+        combine(rawTrackWindow, minimalQuickFilterEnabled) { state, enabled ->
+            state.mapContent { items -> items.mapNotNull { it.applyMinimalQuickFilter(enabled) } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
     val trackWindowHasMore: StateFlow<Boolean> =
-        combine(trackWindow, visibleTrackIds) { state, visibleIds ->
+        combine(rawTrackWindow, visibleTrackIds) { state, visibleIds ->
             val loadedCount = (state as? UiState.Content)?.data?.size ?: 0
             loadedCount < visibleIds.size
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    private val rawTracks = _sortOrder.flatMapLatest(musicRepository::observeSongs)
+
     val tracks: StateFlow<UiState<List<Song>>> =
-        _sortOrder
-            .flatMapLatest { order -> musicRepository.observeSongs(order) }
+        combine(
+            rawTracks,
+            minimalQuickFilterEnabled,
+            _sortFilterState,
+            favoriteSongIds,
+            playedSongIds,
+        ) { songs, minimalEnabled, sortFilter, favoriteIds, playedIds ->
+            filterLibrarySongs(
+                songs = songs.mapNotNull { it.applyMinimalQuickFilter(minimalEnabled) },
+                state = sortFilter,
+                favoriteIds = favoriteIds,
+                playedIds = playedIds,
+                nowEpochSeconds = System.currentTimeMillis() / 1_000L,
+            )
+        }
             .map { it.toUiState() }
             .asUiStateFlow()
 
     val albums: StateFlow<UiState<List<Album>>> =
-        _sortOrder
-            .flatMapLatest { order -> musicRepository.observeAlbums(order) }
+        combine(_sortOrder, minimalQuickFilterEnabled) { order, enabled -> order to enabled }
+            .flatMapLatest { (order, enabled) ->
+                musicRepository.observeAlbums(order).map { albums ->
+                    albums.mapNotNull { it.applyMinimalQuickFilter(enabled) }
+                }
+            }
             .map { it.toUiState() }
             .asUiStateFlow()
 
     val artists: StateFlow<UiState<List<Artist>>> =
-        _sortOrder
-            .flatMapLatest { order -> musicRepository.observeArtists(order) }
+        combine(_sortOrder, minimalQuickFilterEnabled) { order, enabled -> order to enabled }
+            .flatMapLatest { (order, enabled) ->
+                musicRepository.observeArtists(order).map { artists ->
+                    artists.mapNotNull { it.applyMinimalQuickFilter(enabled) }
+                }
+            }
             .map { it.toUiState() }
             .asUiStateFlow()
 
@@ -141,6 +193,11 @@ class LibraryViewModel @Inject constructor(
         if (_sortOrder.value == order) return
         _sortOrder.value = order
         _trackWindowLimit.value = TRACK_PAGE_SIZE
+    }
+
+    fun applySortFilter(state: LibrarySortFilterState) {
+        _sortFilterState.value = state
+        setSortOrder(state.toSortOrder())
     }
 
     fun loadNextTrackWindow() {

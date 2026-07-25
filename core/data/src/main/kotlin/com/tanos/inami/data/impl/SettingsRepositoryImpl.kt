@@ -152,6 +152,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setAutoRescanOnPermissionGrant(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         store.edit { it.setMetadataEnricherOptions(options) }
+    override suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) =
+        store.edit { it.setMinimalQuickFilterEnabled(enabled) }
     override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {
         val secured = customProviderSecretStore.replace(providers)
         val persisted = providers.withoutStoredHeaders().let { stripped ->

@@ -90,6 +90,7 @@ interface SettingsRepository {
 
     suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
+    suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
     suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>)
     suspend fun setFloatingLyricsEnabled(enabled: Boolean)
     suspend fun setFloatingLyricsBgColor(color: Long?)

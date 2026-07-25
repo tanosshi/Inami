@@ -109,6 +109,7 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.EmptyState
+import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.model.UiState
@@ -1140,8 +1141,10 @@ private fun PlaylistHeader(
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
     onShowResolveLogs: () -> Unit = {},
     hasResolveLogs: Boolean = false,
+    favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
-    var liked by remember { mutableStateOf(false) }
+    val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
+    val liked = playlist.id in favoritePlaylistIds
     var showActionsSheet by remember { mutableStateOf(false) }
     val totalTracks = tracks.size + onlineTrackCount
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -1175,7 +1178,10 @@ private fun PlaylistHeader(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.offset(x = (-12).dp)) {
-                    IconButton(onClick = { liked = !liked }, enabled = !selectionActive) {
+                    IconButton(
+                        onClick = { favouritesViewModel.togglePlaylist(playlist.id) },
+                        enabled = !selectionActive,
+                    ) {
                         Icon(
                             imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = if (liked) "Unlike playlist" else "Like playlist",
