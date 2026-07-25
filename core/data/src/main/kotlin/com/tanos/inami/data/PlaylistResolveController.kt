@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.impl.M3uPlaylistImporter
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
@@ -18,6 +19,7 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamSource
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,11 +138,13 @@ class PlaylistResolveController @Inject constructor(
                 updateItem(item.id) { ResolveItemState.Searching }
                 runCatching { resolveOne(playlistId, item) }
                     .onFailure { error ->
+                        if (error is CancellationException) throw error
                         Log.w(TAG, "resolve failed for ${item.displayTitle}", error)
+                        val message = error.toUserMessage("Could not resolve track")
                         updateItem(item.id) {
-                            ResolveItemState.Failed(error.message ?: "Unexpected error")
+                            ResolveItemState.Failed(message)
                         }
-                        log("Failed: ${item.displayTitle} — ${error.message ?: "unexpected error"}", isError = true)
+                        log("Failed: ${item.displayTitle} — $message", isError = true)
                     }
                 if (_items.value.firstOrNull { it.id == item.id }?.state == ResolveItemState.Downloaded) {
                     anyDownloaded = true
@@ -200,8 +204,10 @@ class PlaylistResolveController @Inject constructor(
                     addOnlineRow(playlistId, item, candidate)
                 }
             }.onFailure { error ->
-                updateItem(item.id) { ResolveItemState.Failed(error.message ?: "Unexpected error") }
-                log("Retry failed: ${item.displayTitle} — ${error.message ?: "unexpected error"}", isError = true)
+                if (error is CancellationException) throw error
+                val message = error.toUserMessage("Could not resolve track")
+                updateItem(item.id) { ResolveItemState.Failed(message) }
+                log("Retry failed: ${item.displayTitle} — $message", isError = true)
             }
             if (_status.value !is ResolveStatus.Running) finishRun()
         }
