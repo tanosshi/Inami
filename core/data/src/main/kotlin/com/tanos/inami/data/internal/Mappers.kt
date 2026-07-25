@@ -41,6 +41,7 @@ internal fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     bitrate = bitrate,
     sampleRate = sampleRate,
     discNumber = discNumber ?: 0,
+    dateAddedSec = dateAddedSec,
 )
 
 internal fun Song.toEntity(): SongEntity = SongEntity(
@@ -56,6 +57,7 @@ internal fun Song.toEntity(): SongEntity = SongEntity(
     artworkUri = artworkUri,
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,
+    dateAddedSec = dateAddedSec,
 )
 
 internal fun PlaylistEntity.toPlaylist(

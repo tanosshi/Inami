@@ -131,8 +131,16 @@ internal object SmartQueryCompiler {
         SortOrder.YEAR_DESC -> "songs.year DESC"
         SortOrder.DURATION_ASC -> "songs.durationMs ASC"
         SortOrder.DURATION_DESC -> "songs.durationMs DESC"
+        SortOrder.TRACK_NUMBER_ASC -> "songs.trackNumber ASC"
+        SortOrder.TRACK_NUMBER_DESC -> "songs.trackNumber DESC"
+        SortOrder.FILE_SIZE_ASC -> "songs.sizeBytes ASC"
+        SortOrder.FILE_SIZE_DESC -> "songs.sizeBytes DESC"
+        SortOrder.PLAY_COUNT_ASC -> "$PLAY_COUNT_SUBQUERY ASC"
         SortOrder.PLAY_COUNT_DESC -> "$PLAY_COUNT_SUBQUERY DESC"
+        SortOrder.LAST_PLAYED_ASC -> "$LAST_PLAYED_SUBQUERY ASC"
         SortOrder.LAST_PLAYED_DESC -> "$LAST_PLAYED_SUBQUERY DESC"
-        SortOrder.DATE_ADDED_DESC, SortOrder.DATE_ADDED_ASC -> "songs.title COLLATE NOCASE ASC"
+        SortOrder.DATE_ADDED_DESC -> "songs.dateAddedSec DESC"
+        SortOrder.DATE_ADDED_ASC -> "songs.dateAddedSec ASC"
+        SortOrder.SHUFFLED -> "RANDOM()"
     }
 }

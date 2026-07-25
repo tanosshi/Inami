@@ -182,8 +182,15 @@ object SmartQueryCompiler {
         SortOrder.YEAR_ASC -> "songs.year ASC"
         SortOrder.DURATION_ASC -> "songs.durationMs ASC"
         SortOrder.DURATION_DESC -> "songs.durationMs DESC"
+        SortOrder.TRACK_NUMBER_ASC -> "songs.trackNumber ASC"
+        SortOrder.TRACK_NUMBER_DESC -> "songs.trackNumber DESC"
+        SortOrder.FILE_SIZE_ASC -> "songs.sizeBytes ASC"
+        SortOrder.FILE_SIZE_DESC -> "songs.sizeBytes DESC"
+        SortOrder.PLAY_COUNT_ASC -> "($PLAY_COUNT_SUBQUERY) ASC"
         SortOrder.PLAY_COUNT_DESC -> "($PLAY_COUNT_SUBQUERY) DESC"
+        SortOrder.LAST_PLAYED_ASC -> "($LAST_PLAYED_SUBQUERY) ASC"
         SortOrder.LAST_PLAYED_DESC -> "($LAST_PLAYED_SUBQUERY) DESC"
+        SortOrder.SHUFFLED -> "RANDOM()"
     }
 
     private const val SECONDS_PER_DAY = 86_400L

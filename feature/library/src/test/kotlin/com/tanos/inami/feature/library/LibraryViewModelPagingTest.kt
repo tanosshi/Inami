@@ -2,6 +2,8 @@ package com.tanos.inami.feature.library
 
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.MusicRepository
@@ -56,6 +58,12 @@ class LibraryViewModelPagingTest {
             musicRepository = musicRepository,
             libraryRepository = libraryRepository,
             settingsRepository = settingsRepository,
+            favoritesRepository = mockk<FavoritesRepository> {
+                every { observeFavorites() } returns flowOf(emptySet())
+            },
+            playStatsRepository = mockk<PlayStatsRepository> {
+                every { observeTopSongs(any()) } returns flowOf(emptyList())
+            },
             defaultDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
         val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

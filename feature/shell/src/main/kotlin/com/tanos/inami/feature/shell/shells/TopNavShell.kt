@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,10 +61,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.browse.LibraryEntityType
+import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
+import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.rememberTrackSelectionController
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
+import com.tanos.inami.feature.shell.nav.Albums
+import com.tanos.inami.feature.shell.nav.Artists
+import com.tanos.inami.feature.shell.nav.Playlists
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
@@ -100,6 +109,16 @@ fun TopNavShell(
     miniPlayer: @Composable () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
+    val libraryViewModel: LibraryViewModel = hiltViewModel()
+    val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
+    val showLibrarySortFilter = remember { mutableStateOf(false) }
+    val libraryEntityType = when (backStack.topLevelRoute) {
+        Tracks -> LibraryEntityType.TRACKS
+        Albums -> LibraryEntityType.ALBUMS
+        Artists -> LibraryEntityType.ARTISTS
+        Playlists -> LibraryEntityType.PLAYLISTS
+        else -> null
+    }
     val selectedIndex = tabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
     val scope = rememberCoroutineScope()
@@ -230,7 +249,13 @@ fun TopNavShell(
                     } else {
                         Column {
                             TopAppBar(
-                                title = { Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                title = {
+                                    Text(
+                                        routeMeta(backStack.topLevelRoute).label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 actions = {
                                     DownloadsAction(
                                         visible = showDownloadsAction,
@@ -238,6 +263,11 @@ fun TopNavShell(
                                     )
                                     IconButton(onClick = onOpenSearch) {
                                         Icon(Icons.Filled.Search, contentDescription = "Search")
+                                    }
+                                    if (libraryEntityType != null) {
+                                        IconButton(onClick = { showLibrarySortFilter.value = true }) {
+                                            Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter")
+                                        }
                                     }
                                     if (showProfileAction) {
                                         IconButton(onClick = onOpenProfile) {
@@ -326,6 +356,15 @@ fun TopNavShell(
                 )
             }
         }
+    }
+
+    if (showLibrarySortFilter.value && libraryEntityType != null) {
+        LibrarySortFilterSheet(
+            entityType = libraryEntityType,
+            current = librarySortFilter,
+            onApply = libraryViewModel::applySortFilter,
+            onDismiss = { showLibrarySortFilter.value = false },
+        )
     }
 }
 

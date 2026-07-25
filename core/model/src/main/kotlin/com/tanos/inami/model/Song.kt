@@ -21,6 +21,7 @@ data class Song(
     val bitrate: Int? = null,
     val sampleRate: Int? = null,
     val discNumber: Int = 0,
+    val dateAddedSec: Long = 0L,
 )
 
 enum class SongSource {

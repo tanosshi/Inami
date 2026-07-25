@@ -835,6 +835,9 @@ class SettingsViewModel @Inject constructor(
     fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
 
+    fun setMinimalQuickFilterEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setMinimalQuickFilterEnabled(enabled) }
+
     fun setTranslationProviderEnabled(provider: TranslationProvider, enabled: Boolean) =
         launchUpdate {
             val current = settings.value.translationProvidersEnabled

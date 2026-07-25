@@ -159,6 +159,7 @@ internal class SettingsDataStore(
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setAutoRescanOnPermissionGrant(enabled: Boolean) { prefs[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT] = enabled }
         fun setMetadataBackfillVersion(version: Int) { prefs[Keys.METADATA_BACKFILL_VERSION] = version }
+        fun setMinimalQuickFilterEnabled(enabled: Boolean) { prefs[Keys.MINIMAL_QUICK_FILTER] = enabled }
         fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {
             prefs[Keys.METADATA_ENRICHER_OPTIONS] = options.mapTo(mutableSetOf()) { it.name }
         }
@@ -353,6 +354,7 @@ internal class SettingsDataStore(
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val AUTO_RESCAN_ON_PERMISSION_GRANT = booleanPreferencesKey("auto_rescan_on_permission_grant")
         val METADATA_BACKFILL_VERSION = androidx.datastore.preferences.core.intPreferencesKey("metadata_backfill_version")
+        val MINIMAL_QUICK_FILTER = booleanPreferencesKey("minimal_quick_filter")
         val METADATA_ENRICHER_OPTIONS = stringSetPreferencesKey("metadata_enricher_options")
         val CUSTOM_METADATA_PROVIDERS = stringPreferencesKey("custom_metadata_providers")
         val FLOATING_LYRICS = booleanPreferencesKey("floating_lyrics")
@@ -537,6 +539,8 @@ internal class SettingsDataStore(
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             autoRescanOnPermissionGrant = this[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT]
                 ?: defaults.autoRescanOnPermissionGrant,
+            minimalQuickFilterEnabled = this[Keys.MINIMAL_QUICK_FILTER]
+                ?: defaults.minimalQuickFilterEnabled,
             metadataEnricherOptions = this[Keys.METADATA_ENRICHER_OPTIONS]
                 ?.mapNotNullTo(mutableSetOf()) { name ->
                     runCatching { MetadataEnricherOption.valueOf(name) }.getOrNull()

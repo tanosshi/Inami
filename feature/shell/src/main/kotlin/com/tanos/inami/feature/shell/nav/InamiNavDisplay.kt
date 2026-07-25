@@ -110,6 +110,8 @@ fun InamiNavDisplay(
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenMostPlayed = { backStack.add(MostPlayed) },
+                    onOpenTracks = { backStack.switchTo(Tracks) },
+                    onOpenFavourites = { backStack.add(Favourites) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
@@ -215,7 +217,13 @@ fun InamiNavDisplay(
                     onNavigateUp = { onNavigateBack() },
                 )
             }
-            entry<Favourites> { FavouritesScreen(contentPadding = contentPadding) }
+            entry<Favourites> {
+                FavouritesScreen(
+                    contentPadding = contentPadding,
+                    onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+                    onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+                )
+            }
 
             entry<Albums> {
                 if (twoPane) {
@@ -438,8 +446,9 @@ fun InamiNavDisplay(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
-                    onOpenGenreRecs = { /* TODO: push GenreRecs key once added to graph. */ },
+                    onOpenGenreRecs = {},
                     onConnectLastFm = onConnectLastFm,
+                    onOpenSettings = onOpenSettings,
                     onArtistClick = { artistName ->
                         backStack.add(
                             ArtistDetail(
