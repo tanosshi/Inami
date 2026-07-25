@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.ArtistPlayCount
@@ -26,11 +27,17 @@ class ProfileViewModel @Inject constructor(
     private val lastFmRepository: LastFmRepository,
     settingsRepository: SettingsRepository,
     playStatsRepository: PlayStatsRepository,
+    musicRepository: MusicRepository,
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
     private val refreshError = MutableStateFlow<String?>(null)
 
-    private val localStats = combine(
+    private val libraryCounts = combine(
+        musicRepository.observeSongs(),
+        musicRepository.observeAlbums(),
+    ) { songs, albums -> songs.size to albums.size }
+
+    private val playStats = combine(
         playStatsRepository.observeTopSongs(limit = PROFILE_LIST_LIMIT),
         playStatsRepository.observeTopArtists(limit = PROFILE_LIST_LIMIT),
         playStatsRepository.observeTotalListeningMs(),
@@ -44,6 +51,10 @@ class ProfileViewModel @Inject constructor(
             totalPlayCount = playCount,
             artistCount = artistCount,
         )
+    }
+
+    private val localStats = combine(playStats, libraryCounts) { stats, (trackCount, albumCount) ->
+        stats.copy(trackCount = trackCount, albumCount = albumCount)
     }
 
     val uiState: StateFlow<ProfileScreenUiState> =
@@ -62,6 +73,8 @@ class ProfileViewModel @Inject constructor(
                 totalListeningMs = stats.totalListeningMs,
                 localPlayCount = stats.totalPlayCount,
                 localArtistCount = stats.artistCount,
+                localAlbumCount = stats.albumCount,
+                localTrackCount = stats.trackCount,
                 isRefreshing = isRefreshing,
                 refreshError = error,
             )
@@ -79,7 +92,9 @@ class ProfileViewModel @Inject constructor(
             refreshError.value = null
             when (val result = lastFmRepository.refreshProfile()) {
                 is InamiResult.Error ->
-                    refreshError.value = result.throwable.userMessage ?: "Could not refresh Last.fm"
+                    refreshError.value = result.throwable.message
+                        ?: result.throwable.userMessage
+                        ?: "Could not refresh Last.fm"
                 InamiResult.Loading, is InamiResult.Success -> Unit
             }
             refreshing.value = false
@@ -98,6 +113,8 @@ private data class LocalProfileStats(
     val totalListeningMs: Long,
     val totalPlayCount: Long,
     val artistCount: Int,
+    val albumCount: Int = 0,
+    val trackCount: Int = 0,
 )
 
 data class ProfileScreenUiState(
@@ -108,6 +125,8 @@ data class ProfileScreenUiState(
     val totalListeningMs: Long = 0L,
     val localPlayCount: Long = 0L,
     val localArtistCount: Int = 0,
+    val localAlbumCount: Int = 0,
+    val localTrackCount: Int = 0,
     val isRefreshing: Boolean = false,
     val refreshError: String? = null,
 )

@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,15 +29,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +49,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,6 +77,8 @@ internal enum class ProfileMode {
     LAST_FM,
 }
 
+private val LocalProfileSeeAll = compositionLocalOf<(String) -> Unit> { {} }
+
 internal fun initialProfileMode(isLastFmLoggedIn: Boolean): ProfileMode =
     if (isLastFmLoggedIn) ProfileMode.LAST_FM else ProfileMode.INAMI
 
@@ -81,15 +90,29 @@ internal fun ProfileDashboard(
     onConnectLastFm: () -> Unit,
     onOpenSettings: () -> Unit,
     onArtistClick: (String) -> Unit,
+    onRecentTrackClick: (LastFmRecentTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isLastFmLoggedIn = uiState.profile.isLoggedIn
     var mode by rememberSaveable(isLastFmLoggedIn) {
         mutableStateOf(initialProfileMode(isLastFmLoggedIn))
     }
+    var seeMoreTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    seeMoreTitle?.let { title ->
+        ProfileSeeMorePage(
+            title = title,
+            entries = profileSeeMoreEntries(uiState, mode, title, onArtistClick),
+            isRefreshing = mode == ProfileMode.LAST_FM && uiState.isRefreshing,
+            onRefresh = onRefresh,
+            onBack = { seeMoreTitle = null },
+            modifier = modifier,
+        )
+        return
+    }
 
-    PullToRefreshBox(
-        isRefreshing = mode == ProfileMode.LAST_FM && uiState.isRefreshing,
+    CompositionLocalProvider(LocalProfileSeeAll provides { seeMoreTitle = it }) {
+        PullToRefreshBox(
+            isRefreshing = mode == ProfileMode.LAST_FM && uiState.isRefreshing,
         onRefresh = {
             if (mode == ProfileMode.LAST_FM) onRefresh()
         },
@@ -149,6 +172,7 @@ internal fun ProfileDashboard(
                         ProfileMode.LAST_FM -> LastFmDashboard(
                             profile = uiState.profile,
                             onArtistClick = onArtistClick,
+                            onRecentTrackClick = onRecentTrackClick,
                         )
 
                         ProfileMode.INAMI -> InamiDashboard(
@@ -161,6 +185,7 @@ internal fun ProfileDashboard(
                 }
             }
         }
+    }
     }
 }
 
@@ -330,9 +355,10 @@ private fun InamiDashboard(
         )
         StatGrid(
             stats = listOf(
-                ProfileStat("Total plays", formatProfileCount(uiState.localPlayCount)),
-                ProfileStat("Artists heard", formatProfileCount(uiState.localArtistCount.toLong())),
-                ProfileStat("Time listening", formatListeningDuration(uiState.totalListeningMs)),
+                ProfileStat("Scrobbles", formatProfileCount(uiState.localPlayCount)),
+                ProfileStat("Artists", formatProfileCount(uiState.localArtistCount.toLong())),
+                ProfileStat("Albums", formatProfileCount(uiState.localAlbumCount.toLong())),
+                ProfileStat("Tracks", formatProfileCount(uiState.localTrackCount.toLong())),
             ),
         )
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -374,6 +400,7 @@ private fun InamiDashboard(
 private fun LastFmDashboard(
     profile: ProfileUiState,
     onArtistClick: (String) -> Unit,
+    onRecentTrackClick: (LastFmRecentTrack) -> Unit,
 ) {
     val artistEntries = profile.topArtists.take(5).map { it.toEntry(onArtistClick) }
     val trackEntries = profile.topTracks.take(5).map(LastFmTrackPlayCount::toEntry)
@@ -391,12 +418,12 @@ private fun LastFmDashboard(
         StatGrid(
             stats = listOf(
                 ProfileStat("Scrobbles", formatProfileCount(profile.totalScrobbles)),
-                ProfileStat("Today", formatProfileCount(profile.scrobblesToday.toLong())),
                 ProfileStat("Artists", formatProfileCount(profile.artistCount.toLong())),
                 ProfileStat("Albums", formatProfileCount(profile.albumCount.toLong())),
+                ProfileStat("Tracks", formatProfileCount(profile.trackCount.toLong())),
             ),
         )
-        RecentListening(profile.recentTracks.take(6))
+        RecentListening(profile.recentTracks.take(6), onRecentTrackClick)
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             if (maxWidth >= 700.dp) {
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -535,62 +562,43 @@ private data class ProfileStat(val label: String, val value: String)
 
 @Composable
 private fun StatGrid(stats: List<ProfileStat>) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 620.dp) stats.size.coerceIn(1, 4) else 2
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            stats.chunked(columns).forEach { rowStats ->
-                if (rowStats.size == 1) {
-                    ProfileStatTile(
-                        stat = rowStats.first(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        rowStats.forEach { stat ->
-                            ProfileStatTile(stat = stat, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+    ) {
+        items(stats, key = ProfileStat::label) { stat ->
+            Column(modifier = Modifier.widthIn(min = 88.dp)) {
+                Text(
+                    text = stat.value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = stat.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ProfileStatTile(
-    stat: ProfileStat,
-    modifier: Modifier = Modifier,
+private fun RecentListening(
+    items: List<LastFmRecentTrack>,
+    onTrackClick: (LastFmRecentTrack) -> Unit,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
-            Text(
-                text = stat.value,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stat.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun RecentListening(items: List<LastFmRecentTrack>) {
+    val onSeeAll = LocalProfileSeeAll.current
     ProfileSection(title = "Recent listening") {
+        if (items.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TextButton(onClick = { onSeeAll("Recent listening") }) { Text("See all") }
+            }
+        }
         if (items.isEmpty()) {
             EmptySectionText("No recent Last.fm songs.")
         } else {
@@ -599,7 +607,7 @@ private fun RecentListening(items: List<LastFmRecentTrack>) {
                     items = items,
                     key = ::recentTrackStableKey,
                 ) { track ->
-                    RecentTrackTile(track)
+                    RecentTrackTile(track, onTrackClick)
                 }
             }
         }
@@ -607,8 +615,12 @@ private fun RecentListening(items: List<LastFmRecentTrack>) {
 }
 
 @Composable
-private fun RecentTrackTile(track: LastFmRecentTrack) {
+private fun RecentTrackTile(
+    track: LastFmRecentTrack,
+    onClick: (LastFmRecentTrack) -> Unit,
+) {
     Surface(
+        onClick = { onClick(track) },
         modifier = Modifier.width(264.dp),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -652,6 +664,143 @@ private fun RecentTrackTile(track: LastFmRecentTrack) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ProfileSeeMorePage(
+    title: String,
+    entries: List<RankedProfileEntry>,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var reverse by rememberSaveable(title) { mutableStateOf(false) }
+    var shuffleSeed by rememberSaveable(title) { mutableStateOf(0) }
+    val displayEntries = when {
+        shuffleSeed > 0 -> entries.shuffled(kotlin.random.Random(shuffleSeed))
+        reverse -> entries.sortedByDescending { it.title.lowercase() }
+        else -> entries.sortedBy { it.title.lowercase() }
+    }
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            stickyHeader {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Text(
+                            title,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        onClick = { shuffleSeed += 1 },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text("Random", Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold)
+                    }
+                    Surface(
+                        onClick = {
+                            shuffleSeed = 0
+                            reverse = !reverse
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                    ) {
+                        Text(
+                            if (reverse) "Filter: Z–A" else "Filter: A–Z",
+                            Modifier.padding(14.dp),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+            if (displayEntries.isEmpty()) {
+                item { EmptySectionText("Nothing to show yet.") }
+            } else {
+                itemsIndexed(
+                    items = displayEntries,
+                    key = { index, entry -> "$index:${entry.title}:${entry.subtitle}" },
+                ) { index, entry ->
+                    ProfileEntryRow(
+                        rank = index + 1,
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        artworkUrl = entry.artworkUrl,
+                        onClick = entry.onClick,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun profileSeeMoreEntries(
+    uiState: ProfileScreenUiState,
+    mode: ProfileMode,
+    title: String,
+    onArtistClick: (String) -> Unit,
+): List<RankedProfileEntry> = when (title) {
+    "Recent listening" -> uiState.profile.recentTracks.map { track ->
+        RankedProfileEntry(
+            title = track.name,
+            subtitle = track.artist,
+            artworkUrl = track.artworkUrl,
+        )
+    }
+    "Top artists" -> if (mode == ProfileMode.LAST_FM) {
+        uiState.profile.topArtists.map { it.toEntry(onArtistClick) }
+    } else {
+        uiState.topArtists.map {
+            RankedProfileEntry(
+                title = it.name,
+                subtitle = "${formatProfileCount(it.playCount.toLong())} plays",
+                artworkUrl = null,
+                onClick = { onArtistClick(it.name) },
+            )
+        }
+    }
+    "Top songs" -> if (mode == ProfileMode.LAST_FM) {
+        uiState.profile.topTracks.map(LastFmTrackPlayCount::toEntry)
+    } else {
+        uiState.topTracks.map {
+            RankedProfileEntry(
+                title = it.title,
+                subtitle = "${formatProfileCount(it.playCount.toLong())} plays",
+                artworkUrl = null,
+            )
+        }
+    }
+    "Top albums" -> uiState.profile.topAlbums.map(LastFmAlbumPlayCount::toEntry)
+    else -> emptyList()
+}
+
 private data class RankedProfileEntry(
     val title: String,
     val subtitle: String,
@@ -666,9 +815,30 @@ private fun CompactRankedSection(
     emptyMessage: String,
     modifier: Modifier = Modifier,
 ) {
+    val onSeeAll = LocalProfileSeeAll.current
     ProfileSection(title = title, modifier = modifier) {
+        if (entries.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TextButton(onClick = { onSeeAll(title) }) { Text("See all") }
+            }
+        }
         if (entries.isEmpty()) {
             EmptySectionText(emptyMessage)
+        } else if (title == "Top artists") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                entries.take(4).chunked(2).forEachIndexed { rowIndex, rowEntries ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowEntries.forEachIndexed { columnIndex, entry ->
+                            ArtistCloudTile(
+                                entry = entry,
+                                shapeIndex = rowIndex * 2 + columnIndex,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (rowEntries.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
         } else {
             entries.forEachIndexed { index, entry ->
                 ProfileEntryRow(
@@ -679,6 +849,43 @@ private fun CompactRankedSection(
                     onClick = entry.onClick,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ArtistCloudTile(
+    entry: RankedProfileEntry,
+    shapeIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val shape = when (shapeIndex.mod(4)) {
+        0 -> RoundedCornerShape(30.dp, 18.dp, 28.dp, 14.dp)
+        1 -> RoundedCornerShape(16.dp, 32.dp, 14.dp, 26.dp)
+        2 -> RoundedCornerShape(28.dp, 12.dp, 30.dp, 18.dp)
+        else -> RoundedCornerShape(14.dp, 26.dp, 18.dp, 32.dp)
+    }
+    Surface(
+        onClick = entry.onClick ?: {},
+        modifier = modifier.height(96.dp),
+        shape = shape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                entry.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                entry.subtitle.replace(" plays", " scrobbles"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
         }
     }
 }

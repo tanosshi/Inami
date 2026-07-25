@@ -457,6 +457,7 @@ fun InamiNavDisplay(
                             ),
                         )
                     },
+                    onRecentTrackClick = { backStack.add(Search) },
                 )
             }
 
