@@ -503,6 +503,7 @@ fun SettingsRoute(
             onYouTubeMusicLightMetadataChange = viewModel::setYouTubeMusicLightMetadata,
             onYouTubeMusicAutoDownloadPlaylistsChange = viewModel::setYouTubeMusicAutoDownloadPlaylists,
             onYouTubeMusicAutoDownloadLikedChange = viewModel::setYouTubeMusicAutoDownloadLiked,
+            onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onYouTubeMusicStartDownloads = { haptic.quickClick(); viewModel.startAllYouTubeMusicDownloads() },
             onNeedDownloadFolder = { showDownloadFolderPrompt = true },
             onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
@@ -1347,6 +1348,7 @@ fun SettingsScreen(
     onYouTubeMusicLightMetadataChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadPlaylistsChange: (Boolean) -> Unit = {},
     onYouTubeMusicAutoDownloadLikedChange: (Boolean) -> Unit = {},
+    onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onYouTubeMusicStartDownloads: () -> Unit = {},
     onNeedDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
@@ -1960,6 +1962,12 @@ fun SettingsScreen(
                     Text("Redownload songs in a higher quality", style = MaterialTheme.typography.bodyLarge)
                     Text(
                         "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
+            SwitchRow(
+                title = "Minimal quick filter",
+                subtitle = "Hide unknown artists and remove release suffixes such as - EP and - Single.",
+                checked = settings.minimalQuickFilterEnabled,
+                onCheckedChange = onMinimalQuickFilterChange,
+            )
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
