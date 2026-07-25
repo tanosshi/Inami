@@ -57,6 +57,7 @@ fun ProfileScreen(
     onNavigateUp: () -> Unit = {},
     onOpenGenreRecs: () -> Unit = {},
     onConnectLastFm: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     onTagClick: (String) -> Unit = {},
     onArtistClick: (String) -> Unit = {},
     profileViewModel: ProfileViewModel = hiltViewModel(),
@@ -81,6 +82,7 @@ fun ProfileScreen(
                 uiState = uiState,
                 onRefresh = profileViewModel::refresh,
                 onConnectLastFm = onConnectLastFm,
+                onOpenSettings = onOpenSettings,
                 onArtistClick = onArtistClick,
                 modifier = Modifier.weight(1f),
             )
