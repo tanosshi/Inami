@@ -81,11 +81,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
+import com.tanos.inami.feature.library.browse.FavouritesViewModel
+import com.tanos.inami.feature.library.browse.LibraryFilterOption
+import com.tanos.inami.feature.library.browse.LibrarySortDirection
+import com.tanos.inami.feature.library.browse.LibrarySortField
+import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.mapContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,8 +107,27 @@ fun PlaylistsScreen(
     onOpenCrossSync: (Long) -> Unit = {},
     onOpenBulkImport: () -> Unit = {},
     viewModel: PlaylistViewModel = hiltViewModel(),
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.playlists.collectAsStateWithLifecycle()
+    val rawState by viewModel.playlists.collectAsStateWithLifecycle()
+    val sortFilter by libraryViewModel.sortFilterState.collectAsStateWithLifecycle()
+    val favoriteIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
+    val state = rawState.mapContent { playlists ->
+        val filtered = if (LibraryFilterOption.LIKED in sortFilter.filters) {
+            playlists.filter { it.id in favoriteIds }
+        } else {
+            playlists
+        }
+        val sorted = when (sortFilter.field) {
+            LibrarySortField.DATE_ADDED -> filtered.sortedBy(Playlist::createdAtSec)
+            LibrarySortField.SHUFFLED -> filtered.shuffled()
+            else -> filtered.sortedBy { it.name.lowercase() }
+        }
+        if (sortFilter.direction == LibrarySortDirection.DESCENDING &&
+            sortFilter.field != LibrarySortField.SHUFFLED
+        ) sorted.reversed() else sorted
+    }
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }

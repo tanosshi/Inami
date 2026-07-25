@@ -31,6 +31,7 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.model.Album
 import androidx.compose.runtime.LaunchedEffect
 
@@ -40,8 +41,18 @@ fun AlbumsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: LibraryViewModel = hiltViewModel(),
+    favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.albums.collectAsStateWithLifecycle()
+    val rawState by viewModel.albums.collectAsStateWithLifecycle()
+    val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
+    val favoriteIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
+    val state = rawState.mapContent { albums ->
+        if (LibraryFilterOption.LIKED in sortFilter.filters) {
+            albums.filter { it.id in favoriteIds }
+        } else {
+            albums
+        }
+    }
     AlbumsContent(state = state, onAlbumClick = onAlbumClick, modifier = modifier, contentPadding = contentPadding)
 }
 
