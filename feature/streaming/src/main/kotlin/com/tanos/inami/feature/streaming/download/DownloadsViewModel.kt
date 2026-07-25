@@ -176,8 +176,9 @@ class DownloadsViewModel @Inject constructor(
                 }
 
                 is DownloadState.Failed -> {
-                    ytDlpStatus.value = YtDlpStatus.Error(result.reason)
-                    message.value = "yt-dlp update failed: ${result.reason}"
+                    val userMessage = "Couldn't update yt-dlp. Try again later."
+                    ytDlpStatus.value = YtDlpStatus.Error(userMessage)
+                    message.value = userMessage
                 }
 
                 is DownloadState.WaitingForPermission -> {

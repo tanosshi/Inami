@@ -108,7 +108,11 @@ class StreamingViewModelsTest {
         coEvery { downloads.updateYtDlp() } returns DownloadState.Failed("broken")
         viewModel.updateYtDlp()
         advanceUntilIdle()
-        assertEquals(YtDlpStatus.Error("broken"), viewModel.uiState.value.ytDlp)
+        assertEquals(
+            YtDlpStatus.Error("Couldn't update yt-dlp. Try again later."),
+            viewModel.uiState.value.ytDlp,
+        )
+        assertEquals("Couldn't update yt-dlp. Try again later.", viewModel.uiState.value.message)
     }
 
     @Test
