@@ -18,6 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,7 +48,11 @@ fun ResolveIndicator(
                 .padding(16.dp)
                 .size(56.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick),
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Open playlist import progress"
+                    stateDescription = "${running?.done ?: 0} of ${running?.total ?: 0} tracks processed"
+                }
+                .clickable(role = Role.Button, onClick = onClick),
             color = MaterialTheme.colorScheme.tertiaryContainer,
             shape = RoundedCornerShape(16.dp),
             tonalElevation = 4.dp,
