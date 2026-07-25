@@ -48,6 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
@@ -256,7 +261,20 @@ internal fun TranslateIconButton(
         modifier = modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(enabled = !isTranslating, onClick = onClick),
+            .semantics {
+                contentDescription = when {
+                    isTranslating -> "Translating lyrics"
+                    isActive -> "Show original lyrics"
+                    else -> "Translate lyrics"
+                }
+                selected = isActive
+                if (isTranslating) stateDescription = "Translation in progress"
+            }
+            .clickable(
+                enabled = !isTranslating,
+                role = Role.Button,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (isTranslating) {
@@ -268,7 +286,7 @@ internal fun TranslateIconButton(
         } else {
             Icon(
                 imageVector = Icons.Filled.Translate,
-                contentDescription = "Translate lyrics",
+                contentDescription = null,
                 tint = tint.copy(alpha = alpha),
                 modifier = Modifier.size(24.dp),
             )
