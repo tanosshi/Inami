@@ -80,7 +80,7 @@ class ProfileViewModelsTest {
     }
 
     @Test
-    fun `profile refresh delegates and exposes failure`() = runTest {
+    fun `profile refresh delegates and exposes a safe failure`() = runTest {
         val lastFm = mockk<LastFmRepository> {
             every { observeProfile() } returns flowOf(ProfileUiState(isLoggedIn = true))
             coEvery { refreshProfile() } returns InamiResult.Success(Unit)
@@ -103,7 +103,7 @@ class ProfileViewModelsTest {
         viewModel.refresh()
         advanceUntilIdle()
 
-        assertEquals("offline", viewModel.uiState.value.refreshError)
+        assertEquals("Could not refresh Last.fm", viewModel.uiState.value.refreshError)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.scan.LocalLyricsReader
@@ -211,7 +212,7 @@ class LyricsIndexer @Inject constructor(
             }
             throw error
         } catch (error: Throwable) {
-            publishState(IndexState.Error(error.message ?: "Lyrics indexing failed"))
+            publishState(IndexState.Error(error.toUserMessage("Lyrics indexing failed")))
         }
     }
 
