@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Sync
@@ -94,6 +94,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -486,7 +490,7 @@ private fun PlaylistBuilderContent(
                             onPlaySelection(selectedSongs, selectedOnlineTracks)
                             clearSelection()
                         },
-                        SelectionAction("Add to playlist", Icons.Filled.PlaylistAdd) {
+                        SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
                             showSelectionPlaylistPicker = true
                         },
                         SelectionAction("Share", Icons.Filled.Share) {
@@ -585,8 +589,8 @@ private fun PlaylistBuilderContent(
             artworkModel = song.artworkUri,
             options = listOf(
                 SheetOption("Play", Icons.Filled.PlayArrow) { onSongClick(song.id) },
-                SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
-                SheetOption("Add to playlist", Icons.Filled.PlaylistAdd) { playlistPickerSong = song },
+                SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlaySongNext(song) },
+                SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerSong = song },
                 SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) },
                 SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
                 SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
@@ -608,8 +612,8 @@ private fun PlaylistBuilderContent(
             options = buildList {
                 add(SheetOption("Play", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
                 add(SheetOption("Download", Icons.Filled.Download) { downloadTrack = track })
-                add(SheetOption("Play next", Icons.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
-                add(SheetOption("Add to playlist", Icons.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
+                add(SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
+                add(SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
                 }
@@ -1284,7 +1288,7 @@ private fun PlaylistHeader(
 }
 
 @Composable
-private fun PlaylistTrackRow(
+internal fun PlaylistTrackRow(
     index: Int,
     song: Song,
     showCover: Boolean,
@@ -1315,7 +1319,15 @@ private fun PlaylistTrackRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
             .background(highlightColor, RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onOptions)
+            .semantics {
+                this.selected = selected
+                if (isCurrent) stateDescription = "Currently playing"
+            }
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onOptions,
+            )
             .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1711,7 +1723,15 @@ private fun OnlineTrackRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
             .background(highlightColor, RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onOptions)
+            .semantics {
+                this.selected = selected
+                if (isCurrent) stateDescription = "Currently playing"
+            }
+            .combinedClickable(
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onOptions,
+            )
             .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

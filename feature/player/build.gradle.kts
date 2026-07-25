@@ -10,4 +10,9 @@ dependencies {
     implementation(project(":core:playback"))
     implementation(libs.bundles.media3)
     implementation(project(":feature:lyrics"))
+
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.test.runner)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
