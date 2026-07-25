@@ -30,6 +30,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,6 +110,20 @@ fun PlaybackProgressBar(
         modifier = modifier
             .fillMaxWidth()
             .height(canvasHeight)
+            .semantics {
+                contentDescription = "Playback position"
+                progressBarRangeInfo = ProgressBarRangeInfo(
+                    current = renderedTarget,
+                    range = 0f..1f,
+                )
+                setProgress { target ->
+                    val selected = target.coerceIn(0f, 1f)
+                    interactionFraction = selected
+                    onProgressChange(selected)
+                    onProgressChangeFinished(selected)
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val selected = (offset.x / size.width).coerceIn(0f, 1f)

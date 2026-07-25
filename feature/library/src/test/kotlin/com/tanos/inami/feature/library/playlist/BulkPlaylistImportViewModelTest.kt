@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -73,7 +72,7 @@ class BulkPlaylistImportViewModelTest {
         }
 
     @Test
-    fun `failed playlist retries only its own request`() =
+    fun `failed playlist exposes safe error and retries only its own request`() =
         runTest(mainDispatcherRule.dispatcher) {
             val fixture = fixture(
                 metadataResults = listOf(
@@ -93,7 +92,7 @@ class BulkPlaylistImportViewModelTest {
             val failed = fixture.viewModel.bulkImportItems.value
                 .first { it.request.playlistId == "PL_retry" }
             assertEquals(BulkPlaylistImportStatus.FAILED, failed.status)
-            assertTrue(failed.error.orEmpty().contains("private"))
+            assertEquals("Could not import this playlist", failed.error)
 
             fixture.viewModel.retryBulkPlaylistImport(failed.request.key)
             advanceUntilIdle()

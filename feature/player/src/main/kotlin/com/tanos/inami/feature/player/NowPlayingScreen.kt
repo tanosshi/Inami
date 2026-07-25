@@ -84,7 +84,9 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1119,7 +1121,7 @@ private fun LyricsSourcesDialog(
 }
 
 @Composable
-private fun PlayerActionButton(
+internal fun PlayerActionButton(
     action: PlayerCustomAction,
     state: PlayerUiState,
     lyricsShown: Boolean,
@@ -1140,8 +1142,10 @@ private fun PlayerActionButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
+            .semantics { this.selected = active }
             .combinedClickable(
                 enabled = enabled,
+                role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,
             ),
