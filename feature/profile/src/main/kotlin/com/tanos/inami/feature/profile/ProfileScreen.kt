@@ -38,6 +38,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.util.formatLocalizedInteger
 import com.tanos.inami.feature.profile.viewmodel.ProfileScreenUiState
 import com.tanos.inami.feature.profile.viewmodel.ProfileViewModel
 import com.tanos.inami.model.ArtistPlayCount
@@ -47,7 +48,6 @@ import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.SongPlayCount
-import java.text.NumberFormat
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -698,7 +698,6 @@ private fun MessageCard(
     }
 }
 
-private fun formatCount(value: Number): String =
-    NumberFormat.getIntegerInstance().format(value)
+private fun formatCount(value: Number): String = formatLocalizedInteger(value)
 
 private const val TOP_ITEM_LIMIT = 10

@@ -64,13 +64,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.util.formatLocalizedInteger
 import com.tanos.inami.feature.profile.viewmodel.ProfileScreenUiState
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.ProfileUiState
-import java.text.NumberFormat
 
 internal enum class ProfileMode {
     INAMI,
@@ -1095,7 +1095,7 @@ private fun LastFmAlbumPlayCount.toEntry() = RankedProfileEntry(
     artworkUrl = artworkUrl,
 )
 
-private fun formatProfileCount(value: Long): String = NumberFormat.getIntegerInstance().format(value)
+private fun formatProfileCount(value: Long): String = formatLocalizedInteger(value)
 
 private fun formatListeningDuration(milliseconds: Long): String {
     val minutes = (milliseconds / 60_000L).coerceAtLeast(0L)

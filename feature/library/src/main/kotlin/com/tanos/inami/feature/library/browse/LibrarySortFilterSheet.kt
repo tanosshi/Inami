@@ -1,30 +1,46 @@
 package com.tanos.inami.feature.library.browse
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 enum class LibraryEntityType {
@@ -44,33 +60,58 @@ fun LibrarySortFilterSheet(
 ) {
     var staged by remember(current, entityType) { mutableStateOf(current.validFor(entityType)) }
     var showingFilters by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.92f)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = !showingFilters,
-                    onClick = { showingFilters = false },
-                    label = { Text("Sort") },
-                )
-                FilterChip(
-                    selected = showingFilters,
-                    onClick = { showingFilters = true },
-                    label = { Text("Filter") },
-                )
+                AnimatedContent(
+                    targetState = showingFilters,
+                    transitionSpec = {
+                        fadeIn(tween(durationMillis = 180)) togetherWith
+                            fadeOut(tween(durationMillis = 140))
+                    },
+                    label = "library-sort-filter-title",
+                    modifier = Modifier.weight(1f),
+                ) { filters ->
+                    Text(
+                        text = if (filters) "Filters" else "Sort",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                }
+                TextButton(onClick = { showingFilters = !showingFilters }) {
+                    AnimatedContent(
+                        targetState = showingFilters,
+                        transitionSpec = {
+                            fadeIn(tween(durationMillis = 180)) togetherWith
+                                fadeOut(tween(durationMillis = 140))
+                        },
+                        label = "library-sort-filter-switch",
+                    ) { filters ->
+                        Text(if (filters) "Show sorting" else "Show filters")
+                    }
+                }
             }
 
             AnimatedContent(
                 targetState = showingFilters,
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "library-sort-filter",
+                contentAlignment = Alignment.TopStart,
+                label = "library-sort-filter-content",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             ) { filters ->
                 if (filters) {
                     FilterChoices(
@@ -95,7 +136,7 @@ fun LibrarySortFilterSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 12.dp, bottom = 8.dp),
             ) {
                 TextButton(
                     onClick = onDismiss,
@@ -117,45 +158,117 @@ fun LibrarySortFilterSheet(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SortChoices(
     choices: List<LibrarySortField>,
     state: LibrarySortFilterState,
     onStateChange: (LibrarySortFilterState) -> Unit,
 ) {
-    Column {
-        LazyColumn(modifier = Modifier.fillMaxWidth()) {
-            items(choices, key = LibrarySortField::name) { field ->
-                ListItem(
-                    headlineContent = { Text(field.label) },
-                    leadingContent = {
-                        RadioButton(
-                            selected = state.field == field,
-                            onClick = { onStateChange(state.copy(field = field)) },
-                        )
-                    },
-                )
+    var showingMore by remember(choices, state.field) {
+        mutableStateOf(state.field !in sortChoicesPage(choices, showingMore = false))
+    }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        AnimatedContent(
+            targetState = showingMore,
+            transitionSpec = {
+                fadeIn(tween(durationMillis = 180)) togetherWith
+                    fadeOut(tween(durationMillis = 140))
+            },
+            label = "library-sort-page",
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+        ) { more ->
+            LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                items(sortChoicesPage(choices, more), key = LibrarySortField::name) { field ->
+                    val selected = state.field == field
+                    ListItem(
+                        headlineContent = { Text(field.label) },
+                        leadingContent = {
+                            RadioButton(
+                                selected = selected,
+                                onClick = null,
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = { onStateChange(state.copy(field = field)) },
+                            ),
+                    )
+                }
             }
         }
+
+        if (choices.size > PrimarySortChoiceCount) {
+            TextButton(
+                onClick = { showingMore = !showingMore },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AnimatedContent(
+                    targetState = showingMore,
+                    transitionSpec = {
+                        fadeIn(tween(durationMillis = 180)) togetherWith
+                            fadeOut(tween(durationMillis = 140))
+                    },
+                    label = "library-sort-more",
+                ) { more ->
+                    Icon(
+                        imageVector = if (more) Icons.AutoMirrored.Filled.ArrowBack else Icons.Filled.MoreHoriz,
+                        contentDescription = if (more) {
+                            "Show primary sorting options"
+                        } else {
+                            "Show more sorting options"
+                        },
+                    )
+                }
+            }
+        }
+
         if (state.field != LibrarySortField.SHUFFLED) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = state.direction == LibrarySortDirection.ASCENDING,
-                    onClick = {
-                        onStateChange(state.copy(direction = LibrarySortDirection.ASCENDING))
-                    },
-                    label = { Text("Ascending") },
-                )
-                FilterChip(
-                    selected = state.direction == LibrarySortDirection.DESCENDING,
-                    onClick = {
-                        onStateChange(state.copy(direction = LibrarySortDirection.DESCENDING))
-                    },
-                    label = { Text("Descending") },
-                )
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            ) {
+                LibrarySortDirection.entries.forEachIndexed { index, direction ->
+                    SegmentedButton(
+                        selected = state.direction == direction,
+                        onClick = { onStateChange(state.copy(direction = direction)) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = LibrarySortDirection.entries.size,
+                        ),
+                        modifier = Modifier.weight(1f),
+                        label = {
+                            Text(
+                                when (direction) {
+                                    LibrarySortDirection.ASCENDING -> "Ascending"
+                                    LibrarySortDirection.DESCENDING -> "Descending"
+                                },
+                            )
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+private const val PrimarySortChoiceCount = 5
+
+internal fun sortChoicesPage(
+    choices: List<LibrarySortField>,
+    showingMore: Boolean,
+): List<LibrarySortField> = when {
+    choices.size <= PrimarySortChoiceCount -> choices
+    showingMore -> choices.drop(PrimarySortChoiceCount)
+    else -> choices.take(PrimarySortChoiceCount)
 }
 
 @Composable

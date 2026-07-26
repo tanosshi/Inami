@@ -51,6 +51,24 @@ class LibrarySortFilterTest {
         assertEquals(listOf(1L), result.map(Song::id))
     }
 
+    @Test
+    fun `sort choices split into primary and overflow pages`() {
+        val choices = LibrarySortField.entries
+        val primary = sortChoicesPage(choices, showingMore = false)
+        val overflow = sortChoicesPage(choices, showingMore = true)
+
+        assertEquals(5, primary.size)
+        assertEquals(choices, primary + overflow)
+    }
+
+    @Test
+    fun `short sort choices stay together on both pages`() {
+        val choices = LibrarySortField.entries.take(4)
+
+        assertEquals(choices, sortChoicesPage(choices, showingMore = false))
+        assertEquals(choices, sortChoicesPage(choices, showingMore = true))
+    }
+
     private fun song(id: Long, title: String, added: Long) = Song(
         id = id,
         title = title,

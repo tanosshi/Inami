@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.util.formatLocalizedInteger
 import com.tanos.inami.model.Song
-import java.text.NumberFormat
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -295,7 +295,7 @@ private fun HomeArtistItem(
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            "${NumberFormat.getIntegerInstance().format(artist.playCount)} plays",
+            "${formatLocalizedInteger(artist.playCount)} plays",
             maxLines = 1,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
