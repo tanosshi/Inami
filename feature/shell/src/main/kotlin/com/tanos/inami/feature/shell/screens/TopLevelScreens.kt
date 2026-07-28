@@ -98,6 +98,7 @@ import com.tanos.inami.feature.library.browse.GenreDetailScreen as LibraryGenreD
 import com.tanos.inami.feature.library.browse.GenresScreen as LibraryGenresScreen
 import com.tanos.inami.feature.library.browse.TrackSelectionController
 import com.tanos.inami.feature.library.browse.TracksScreen as LibraryTracksScreen
+import com.tanos.inami.feature.library.home.RecentlyPlayedScreen as LibraryRecentlyPlayedScreen
 import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as LibraryPlaylistBuilderScreen
 import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
 import com.tanos.inami.feature.library.playlist.PlaylistsScreen as LibraryPlaylistsScreen
@@ -141,6 +142,7 @@ fun HomeScreen(
     onOpenArtist: (ArtistDetail) -> Unit = {},
     onOpenPlaylist: (Long) -> Unit = {},
     onOpenSmartPlaylist: (Long) -> Unit = {},
+    onOpenRecentlyPlayed: () -> Unit = {},
     onOpenMostPlayed: () -> Unit = {},
     onOpenTracks: () -> Unit = {},
     onOpenFavourites: () -> Unit = {},
@@ -157,6 +159,7 @@ fun HomeScreen(
         },
         onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
         onOpenTracks = onOpenTracks,
+        onOpenRecentlyPlayed = onOpenRecentlyPlayed,
         onOpenMostPlayed = onOpenMostPlayed,
         onOpenFavourites = onOpenFavourites,
         modifier = modifier.fillMaxSize(),
@@ -437,10 +440,26 @@ fun SmartPlaylistEditorScreen(
 }
 
 @Composable
+fun RecentlyPlayedScreen(
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    LibraryRecentlyPlayedScreen(
+        onNavigateUp = onNavigateUp,
+        onSongClick = { songId -> handoff.playSong(songId) },
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
 fun MostPlayedScreen(
     onNavigateUp: () -> Unit,
     onOpenArtist: (ArtistDetail) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryMostPlayedScreen(
@@ -448,6 +467,7 @@ fun MostPlayedScreen(
         onSongClick = { songId -> handoff.playSong(songId) },
         onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
         modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
     )
 }
 
@@ -488,7 +508,7 @@ fun AlbumDetailScreen(
         missingViewModel.consumeMessage()
     }
 
-    DetailScreenEntrance(modifier = modifier) {
+    SettingsStyleScreenEntrance(modifier = modifier) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
@@ -597,29 +617,31 @@ fun ArtistDetailScreen(
             }
     }
 
-    ArtistHero(
-        modifier = modifier,
-        contentPadding = contentPadding,
-        backdropUri = backdropUri,
-        title = onlineState.displayName ?: artistName ?: "Artist",
-        subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} local • ${onlineState.songs.size} online",
-        playEnabled = artistName != null && (songs.isNotEmpty() || onlineState.onlineSongsEnabled),
-        onPlay = { artistDetailViewModel.playAll(songs) },
-        onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
-        songs = songs,
-        favoriteSongIds = favoriteSongIds,
-        onSongClick = handoff::playSong,
-        onSongOptions = { sheetSong = it },
-        onOpenLocalSongs = {
-            if (artistId != null && artistName != null) onOpenLocalSongs(artistId, artistName)
-        },
-        onlineSongs = onlineState.songs,
-        onlineLoading = onlineState.isLoading,
-        onlineHasMore = onlineState.hasMoreSongs,
-        onOnlineSongClick = artistDetailViewModel::play,
-        onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
-        onNavigateUp = onNavigateUp,
-    )
+    SettingsStyleScreenEntrance(modifier = modifier) {
+        ArtistHero(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+            backdropUri = backdropUri,
+            title = onlineState.displayName ?: artistName ?: "Artist",
+            subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} local • ${onlineState.songs.size} online",
+            playEnabled = artistName != null && (songs.isNotEmpty() || onlineState.onlineSongsEnabled),
+            onPlay = { artistDetailViewModel.playAll(songs) },
+            onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
+            songs = songs,
+            favoriteSongIds = favoriteSongIds,
+            onSongClick = handoff::playSong,
+            onSongOptions = { sheetSong = it },
+            onOpenLocalSongs = {
+                if (artistId != null && artistName != null) onOpenLocalSongs(artistId, artistName)
+            },
+            onlineSongs = onlineState.songs,
+            onlineLoading = onlineState.isLoading,
+            onlineHasMore = onlineState.hasMoreSongs,
+            onOnlineSongClick = artistDetailViewModel::play,
+            onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
+            onNavigateUp = onNavigateUp,
+        )
+    }
     sheetSong?.let { song ->
         SongActionsSheet(
             song = song,

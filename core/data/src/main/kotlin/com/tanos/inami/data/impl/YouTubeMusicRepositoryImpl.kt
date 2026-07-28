@@ -1005,8 +1005,8 @@ fun parsePlaylistMetadata(root: JsonElement, playlistId: String): YouTubeMusicPl
                 ?: objectNode["musicDetailHeaderRenderer"] as? JsonObject
         }
     }
-    val title = (microformat?.get("title") as? JsonPrimitive)?.contentOrNull
-        ?: header?.get("title")?.allRunTexts()?.firstOrNull()
+    val title = header?.get("title")?.allRunTexts()?.firstOrNull()
+        ?: (microformat?.get("title") as? JsonPrimitive)?.contentOrNull
     if (title.isNullOrBlank()) return null
     val subtitle = header?.get("secondSubtitle")?.allRunTexts().orEmpty().joinToString(" ")
     return YouTubeMusicPlaylist(

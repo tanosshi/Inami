@@ -34,6 +34,7 @@ javaxInject = "1"
 coroutines = "1.10.2"
 workManager = "2.11.2"
 coreKtx = "1.15.0"
+profileInstaller = "1.4.1"
 
 # --- Persistence ---
 room = "2.7.2"
@@ -128,6 +129,7 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 # WorkManager
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "workManager" }
+profile-installer = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileInstaller" }
 
 # Room
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }

@@ -71,6 +71,7 @@ dependencies {
     implementation(libs.hilt.work)
     ksp(libs.hilt.compiler)
     implementation(libs.work.runtime)
+    implementation(libs.profile.installer)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 

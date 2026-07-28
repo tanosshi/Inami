@@ -1,5 +1,8 @@
 package com.tanos.inami.designsystem.component
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +45,9 @@ import com.tanos.inami.designsystem.LocalHapticController
 
 private val MiniPlayerContentHeight = 83.dp
 
+internal fun miniPlayerTopCornerRadius(selectionActive: Boolean) =
+    if (selectionActive) 0.dp else 16.dp
+
 @Composable
 fun MiniPlayerBar(
     state: PlaybackState,
@@ -50,10 +56,16 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSkipPrevious: () -> Unit = {},
+    selectionActive: Boolean = false,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val topCornerRadius = animateDpAsState(
+        targetValue = miniPlayerTopCornerRadius(selectionActive),
+        animationSpec = tween(durationMillis = 180),
+        label = "mini-player-corner-radius",
+    ).value
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -61,7 +73,7 @@ fun MiniPlayerBar(
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
     ) {
         Column {
             Row(

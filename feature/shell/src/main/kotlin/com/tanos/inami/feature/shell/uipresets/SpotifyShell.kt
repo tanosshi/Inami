@@ -84,7 +84,6 @@ fun SpotifyShell(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
-    onConnectLastFm: () -> Unit = onOpenSettings,
     showDownloadsAction: Boolean = false,
     onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -232,7 +231,6 @@ fun SpotifyShell(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,
-                    onConnectLastFm = onConnectLastFm,
                     onOpenDownloads = onOpenDownloads,
                 )
             }

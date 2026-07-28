@@ -119,8 +119,6 @@ fun keyId(key: NavKey): String = when (key) {
     Folders -> "folders"
     Genres -> "genres"
     Favourites -> "favourites"
-    Profile -> "profile"
-    ProfileFull -> "profileFull"
     Settings -> "settings"
     PlayerPresets -> "playerPresets"
     PlayerLook -> "playerLook"
@@ -164,6 +162,7 @@ fun keyId(key: NavKey): String = when (key) {
         key.durationMs.toString(),
     ).joinToString("|") { encodeRoutePart(it) }.let { "onlineSongProps:$it" }
     MostPlayed -> "mostPlayed"
+    RecentlyPlayed -> "recentlyPlayed"
     FolderPicker -> "folderPicker"
     Lyrics -> "lyrics"
     Streaming -> "streaming"
@@ -184,8 +183,6 @@ fun resolveKey(id: String): NavKey? = when {
     id == "folders" -> Folders
     id == "genres" -> Genres
     id == "favourites" -> Favourites
-    id == "profile" -> Profile
-    id == "profileFull" -> ProfileFull
     id == "settings" -> Settings
     id == "playerPresets" -> PlayerPresets
     id == "playerLook" -> PlayerLook
@@ -257,6 +254,7 @@ fun resolveKey(id: String): NavKey? = when {
         }
     }
     id == "mostPlayed" -> MostPlayed
+    id == "recentlyPlayed" -> RecentlyPlayed
     id == "folderPicker" -> FolderPicker
     id == "lyrics" -> Lyrics
     id == "streaming" -> Streaming

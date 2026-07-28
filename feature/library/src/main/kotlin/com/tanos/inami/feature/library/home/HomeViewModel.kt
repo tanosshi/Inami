@@ -35,9 +35,9 @@ class HomeViewModel @Inject constructor(
     ) { songs, artists, topSongs, topArtists, isRefreshing ->
         val songsById = songs.associateBy(Song::id)
         val artistsById = artists.associateBy(Artist::id)
-        val suggestions = topSongs
-            .mapNotNull { songsById[it.songId] }
-            .ifEmpty { songs.take(HOME_ITEM_LIMIT) }
+        val suggestions = (topSongs.mapNotNull { songsById[it.songId] } + songs)
+            .distinctBy(Song::id)
+            .take(HOME_SUGGESTION_LIMIT)
         val rankedArtists = topArtists
             .map { count -> count.toHomeArtist(artistsById[count.artistId]) }
             .ifEmpty {
@@ -78,6 +78,7 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         const val HOME_ITEM_LIMIT = 8
+        const val HOME_SUGGESTION_LIMIT = 6
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -47,11 +48,8 @@ fun ProfileSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
-    onSwitchAccount: () -> Unit = {},
-    onSupport: () -> Unit = {},
     onConfigure: () -> Unit = {},
-    onSearch: () -> Unit = {},
-    onViewProfile: () -> Unit = {},
+    onOpenLastFm: () -> Unit = {},
     onSignIn: () -> Unit = {},
 ) {
     ModalBottomSheet(
@@ -61,11 +59,8 @@ fun ProfileSheet(
     ) {
         ProfileSheetContent(
             state = state,
-            onSwitchAccount = onSwitchAccount,
-            onSupport = onSupport,
             onConfigure = onConfigure,
-            onSearch = onSearch,
-            onViewProfile = onViewProfile,
+            onOpenLastFm = onOpenLastFm,
             onSignIn = onSignIn,
         )
     }
@@ -75,12 +70,9 @@ fun ProfileSheet(
 fun ProfileSheetContent(
     state: ProfileUiState,
     modifier: Modifier = Modifier,
-    onSwitchAccount: () -> Unit = {},
-    onSupport: () -> Unit = {},
     onConfigure: () -> Unit = {},
-    onSearch: () -> Unit = {},
     onSignIn: () -> Unit = {},
-    onViewProfile: () -> Unit = {},
+    onOpenLastFm: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -95,7 +87,10 @@ fun ProfileSheetContent(
             contentDescription = "Avatar",
             modifier = Modifier
                 .size(220.dp)
-                .clickable(onClick = onViewProfile),
+                .clickable(
+                    enabled = state.isLoggedIn && state.username.isNotBlank(),
+                    onClick = onOpenLastFm,
+                ),
             shape = RoundedCornerShape(24.dp),
             fallbackIcon = {
                 Icon(
@@ -175,14 +170,18 @@ fun ProfileSheetContent(
                 Spacer(Modifier.width(8.dp))
                 Text("Configure")
             }
-            OutlinedButton(onClick = onViewProfile, shape = RoundedCornerShape(24.dp)) {
+            OutlinedButton(
+                onClick = onOpenLastFm,
+                enabled = state.isLoggedIn && state.username.isNotBlank(),
+                shape = RoundedCornerShape(24.dp),
+            ) {
                 Icon(
-                    imageVector = Icons.Filled.Person,
+                    imageVector = Icons.Filled.OpenInNew,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Profile")
+                Text("Last.fm")
             }
         }
     }

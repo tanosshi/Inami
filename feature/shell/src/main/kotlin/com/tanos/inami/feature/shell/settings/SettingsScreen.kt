@@ -176,6 +176,7 @@ import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.common.deviceLanguageCode
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.TranslationProvider
 import androidx.compose.foundation.horizontalScroll
@@ -325,7 +326,7 @@ fun SettingsRoute(
     var showSpecificEnrichmentSheet by remember { mutableStateOf(false) }
     var selectedEnrichmentCategories by remember { mutableStateOf(emptySet<CustomProviderCategory>()) }
     val enabledEnricherGroups = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
-        enricherGroups.filter { group ->
+        enricherGroups.filter { group: EnricherGroup ->
             group.options.any { it.first in settings.metadataEnricherOptions } ||
                 settings.customMetadataProviders.any { it.enabled && it.category == group.customProviderCategory }
         }
@@ -1455,12 +1456,12 @@ fun SettingsScreen(
                 title = if (activeDownloads.isNotEmpty()) {
                     "Downloads are in progress"
                 } else {
-                    warning?.first ?: "Things have changed here"
+                    warning?.first ?: "need to put something good here"
                 },
                 subtitle = if (activeDownloads.isNotEmpty()) {
                     "${activeDownloads.size} active · ${(downloadProgress * 100).toInt()}% overall"
                 } else {
-                    warning?.second ?: "Getting cleaner and cleaner, Inami is entirely yours."
+                    warning?.second ?: "go customize the app to your likings"
                 },
                 onClick = if (activeDownloads.isNotEmpty()) {
                     onOpenDownloads
@@ -1519,7 +1520,7 @@ fun SettingsScreen(
             FontPicker(selected = settings.appFont, onSelect = onAppFontChange)
             SwitchRow(
                 title = "Expressive Vibrations",
-                subtitle = "Feel the app with high-fidelity haptic feedback for every interaction.",
+                subtitle = "Enable high-fidelity haptic feedback for almost every interaction.",
                 checked = settings.expressiveVibrationsEnabled,
                 onCheckedChange = onExpressiveVibrationsEnabledChange,
             )
@@ -1737,7 +1738,7 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Player look", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Arrange player sections, actions and lyrics behavior with a live preview.",
+                        "Arrange player sections, actions and lyrics behavior.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1767,7 +1768,7 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Select preset", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Start from a ready-made player layout and tweak it from there.",
+                        "Start from a premade player layout and tweak it from there.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1782,7 +1783,7 @@ fun SettingsScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Change notification style", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Pick notification actions and arrange their left-to-right order.",
+                        "Pick notification actions and arrange their order.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1964,7 +1965,7 @@ fun SettingsScreen(
         settingsSection("Metadata") {
             SwitchRow(
                 title = "Minimal quick filter",
-                subtitle = "Hide unknown artists and remove release suffixes such as - EP and - Single.",
+                subtitle = "Hide corrupted artists and remove release suffixes such as '- EP'",
                 checked = settings.minimalQuickFilterEnabled,
                 onCheckedChange = onMinimalQuickFilterChange,
             )
@@ -2027,7 +2028,7 @@ fun SettingsScreen(
                 }
                 OutlinedButton(
                     onClick = onOpenSpecificEnrichment,
-                    enabled = enricherGroups.any { group ->
+                    enabled = enricherGroups.any { group: EnricherGroup ->
                         group.options.any { it.first in settings.metadataEnricherOptions } ||
                             settings.customMetadataProviders.any {
                                 it.enabled && it.category == group.customProviderCategory
@@ -2940,8 +2941,8 @@ private fun PlayerSwipeModeSelector(
                 isSelected = mode == selected,
                 onClick = { onSelect(mode) },
                 label = when (mode) {
-                    PlayerSwipeMode.ARTWORK -> "Album art & lyrics — swipe on the cover area"
-                    PlayerSwipeMode.FULL_PAGE -> "Whole page — swipe anywhere on the player"
+                    PlayerSwipeMode.ARTWORK -> "Album art"
+                    PlayerSwipeMode.FULL_PAGE -> "Whole page"
                 },
             )
         }
