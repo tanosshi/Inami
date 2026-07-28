@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
-import com.tanos.inami.feature.profile.ProfileScreen
 import com.tanos.inami.feature.profile.screen.CommentsScreen
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.streaming.StreamingScreen
@@ -42,6 +41,7 @@ import com.tanos.inami.feature.shell.screens.SongPropertiesScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
+import com.tanos.inami.feature.shell.screens.RecentlyPlayedScreen
 import com.tanos.inami.feature.shell.screens.PlaylistCrossSyncScreen
 import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
 import com.tanos.inami.feature.shell.screens.PlaylistsScreen
@@ -76,7 +76,6 @@ fun InamiNavDisplay(
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
     onOpenSettings: () -> Unit = {},
-    onConnectLastFm: () -> Unit = onOpenSettings,
     onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
     val twoPane = supportsTwoPane()
@@ -124,9 +123,10 @@ fun InamiNavDisplay(
                     onOpenArtist = onOpenArtist,
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
+                    onOpenRecentlyPlayed = { backStack.add(RecentlyPlayed) },
                     onOpenMostPlayed = { backStack.add(MostPlayed) },
                     onOpenTracks = { backStack.switchTo(Tracks) },
-                    onOpenFavourites = { backStack.add(Favourites) },
+                    onOpenFavourites = { backStack.switchTo(Favourites) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
@@ -339,10 +339,17 @@ fun InamiNavDisplay(
             entry<SmartPlaylistEditor> { key ->
                 SmartPlaylistEditorScreen(key, onNavigateUp = { onNavigateBack() })
             }
+            entry<RecentlyPlayed> {
+                RecentlyPlayedScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
+                )
+            }
             entry<MostPlayed> {
                 MostPlayedScreen(
                     onNavigateUp = { onNavigateBack() },
                     onOpenArtist = onOpenArtist,
+                    contentPadding = contentPadding,
                 )
             }
             entry<FolderPicker> {
@@ -456,26 +463,6 @@ fun InamiNavDisplay(
                     },
                 )
             }
-            entry<ProfileFull> {
-                ProfileScreen(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = contentPadding,
-                    onNavigateUp = { onNavigateBack() },
-                    onOpenGenreRecs = {},
-                    onConnectLastFm = onConnectLastFm,
-                    onOpenSettings = onOpenSettings,
-                    onArtistClick = { artistName ->
-                        backStack.add(
-                            ArtistDetail(
-                                artistId = "remote:${artistName}",
-                                artistName = artistName,
-                            ),
-                        )
-                    },
-                    onRecentTrackClick = { backStack.add(Search) },
-                )
-            }
-
             entry<Comments> { key ->
                 CommentsScreen(
                     modifier = Modifier.fillMaxSize(),
@@ -483,7 +470,6 @@ fun InamiNavDisplay(
                 )
             }
 
-            entry<Profile> { HomeScreen(contentPadding = contentPadding) }
         },
     )
 }

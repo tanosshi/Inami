@@ -64,7 +64,6 @@ import com.tanos.inami.feature.shell.nav.SmartPlaylistEditor
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.routeMeta
-import com.tanos.inami.feature.shell.screens.DetailScreenEntrance
 import com.tanos.inami.feature.shell.screens.SettingsStyleScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.feature.shell.shells.DownloadsAction
@@ -83,7 +82,6 @@ fun SamsungShell(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     onOpenSettings: () -> Unit = {},
-    onConnectLastFm: () -> Unit = onOpenSettings,
     showDownloadsAction: Boolean = false,
     onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -274,7 +272,7 @@ fun SamsungShell(
                 }
             } else {
                 if (active is AlbumDetail) {
-                    DetailScreenEntrance {
+                    SettingsStyleScreenEntrance {
                         SamsungAlbumDetailContent(
                             key = active,
                             onNavigateUp = backStack::removeLast,
@@ -282,12 +280,14 @@ fun SamsungShell(
                         )
                     }
                 } else if (active is ArtistDetail) {
-                    SamsungArtistDetailContent(
-                        key = active,
-                        onNavigateUp = backStack::removeLast,
-                        onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
-                        contentPadding = bodyPadding,
-                    )
+                    SettingsStyleScreenEntrance {
+                        SamsungArtistDetailContent(
+                            key = active,
+                            onNavigateUp = backStack::removeLast,
+                            onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                            contentPadding = bodyPadding,
+                        )
+                    }
                 } else if (active is PlaylistDetail) {
                     SettingsStyleScreenEntrance {
                         SamsungPlaylistDetailContent(
@@ -302,8 +302,7 @@ fun SamsungShell(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = bodyPadding,
                         onOpenSettings = onOpenSettings,
-                        onConnectLastFm = onConnectLastFm,
-                        onOpenDownloads = onOpenDownloads,
+                            onOpenDownloads = onOpenDownloads,
                     )
                 }
             }

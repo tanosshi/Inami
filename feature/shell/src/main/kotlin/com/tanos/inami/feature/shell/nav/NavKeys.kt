@@ -29,9 +29,6 @@ data object Genres : NavKey
 data object Favourites : NavKey
 
 @Serializable
-data object Profile : NavKey
-
-@Serializable
 data object Settings : NavKey
 
 @Serializable
@@ -137,6 +134,9 @@ data class OnlineSongProperties(
 data object MostPlayed : NavKey
 
 @Serializable
+data object RecentlyPlayed : NavKey
+
+@Serializable
 data object FolderPicker : NavKey
 
 @Serializable
@@ -144,9 +144,6 @@ data object Lyrics : NavKey
 
 @Serializable
 data object Streaming : NavKey
-
-@Serializable
-data object ProfileFull : NavKey
 
 @Serializable
 data class Comments(val trackId: Long? = null) : NavKey

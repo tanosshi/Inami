@@ -273,6 +273,29 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `playlist metadata prefers visible header title over microformat slogan`() {
+        val response = Json.parseToJsonElement(
+            """
+            {
+              "contents": {"musicResponsiveHeaderRenderer": {
+                "title": {"runs": [{"text": "Liked songs"}]},
+                "secondSubtitle": {"runs": [{"text": "42 songs"}]}
+              }},
+              "microformat": {"microformatDataRenderer": {
+                "title": "Listen to your favorite songs and discover more music"
+              }}
+            }
+            """.trimIndent(),
+        )
+
+        val playlist = requireNotNull(parsePlaylistMetadata(response, "VLLM"))
+
+        assertEquals("LM", playlist.id)
+        assertEquals("Liked songs", playlist.title)
+        assertEquals(42, playlist.trackCount)
+    }
+
+    @Test
     fun `cached playlist survives refresh failure`() {
         val cached = listOf("one", "two")
         var preserved = false

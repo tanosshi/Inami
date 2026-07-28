@@ -1,0 +1,11 @@
+# Startup and shell navigation.
+HSPLcom/tanos/inami/MainActivity;->**(**)**
+HSPLcom/tanos/inami/feature/shell/InamiShellKt;->**(**)**
+
+# Hot settings paths observed compiling at runtime.
+HSPLcom/tanos/inami/model/AppSettings;->**(**)**
+HSPLcom/tanos/inami/data/internal/SettingsDataStore;->**(**)**
+HSPLcom/tanos/inami/feature/shell/settings/SettingsScreenKt;->**(**)**
+
+# Playlist configuration was the other large runtime compilation site.
+HSPLcom/tanos/inami/feature/library/playlist/PlaylistBuilderScreenKt;->**(**)**

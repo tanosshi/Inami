@@ -3,6 +3,9 @@ package com.tanos.inami.feature.library.stats
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,6 +44,7 @@ fun MostPlayedScreen(
     onSongClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     viewModel: StatsViewModel = hiltViewModel(),
 ) {
     val songs by viewModel.topSongs.collectAsStateWithLifecycle()
@@ -54,7 +58,8 @@ fun MostPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = onSongClick,
         onArtistClick = onArtistClick,
-        modifier = modifier
+        modifier = modifier,
+        contentPadding = contentPadding,
     )
 }
 
@@ -67,11 +72,15 @@ private fun MostPlayedContent(
     onSongClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     var tab by remember { mutableStateOf(StatsTab.SONGS) }
 
     Scaffold(
-        modifier = modifier,
+        modifier = modifier
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
+        contentWindowInsets = WindowInsets(0),
         topBar = { InamiTopBar(title = "Most played", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding).fillMaxSize()) {

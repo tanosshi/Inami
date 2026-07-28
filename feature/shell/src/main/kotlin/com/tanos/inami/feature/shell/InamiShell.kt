@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -66,12 +67,12 @@ import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
-import com.tanos.inami.feature.shell.nav.ProfileFull
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
@@ -140,6 +141,7 @@ fun InamiShell(
     val startRoute = tabs.firstOrNull() ?: Tracks
     val backStack = rememberTopLevelBackStack(startRoute)
     val haptic = LocalHapticController.current
+    val uriHandler = LocalUriHandler.current
 
     // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
     LaunchedEffect(tabs, settings.uiPreset) {
@@ -298,13 +300,17 @@ fun InamiShell(
                 animationSpeed = settings.animationSpeed,
                 tabIndicatorStyle = settings.tabIndicatorStyle,
                 onOpenSettings = { showSettings = true },
-                onConnectLastFm = { showLastFmConnect = true },
                 showDownloadsAction = hasUnseenDownloads,
                 onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
                 miniPlayerActive = miniPlayerActive,
-                miniPlayer = {
-                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
+                miniPlayer = { selectionActive ->
+                    ShellMiniPlayer(
+                        preset = UiPreset.DEFAULT,
+                        viewModel = playerBarViewModel,
+                        onClick = openFullPlayer,
+                        selectionActive = selectionActive,
+                    )
                 },
             )
 
@@ -317,7 +323,6 @@ fun InamiShell(
                 modifier = modifier.fillMaxSize(),
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
-                onConnectLastFm = { showLastFmConnect = true },
                 showDownloadsAction = hasUnseenDownloads,
                 onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
@@ -335,7 +340,6 @@ fun InamiShell(
                 showProfileAction = showProfileAction,
                 animationSpeed = settings.vendorAnimationSpeed,
                 onOpenSettings = { showSettings = true },
-                onConnectLastFm = { showLastFmConnect = true },
                 showDownloadsAction = hasUnseenDownloads,
                 onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
@@ -349,7 +353,6 @@ fun InamiShell(
                 modifier = modifier.fillMaxSize(),
                 animationSpeed = settings.animationSpeed,
                 onOpenSettings = { showSettings = true },
-                onConnectLastFm = { showLastFmConnect = true },
                 showDownloadsAction = hasUnseenDownloads,
                 onOpenDownloads = openDownloads,
                 onOpenSearch = { showSearch = true },
@@ -365,39 +368,28 @@ fun InamiShell(
     if (showProfileSheet) {
         val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val profileSheetScope = rememberCoroutineScope()
-        var profileNavigationInProgress by remember { mutableStateOf(false) }
+        var profileActionInProgress by remember { mutableStateOf(false) }
         ModalBottomSheet(
             onDismissRequest = {
-                if (!profileNavigationInProgress) showProfileSheet = false
+                if (!profileActionInProgress) showProfileSheet = false
             },
             sheetState = profileSheetState,
         ) {
             ProfileSheetContent(
                 state = profileState,
-                onViewProfile = {
-                    if (!profileNavigationInProgress) {
-                        profileNavigationInProgress = true
-                        backStack.add(ProfileFull)
-                        haptic.screenTransition()
-                        profileSheetScope.launch {
-                            profileSheetState.hide()
-                            showProfileSheet = false
-                        }
+                onOpenLastFm = {
+                    lastFmProfileUrl(profileState.username)?.let { url ->
+                        showProfileSheet = false
+                        uriHandler.openUri(url)
                     }
                 },
-                onSwitchAccount = { /* TODO: account switcher. */ },
-                onSupport = { /* TODO: in-app support / donate sheet. */ },
                 onConfigure = {
                     showProfileSheet = false
                     showSettings = true
                 },
-                onSearch = {
-                    showProfileSheet = false
-                    showSearch = true
-                },
                 onSignIn = {
-                    if (!profileNavigationInProgress) {
-                        profileNavigationInProgress = true
+                    if (!profileActionInProgress) {
+                        profileActionInProgress = true
                         haptic.screenTransition()
                         profileSheetScope.launch {
                             profileSheetState.hide()
@@ -470,7 +462,13 @@ fun InamiShell(
             onHidden = { playerCardHidden = true },
             onReopenAfterHidden = { playerCardHidden = false },
             expandedContent = { defaultPlayerContent { showFullPlayer = false; playerCardHidden = false } },
-            miniContent = { ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel) {} },
+            miniContent = {
+                ShellMiniPlayer(
+                    preset = UiPreset.DEFAULT,
+                    viewModel = playerBarViewModel,
+                    onClick = {},
+                )
+            },
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         )
     } else if (showFullPlayer) {
@@ -581,12 +579,12 @@ fun InamiShell(
             SettingsRoute(
                 contentPadding = padding,
                 onOpenLibrarySources = { showLibrarySources = true },
-                onConnectLastFm = { showLastFmConnect = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                 onOpenPlayerPresets = { showPlayerPresets = true },
                 onOpenNotificationStyle = { showNotificationStyle = true },
                 onOpenDownloads = openDownloads,
+                onConnectLastFm = { showLastFmConnect = true },
                 onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
@@ -886,6 +884,7 @@ private fun ShellMiniPlayer(
     preset: UiPreset,
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
+    selectionActive: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (preset) {
@@ -895,6 +894,7 @@ private fun ShellMiniPlayer(
             onSkipNext = viewModel::skipNext,
             onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
+            selectionActive = selectionActive,
         )
         UiPreset.SPOTIFY -> SpotifyMiniPlayer(
             state = state,

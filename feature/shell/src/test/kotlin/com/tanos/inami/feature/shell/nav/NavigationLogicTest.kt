@@ -23,7 +23,6 @@ class NavigationLogicTest {
             Folders,
             Genres,
             Favourites,
-            Profile,
             Settings,
             PlayerPresets,
             PlayerLook,
@@ -59,10 +58,10 @@ class NavigationLogicTest {
                 durationMs = 241_000,
             ),
             MostPlayed,
+            RecentlyPlayed,
             FolderPicker,
             Lyrics,
             Streaming,
-            ProfileFull,
             Comments(null),
             Comments(8),
             EnrichmentProgress,
@@ -73,23 +72,6 @@ class NavigationLogicTest {
         keys.forEach { key -> assertEquals("key=$key", key, resolveKey(keyId(key))) }
         assertNull(resolveKey("playlist:not-a-number"))
         assertNull(resolveKey("unknown"))
-    }
-
-    @Test
-    fun `profile full route codec round trips`() {
-        assertEquals("profileFull", keyId(ProfileFull))
-        assertEquals(ProfileFull, resolveKey(keyId(ProfileFull)))
-    }
-
-    @Test
-    fun `profile full survives saver restoration`() {
-        val original = TopLevelBackStack(Home).apply { add(ProfileFull) }
-        val saver = TopLevelBackStack.saver(Home, ::resolveKey)
-        val saved = with(saver) { androidx.compose.runtime.saveable.SaverScope { true }.save(original) }
-        val restored = saver.restore(saved!!)
-
-        assertEquals(ProfileFull, restored!!.currentTop)
-        assertEquals(original.snapshotStacks(), restored.snapshotStacks())
     }
 
     @Test
@@ -147,5 +129,16 @@ class NavigationLogicTest {
         assertEquals(original.topLevelRoute, restored!!.topLevelRoute)
         assertEquals(original.snapshotOrder(), restored.snapshotOrder())
         assertEquals(original.snapshotStacks(), restored.snapshotStacks())
+    }
+
+    @Test
+    fun `favourites action selects the top level tab`() {
+        val stack = TopLevelBackStack(Home)
+
+        stack.switchTo(Favourites)
+
+        assertEquals(Favourites, stack.topLevelRoute)
+        assertEquals(listOf(Home, Favourites), stack.entries)
+        assertEquals(1, stack.currentTabDepth)
     }
 }

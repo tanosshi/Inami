@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ fun HomeDashboardScreen(
     onSongClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     onOpenTracks: () -> Unit,
+    onOpenRecentlyPlayed: () -> Unit,
     onOpenMostPlayed: () -> Unit,
     onOpenFavourites: () -> Unit,
     modifier: Modifier = Modifier,
@@ -70,12 +72,13 @@ fun HomeDashboardScreen(
             item {
                 HomeActionGrid(
                     onOpenTracks = onOpenTracks,
+                    onOpenRecentlyPlayed = onOpenRecentlyPlayed,
                     onOpenMostPlayed = onOpenMostPlayed,
                     onOpenFavourites = onOpenFavourites,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 960.dp)
-                        .padding(horizontal = 12.dp),
+                        .padding(start = 12.dp, top = 10.dp, end = 12.dp),
                 )
             }
             item {
@@ -150,6 +153,7 @@ fun HomeDashboardScreen(
 @Composable
 private fun HomeActionGrid(
     onOpenTracks: () -> Unit,
+    onOpenRecentlyPlayed: () -> Unit,
     onOpenMostPlayed: () -> Unit,
     onOpenFavourites: () -> Unit,
     modifier: Modifier = Modifier,
@@ -162,7 +166,7 @@ private fun HomeActionGrid(
             HomeAction(
                 title = "Recently played",
                 icon = { Icon(Icons.Filled.AccessTime, null) },
-                onClick = onOpenMostPlayed,
+                onClick = onOpenRecentlyPlayed,
                 modifier = Modifier.weight(1f),
             )
             HomeAction(
@@ -199,11 +203,11 @@ private fun HomeAction(
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -219,51 +223,35 @@ private fun SuggestionMosaic(
     onSongClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val rows = songs.take(6).chunked(2)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { rowSongs ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                rowSongs.forEach { song ->
-                    Surface(
-                        onClick = { onSongClick(song.id) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ArtworkImage(
-                                model = song.artworkUri,
-                                contentDescription = null,
-                                modifier = Modifier.size(64.dp),
-                                shape = RoundedCornerShape(14.dp),
-                            )
-                            Column(Modifier.padding(horizontal = 10.dp)) {
-                                Text(
-                                    song.title,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    song.artist,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+    BoxWithConstraints(modifier) {
+        val columnCount = if (maxWidth >= 600.dp) 6 else 3
+        val visibleSongs = songs.take(6)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            visibleSongs.chunked(columnCount).forEach { rowSongs ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowSongs.forEach { song ->
+                        ArtworkImage(
+                            model = song.artworkUri,
+                            contentDescription = song.title,
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clickable { onSongClick(song.id) },
+                            shape = RoundedCornerShape(18.dp),
+                        )
+                    }
+                    repeat(columnCount - rowSongs.size) {
+                        Box(Modifier.weight(1f))
                     }
                 }
-                if (rowSongs.size == 1) Box(Modifier.weight(1f))
             }
-        }
-        if (songs.isEmpty()) {
-            Text(
-                "Play a few songs to build suggestions.",
-                modifier = Modifier.padding(16.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (songs.isEmpty()) {
+                Text(
+                    "Play a few songs to build suggestions.",
+                    modifier = Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

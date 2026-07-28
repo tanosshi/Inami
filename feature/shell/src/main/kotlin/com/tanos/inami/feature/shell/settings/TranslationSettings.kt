@@ -229,8 +229,7 @@ internal fun TranslationSettingsSection(
             Column(Modifier.weight(1f)) {
                 Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Translate every song with lyrics to your selected language. " +
-                        "Already saved translations are skipped.",
+                    "Translate every song with lyrics to your selected language.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

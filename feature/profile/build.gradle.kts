@@ -11,8 +11,4 @@ dependencies {
     implementation(libs.palette)
     implementation(libs.security.crypto)
 
-    androidTestImplementation(libs.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.test.runner)
-    debugImplementation(libs.compose.ui.test.manifest)
 }

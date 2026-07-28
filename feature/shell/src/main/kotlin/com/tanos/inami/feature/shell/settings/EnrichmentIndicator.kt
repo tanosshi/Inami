@@ -15,11 +15,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -162,6 +164,8 @@ fun EnrichmentIndicator(
     val model = enrichmentIndicatorUiModel(scanState, state.status, state.run)
     val resultKey = state.run?.runId ?: "${model.completed}:${model.failed}"
     var hiddenSuccessKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var hiddenAttentionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var showErrorDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(model.mode, resultKey) {
         if (model.mode == EnrichmentIndicatorMode.SUCCESS) {
@@ -170,8 +174,10 @@ fun EnrichmentIndicator(
         }
     }
 
+    val isAttention = model.mode in setOf(EnrichmentIndicatorMode.WARNING, EnrichmentIndicatorMode.FAILED)
     val visible = model.mode != EnrichmentIndicatorMode.HIDDEN &&
-        !(model.mode == EnrichmentIndicatorMode.SUCCESS && hiddenSuccessKey == resultKey)
+        !(model.mode == EnrichmentIndicatorMode.SUCCESS && hiddenSuccessKey == resultKey) &&
+        !(isAttention && hiddenAttentionKey == resultKey)
     val customActions = buildList {
         if (model.retryable) {
             add(CustomAccessibilityAction("Retry failed enrichment") {
@@ -203,7 +209,16 @@ fun EnrichmentIndicator(
                     contentDescription = model.description
                     this.customActions = customActions
                 }
-                .clickable(onClick = if (model.mode == EnrichmentIndicatorMode.SCANNING) onScanClick else onClick),
+                .clickable {
+                    when {
+                        model.mode == EnrichmentIndicatorMode.SCANNING -> onScanClick()
+                        isAttention -> {
+                            onClick()
+                            showErrorDialog = true
+                        }
+                        else -> onClick()
+                    }
+                },
             color = colors.first,
             contentColor = colors.second,
             shape = INDICATOR_SHAPE,
@@ -236,6 +251,54 @@ fun EnrichmentIndicator(
                 }
             }
         }
+    }
+
+    if (showErrorDialog) {
+        AlertDialog(
+            onDismissRequest = { showErrorDialog = false },
+            icon = { Icon(Icons.Default.ErrorOutline, contentDescription = null) },
+            title = { Text("Metadata enrichment issue") },
+            text = { Text(enrichmentErrorDialogMessage(state.status, state.run)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        hiddenAttentionKey = resultKey
+                        showErrorDialog = false
+                        if (model.dismissible) viewModel.dismissEnrichmentResult()
+                    },
+                ) {
+                    Text("Understood")
+                }
+            },
+        )
+    }
+}
+
+internal fun enrichmentErrorDialogMessage(
+    status: EnrichmentStatus,
+    run: EnrichmentRunSnapshot?,
+): String {
+    val summary = when {
+        status is EnrichmentStatus.Failed -> status.message
+        status is EnrichmentStatus.Completed && status.failed > 0 ->
+            "${status.failed} metadata lookups failed. Other successful matches were saved."
+        status is EnrichmentStatus.Processing && status.failedCategories > 0 ->
+            "${status.failedCategories} metadata lookups failed while enrichment continued."
+        (run?.failedSongs ?: 0) > 0 ->
+            "${run?.failedSongs} songs could not be fully enriched."
+        else -> "Metadata enrichment stopped before every selected category could finish."
+    }
+    val reasons = run?.items.orEmpty()
+        .mapNotNull { item -> item.reason?.trim()?.takeIf { it.isNotEmpty() } }
+        .distinct()
+        .take(3)
+    return buildString {
+        append(summary)
+        if (reasons.isNotEmpty()) {
+            append("\n\nReported reasons:\n")
+            append(reasons.joinToString("\n") { "• $it" })
+        }
+        append("\n\nA provider may be unavailable, rate-limited, or unable to find a match. Review the failed items on this page or adjust providers before retrying.")
     }
 }
 

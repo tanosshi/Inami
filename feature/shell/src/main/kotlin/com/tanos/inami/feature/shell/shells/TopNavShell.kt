@@ -5,10 +5,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -101,12 +103,11 @@ fun TopNavShell(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     onOpenSettings: () -> Unit = {},
-    onConnectLastFm: () -> Unit = onOpenSettings,
     showDownloadsAction: Boolean = false,
     onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
-    miniPlayer: @Composable () -> Unit = {},
+    miniPlayer: @Composable (selectionActive: Boolean) -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
@@ -251,7 +252,7 @@ fun TopNavShell(
                             TopAppBar(
                                 title = {
                                     Text(
-                                        routeMeta(backStack.topLevelRoute).label,
+                                        "Inami",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -264,7 +265,32 @@ fun TopNavShell(
                                     IconButton(onClick = onOpenSearch) {
                                         Icon(Icons.Filled.Search, contentDescription = "Search")
                                     }
-                                    if (libraryEntityType != null) {
+                                    AnimatedVisibility(
+                                        visible = libraryEntityType != null,
+                                        enter = fadeIn(
+                                            animationSpec = tween(
+                                                animationDurationMillis(animationSpeed, fastDurationMillis = 150),
+                                                easing = LinearOutSlowInEasing,
+                                            ),
+                                        ) + expandHorizontally(
+                                            expandFrom = Alignment.End,
+                                            animationSpec = tween(
+                                                animationDurationMillis(animationSpeed, fastDurationMillis = 180),
+                                                easing = FastOutSlowInEasing,
+                                            ),
+                                        ),
+                                        exit = fadeOut(
+                                            animationSpec = tween(
+                                                animationDurationMillis(animationSpeed, fastDurationMillis = 120),
+                                            ),
+                                        ) + shrinkHorizontally(
+                                            shrinkTowards = Alignment.End,
+                                            animationSpec = tween(
+                                                animationDurationMillis(animationSpeed, fastDurationMillis = 180),
+                                                easing = FastOutSlowInEasing,
+                                            ),
+                                        ),
+                                    ) {
                                         IconButton(onClick = { showLibrarySortFilter.value = true }) {
                                             Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter")
                                         }
@@ -307,7 +333,7 @@ fun TopNavShell(
         },
         bottomBar = {
             Box(Modifier.fillMaxWidth()) {
-                miniPlayer()
+                miniPlayer(selectionActive)
             }
         },
     ) { innerPadding ->
@@ -364,7 +390,6 @@ fun TopNavShell(
                     animationSpeed = animationSpeed,
                     onNavigateBack = navigateBack,
                     onOpenSettings = onOpenSettings,
-                    onConnectLastFm = onConnectLastFm,
                     onOpenDownloads = onOpenDownloads,
                 )
             }

@@ -88,6 +88,31 @@ class EnrichmentIndicatorTest {
         assertEquals("Scanning library", model.description)
     }
 
+    @Test
+    fun `error dialog explains failure and reports provider reason`() {
+        val message = enrichmentErrorDialogMessage(
+            status = EnrichmentStatus.Failed("Enrichment stopped because the network was unavailable", failedCount = 1),
+            run = run(
+                state = EnrichmentRunState.FAILED,
+                failed = 1,
+                items = listOf(
+                    EnrichmentCategoryProgress(
+                        songId = 1,
+                        songTitle = "Song",
+                        category = "LYRICS",
+                        state = EnrichmentCategoryState.FAILED,
+                        reason = "Provider timed out",
+                        updatedAtMillis = 2,
+                    ),
+                ),
+            ),
+        )
+
+        assertTrue(message.contains("network was unavailable"))
+        assertTrue(message.contains("Provider timed out"))
+        assertTrue(message.contains("adjust providers"))
+    }
+
     private fun run(
         state: EnrichmentRunState,
         completed: Int = 0,
