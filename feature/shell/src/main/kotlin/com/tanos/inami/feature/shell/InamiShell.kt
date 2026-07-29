@@ -425,6 +425,7 @@ fun InamiShell(
                 onOpenComments = { showDefaultComments = true },
                 onOpenSongOptions = { showPlayerSongOptions = true },
                 showBack = settings.playerTopShowBack,
+                showSongProperties = settings.playerTopShowSongProperties,
                 showSleepTimer = settings.playerTopShowSleepTimer,
                 showLyrics = settings.playerTopShowLyrics,
                 showQueue = settings.playerTopShowQueue,
