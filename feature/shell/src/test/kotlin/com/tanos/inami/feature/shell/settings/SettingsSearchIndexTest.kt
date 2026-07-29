@@ -52,6 +52,23 @@ class SettingsSearchIndexTest {
     }
 
     @Test
+    fun `natural language aliases find intended settings`() {
+        val queries = linkedMapOf(
+            "live albums without gaps" to SettingsSearchId.GAPLESS_PLAYBACK,
+            "songs get louder between tracks" to SettingsSearchId.VOLUME_NORMALIZING,
+            "where are downloaded songs stored" to SettingsSearchId.DOWNLOAD_FOLDER,
+            "remove normal youtube videos" to SettingsSearchId.ENSURE_MUSIC_RESULTS,
+            "blackout interface for oled" to SettingsSearchId.AMOLED_DARK,
+            "rare tracks from peer network" to SettingsSearchId.SOULSEEK,
+            "change player button positions" to SettingsSearchId.PLAYER_LOOK,
+        )
+
+        queries.forEach { (query, expected) ->
+            assertEquals(query, expected, searchSettings(query).first().id)
+        }
+    }
+
+    @Test
     fun `unrelated query returns empty results`() {
         assertTrue(searchSettings("quantum refrigerator").isEmpty())
     }
