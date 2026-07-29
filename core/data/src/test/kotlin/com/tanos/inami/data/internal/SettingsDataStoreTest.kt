@@ -1,6 +1,8 @@
 package com.tanos.inami.data.internal
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.model.ProgressBarStateStyles
+import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.UiPreset
 import java.io.File
@@ -27,6 +29,14 @@ class SettingsDataStoreTest {
             preferences.setUiPreset(UiPreset.SPOTIFY)
             preferences.setUseDynamicColor(false)
             preferences.setAmoledDark(false)
+            preferences.setProgressBarStateStyles(
+                ProgressBarStateStyles(
+                    draggingEnabled = true,
+                    draggingStyle = ProgressBarStyle.WAVEFORM,
+                    pausedEnabled = true,
+                    pausedStyle = ProgressBarStyle.FLAT,
+                ),
+            )
         }
 
         val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
@@ -34,5 +44,14 @@ class SettingsDataStoreTest {
         assertEquals(UiPreset.SPOTIFY, saved.uiPreset)
         assertFalse(saved.useDynamicColor)
         assertFalse(saved.amoledDark)
+        assertEquals(
+            ProgressBarStateStyles(
+                draggingEnabled = true,
+                draggingStyle = ProgressBarStyle.WAVEFORM,
+                pausedEnabled = true,
+                pausedStyle = ProgressBarStyle.FLAT,
+            ),
+            saved.progressBarStateStyles,
+        )
     }
 }

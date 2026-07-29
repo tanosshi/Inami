@@ -416,6 +416,7 @@ fun InamiShell(
             PlayerScreen(
                 onNavigateUp = onBack,
                 progressBarStyle = settings.progressBarStyle,
+                progressBarStateStyles = settings.progressBarStateStyles,
                 defaultPlayerLayout = settings.defaultPlayerLayout,
                 fluidProgressEnabled = settings.fluidProgressEnabled,
                 commentButtonEnabled = settings.playerCommentButtonEnabled,
@@ -517,6 +518,7 @@ fun InamiShell(
                     modifier = Modifier.fillMaxSize(),
                     animationSpeed = settings.vendorAnimationSpeed,
                     progressBarStyle = settings.progressBarStyle,
+                    progressBarStateStyles = settings.progressBarStateStyles,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     showLike = settings.playerShowLike,
                     showShuffle = settings.playerShowShuffle,
@@ -531,6 +533,7 @@ fun InamiShell(
                     modifier = Modifier.fillMaxSize(),
                     animationSpeed = settings.vendorAnimationSpeed,
                     progressBarStyle = settings.progressBarStyle,
+                    progressBarStateStyles = settings.progressBarStateStyles,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     showLike = settings.playerShowLike,
                     showComments = settings.playerCommentButtonEnabled,
@@ -544,6 +547,7 @@ fun InamiShell(
                 UiPreset.SAMSUNG_MUSIC -> SamsungPlayerSheet(
                     onClose = closePlayer,
                     progressBarStyle = settings.progressBarStyle,
+                    progressBarStateStyles = settings.progressBarStateStyles,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     modifier = Modifier.fillMaxSize(),
                     showLike = settings.playerShowLike,

@@ -326,6 +326,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
             BackupSettingsGroup.PLAYER -> {
                 settingsRepository.setProgressBarStyle(s.progressBarStyle)
+                settingsRepository.setProgressBarStateStyles(s.progressBarStateStyles)
                 settingsRepository.setDefaultPlayerLayout(s.defaultPlayerLayout)
                 settingsRepository.setFluidProgressEnabled(s.fluidProgressEnabled)
                 settingsRepository.setNormalizationMode(s.normalizationMode)

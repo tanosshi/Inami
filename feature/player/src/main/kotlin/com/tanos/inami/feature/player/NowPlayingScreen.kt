@@ -111,6 +111,7 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.PlayerSwipeMode
@@ -127,6 +128,7 @@ fun NowPlayingRoute(
     modifier: Modifier = Modifier,
     onOpenLyrics: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
@@ -145,6 +147,7 @@ fun NowPlayingRoute(
         onOpenQueue = onOpenQueue,
         onOpenLyrics = onOpenLyrics,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         playerSwipeMode = playerSwipeMode,
@@ -195,6 +198,7 @@ fun NowPlayingScreen(
     findingDownloadSources: Boolean = false,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = state.currentSong?.id),
@@ -499,6 +503,8 @@ fun NowPlayingScreen(
                             durationMs = state.durationMs,
                             onSeekFraction = onSeekFraction,
                             style = progressBarStyle,
+                            stateStyles = progressBarStateStyles,
+                            isPlaying = state.isPlaying,
                             fluid = fluidProgressEnabled,
                             waveform = waveform,
                         )
@@ -685,6 +691,8 @@ fun NowPlayingScreen(
                     durationMs = state.durationMs,
                     onSeekFraction = onSeekFraction,
                     style = progressBarStyle,
+                    stateStyles = progressBarStateStyles,
+                    isPlaying = state.isPlaying,
                     fluid = fluidProgressEnabled,
                     waveform = waveform,
                 )
@@ -745,6 +753,7 @@ fun NowPlayingScreen(
                     state = state,
                     onSeekFraction = onSeekFraction,
                     progressBarStyle = progressBarStyle,
+                    progressBarStateStyles = progressBarStateStyles,
                     fluidProgressEnabled = fluidProgressEnabled,
                     onPlayPause = onPlayPause,
                     onSkipNext = onSkipNext,
@@ -799,6 +808,7 @@ private fun FullscreenLyrics(
     state: PlayerUiState,
     onSeekFraction: (Float) -> Unit,
     progressBarStyle: ProgressBarStyle,
+    progressBarStateStyles: ProgressBarStateStyles,
     fluidProgressEnabled: Boolean,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -875,6 +885,8 @@ private fun FullscreenLyrics(
                 durationMs = state.durationMs,
                 onSeekFraction = onSeekFraction,
                 style = progressBarStyle,
+                stateStyles = progressBarStateStyles,
+                isPlaying = state.isPlaying,
                 fluid = fluidProgressEnabled,
             )
             Spacer(Modifier.height(8.dp))
@@ -913,6 +925,8 @@ private fun SeekBar(
     durationMs: Long,
     onSeekFraction: (Float) -> Unit,
     style: ProgressBarStyle,
+    stateStyles: ProgressBarStateStyles,
+    isPlaying: Boolean,
     fluid: Boolean,
     modifier: Modifier = Modifier,
     waveform: WaveformData? = null,
@@ -935,11 +949,17 @@ private fun SeekBar(
                 scrubFraction = null
             },
             style = style,
+            stateStyles = stateStyles,
+            isPlaying = isPlaying,
             fluid = fluid,
             isScrubbing = scrubFraction != null,
             activeColor = MaterialTheme.colorScheme.primary,
             inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
-            canvasHeight = if (style == ProgressBarStyle.SPLIT_MARKER) 44.dp else 36.dp,
+            canvasHeight = if (
+                style == ProgressBarStyle.SPLIT_MARKER ||
+                (stateStyles.draggingEnabled && stateStyles.draggingStyle == ProgressBarStyle.SPLIT_MARKER) ||
+                (stateStyles.pausedEnabled && stateStyles.pausedStyle == ProgressBarStyle.SPLIT_MARKER)
+            ) 44.dp else 36.dp,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

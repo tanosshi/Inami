@@ -142,6 +142,7 @@ import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.visualNextSong
@@ -162,6 +163,7 @@ fun SpotifyPlayerSheet(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showShuffle: Boolean = true,
@@ -193,6 +195,7 @@ fun SpotifyPlayerSheet(
         modifier = modifier,
         animationSpeed = animationSpeed,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         fluidProgressEnabled = fluidProgressEnabled,
         showLike = showLike,
         showShuffle = showShuffle,
@@ -220,6 +223,7 @@ fun SpotifyPlayerSheetContent(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showShuffle: Boolean = true,
@@ -476,6 +480,7 @@ fun SpotifyPlayerSheetContent(
                 inactiveColor = Color.White.copy(alpha = 0.3f),
                 labelColor = Color.White.copy(alpha = 0.7f),
                 style = progressBarStyle,
+                stateStyles = progressBarStateStyles,
                 fluid = fluidProgressEnabled,
                 canvasHeight = 28.dp,
                 roundedTrackWidth = 4.dp,
@@ -622,6 +627,7 @@ fun YtmPlayerSheet(
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showComments: Boolean = true,
@@ -672,6 +678,7 @@ fun YtmPlayerSheet(
         onLyricsLoad = lyricsViewModel::onLoad,
         modifier = modifier,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         fluidProgressEnabled = fluidProgressEnabled,
         showLike = showLike,
         showComments = showComments,
@@ -710,6 +717,7 @@ fun YtmPlayerSheetContent(
     onLyricsLoad: () -> Unit,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     commentsInitiallyExpanded: Boolean = false,
     showLike: Boolean = true,
@@ -945,6 +953,7 @@ fun YtmPlayerSheetContent(
                     inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = progressBarStyle,
+                    stateStyles = progressBarStateStyles,
                     fluid = fluidProgressEnabled,
                 )
 
@@ -1306,6 +1315,7 @@ fun SamsungPlayerSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showShuffle: Boolean = true,
@@ -1339,6 +1349,7 @@ fun SamsungPlayerSheet(
         onStartSleepTimerEndOfTrack = viewModel::startSleepTimerEndOfTrack,
         modifier = modifier,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         fluidProgressEnabled = fluidProgressEnabled,
         showLike = showLike,
         showShuffle = showShuffle,
@@ -1368,6 +1379,7 @@ fun SamsungPlayerSheetContent(
     onStartSleepTimerEndOfTrack: () -> Unit,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showShuffle: Boolean = true,
@@ -1678,7 +1690,8 @@ fun SamsungPlayerSheetContent(
             activeColor = Color.White,
             inactiveColor = Color.White.copy(alpha = 0.35f),
             labelColor = Color.White,
-            style = ProgressBarStyle.ROUNDED,
+            style = progressBarStyle,
+            stateStyles = progressBarStateStyles,
             fluid = fluidProgressEnabled,
             canvasHeight = 30.dp,
             roundedTrackWidth = 2.5.dp,
@@ -1808,6 +1821,7 @@ private fun PresetSeekBar(
     inactiveColor: Color,
     labelColor: Color,
     style: ProgressBarStyle,
+    stateStyles: ProgressBarStateStyles,
     fluid: Boolean,
     canvasHeight: Dp = 36.dp,
     roundedTrackWidth: Dp = 7.dp,
@@ -1826,11 +1840,17 @@ private fun PresetSeekBar(
                 scrubFraction = null
             },
             style = style,
+            stateStyles = stateStyles,
+            isPlaying = state.isPlaying,
             fluid = fluid,
             isScrubbing = scrubFraction != null,
             activeColor = activeColor,
             inactiveColor = inactiveColor,
-            canvasHeight = canvasHeight,
+            canvasHeight = if (
+                style == ProgressBarStyle.SPLIT_MARKER ||
+                (stateStyles.draggingEnabled && stateStyles.draggingStyle == ProgressBarStyle.SPLIT_MARKER) ||
+                (stateStyles.pausedEnabled && stateStyles.pausedStyle == ProgressBarStyle.SPLIT_MARKER)
+            ) 44.dp else canvasHeight,
             roundedTrackWidth = roundedTrackWidth,
             roundedThumbRadius = roundedThumbRadius,
             modifier = Modifier.offset(y = progressOffsetY),
