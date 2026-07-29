@@ -8,7 +8,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -69,7 +68,6 @@ fun LibrarySortFilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.92f)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Row(
@@ -109,14 +107,14 @@ fun LibrarySortFilterSheet(
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 contentAlignment = Alignment.TopStart,
                 label = "library-sort-filter-content",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             ) { filters ->
                 if (filters) {
                     FilterChoices(
                         choices = entityType.availableFilters(),
                         selected = staged.filters,
+                        mode = staged.filterMode,
+                        onModeChange = { staged = staged.copy(filterMode = it) },
                         onToggle = { option ->
                             staged = staged.copy(
                                 filters = staged.filters.toggle(option),
@@ -275,9 +273,34 @@ internal fun sortChoicesPage(
 private fun FilterChoices(
     choices: List<LibraryFilterOption>,
     selected: Set<LibraryFilterOption>,
+    mode: LibraryFilterMode,
+    onModeChange: (LibraryFilterMode) -> Unit,
     onToggle: (LibraryFilterOption) -> Unit,
 ) {
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        Text(
+            text = "Match filters",
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+        ) {
+            LibraryFilterMode.entries.forEachIndexed { index, option ->
+                SegmentedButton(
+                    selected = mode == option,
+                    onClick = { onModeChange(option) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = LibraryFilterMode.entries.size,
+                    ),
+                    modifier = Modifier.weight(1f),
+                    label = { Text(option.name) },
+                )
+            }
+        }
         choices.forEach { option ->
             FilterChip(
                 selected = option in selected,

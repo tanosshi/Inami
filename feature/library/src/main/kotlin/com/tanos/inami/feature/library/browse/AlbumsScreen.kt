@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -79,7 +80,17 @@ private fun AlbumsContent(
             ),
         ) {
             items(albums, key = { it.id }) { album ->
-                AlbumTile(album = album, onClick = { onAlbumClick(album.id) }, modifier = Modifier.padding(4.dp))
+                AlbumTile(
+                    album = album,
+                    onClick = { onAlbumClick(album.id) },
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
+                            placementSpec = tween(durationMillis = 180),
+                            fadeOutSpec = tween(durationMillis = 90),
+                        )
+                        .padding(4.dp),
+                )
             }
         }
     }

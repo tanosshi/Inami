@@ -33,6 +33,32 @@ class LibrarySortFilterTest {
     }
 
     @Test
+    fun `filters combine with or semantics`() {
+        val songs = listOf(
+            song(1, "Liked", added = 1),
+            song(2, "Played", added = 1),
+            song(3, "Never played", added = 1),
+        )
+        val state = LibrarySortFilterState(
+            filters = setOf(
+                LibraryFilterOption.LIKED,
+                LibraryFilterOption.NEVER_PLAYED,
+            ),
+            filterMode = LibraryFilterMode.OR,
+        )
+
+        val result = filterLibrarySongs(
+            songs = songs,
+            state = state,
+            favoriteIds = setOf(1),
+            playedIds = setOf(1, 2),
+            nowEpochSeconds = 1,
+        )
+
+        assertEquals(listOf(1L, 3L), result.map(Song::id))
+    }
+
+    @Test
     fun `date filters use local epoch day boundaries`() {
         val now = 10 * 86_400L + 100L
         val songs = listOf(

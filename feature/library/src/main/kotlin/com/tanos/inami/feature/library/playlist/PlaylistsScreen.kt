@@ -204,7 +204,11 @@ fun PlaylistsScreen(
                 if (localPlaylists.isNotEmpty() || remotePlaylists.isNotEmpty()) {
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
                         items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
-                            Box(Modifier.animateItem()) {
+                            Box(Modifier.animateItem(
+                                    fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
+                                    placementSpec = tween(durationMillis = 180),
+                                    fadeOutSpec = tween(durationMillis = 90),
+                                )) {
                                 val haptic = LocalHapticController.current
                                 LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                                 PlaylistRow(
@@ -223,7 +227,11 @@ fun PlaylistsScreen(
                             }
                         }
                         items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
-                            Box(Modifier.animateItem()) {
+                            Box(Modifier.animateItem(
+                                    fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
+                                    placementSpec = tween(durationMillis = 180),
+                                    fadeOutSpec = tween(durationMillis = 90),
+                                )) {
                                 val haptic = LocalHapticController.current
                                 LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                                 YouTubeMusicPlaylistRow(
