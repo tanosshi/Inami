@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,9 +71,10 @@ fun PlaybackProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
+    var isPointerHeld by remember { mutableStateOf(false) }
     val effectiveStyle = stateStyles.resolve(
         defaultStyle = style,
-        isDragging = isScrubbing,
+        isDragging = isPointerHeld,
         isPlaying = isPlaying,
     )
     var interactionFraction by remember { mutableStateOf<Float?>(null) }
@@ -116,18 +118,11 @@ fun PlaybackProgressBar(
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
     val haptics = LocalHapticController.current
     var lastHapticBucket by remember { mutableStateOf(-1) }
-    Crossfade(
-        targetState = effectiveStyle,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(canvasHeight),
-        animationSpec = tween(durationMillis = STYLE_MORPH_ANIMATION_MS),
-        label = "progressBarStyleMorph",
-    ) { animatedStyle ->
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
+            .height(canvasHeight)
+            .semantics {
                 contentDescription = "Playback position"
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = renderedTarget,
@@ -142,27 +137,36 @@ fun PlaybackProgressBar(
                 }
             }
             .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val selected = (offset.x / size.width).coerceIn(0f, 1f)
-                    interactionFraction = selected
-                    lastDragFraction = selected
-                    haptics.quickClick()
-                    onProgressChangeFinished(selected)
-                }
+                detectTapGestures(
+                    onPress = {
+                        isPointerHeld = true
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            isPointerHeld = false
+                        }
+                    },
+                    onTap = { offset ->
+                        val selected = (offset.x / size.width).coerceIn(0f, 1f)
+                        interactionFraction = selected
+                        lastDragFraction = selected
+                        haptics.quickClick()
+                        onProgressChangeFinished(selected)
+                    },
+                )
             }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
+                        isPointerHeld = true
                         lastDragFraction = (offset.x / size.width).coerceIn(0f, 1f)
                         interactionFraction = lastDragFraction
                         onProgressChange(lastDragFraction)
                     },
                     onHorizontalDrag = { change, _ ->
-                        // Consume so page-level swipe containers never steal the scrub.
                         change.consume()
                         lastDragFraction = (change.position.x / size.width).coerceIn(0f, 1f)
                         interactionFraction = lastDragFraction
-                        // One soft pulse per 5% step, not per pixel.
                         val bucket = (lastDragFraction * 20).toInt()
                         if (bucket != lastHapticBucket) {
                             lastHapticBucket = bucket
@@ -171,12 +175,23 @@ fun PlaybackProgressBar(
                         onProgressChange(lastDragFraction)
                     },
                     onDragEnd = {
+                        isPointerHeld = false
                         haptics.quickClick()
                         onProgressChangeFinished(lastDragFraction)
+                    },
+                    onDragCancel = {
+                        isPointerHeld = false
                     },
                 )
             },
     ) {
+        Crossfade(
+            targetState = effectiveStyle,
+            modifier = Modifier.fillMaxSize(),
+            animationSpec = tween(durationMillis = STYLE_MORPH_ANIMATION_MS),
+            label = "progressBarStyleMorph",
+        ) { animatedStyle ->
+            Canvas(modifier = Modifier.fillMaxSize()) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
         when (animatedStyle) {
@@ -322,6 +337,7 @@ fun PlaybackProgressBar(
                 )
             }
         }
+    }
     }
     }
 }

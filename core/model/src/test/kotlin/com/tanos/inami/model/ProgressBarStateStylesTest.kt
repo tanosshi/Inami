@@ -6,6 +6,23 @@ import org.junit.Test
 class ProgressBarStateStylesTest {
 
     @Test
+    fun `default style applies during normal playback`() {
+        val styles = ProgressBarStateStyles(
+            draggingEnabled = true,
+            draggingStyle = ProgressBarStyle.WAVEFORM,
+        )
+
+        assertEquals(
+            ProgressBarStyle.CAPSULE,
+            styles.resolve(
+                defaultStyle = ProgressBarStyle.CAPSULE,
+                isDragging = false,
+                isPlaying = true,
+            ),
+        )
+    }
+
+    @Test
     fun `disabled custom states fall back to default style`() {
         val styles = ProgressBarStateStyles(
             draggingStyle = ProgressBarStyle.WAVEFORM,
