@@ -11,6 +11,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -588,6 +590,7 @@ fun InamiShell(
                 if (settingsSearchActive) settingsSearchActive = false else showSettings = false
             },
             largeTitle = true,
+            actionsBesideLargeTitle = true,
             centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
                 settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
             actions = {
@@ -979,6 +982,7 @@ private fun FullScreenOverlay(
     onBack: () -> Unit,
     centeredTitle: Boolean = false,
     largeTitle: Boolean = false,
+    actionsBesideLargeTitle: Boolean = false,
     actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -993,9 +997,22 @@ private fun FullScreenOverlay(
                 }
                 if (largeTitle) {
                     LargeTopAppBar(
-                        title = { Text(title, style = MaterialTheme.typography.headlineLarge) },
+                        title = {
+                            if (actionsBesideLargeTitle) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(title, style = MaterialTheme.typography.headlineLarge)
+                                    actions()
+                                }
+                            } else {
+                                Text(title, style = MaterialTheme.typography.headlineLarge)
+                            }
+                        },
                         navigationIcon = navIcon,
-                        actions = { actions() },
+                        actions = { if (!actionsBesideLargeTitle) actions() },
                         expandedHeight = 96.dp,
                     )
                 } else if (centeredTitle) {
