@@ -79,6 +79,7 @@ import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.routeMeta
+import com.tanos.inami.feature.shell.nav.topNavRoutesWithTransientSelection
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
@@ -113,6 +114,7 @@ fun TopNavShell(
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
     val showLibrarySortFilter = remember { mutableStateOf(false) }
+    val visibleTabs = topNavRoutesWithTransientSelection(tabs, backStack.topLevelRoute)
     val libraryEntityType = when (backStack.topLevelRoute) {
         Tracks -> LibraryEntityType.TRACKS
         Albums -> LibraryEntityType.ALBUMS
@@ -120,10 +122,10 @@ fun TopNavShell(
         Playlists -> LibraryEntityType.PLAYLISTS
         else -> null
     }
-    val selectedIndex = tabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
-    val pagerState = rememberPagerState(initialPage = selectedIndex) { tabs.size }
+    val selectedIndex = visibleTabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
+    val pagerState = rememberPagerState(initialPage = selectedIndex) { visibleTabs.size }
     val scope = rememberCoroutineScope()
-    val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in tabs
+    val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in visibleTabs
     val trackSelection = rememberTrackSelectionController()
     val selectionActive = atTabRoot && backStack.topLevelRoute == Tracks && trackSelection.isActive
     val detailVisible = remember { mutableStateOf(!atTabRoot) }
@@ -152,9 +154,9 @@ fun TopNavShell(
 
 
 
-    LaunchedEffect(pagerState, tabs) {
+    LaunchedEffect(pagerState, visibleTabs) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { page ->
-            val route = tabs.getOrNull(page) ?: return@collect
+            val route = visibleTabs.getOrNull(page) ?: return@collect
             if (backStack.topLevelRoute != route) backStack.switchTo(route)
         }
     }
@@ -320,7 +322,7 @@ fun TopNavShell(
                                 },
                             )
                             SwipeLinkedTabRow(
-                                tabs = tabs,
+                                tabs = visibleTabs,
                                 pagerState = pagerState,
                                 selectedIndex = selectedIndex,
                                 indicatorStyle = tabIndicatorStyle,
@@ -345,7 +347,7 @@ fun TopNavShell(
                 userScrollEnabled = !selectionActive,
             ) { page ->
                 TabPageContent(
-                    route = tabs[page],
+                    route = visibleTabs[page],
                     backStack = backStack,
                     contentPadding = innerPadding,
                     onOpenSettings = onOpenSettings,

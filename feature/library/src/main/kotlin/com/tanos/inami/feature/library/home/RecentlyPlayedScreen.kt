@@ -48,11 +48,11 @@ class RecentlyPlayedViewModel @Inject constructor(
             sortOrder = SortOrder.LAST_PLAYED_DESC,
             limit = Int.MAX_VALUE,
         ),
-        playStatsRepository.observeTopSongs(Int.MAX_VALUE),
-    ) { sortedSongs, playedSongs ->
+        playStatsRepository.observePlayedSongIds(),
+    ) { sortedSongs, playedSongIds ->
         filterRecentlyPlayedSongs(
             songs = sortedSongs,
-            playedIds = playedSongs.mapTo(mutableSetOf()) { it.songId },
+            playedIds = playedSongIds.toSet(),
         )
     }
         .map { songs -> songs.toUiState() }

@@ -27,6 +27,16 @@ interface PlayStatsDao {
 
     @Query(
         """
+        SELECT songId
+        FROM play_events
+        GROUP BY songId
+        ORDER BY MAX(playedAtSec) DESC
+        """,
+    )
+    fun playedSongIds(): Flow<List<Long>>
+
+    @Query(
+        """
         SELECT a.id AS artistId, a.name AS name, COUNT(p.id) AS playCount
         FROM play_events p
         JOIN songs s ON s.id = p.songId
