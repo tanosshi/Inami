@@ -508,6 +508,7 @@ private fun SwipeLinkedTabRow(
 
                     TabIndicatorStyle.PILL -> Box(
                         Modifier
+                            .align(Alignment.CenterStart)
                             .offset(x = tabsStartOffset + tabWidth * pagerPosition + indicatorInset)
                             .width(tabWidth - indicatorInset * 2)
                             .height(36.dp)
