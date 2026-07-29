@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -98,6 +99,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -199,6 +203,8 @@ import kotlinx.coroutines.withContext
 fun SettingsRoute(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    searchActive: Boolean = false,
+    onSearchActiveChange: (Boolean) -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onConnectLastFm: () -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
@@ -389,6 +395,8 @@ fun SettingsRoute(
             lyricsExportState = lyricsExportState,
             lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
+            searchActive = searchActive,
+            onSearchActiveChange = onSearchActiveChange,
             contentPadding = PaddingValues(
                 top = innerPadding.calculateTopPadding() +
                     contentPadding.calculateTopPadding(),
@@ -1250,6 +1258,8 @@ fun SettingsScreen(
     lyricsIndexState: IndexState = IndexState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
     contentPadding: PaddingValues = PaddingValues(),
+    searchActive: Boolean = false,
+    onSearchActiveChange: (Boolean) -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
     onUseDynamicColorChange: (Boolean) -> Unit = {},
@@ -1372,8 +1382,13 @@ fun SettingsScreen(
 ) {
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
+    var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticController.current
 
+    BackHandler(enabled = searchActive) { onSearchActiveChange(false) }
+    LaunchedEffect(searchActive) {
+        if (!searchActive) settingsSearchQuery = ""
+    }
     LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
     LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
 
@@ -1423,6 +1438,202 @@ fun SettingsScreen(
     CompositionLocalProvider(
         LocalSettingsSectionStyle provides settings.uiPreset,
     ) {
+        AnimatedContent(
+            targetState = searchActive,
+            transitionSpec = { fadeThroughTransition() },
+            contentKey = { if (it) "search" else "sections" },
+            label = "Settings search transition",
+        ) { searching ->
+            if (searching) {
+                SettingsSearchContent(
+                    query = settingsSearchQuery,
+                    onQueryChange = { settingsSearchQuery = it },
+                    contentPadding = contentPadding,
+                    modifier = modifier,
+                ) { entry ->
+                    when (entry.id) {
+                        SettingsSearchId.CUSTOMIZE_ENRICHER -> SettingsSearchActionRow(
+                            title = entry.title,
+                            description = if (
+                                settings.metadataEnricherOptions.isEmpty() &&
+                                settings.customMetadataProviders.none { it.enabled }
+                            ) {
+                                "Nothing selected. Choose providers for missing artwork, lyrics, tags and song information."
+                            } else {
+                                val selectedCount = settings.metadataEnricherOptions.size +
+                                    settings.customMetadataProviders.count { it.enabled }
+                                "$selectedCount options selected for artwork, lyrics, tags and song information."
+                            },
+                            actionLabel = "Customize",
+                            onClick = { haptic.quickClick(); onOpenEnricherSettings() },
+                        )
+                        SettingsSearchId.YOUTUBE_ENGINE -> SwitchRow(
+                            title = entry.title,
+                            subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
+                            checked = settings.streamingEnabled,
+                            onCheckedChange = { wantOn ->
+                                if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
+                            },
+                        )
+                        SettingsSearchId.STREAMING_ENGINE -> StreamingEngineRow(
+                            version = settings.ytDlpVersion,
+                            updatedAtMs = settings.ytDlpUpdatedAtMs,
+                            isUpdating = isStreamingEngineUpdating,
+                            onUpdate = onUpdateEngine,
+                            description = entry.description,
+                        )
+                        SettingsSearchId.DOWNLOAD_SOURCE -> Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(entry.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                entry.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            StreamLikeDownloadSourceSelector(
+                                selected = settings.streamLikeDownloadSource,
+                                soulseekEnabled = settings.soulseekSearchEnabled,
+                                streamingEnabled = settings.streamingEnabled,
+                                onSelect = { haptic.quickClick(); onStreamLikeDownloadSourceChange(it) },
+                            )
+                        }
+                        SettingsSearchId.DYNAMIC_COLOR -> SwitchRow(
+                            title = entry.title,
+                            subtitle = if (isDynamicColorSupported) {
+                                "Use the system wallpaper accent (Android 12+)."
+                            } else {
+                                "Not supported on this device."
+                            },
+                            checked = settings.useDynamicColor && isDynamicColorSupported,
+                            enabled = isDynamicColorSupported,
+                            onCheckedChange = onUseDynamicColorChange,
+                        )
+                        SettingsSearchId.AMOLED_DARK -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.amoledDark,
+                            onCheckedChange = onAmoledDarkChange,
+                        )
+                        SettingsSearchId.SYNC_THEME_TO_ALBUM -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.syncThemeToAlbum,
+                            onCheckedChange = onSyncThemeToAlbumChange,
+                        )
+                        SettingsSearchId.UI_PRESETS -> SettingsSearchActionRow(
+                            title = entry.title,
+                            description = entry.description,
+                            actionLabel = "Choose",
+                            onClick = { haptic.quickClick(); onOpenUiPresets() },
+                        )
+                        SettingsSearchId.EXPRESSIVE_VIBRATIONS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.expressiveVibrationsEnabled,
+                            onCheckedChange = onExpressiveVibrationsEnabledChange,
+                        )
+                        SettingsSearchId.GAPLESS_PLAYBACK -> SwitchRow(
+                            title = entry.title,
+                            subtitle = if (settings.crossfadeEnabled) {
+                                "Crossfade is active; gapless playback applies when crossfade is off."
+                            } else {
+                                entry.description
+                            },
+                            checked = settings.gaplessPlaybackEnabled,
+                            onCheckedChange = onGaplessPlaybackEnabledChange,
+                        )
+                        SettingsSearchId.CROSSFADE -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.crossfadeEnabled,
+                            onCheckedChange = onCrossfadeEnabledChange,
+                        )
+                        SettingsSearchId.VOLUME_NORMALIZING -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.volumeNormalizationEnabled,
+                            onCheckedChange = onVolumeNormalizationEnabledChange,
+                        )
+                        SettingsSearchId.PLAYER_LOOK -> SettingsSearchActionRow(
+                            title = entry.title,
+                            description = entry.description,
+                            actionLabel = "Change",
+                            onClick = { haptic.quickClick(); onOpenPlayerLook() },
+                        )
+                        SettingsSearchId.MINIMAL_QUICK_FILTER -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.minimalQuickFilterEnabled,
+                            onCheckedChange = onMinimalQuickFilterChange,
+                        )
+                        SettingsSearchId.AUTO_ENRICH_METADATA -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.autoEnrichEnabled,
+                            onCheckedChange = onAutoEnrichChange,
+                        )
+                        SettingsSearchId.STRICT_SEARCH -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.strictYouTubeSearchEnabled,
+                            enabled = settings.streamingEnabled,
+                            onCheckedChange = onStrictYouTubeSearchChange,
+                        )
+                        SettingsSearchId.ENSURE_MUSIC_RESULTS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.ensureYouTubeMusicResults,
+                            enabled = settings.streamingEnabled,
+                            onCheckedChange = onEnsureYouTubeMusicResultsChange,
+                        )
+                        SettingsSearchId.SEARCH_BY_LYRICS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.searchByLyricsEnabled,
+                            onCheckedChange = onSearchByLyricsChange,
+                        )
+                        SettingsSearchId.SOUNDCLOUD -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.soundCloudSearchEnabled,
+                            onCheckedChange = onSoundCloudSearchEnabledChange,
+                        )
+                        SettingsSearchId.SOULSEEK -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.soulseekSearchEnabled,
+                            onCheckedChange = onSoulseekSearchEnabledChange,
+                        )
+                        SettingsSearchId.DOWNLOAD_RESOLVED_SONGS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = "Download resolved online songs into your library and replace their temporary online entries.",
+                            checked = settings.resolveImportDownloadsEnabled,
+                            onCheckedChange = onResolveImportDownloadsChange,
+                        )
+                        SettingsSearchId.DOWNLOAD_FOLDER -> SettingsSearchActionRow(
+                            title = entry.title,
+                            description = buildString {
+                                append(entry.description)
+                                append(' ')
+                                append(settings.downloadTreeUri ?: "No folder chosen yet.")
+                            },
+                            actionLabel = "Choose folder",
+                            onClick = { haptic.quickClick(); onPickDownloadFolder() },
+                        )
+                        SettingsSearchId.EXTRA_SEARCH_INFORMATION -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.showExtraSearchInformation,
+                            onCheckedChange = onShowExtraSearchInformationChange,
+                        )
+                        SettingsSearchId.TELEMETRY -> TelemetrySettingRow(
+                            checked = settings.telemetryEnabled,
+                            onChange = onTelemetryChange,
+                        )
+                    }
+                }
+            } else {
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
@@ -2610,6 +2821,8 @@ fun SettingsScreen(
             }
         }
     }
+            }
+        }
     }
 }
 
@@ -2926,23 +3139,28 @@ internal fun SwitchRow(
 }
 
 @Composable
-private fun PlayerSwipeModeSelector(
+internal fun PlayerSwipeModeSelector(
     selected: PlayerSwipeMode,
     onSelect: (PlayerSwipeMode) -> Unit,
 ) {
     val entries = listOf(PlayerSwipeMode.ARTWORK, PlayerSwipeMode.FULL_PAGE)
-    Column(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         entries.forEachIndexed { index, mode ->
-            SegmentRow(
-                shape = segmentShape(index, entries.lastIndex),
-                isSelected = mode == selected,
+            SegmentedButton(
+                selected = mode == selected,
                 onClick = { onSelect(mode) },
-                label = when (mode) {
-                    PlayerSwipeMode.ARTWORK -> "Album art"
-                    PlayerSwipeMode.FULL_PAGE -> "Whole page"
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = entries.size,
+                ),
+                modifier = Modifier.weight(1f),
+                label = {
+                    Text(
+                        when (mode) {
+                            PlayerSwipeMode.ARTWORK -> "Album art"
+                            PlayerSwipeMode.FULL_PAGE -> "Whole page"
+                        },
+                    )
                 },
             )
         }
@@ -3406,6 +3624,7 @@ private fun StreamingEngineRow(
     updatedAtMs: Long?,
     isUpdating: Boolean,
     onUpdate: () -> Unit,
+    description: String? = null,
 ) {
     val haptic = LocalHapticController.current
     Row(
@@ -3415,6 +3634,13 @@ private fun StreamingEngineRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text("Streaming engine", style = MaterialTheme.typography.bodyLarge)
+            description?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = if (version != null && updatedAtMs != null) {
                     "yt-dlp v$version • updated ${relativeTime(updatedAtMs)}"

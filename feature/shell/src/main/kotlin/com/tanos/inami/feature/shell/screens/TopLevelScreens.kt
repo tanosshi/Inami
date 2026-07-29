@@ -103,7 +103,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistBuilderScreen as Library
 import com.tanos.inami.feature.library.playlist.PlaylistCrossSyncScreen as LibraryPlaylistCrossSyncScreen
 import com.tanos.inami.feature.library.playlist.PlaylistsScreen as LibraryPlaylistsScreen
 import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as LibrarySmartPlaylistEditorScreen
-import com.tanos.inami.feature.library.stats.MostPlayedScreen as LibraryMostPlayedScreen
+import com.tanos.inami.feature.library.home.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.ARTIST_PAGE_SIZE
@@ -125,6 +125,8 @@ import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
+import com.tanos.inami.feature.shell.nav.RecentlyPlayed
+import com.tanos.inami.feature.shell.nav.openHomeDestination
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.Playlists
@@ -273,9 +275,10 @@ fun TabPageContent(
             onOpenArtist = backStack::add,
             onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
             onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
-            onOpenMostPlayed = { backStack.add(MostPlayed) },
-            onOpenTracks = { backStack.switchTo(Tracks) },
-            onOpenFavourites = { backStack.add(Favourites) },
+            onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
+            onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
+            onOpenTracks = { backStack.openHomeDestination(Tracks) },
+            onOpenFavourites = { backStack.openHomeDestination(Favourites) },
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenSettings = onOpenSettings,
             contentPadding = contentPadding,
@@ -457,7 +460,6 @@ fun RecentlyPlayedScreen(
 @Composable
 fun MostPlayedScreen(
     onNavigateUp: () -> Unit,
-    onOpenArtist: (ArtistDetail) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
@@ -465,7 +467,6 @@ fun MostPlayedScreen(
     LibraryMostPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = { songId -> handoff.playSong(songId) },
-        onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
     )

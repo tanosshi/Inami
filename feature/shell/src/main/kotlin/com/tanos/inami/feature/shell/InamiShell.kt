@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
@@ -168,6 +170,7 @@ fun InamiShell(
     var showPlayerSongOptions by remember { mutableStateOf(false) }
     var playerCardHidden by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var settingsSearchActive by rememberSaveable { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -279,7 +282,13 @@ fun InamiShell(
             }
         }
     }
-    LaunchedEffect(showSettings) { if (showSettings) telemetryViewModel.pageOpened("Settings") }
+    LaunchedEffect(showSettings) {
+        if (showSettings) {
+            telemetryViewModel.pageOpened("Settings")
+        } else {
+            settingsSearchActive = false
+        }
+    }
     LaunchedEffect(showSearch) { if (showSearch) telemetryViewModel.pageOpened("Search") }
     LaunchedEffect(showFullPlayer) { if (showFullPlayer) telemetryViewModel.pageOpened("Player") }
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
@@ -571,13 +580,25 @@ fun InamiShell(
     AnimatedScreen(visible = showSettings) {
         FullScreenOverlay(
             title = "Settings",
-            onBack = { showSettings = false },
+            onBack = {
+                if (settingsSearchActive) settingsSearchActive = false else showSettings = false
+            },
             largeTitle = true,
             centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
                 settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
+            actions = {
+                IconButton(onClick = { settingsSearchActive = !settingsSearchActive }) {
+                    Icon(
+                        imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
+                    )
+                }
+            },
         ) { padding ->
             SettingsRoute(
                 contentPadding = padding,
+                searchActive = settingsSearchActive,
+                onSearchActiveChange = { settingsSearchActive = it },
                 onOpenLibrarySources = { showLibrarySources = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
@@ -954,6 +975,7 @@ private fun FullScreenOverlay(
     onBack: () -> Unit,
     centeredTitle: Boolean = false,
     largeTitle: Boolean = false,
+    actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -969,15 +991,21 @@ private fun FullScreenOverlay(
                     LargeTopAppBar(
                         title = { Text(title, style = MaterialTheme.typography.headlineLarge) },
                         navigationIcon = navIcon,
+                        actions = { actions() },
                         expandedHeight = 96.dp,
                     )
                 } else if (centeredTitle) {
                     androidx.compose.material3.CenterAlignedTopAppBar(
                         title = { Text(title) },
                         navigationIcon = navIcon,
+                        actions = { actions() },
                     )
                 } else {
-                    TopAppBar(title = { Text(title) }, navigationIcon = navIcon)
+                    TopAppBar(
+                        title = { Text(title) },
+                        navigationIcon = navIcon,
+                        actions = { actions() },
+                    )
                 }
             },
         ) { padding ->
