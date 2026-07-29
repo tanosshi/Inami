@@ -82,6 +82,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
+import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
@@ -141,7 +142,16 @@ fun PlaylistsScreen(
             ?.library?.playlists.orEmpty()
             .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
     )
-    val playlistItems = remember(entries, crossSyncLinks, favoriteIds, sortFilter) {
+    val playlistItems = if (sortFilter.field == LibrarySortField.SHUFFLED) {
+        remember(entries, crossSyncLinks, favoriteIds, sortFilter) {
+            combinedPlaylistItems(
+                entries = entries,
+                links = crossSyncLinks,
+                favoriteLocalIds = favoriteIds,
+                state = sortFilter,
+            )
+        }
+    } else {
         combinedPlaylistItems(
             entries = entries,
             links = crossSyncLinks,

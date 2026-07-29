@@ -86,6 +86,31 @@ class CombinedPlaylistSortFilterTest {
     }
 
     @Test
+    fun `default sort reorders playlists when online content arrives`() {
+        val state = LibrarySortFilterState()
+        val local = listOf(playlist(1, "Zulu", 10))
+
+        val initial = combinedPlaylistItems(
+            entries = PlaylistListEntries(local = local, online = emptyList()),
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = state,
+        )
+        val refreshed = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = local,
+                online = listOf(YouTubeMusicPlaylist("online", "Alpha")),
+            ),
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = state,
+        )
+
+        assertEquals(listOf("Zulu"), initial.map(PlaylistListItem::title))
+        assertEquals(listOf("Alpha", "Zulu"), refreshed.map(PlaylistListItem::title))
+    }
+
+    @Test
     fun `shuffle receives both playlist sources`() {
         val result = combinedPlaylistItems(
             entries = PlaylistListEntries(
