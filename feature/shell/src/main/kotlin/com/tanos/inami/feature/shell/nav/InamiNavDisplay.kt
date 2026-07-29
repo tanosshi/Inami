@@ -123,10 +123,10 @@ fun InamiNavDisplay(
                     onOpenArtist = onOpenArtist,
                     onOpenPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
-                    onOpenRecentlyPlayed = { backStack.add(RecentlyPlayed) },
-                    onOpenMostPlayed = { backStack.add(MostPlayed) },
-                    onOpenTracks = { backStack.switchTo(Tracks) },
-                    onOpenFavourites = { backStack.switchTo(Favourites) },
+                    onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
+                    onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
+                    onOpenTracks = { backStack.openHomeDestination(Tracks) },
+                    onOpenFavourites = { backStack.openHomeDestination(Favourites) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
@@ -348,7 +348,6 @@ fun InamiNavDisplay(
             entry<MostPlayed> {
                 MostPlayedScreen(
                     onNavigateUp = { onNavigateBack() },
-                    onOpenArtist = onOpenArtist,
                     contentPadding = contentPadding,
                 )
             }

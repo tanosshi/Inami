@@ -132,13 +132,25 @@ class NavigationLogicTest {
     }
 
     @Test
-    fun `favourites action selects the top level tab`() {
-        val stack = TopLevelBackStack(Home)
+    fun `home shortcuts switch tabs and push collection screens`() {
+        val tabStack = TopLevelBackStack(Home)
 
-        stack.switchTo(Favourites)
+        tabStack.openHomeDestination(Favourites)
 
-        assertEquals(Favourites, stack.topLevelRoute)
-        assertEquals(listOf(Home, Favourites), stack.entries)
-        assertEquals(1, stack.currentTabDepth)
+        assertEquals(Favourites, tabStack.topLevelRoute)
+        assertEquals(Favourites, tabStack.currentTop)
+        assertEquals(1, tabStack.currentTabDepth)
+
+        val recentStack = TopLevelBackStack(Home)
+        recentStack.openHomeDestination(RecentlyPlayed)
+        assertEquals(Home, recentStack.topLevelRoute)
+        assertEquals(RecentlyPlayed, recentStack.currentTop)
+        assertEquals(2, recentStack.currentTabDepth)
+
+        val mostPlayedStack = TopLevelBackStack(Home)
+        mostPlayedStack.openHomeDestination(MostPlayed)
+        assertEquals(Home, mostPlayedStack.topLevelRoute)
+        assertEquals(MostPlayed, mostPlayedStack.currentTop)
+        assertEquals(2, mostPlayedStack.currentTabDepth)
     }
 }

@@ -1,0 +1,298 @@
+package com.tanos.inami.feature.shell.settings
+
+internal enum class SettingsSearchId {
+    CUSTOMIZE_ENRICHER,
+    YOUTUBE_ENGINE,
+    STREAMING_ENGINE,
+    DOWNLOAD_SOURCE,
+    DYNAMIC_COLOR,
+    AMOLED_DARK,
+    SYNC_THEME_TO_ALBUM,
+    UI_PRESETS,
+    EXPRESSIVE_VIBRATIONS,
+    GAPLESS_PLAYBACK,
+    CROSSFADE,
+    VOLUME_NORMALIZING,
+    PLAYER_LOOK,
+    MINIMAL_QUICK_FILTER,
+    AUTO_ENRICH_METADATA,
+    STRICT_SEARCH,
+    ENSURE_MUSIC_RESULTS,
+    SEARCH_BY_LYRICS,
+    SOUNDCLOUD,
+    SOULSEEK,
+    DOWNLOAD_RESOLVED_SONGS,
+    DOWNLOAD_FOLDER,
+    EXTRA_SEARCH_INFORMATION,
+    TELEMETRY,
+}
+
+internal data class SettingsSearchEntry(
+    val id: SettingsSearchId,
+    val section: String,
+    val title: String,
+    val description: String,
+)
+
+internal val settingsSearchEntries = listOf(
+    SettingsSearchEntry(
+        SettingsSearchId.CUSTOMIZE_ENRICHER,
+        "Metadata",
+        "Customize enricher",
+        "Choose which providers fill missing artwork, lyrics, tags and other song information.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_ENGINE,
+        "Providers",
+        "Enable YouTube (NewPipe) engine",
+        "Shows the YTM search chip and enables online search and streaming.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.STREAMING_ENGINE,
+        "Providers",
+        "Streaming engine",
+        "Update the yt-dlp engine used for online playback and downloads.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_SOURCE,
+        "Downloads",
+        "Download source",
+        "Choose which enabled provider supplies online tracks when downloading.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DYNAMIC_COLOR,
+        "Theme",
+        "Material You dynamic color",
+        "Use the system wallpaper accent on supported Android versions.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AMOLED_DARK,
+        "Theme",
+        "AMOLED dark (pure black)",
+        "Use true black surfaces in dark mode to save power on OLED screens.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SYNC_THEME_TO_ALBUM,
+        "Theme",
+        "Sync theme to album cover",
+        "Morph the app colors to match the current song's artwork.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.UI_PRESETS,
+        "Personalization",
+        "App layout and visual style",
+        "Choose a preset for the app layout and visual style.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXPRESSIVE_VIBRATIONS,
+        "Personalization",
+        "Expressive Vibrations",
+        "Enable high-fidelity haptic feedback for almost every interaction.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.GAPLESS_PLAYBACK,
+        "Playback",
+        "Gapless playback",
+        "Play queued tracks without added silence between them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.CROSSFADE,
+        "Playback",
+        "Crossfade",
+        "Overlap tracks so the ending song fades out as the next fades in.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.VOLUME_NORMALIZING,
+        "Playback",
+        "Volume normalizing",
+        "Stop new songs from starting too loud by lowering the player's level.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PLAYER_LOOK,
+        "Player",
+        "Player look",
+        "Arrange player sections, actions and lyrics behavior.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.MINIMAL_QUICK_FILTER,
+        "Metadata",
+        "Minimal quick filter",
+        "Hide corrupted artists and remove release suffixes such as '- EP'.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_ENRICH_METADATA,
+        "Metadata",
+        "Auto-enrich metadata",
+        "Fetch missing artwork, lyrics and tags after a scan.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.STRICT_SEARCH,
+        "Search",
+        "Strict search",
+        "After the first three results, searching becomes stricter.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ENSURE_MUSIC_RESULTS,
+        "Search",
+        "Ensure results are music",
+        "Hide YouTube Music results marked as videos or non-song categories.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SEARCH_BY_LYRICS,
+        "Search",
+        "Search by lyrics",
+        "Search through cached lyrics to find songs by their words.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOUNDCLOUD,
+        "Providers",
+        "Enable SoundCloud",
+        "Shows the SoundCloud search chip and streams tracks without an API key.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOULSEEK,
+        "Providers",
+        "Enable Soulseek Engine",
+        "Shows the Soulseek search chip and downloads directly from other users.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
+        "Downloads",
+        "Download resolved songs",
+        "Save resolved online songs into the library and replace temporary entries.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_FOLDER,
+        "Downloads",
+        "Download folder",
+        "Choose where downloaded music files are stored.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXTRA_SEARCH_INFORMATION,
+        "Advanced",
+        "Show extra search information",
+        "Show the small playback and resolution status text.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.TELEMETRY,
+        "Advanced",
+        "Telemetry",
+        "Extend local-only listening logs used for stats; nothing leaves the device.",
+    ),
+)
+
+private val defaultSettingsSearchIds = listOf(
+    SettingsSearchId.CUSTOMIZE_ENRICHER,
+    SettingsSearchId.YOUTUBE_ENGINE,
+    SettingsSearchId.STREAMING_ENGINE,
+    SettingsSearchId.DOWNLOAD_SOURCE,
+)
+
+internal fun searchSettings(
+    query: String,
+    maxResults: Int = 10,
+): List<SettingsSearchEntry> {
+    if (query.isBlank()) {
+        return defaultSettingsSearchIds.mapNotNull { id ->
+            settingsSearchEntries.firstOrNull { it.id == id }
+        }
+    }
+
+    val normalizedQuery = normalizeSearchText(query)
+    val queryTokens = normalizedQuery.split(' ').filter { it.isNotBlank() }
+    val directMatches = settingsSearchEntries.mapNotNull { entry ->
+        val aliases = settingsSearchAliases[entry.id].orEmpty()
+        val normalizedTitle = normalizeSearchText(entry.title)
+        val normalizedDescription = normalizeSearchText(entry.description)
+        val normalizedSection = normalizeSearchText(entry.section)
+        val normalizedAliases = aliases.joinToString(" ") { normalizeSearchText(it) }
+        val candidateTokens = "$normalizedTitle $normalizedDescription $normalizedSection $normalizedAliases"
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .distinct()
+        val tokenScores = queryTokens.map { queryToken ->
+            candidateTokens.maxOfOrNull { candidateToken ->
+                fuzzyTokenScore(queryToken, candidateToken)
+            } ?: 0
+        }
+        if (tokenScores.any { it < MINIMUM_TOKEN_SCORE }) {
+            null
+        } else {
+            val phraseBoost = when {
+                normalizedTitle.contains(normalizedQuery) -> 80
+                normalizedDescription.contains(normalizedQuery) -> 40
+                normalizedAliases.contains(normalizedQuery) -> 30
+                normalizedSection.contains(normalizedQuery) -> 20
+                else -> 0
+            }
+            entry to tokenScores.sum() + phraseBoost
+        }
+    }.sortedWith(
+        compareByDescending<Pair<SettingsSearchEntry, Int>> { it.second }
+            .thenBy { settingsSearchEntries.indexOf(it.first) },
+    ).map { it.first }
+
+    if (directMatches.isEmpty()) return emptyList()
+
+    val directIds = directMatches.mapTo(mutableSetOf()) { it.id }
+    val relatedSections = directMatches.take(MAX_RELATED_SECTIONS).mapTo(linkedSetOf()) { it.section }
+    val related = settingsSearchEntries.filter {
+        it.id !in directIds && it.section in relatedSections
+    }
+    return (directMatches + related).distinctBy { it.id }.take(maxResults)
+}
+
+private fun normalizeSearchText(value: String): String = buildString(value.length) {
+    var previousWasSpace = true
+    value.lowercase().forEach { character ->
+        when {
+            character.isLetterOrDigit() -> {
+                append(character)
+                previousWasSpace = false
+            }
+            !previousWasSpace -> {
+                append(' ')
+                previousWasSpace = true
+            }
+        }
+    }
+}.trim()
+
+private fun fuzzyTokenScore(query: String, candidate: String): Int {
+    if (query == candidate) return 100
+    if (candidate.startsWith(query)) return 90
+    if (candidate.length >= 4 && query.startsWith(candidate) && query.length - candidate.length <= 2) return 85
+    if (query.length >= 3 && candidate.contains(query)) return 80
+    val distance = levenshteinDistance(query, candidate)
+    val allowedDistance = when {
+        query.length <= 4 -> 1
+        query.length <= 8 -> 2
+        else -> 3
+    }
+    return if (distance <= allowedDistance) 75 - (distance * 8) else 0
+}
+
+private fun levenshteinDistance(left: String, right: String): Int {
+    if (left == right) return 0
+    if (left.isEmpty()) return right.length
+    if (right.isEmpty()) return left.length
+    var previous = IntArray(right.length + 1) { it }
+    var current = IntArray(right.length + 1)
+    left.forEachIndexed { leftIndex, leftCharacter ->
+        current[0] = leftIndex + 1
+        right.forEachIndexed { rightIndex, rightCharacter ->
+            current[rightIndex + 1] = minOf(
+                current[rightIndex] + 1,
+                previous[rightIndex + 1] + 1,
+                previous[rightIndex] + if (leftCharacter == rightCharacter) 0 else 1,
+            )
+        }
+        val swap = previous
+        previous = current
+        current = swap
+    }
+    return previous[right.length]
+}
+
+private const val MINIMUM_TOKEN_SCORE = 67
+private const val MAX_RELATED_SECTIONS = 2
