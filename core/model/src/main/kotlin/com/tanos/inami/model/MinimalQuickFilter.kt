@@ -23,6 +23,22 @@ fun Song.applyMinimalQuickFilter(enabled: Boolean): Song? {
     )
 }
 
+fun RemoteTrack.applyMinimalQuickFilter(enabled: Boolean): RemoteTrack? {
+    if (!enabled) return this
+    if (artist?.isUnknownArtistName() == true) return null
+    return copy(
+        title = title.withoutReleaseSuffix(),
+        artist = artist?.withoutReleaseSuffix(),
+        album = album?.withoutReleaseSuffix(),
+    )
+}
+
+fun RemoteArtist.applyMinimalQuickFilter(enabled: Boolean): RemoteArtist? {
+    if (!enabled) return this
+    if (name.isUnknownArtistName()) return null
+    return copy(name = name.withoutReleaseSuffix())
+}
+
 fun SongListItem.applyMinimalQuickFilter(enabled: Boolean): SongListItem? {
     if (!enabled) return this
     if (artist.isUnknownArtistName()) return null

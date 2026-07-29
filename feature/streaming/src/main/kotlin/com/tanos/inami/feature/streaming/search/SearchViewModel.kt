@@ -21,6 +21,7 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.applyMinimalQuickFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -87,12 +88,17 @@ class SearchViewModel @Inject constructor(
                 youtubeMusicEnabled = settings.streamingEnabled,
                 deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
+                minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled,
             )
         }
         .distinctUntilChanged()
 
     private val searchByLyricsEnabled = settingsRepository.observeSettings()
         .map { it.searchByLyricsEnabled }
+        .distinctUntilChanged()
+
+    private val minimalQuickFilterEnabled = settingsRepository.observeSettings()
+        .map { it.minimalQuickFilterEnabled }
         .distinctUntilChanged()
 
     private val debouncedQuery = query
@@ -123,8 +129,17 @@ class SearchViewModel @Inject constructor(
                 val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
                     if (providers.tracksEnabled) {
                         streamingRepository.search(remoteQuery, TRACK_RESULT_LIMIT).map { result ->
-                            if (result is InamiResult.Success && parsed.hasFilters) {
-                                InamiResult.Success(result.data.filter { it.matchesFilters(parsed.filters) })
+                            if (result is InamiResult.Success) {
+                                val filtered = if (parsed.hasFilters) {
+                                    result.data.filter { it.matchesFilters(parsed.filters) }
+                                } else {
+                                    result.data
+                                }
+                                InamiResult.Success(
+                                    filtered.mapNotNull {
+                                        it.applyMinimalQuickFilter(providers.minimalQuickFilterEnabled)
+                                    },
+                                )
                             } else {
                                 result
                             }
@@ -132,7 +147,7 @@ class SearchViewModel @Inject constructor(
                     } else {
                         flowOf(InamiResult.Success(emptyList()))
                     }
-                val artistResults: Flow<InamiResult<List<RemoteArtist>>> =
+                val rawArtistResults: Flow<InamiResult<List<RemoteArtist>>> =
                     if (providers.deezerArtistsEnabled) {
                         streamingRepository.searchArtists(q, ARTIST_RESULT_LIMIT)
                     } else {
@@ -152,6 +167,17 @@ class SearchViewModel @Inject constructor(
                             )
                         }
                     }
+                val artistResults = rawArtistResults.map { result ->
+                    if (result is InamiResult.Success) {
+                        InamiResult.Success(
+                            result.data.mapNotNull {
+                                it.applyMinimalQuickFilter(providers.minimalQuickFilterEnabled)
+                            },
+                        )
+                    } else {
+                        result
+                    }
+                }
                 val playlistResults: Flow<InamiResult<List<YouTubeMusicPlaylist>>> =
                     if (providers.youtubeMusicEnabled) {
                         flow {
@@ -231,13 +257,15 @@ class SearchViewModel @Inject constructor(
         localResults,
         lyricsMatches,
         searchByLyricsEnabled,
-    ) { local, lyricsResults, lyricsEnabled ->
-        if (!lyricsEnabled || lyricsResults.isEmpty()) {
+        minimalQuickFilterEnabled,
+    ) { local, lyricsResults, lyricsEnabled, minimalEnabled ->
+        val merged = if (!lyricsEnabled || lyricsResults.isEmpty()) {
             local
         } else {
             val lyricsSongs = lyricsResults.map { it.song }
             (lyricsSongs + local).distinctBy { it.id }
         }
+        merged.mapNotNull { it.applyMinimalQuickFilter(minimalEnabled) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
@@ -555,6 +583,7 @@ class SearchViewModel @Inject constructor(
         val youtubeMusicEnabled: Boolean,
         val deezerArtistsEnabled: Boolean,
         val strictYouTubeSearchEnabled: Boolean,
+        val minimalQuickFilterEnabled: Boolean,
     )
 
     private data class AdvancedSearchSettings(
