@@ -85,6 +85,7 @@ data class AppSettings(
     val telemetryEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
+    val playerTopShowSongProperties: Boolean = true,
     val playerTopShowSleepTimer: Boolean = true,
     val playerTopShowLyrics: Boolean = true,
     val playerTopShowQueue: Boolean = true,

@@ -132,6 +132,7 @@ interface SettingsRepository {
     suspend fun setPlayerLyricsFontScalePercent(percent: Int)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)
     suspend fun setPlayerTopShowBack(enabled: Boolean)
+    suspend fun setPlayerTopShowSongProperties(enabled: Boolean)
     suspend fun setPlayerTopShowSleepTimer(enabled: Boolean)
     suspend fun setPlayerTopShowLyrics(enabled: Boolean)
     suspend fun setPlayerTopShowQueue(enabled: Boolean)

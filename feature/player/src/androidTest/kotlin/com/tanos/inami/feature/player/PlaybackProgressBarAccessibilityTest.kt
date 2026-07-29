@@ -4,8 +4,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import com.tanos.inami.model.ProgressBarStyle
@@ -36,6 +38,7 @@ class PlaybackProgressBarAccessibilityTest {
 
         composeRule
             .onNodeWithContentDescription("Playback position")
+            .assertHeightIsAtLeast(48.dp)
             .assertRangeInfoEquals(ProgressBarRangeInfo(0.25f, 0f..1f))
             .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
                 setProgress(0.75f)

@@ -338,6 +338,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setAutomaticSleepTimerInactivityChecks(s.automaticSleepTimerInactivityChecks)
                 settingsRepository.setPlayerCommentButtonEnabled(s.playerCommentButtonEnabled)
                 settingsRepository.setPlayerTopShowBack(s.playerTopShowBack)
+                settingsRepository.setPlayerTopShowSongProperties(s.playerTopShowSongProperties)
                 settingsRepository.setPlayerTopShowSleepTimer(s.playerTopShowSleepTimer)
                 settingsRepository.setPlayerTopShowLyrics(s.playerTopShowLyrics)
                 settingsRepository.setPlayerTopShowQueue(s.playerTopShowQueue)
@@ -431,7 +432,8 @@ internal class SyncRepositoryImpl @Inject constructor(
             "preAmpDb", "skipSilence", "automaticSleepTimerEnabled",
             "automaticSleepTimerSchedule", "automaticSleepTimerBedtimeMinutes",
             "automaticSleepTimerInactivityChecks", "playerCommentButtonEnabled",
-            "playerTopShowBack", "playerTopShowSleepTimer", "playerTopShowLyrics", "playerTopShowQueue",
+            "playerTopShowBack", "playerTopShowSongProperties", "playerTopShowSleepTimer",
+            "playerTopShowLyrics", "playerTopShowQueue",
             "playerShowShuffle", "playerShowRepeat", "playerShowLike", "playerShowShare",
             "playerShowDownload", "playerShowLyrics", "playerBottomPrefAutoArtworkFallback",
             "playerTopBarStyle", "playerLikePosition", "playerSleepTimerPosition",

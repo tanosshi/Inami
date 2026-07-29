@@ -29,6 +29,7 @@ class SettingsDataStoreTest {
             preferences.setUiPreset(UiPreset.SPOTIFY)
             preferences.setUseDynamicColor(false)
             preferences.setAmoledDark(false)
+            preferences.setPlayerTopSongProperties(false)
             preferences.setProgressBarStateStyles(
                 ProgressBarStateStyles(
                     draggingEnabled = true,
@@ -44,6 +45,7 @@ class SettingsDataStoreTest {
         assertEquals(UiPreset.SPOTIFY, saved.uiPreset)
         assertFalse(saved.useDynamicColor)
         assertFalse(saved.amoledDark)
+        assertFalse(saved.playerTopShowSongProperties)
         assertEquals(
             ProgressBarStateStyles(
                 draggingEnabled = true,
