@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -252,6 +253,11 @@ private fun TracksContent(
                         artist = song.artist,
                         album = song.album,
                         artworkUri = song.artworkUri,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
+                            placementSpec = tween(durationMillis = 180),
+                            fadeOutSpec = tween(durationMillis = 90),
+                        ),
                         onClick = { onSongClick(song.id) },
                         onLongClick = { onSongOptions(song.id) },
                         selected = song.id in selectedIds,

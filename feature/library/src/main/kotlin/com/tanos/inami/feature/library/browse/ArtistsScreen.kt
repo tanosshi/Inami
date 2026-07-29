@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,10 +55,16 @@ private fun ArtistsContent(
                 IconRow(
                     title = artist.name,
                     subtitle = artistSubtitle(artist),
-                    modifier = Modifier.clickable {
-                        haptic.microDialPrecision()
-                        onArtistClick(artist.id)
-                    },
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
+                            placementSpec = tween(durationMillis = 180),
+                            fadeOutSpec = tween(durationMillis = 90),
+                        )
+                        .clickable {
+                            haptic.microDialPrecision()
+                            onArtistClick(artist.id)
+                        },
                     leadingIcon = {
                         ArtworkImage(
                             model = artist.imageUri,

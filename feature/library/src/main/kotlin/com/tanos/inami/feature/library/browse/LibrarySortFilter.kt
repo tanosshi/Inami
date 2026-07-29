@@ -23,6 +23,11 @@ enum class LibrarySortDirection {
     DESCENDING,
 }
 
+enum class LibraryFilterMode {
+    OR,
+    AND,
+}
+
 enum class LibraryFilterOption(val label: String) {
     LIKED("Liked"),
     DOWNLOADED("Downloaded"),
@@ -36,6 +41,7 @@ data class LibrarySortFilterState(
     val field: LibrarySortField = LibrarySortField.TITLE,
     val direction: LibrarySortDirection = LibrarySortDirection.ASCENDING,
     val filters: Set<LibraryFilterOption> = emptySet(),
+    val filterMode: LibraryFilterMode = LibraryFilterMode.AND,
 ) {
     fun toSortOrder(): SortOrder = when (field) {
         LibrarySortField.TITLE -> direction.choose(SortOrder.TITLE_ASC, SortOrder.TITLE_DESC)
@@ -72,7 +78,7 @@ internal fun filterLibrarySongs(
     val startOfWeek = startOfToday - 6 * 86_400L
 
     return songs.filter { song ->
-        state.filters.all { filter ->
+        state.filters.matches(state.filterMode) { filter ->
             when (filter) {
                 LibraryFilterOption.LIKED -> song.id in favoriteIds
                 LibraryFilterOption.DOWNLOADED -> song.sourceUri.isNotBlank()
@@ -83,6 +89,14 @@ internal fun filterLibrarySongs(
             }
         }
     }
+}
+
+private inline fun <T> Iterable<T>.matches(
+    mode: LibraryFilterMode,
+    predicate: (T) -> Boolean,
+): Boolean = when (mode) {
+    LibraryFilterMode.OR -> any(predicate)
+    LibraryFilterMode.AND -> all(predicate)
 }
 
 private fun Song.duplicateKey(): String =

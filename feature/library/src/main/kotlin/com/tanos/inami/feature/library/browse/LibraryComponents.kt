@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -133,11 +138,21 @@ fun <T> LibraryStateHost(
     onEmptyAction: () -> Unit = {},
     content: @Composable (List<T>) -> Unit,
 ) {
-    when (state) {
-        UiState.Loading -> LoadingState(modifier)
-        UiState.Empty -> EmptyState(emptyMessage, modifier, emptyHint, emptyActionLabel, onEmptyAction)
-        is UiState.Error -> ErrorState(state.message, modifier)
-        is UiState.Content -> content(state.data)
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = {
+            fadeIn(tween(durationMillis = 140, delayMillis = 30)) togetherWith
+                fadeOut(tween(durationMillis = 90))
+        },
+        label = "library-state",
+    ) { targetState ->
+        when (targetState) {
+            UiState.Loading -> LoadingState(modifier)
+            UiState.Empty -> EmptyState(emptyMessage, modifier, emptyHint, emptyActionLabel, onEmptyAction)
+            is UiState.Error -> ErrorState(targetState.message, modifier)
+            is UiState.Content -> content(targetState.data)
+        }
     }
 }
 
