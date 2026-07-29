@@ -369,6 +369,7 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setDefaultPlayerLayout(snapshot.defaultPlayerLayout)
         settingsRepository.setPlayerTopBarStyle(snapshot.playerTopBarStyle)
         settingsRepository.setPlayerTopShowBack(snapshot.playerTopShowBack)
+        settingsRepository.setPlayerTopShowSongProperties(snapshot.playerTopShowSongProperties)
         settingsRepository.setPlayerTopShowSleepTimer(snapshot.playerTopShowSleepTimer)
         settingsRepository.setPlayerTopShowLyrics(snapshot.playerTopShowLyrics)
         settingsRepository.setPlayerTopShowQueue(snapshot.playerTopShowQueue)
@@ -819,6 +820,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setPlayerTopShowBack(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerTopShowBack(enabled) }
+
+    fun setPlayerTopShowSongProperties(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPlayerTopShowSongProperties(enabled) }
 
     fun setPlayerTopShowSleepTimer(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerTopShowSleepTimer(enabled) }

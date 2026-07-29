@@ -78,7 +78,7 @@ import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
 
 private enum class PlayerLookSection(val title: String, val hint: String) {
-    TOP_BAR("Top bar", "Back, actions and overflow"),
+    TOP_BAR("Top bar", "Back, actions and song properties"),
     ARTWORK("Album cover", "Artwork and lyrics behaviour"),
     TRACK_INFO("Track details", "Title, artist, comments and like"),
     PROGRESS("Progress bar", "Style and movement"),
@@ -124,6 +124,7 @@ fun PlayerLookRoute(
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
         onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
+        onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
         onFallbackChange = { rememberUndo(); settingsViewModel.setPlayerBottomPrefAutoArtworkFallback(it) },
         modifier = modifier,
     )
@@ -152,6 +153,7 @@ private fun PlayerLookScreen(
     onShowSeparatorChange: (Boolean) -> Unit,
     onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onBackChange: (Boolean) -> Unit,
+    onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -263,22 +265,19 @@ private fun PlayerLookScreen(
                         PlayerLookSection.TOP_BAR -> {
                             ChoiceRow(
                                 title = "Top actions",
-                                choices = listOf("Icons", "Three dots", "Collapsible"),
-                                selected = when (settings.playerTopBarStyle) {
-                                    PlayerTopBarStyle.ACTIONS -> 0
-                                    PlayerTopBarStyle.OVERFLOW -> 1
-                                    PlayerTopBarStyle.COLLAPSIBLE -> 2
-                                },
+                                choices = listOf("Icons", "Collapsible"),
+                                selected = if (settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE) 1 else 0,
                             ) {
                                 onTopBarStyleChange(
-                                    when (it) {
-                                        0 -> PlayerTopBarStyle.ACTIONS
-                                        1 -> PlayerTopBarStyle.OVERFLOW
-                                        else -> PlayerTopBarStyle.COLLAPSIBLE
-                                    },
+                                    if (it == 0) PlayerTopBarStyle.ACTIONS else PlayerTopBarStyle.COLLAPSIBLE,
                                 )
                             }
                             LookSwitch("Back button", settings.playerTopShowBack, onBackChange)
+                            LookSwitch(
+                                "Song properties",
+                                settings.playerTopShowSongProperties,
+                                onSongPropertiesChange,
+                            )
                             Text("Actions placed in the top bar use this presentation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         PlayerLookSection.ARTWORK -> {
@@ -359,11 +358,16 @@ private fun PlayerLookPreview(
                     if (settings.playerTopShowBack) Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp))
                     Spacer(Modifier.weight(1f))
                     when (settings.playerTopBarStyle) {
-                        PlayerTopBarStyle.OVERFLOW -> Icon(Icons.Filled.MoreHoriz, "More player actions")
-                        PlayerTopBarStyle.COLLAPSIBLE -> Icon(Icons.Filled.ChevronLeft, "Expand player actions")
-                        PlayerTopBarStyle.ACTIONS -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach {
+                        PlayerTopBarStyle.COLLAPSIBLE ->
+                            Icon(Icons.Filled.ChevronLeft, "Expand player actions")
+                        PlayerTopBarStyle.ACTIONS,
+                        PlayerTopBarStyle.OVERFLOW,
+                        -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach {
                             PreviewIcon(it.previewIcon())
                         }
+                    }
+                    if (settings.playerTopShowSongProperties) {
+                        Icon(Icons.Filled.MoreHoriz, "Song properties")
                     }
                 }
             }

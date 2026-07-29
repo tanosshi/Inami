@@ -214,6 +214,7 @@ internal class SettingsDataStore(
         }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
+        fun setPlayerTopSongProperties(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SONG_PROPERTIES] = enabled }
         fun setPlayerTopSleep(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SLEEP] = enabled }
         fun setPlayerTopLyrics(enabled: Boolean) { prefs[Keys.PLAYER_TOP_LYRICS] = enabled }
         fun setPlayerTopQueue(enabled: Boolean) { prefs[Keys.PLAYER_TOP_QUEUE] = enabled }
@@ -392,6 +393,7 @@ internal class SettingsDataStore(
         val PLAYER_LYRICS_FONT_SCALE = intPreferencesKey("player_lyrics_font_scale_percent")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
+        val PLAYER_TOP_SONG_PROPERTIES = booleanPreferencesKey("player_top_song_properties")
         val PLAYER_TOP_SLEEP = booleanPreferencesKey("player_top_sleep")
         val PLAYER_TOP_LYRICS = booleanPreferencesKey("player_top_lyrics")
         val PLAYER_TOP_QUEUE = booleanPreferencesKey("player_top_queue")
@@ -620,6 +622,8 @@ internal class SettingsDataStore(
             ),
             playerCommentButtonEnabled = this[Keys.PLAYER_COMMENT_BUTTON] ?: defaults.playerCommentButtonEnabled,
             playerTopShowBack = this[Keys.PLAYER_TOP_BACK] ?: defaults.playerTopShowBack,
+            playerTopShowSongProperties = this[Keys.PLAYER_TOP_SONG_PROPERTIES]
+                ?: defaults.playerTopShowSongProperties,
             playerTopShowSleepTimer = this[Keys.PLAYER_TOP_SLEEP] ?: defaults.playerTopShowSleepTimer,
             playerTopShowLyrics = this[Keys.PLAYER_TOP_LYRICS] ?: defaults.playerTopShowLyrics,
             playerTopShowQueue = this[Keys.PLAYER_TOP_QUEUE] ?: defaults.playerTopShowQueue,

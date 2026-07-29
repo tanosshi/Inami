@@ -257,6 +257,7 @@ class LyricsViewModelTest {
         override suspend fun setPlayerLyricsFontScalePercent(percent: Int) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
+        override suspend fun setPlayerTopShowSongProperties(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowQueue(enabled: Boolean) = Unit

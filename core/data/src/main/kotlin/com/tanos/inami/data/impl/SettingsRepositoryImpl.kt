@@ -213,6 +213,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerLyricsFontScalePercent(percent) }
     override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = store.edit { it.setPlayerCommentButton(enabled) }
     override suspend fun setPlayerTopShowBack(enabled: Boolean) = store.edit { it.setPlayerTopBack(enabled) }
+    override suspend fun setPlayerTopShowSongProperties(enabled: Boolean) =
+        store.edit { it.setPlayerTopSongProperties(enabled) }
     override suspend fun setPlayerTopShowSleepTimer(enabled: Boolean) = store.edit { it.setPlayerTopSleep(enabled) }
     override suspend fun setPlayerTopShowLyrics(enabled: Boolean) = store.edit { it.setPlayerTopLyrics(enabled) }
     override suspend fun setPlayerTopShowQueue(enabled: Boolean) = store.edit { it.setPlayerTopQueue(enabled) }

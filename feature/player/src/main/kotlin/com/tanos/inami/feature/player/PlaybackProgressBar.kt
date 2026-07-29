@@ -71,6 +71,7 @@ fun PlaybackProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
+    val interactionHeight = maxOf(canvasHeight, MinimumProgressBarTouchHeight)
     var isPointerHeld by remember { mutableStateOf(false) }
     val effectiveStyle = stateStyles.resolve(
         defaultStyle = style,
@@ -121,7 +122,7 @@ fun PlaybackProgressBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(canvasHeight)
+            .height(interactionHeight)
             .semantics {
                 contentDescription = "Playback position"
                 progressBarRangeInfo = ProgressBarRangeInfo(
@@ -191,7 +192,11 @@ fun PlaybackProgressBar(
             animationSpec = tween(durationMillis = STYLE_MORPH_ANIMATION_MS),
             label = "progressBarStyleMorph",
         ) { animatedStyle ->
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = (interactionHeight - canvasHeight) / 2),
+            ) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
         when (animatedStyle) {
@@ -342,6 +347,7 @@ fun PlaybackProgressBar(
     }
 }
 
+private val MinimumProgressBarTouchHeight = 48.dp
 private const val STYLE_MORPH_ANIMATION_MS = 240
 private const val FLUID_ANIMATION_MS = 420
 private const val WAVEFORM_LOAD_ANIMATION_MS = 140

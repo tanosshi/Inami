@@ -206,6 +206,7 @@ fun NowPlayingScreen(
     commentButtonEnabled: Boolean = false,
     onOpenComments: () -> Unit = {},
     showBack: Boolean = true,
+    showSongProperties: Boolean = true,
     showSleepTimer: Boolean = true,
     showLyricsAction: Boolean = true,
     showQueue: Boolean = true,
