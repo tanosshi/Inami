@@ -132,6 +132,24 @@ class NavigationLogicTest {
     }
 
     @Test
+    fun `hidden favourites is transient while selected`() {
+        val configuredRoutes = listOf(Home, Tracks)
+
+        assertEquals(
+            listOf(Home, Tracks, Favourites),
+            topNavRoutesWithTransientSelection(configuredRoutes, Favourites),
+        )
+        assertEquals(
+            configuredRoutes,
+            topNavRoutesWithTransientSelection(configuredRoutes, Tracks),
+        )
+        assertEquals(
+            configuredRoutes + Favourites,
+            topNavRoutesWithTransientSelection(configuredRoutes + Favourites, Favourites),
+        )
+    }
+
+    @Test
     fun `home shortcuts switch tabs and push collection screens`() {
         val tabStack = TopLevelBackStack(Home)
 
