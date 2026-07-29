@@ -54,8 +54,6 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -265,7 +263,6 @@ fun NowPlayingScreen(
     }
     BackHandler(enabled = showLyrics && !bottomPrefLayout) { showLyrics = false }
     val context = LocalContext.current
-    var showTopOverflow by remember { mutableStateOf(false) }
     var topActionsExpanded by rememberSaveable { mutableStateOf(false) }
     val configuredActions = buildList {
         if (showLike) add(PlayerCustomAction.LIKE to likePosition)
@@ -330,29 +327,9 @@ fun NowPlayingScreen(
                     },
                     actions = {
                         val sleepLabel = state.sleepTimer.remainingLabel()
-                        if (topBarStyle == PlayerTopBarStyle.OVERFLOW) {
-                            val overflowActions = topActions.ifEmpty { configuredActions.map { it.first } }
-                            Box {
-                                IconButton(onClick = { showTopOverflow = true }) {
-                                    Icon(Icons.Filled.MoreHoriz, contentDescription = "More player actions")
-                                }
-                                DropdownMenu(expanded = showTopOverflow, onDismissRequest = { showTopOverflow = false }) {
-                                    overflowActions.forEach { action ->
-                                        DropdownMenuItem(
-                                            text = { Text(action.displayLabel(state, showLyrics)) },
-                                            leadingIcon = { Icon(action.icon(state), null) },
-                                            onClick = { showTopOverflow = false; actionClick(action) },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Song options") },
-                                        leadingIcon = { Icon(Icons.Filled.MoreHoriz, null) },
-                                        onClick = { showTopOverflow = false; onOpenSongOptions() },
-                                    )
-                                }
-                            }
+                        if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) {
+                            topActions.forEach { actionButton(it) }
                         }
-                        if (topBarStyle == PlayerTopBarStyle.ACTIONS) topActions.forEach { actionButton(it) }
                         if (topBarStyle == PlayerTopBarStyle.COLLAPSIBLE && topActions.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.animation.AnimatedVisibility(
@@ -377,6 +354,14 @@ fun NowPlayingScreen(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(end = 8.dp),
                             )
+                        }
+                        if (showSongProperties) {
+                            IconButton(onClick = onOpenSongOptions) {
+                                Icon(
+                                    Icons.Filled.MoreHoriz,
+                                    contentDescription = "Song properties",
+                                )
+                            }
                         }
                     },
                 )

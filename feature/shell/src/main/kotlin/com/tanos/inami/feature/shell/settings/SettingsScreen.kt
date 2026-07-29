@@ -1937,10 +1937,40 @@ fun SettingsScreen(
                     )
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Change notification style", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Pick notification actions and arrange their order.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenNotificationStyle() }) { Text("Change") }
+            }
             }
         }
 
         settingsSection("Player") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Select preset", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Start from a premade player layout and tweak it from there.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1970,36 +2000,6 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }) { Text("Change") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Select preset", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Start from a premade player layout and tweak it from there.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Change notification style", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Pick notification actions and arrange their order.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenNotificationStyle() }) { Text("Change") }
             }
             Column(Modifier.fillMaxWidth()) {
                 var lyricsFontScaleSlider by remember(settings.playerLyricsFontScalePercent) {
