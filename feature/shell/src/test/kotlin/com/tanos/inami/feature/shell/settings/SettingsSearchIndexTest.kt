@@ -60,6 +60,18 @@ class SettingsSearchIndexTest {
             "remove normal youtube videos" to SettingsSearchId.ENSURE_MUSIC_RESULTS,
             "blackout interface for oled" to SettingsSearchId.AMOLED_DARK,
             "rare tracks from peer network" to SettingsSearchId.SOULSEEK,
+            "comments" to SettingsSearchId.PLAYER_LOOK,
+            "hide comments button" to SettingsSearchId.PLAYER_LOOK,
+            "shuffle and repeat controls" to SettingsSearchId.PLAYER_LOOK,
+            "sleep timer button" to SettingsSearchId.PLAYER_LOOK,
+            "wallpaper based theming" to SettingsSearchId.DYNAMIC_COLOR,
+            "concert no silence between tracks" to SettingsSearchId.GAPLESS_PLAYBACK,
+            "youtube extractor outdated" to SettingsSearchId.STREAMING_ENGINE,
+            "unknown album missing title" to SettingsSearchId.CUSTOMIZE_ENRICHER,
+            "hide podcasts and interviews" to SettingsSearchId.ENSURE_MUSIC_RESULTS,
+            "replace streaming entry with local file" to SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
+            "disable activity logging" to SettingsSearchId.TELEMETRY,
+            "vibrate when pressing buttons" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
             "change player button positions" to SettingsSearchId.PLAYER_LOOK,
         )
 
