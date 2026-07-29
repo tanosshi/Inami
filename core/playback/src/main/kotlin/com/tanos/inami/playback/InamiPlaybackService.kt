@@ -214,6 +214,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            crossfade?.onPrimaryPlayWhenReadyChanged(playWhenReady)
             if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
                 if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     resumeAfterGapJob?.cancel()

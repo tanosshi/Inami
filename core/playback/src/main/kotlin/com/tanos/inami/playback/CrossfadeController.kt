@@ -75,7 +75,11 @@ class CrossfadeController(
                 primedMediaId == mediaItem?.mediaId
 
         if (isExpectedAutoTransition) {
-            beginHandoff()
+            if (primary.playWhenReady) {
+                beginHandoff()
+            } else {
+                stopOverlap(restorePrimaryVolume = true)
+            }
         } else {
             stopOverlap(restorePrimaryVolume = fading || handoff)
         }
@@ -84,6 +88,14 @@ class CrossfadeController(
     fun onPrimaryPlaybackStateChanged(playbackState: Int) {
         if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
             stopOverlap(restorePrimaryVolume = true)
+        }
+    }
+
+    fun onPrimaryPlayWhenReadyChanged(playWhenReady: Boolean) {
+        when (CrossfadePausePolicy.nextAction(playWhenReady, fading, handoff)) {
+            CrossfadePauseAction.NONE -> Unit
+            CrossfadePauseAction.PROMOTE_TARGET -> promoteTargetWhilePaused()
+            CrossfadePauseAction.COMPLETE_HANDOFF -> stopOverlap(restorePrimaryVolume = true)
         }
     }
 
@@ -253,6 +265,25 @@ class CrossfadeController(
         }
     }
 
+    private fun promoteTargetWhilePaused() {
+        val overlap = secondary ?: run {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+        val targetIndex = primedIndex
+        if (targetIndex == C.INDEX_UNSET || targetIndex >= primary.mediaItemCount) {
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
+
+        overlap.playWhenReady = false
+        handoffTransitionRequested = true
+        primary.volume = 0f
+        primary.setSeekParameters(SeekParameters.EXACT)
+        primary.seekTo(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
+        trace("paused fade promoted index=$targetIndex positionMs=${overlap.currentPosition}")
+    }
+
     private fun beginHandoff() {
         val overlap = secondary ?: run {
             stopOverlap(restorePrimaryVolume = true)
@@ -388,7 +419,7 @@ class CrossfadeController(
         const val MAX_DURATION_MS = 20_000L
         const val IDLE_TICK_MS = 100L
         const val ACTIVE_TICK_MS = 40L
-        const val HANDOFF_RAMP_MS = 450L
+        const val HANDOFF_RAMP_MS = ACTIVE_TICK_MS
         const val HANDOFF_TIMEOUT_MS = 5_000L
         const val TRACE_TAG = "InamiCrossfade"
     }
@@ -416,6 +447,25 @@ internal object CrossfadeTrigger {
         (elapsedMs.coerceAtLeast(0L).toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
 
+internal enum class CrossfadePauseAction {
+    NONE,
+    PROMOTE_TARGET,
+    COMPLETE_HANDOFF,
+}
+
+internal object CrossfadePausePolicy {
+    fun nextAction(
+        playWhenReady: Boolean,
+        fading: Boolean,
+        handoff: Boolean,
+    ): CrossfadePauseAction = when {
+        playWhenReady -> CrossfadePauseAction.NONE
+        handoff -> CrossfadePauseAction.COMPLETE_HANDOFF
+        fading -> CrossfadePauseAction.PROMOTE_TARGET
+        else -> CrossfadePauseAction.NONE
+    }
+}
+
 internal enum class CrossfadeHandoffAction {
     WAIT,
     RETRY_EXACT_SEEK,
@@ -424,7 +474,7 @@ internal enum class CrossfadeHandoffAction {
 }
 
 internal object CrossfadeHandoffPolicy {
-    private const val RAMP_START_DRIFT_MS = 120L
+    private const val RAMP_START_DRIFT_MS = 40L
     private const val RETRY_SETTLE_MS = 350L
     private const val MAX_SEEK_ATTEMPTS = 2
 
