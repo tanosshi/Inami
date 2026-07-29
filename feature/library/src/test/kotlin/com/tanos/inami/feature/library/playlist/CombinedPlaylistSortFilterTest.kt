@@ -1,0 +1,109 @@
+package com.tanos.inami.feature.library.playlist
+
+import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.feature.library.browse.LibraryFilterOption
+import com.tanos.inami.feature.library.browse.LibrarySortDirection
+import com.tanos.inami.feature.library.browse.LibrarySortField
+import com.tanos.inami.feature.library.browse.LibrarySortFilterState
+import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CombinedPlaylistSortFilterTest {
+    @Test
+    fun `title sort combines local and online playlists`() {
+        val result = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(playlist(1, "Zulu", 20)),
+                online = listOf(YouTubeMusicPlaylist("online", "Alpha")),
+            ),
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = LibrarySortField.TITLE),
+        )
+
+        assertEquals(listOf("Alpha", "Zulu"), result.map(PlaylistListItem::title))
+    }
+
+    @Test
+    fun `liked filter includes linked online favorites and excludes unlinked online playlists`() {
+        val result = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(
+                    playlist(1, "Local favorite", 10),
+                    playlist(2, "Local regular", 20),
+                ),
+                online = listOf(
+                    YouTubeMusicPlaylist("VLlinked", "Linked favorite"),
+                    YouTubeMusicPlaylist("unlinked", "Online regular"),
+                ),
+            ),
+            links = listOf(
+                CrossSyncPlaylistLink(
+                    localPlaylistId = 1,
+                    remotePlaylistId = "linked",
+                    createdAtSec = 30,
+                ),
+            ),
+            favoriteLocalIds = setOf(1),
+            state = LibrarySortFilterState(
+                filters = setOf(LibraryFilterOption.LIKED),
+            ),
+        )
+
+        assertEquals(
+            listOf("Linked favorite", "Local favorite"),
+            result.map(PlaylistListItem::title),
+        )
+    }
+
+    @Test
+    fun `date sort orders local and linked online playlists together`() {
+        val result = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(playlist(1, "Older local", 10)),
+                online = listOf(YouTubeMusicPlaylist("linked", "Newer online")),
+            ),
+            links = listOf(
+                CrossSyncPlaylistLink(
+                    localPlaylistId = 2,
+                    remotePlaylistId = "VLlinked",
+                    createdAtSec = 30,
+                ),
+            ),
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(
+                field = LibrarySortField.DATE_ADDED,
+                direction = LibrarySortDirection.DESCENDING,
+            ),
+        )
+
+        assertEquals(
+            listOf("Newer online", "Older local"),
+            result.map(PlaylistListItem::title),
+        )
+    }
+
+    @Test
+    fun `shuffle receives both playlist sources`() {
+        val result = combinedPlaylistItems(
+            entries = PlaylistListEntries(
+                local = listOf(playlist(1, "Local", 10)),
+                online = listOf(YouTubeMusicPlaylist("online", "Online")),
+            ),
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = LibrarySortField.SHUFFLED),
+            shuffle = { it.asReversed() },
+        )
+
+        assertEquals(listOf("Online", "Local"), result.map(PlaylistListItem::title))
+    }
+
+    private fun playlist(id: Long, name: String, createdAtSec: Long) = Playlist(
+        id = id,
+        name = name,
+        createdAtSec = createdAtSec,
+    )
+}

@@ -82,16 +82,12 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
-import com.tanos.inami.feature.library.browse.LibraryFilterOption
-import com.tanos.inami.feature.library.browse.LibrarySortDirection
-import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.feature.library.model.mapContent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,21 +109,6 @@ fun PlaylistsScreen(
     val rawState by viewModel.playlists.collectAsStateWithLifecycle()
     val sortFilter by libraryViewModel.sortFilterState.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
-    val state = rawState.mapContent { playlists ->
-        val filtered = if (LibraryFilterOption.LIKED in sortFilter.filters) {
-            playlists.filter { it.id in favoriteIds }
-        } else {
-            playlists
-        }
-        val sorted = when (sortFilter.field) {
-            LibrarySortField.DATE_ADDED -> filtered.sortedBy(Playlist::createdAtSec)
-            LibrarySortField.SHUFFLED -> filtered.shuffled()
-            else -> filtered.sortedBy { it.name.lowercase() }
-        }
-        if (sortFilter.direction == LibrarySortDirection.DESCENDING &&
-            sortFilter.field != LibrarySortField.SHUFFLED
-        ) sorted.reversed() else sorted
-    }
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
@@ -154,14 +135,23 @@ fun PlaylistsScreen(
     }
 
     val entries = playlistListEntries(
-        playlists = (state as? UiState.Content)?.data.orEmpty(),
+        playlists = (rawState as? UiState.Content)?.data.orEmpty(),
         links = crossSyncLinks,
         accountPlaylists = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)
             ?.library?.playlists.orEmpty()
             .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
     )
-    val localPlaylists = entries.local
-    val remotePlaylists = entries.online
+    val playlistItems = remember(entries, crossSyncLinks, favoriteIds, sortFilter) {
+        combinedPlaylistItems(
+            entries = entries,
+            links = crossSyncLinks,
+            favoriteLocalIds = favoriteIds,
+            state = sortFilter,
+        )
+    }
+    val filteredEmpty = sortFilter.filters.isNotEmpty() &&
+        playlistItems.isEmpty() &&
+        (entries.local.isNotEmpty() || entries.online.isNotEmpty())
 
     Scaffold(
         modifier = modifier,
@@ -201,50 +191,54 @@ fun PlaylistsScreen(
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-                if (localPlaylists.isNotEmpty() || remotePlaylists.isNotEmpty()) {
+                if (playlistItems.isNotEmpty()) {
                     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
-                        items(localPlaylists, key = { "local_${it.id}" }) { playlist ->
-                            Box(Modifier.animateItem(
+                        items(
+                            items = playlistItems,
+                            key = PlaylistListItem::key,
+                            contentType = { item -> item::class },
+                        ) { item ->
+                            Box(
+                                Modifier.animateItem(
                                     fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
                                     placementSpec = tween(durationMillis = 180),
                                     fadeOutSpec = tween(durationMillis = 90),
-                                )) {
+                                ),
+                            ) {
                                 val haptic = LocalHapticController.current
                                 LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
-                                PlaylistRow(
-                                    playlist = playlist,
-                                    onClick = {
-                                        haptic.microDialPrecision()
-                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
-                                        else onOpenPlaylist(playlist.id)
-                                    },
-                                    onOptions = {
-                                        haptic.sectionOpen()
-                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
-                                        else selectedPlaylist = playlist
-                                    },
-                                )
-                            }
-                        }
-                        items(remotePlaylists, key = { "ytm_${it.id}" }) { playlist ->
-                            Box(Modifier.animateItem(
-                                    fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
-                                    placementSpec = tween(durationMillis = 180),
-                                    fadeOutSpec = tween(durationMillis = 90),
-                                )) {
-                                val haptic = LocalHapticController.current
-                                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
-                                YouTubeMusicPlaylistRow(
-                                    playlist = playlist,
-                                    onClick = {
-                                        haptic.microDialPrecision()
-                                        onOpenOnlinePlaylist(playlist)
-                                    },
-                                    onOptions = {
-                                        haptic.sectionOpen()
-                                        selectedOnlinePlaylist = playlist
-                                    },
-                                )
+                                when (item) {
+                                    is PlaylistListItem.Local -> {
+                                        val playlist = item.playlist
+                                        PlaylistRow(
+                                            playlist = playlist,
+                                            onClick = {
+                                                haptic.microDialPrecision()
+                                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
+                                                else onOpenPlaylist(playlist.id)
+                                            },
+                                            onOptions = {
+                                                haptic.sectionOpen()
+                                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
+                                                else selectedPlaylist = playlist
+                                            },
+                                        )
+                                    }
+                                    is PlaylistListItem.Online -> {
+                                        val playlist = item.playlist
+                                        YouTubeMusicPlaylistRow(
+                                            playlist = playlist,
+                                            onClick = {
+                                                haptic.microDialPrecision()
+                                                onOpenOnlinePlaylist(playlist)
+                                            },
+                                            onOptions = {
+                                                haptic.sectionOpen()
+                                                selectedOnlinePlaylist = playlist
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -257,10 +251,14 @@ fun PlaylistsScreen(
                     }
                 } else {
                     LibraryStateHost(
-                        state = state,
-                        emptyMessage = "No playlists yet",
-                        emptyHint = "Collect songs into playlists to find them faster.",
-                        emptyActionLabel = "Create new playlist",
+                        state = if (filteredEmpty) UiState.Empty else rawState,
+                        emptyMessage = if (filteredEmpty) "No matching playlists" else "No playlists yet",
+                        emptyHint = if (filteredEmpty) {
+                            "Try changing the active filters."
+                        } else {
+                            "Collect songs into playlists to find them faster."
+                        },
+                        emptyActionLabel = if (filteredEmpty) null else "Create new playlist",
                         onEmptyAction = { showCreate = true },
                         modifier = Modifier.fillMaxSize(),
                     ) { _ -> }
