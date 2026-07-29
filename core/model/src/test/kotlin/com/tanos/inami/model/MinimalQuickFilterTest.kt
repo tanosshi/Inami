@@ -31,6 +31,24 @@ class MinimalQuickFilterTest {
     }
 
     @Test
+    fun `remote search metadata uses the same filter`() {
+        val track = RemoteTrack(
+            sourceId = "remote-1",
+            sourceUrl = "https://example.test/track",
+            title = "Bloom - Single",
+            artist = "Ichiko Aoba",
+            album = "Bloom - EP",
+            backend = StreamSource.YT_DLP,
+        )
+
+        val filtered = track.applyMinimalQuickFilter(true)
+        assertEquals("Bloom", filtered?.title)
+        assertEquals("Bloom", filtered?.album)
+        assertEquals(track, track.applyMinimalQuickFilter(false))
+        assertNull(RemoteArtist("artist-1", "<unknown>").applyMinimalQuickFilter(true))
+    }
+
+    @Test
     fun `non release hyphenated names remain unchanged`() {
         assertEquals("A-B", "A-B".withoutReleaseSuffix())
         assertEquals("Live - Berlin", "Live - Berlin".withoutReleaseSuffix())

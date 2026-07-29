@@ -12,11 +12,13 @@ import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.SoulseekPickerViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
+import com.tanos.inami.feature.streaming.search.SearchPhase
 import com.tanos.inami.feature.streaming.search.SearchViewModel
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SoulseekSearchItem
@@ -184,6 +186,81 @@ class StreamingViewModelsTest {
         viewModel.consumeMessage()
         advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `minimal quick filter applies to local and remote search results`() = runTest {
+        val settings = MutableStateFlow(
+            AppSettings(
+                soundCloudSearchEnabled = true,
+                deezerArtistSearchEnabled = true,
+                minimalQuickFilterEnabled = true,
+                newPipeResolveAmount = 1,
+            ),
+        )
+        val visibleTrack = track().copy(
+            sourceId = "visible",
+            title = "Bloom - Single",
+            artist = "Ichiko Aoba",
+            album = "Bloom - EP",
+        )
+        val hiddenTrack = track().copy(sourceId = "hidden", artist = "<unknown>")
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(
+                InamiResult.Success(listOf(visibleTrack, hiddenTrack)),
+            )
+            every { searchArtists(any(), any()) } returns flowOf(
+                InamiResult.Success(
+                    listOf(
+                        RemoteArtist("visible-artist", "Ichiko Aoba - EP"),
+                        RemoteArtist("hidden-artist", "<unknown>"),
+                    ),
+                ),
+            )
+            coEvery { prefetchToSpec(any()) } returns InamiResult.Error(IllegalStateException("ignored"))
+        }
+        val visibleSong = Song(1, "Bloom - Single", "Ichiko Aoba", "Bloom - EP", 1, sourceUri = "content://1")
+        val hiddenSong = Song(2, "Hidden", "<unknown>", "Album", 1, sourceUri = "content://2")
+        val music = mockk<MusicRepository> {
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(listOf(visibleSong, hiddenSong))
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns settings
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+
+        viewModel.onQueryChange("bloom")
+        advanceTimeBy(351)
+        advanceUntilIdle()
+
+        val filteredPhase = viewModel.uiState.value.phase as SearchPhase.Results
+        assertEquals(listOf("Bloom"), filteredPhase.tracks.map { it.title })
+        assertEquals(listOf("Ichiko Aoba"), filteredPhase.artists.map { it.name })
+        assertEquals(listOf("Bloom"), viewModel.uiState.value.localResults.map { it.title })
+
+        settings.value = settings.value.copy(minimalQuickFilterEnabled = false)
+        advanceUntilIdle()
+
+        val unfilteredPhase = viewModel.uiState.value.phase as SearchPhase.Results
+        assertEquals(2, unfilteredPhase.tracks.size)
+        assertEquals("Bloom - Single", unfilteredPhase.tracks.first().title)
+        assertEquals(2, viewModel.uiState.value.localResults.size)
     }
 
     @Test
