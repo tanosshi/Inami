@@ -1,0 +1,85 @@
+package com.tanos.inami.feature.library.playlist
+
+import com.tanos.inami.data.CrossSyncPlaylistLink
+import com.tanos.inami.feature.library.browse.LibraryFilterOption
+import com.tanos.inami.feature.library.browse.LibrarySortDirection
+import com.tanos.inami.feature.library.browse.LibrarySortField
+import com.tanos.inami.feature.library.browse.LibrarySortFilterState
+import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import java.util.Locale
+
+internal sealed interface PlaylistListItem {
+    val key: String
+    val title: String
+    val createdAtSec: Long?
+
+    data class Local(
+        val playlist: Playlist,
+    ) : PlaylistListItem {
+        override val key: String = "local_${playlist.id}"
+        override val title: String = playlist.name
+        override val createdAtSec: Long = playlist.createdAtSec
+    }
+
+    data class Online(
+        val playlist: YouTubeMusicPlaylist,
+        val linkedLocalId: Long?,
+        override val createdAtSec: Long?,
+    ) : PlaylistListItem {
+        override val key: String = "ytm_${playlist.id}"
+        override val title: String = playlist.title
+    }
+}
+
+internal fun combinedPlaylistItems(
+    entries: PlaylistListEntries,
+    links: List<CrossSyncPlaylistLink>,
+    favoriteLocalIds: Set<Long>,
+    state: LibrarySortFilterState,
+    shuffle: (List<PlaylistListItem>) -> List<PlaylistListItem> = { it.shuffled() },
+): List<PlaylistListItem> {
+    val linksByRemoteId = links.associateBy { it.remotePlaylistId.normalizedRemoteId() }
+    val items = entries.local.map(PlaylistListItem::Local) +
+        entries.online.map { playlist ->
+            val link = linksByRemoteId[playlist.id.normalizedRemoteId()]
+            PlaylistListItem.Online(
+                playlist = playlist,
+                linkedLocalId = link?.localPlaylistId,
+                createdAtSec = link?.createdAtSec,
+            )
+        }
+    val filtered = if (LibraryFilterOption.LIKED in state.filters) {
+        items.filter { item ->
+            when (item) {
+                is PlaylistListItem.Local -> item.playlist.id in favoriteLocalIds
+                is PlaylistListItem.Online ->
+                    item.linkedLocalId?.let(favoriteLocalIds::contains) == true
+            }
+        }
+    } else {
+        items
+    }
+    val byTitle = compareBy<PlaylistListItem>(
+        { it.title.lowercase(Locale.ROOT) },
+        PlaylistListItem::key,
+    )
+    val sorted = when (state.field) {
+        LibrarySortField.DATE_ADDED -> filtered.sortedWith(
+            compareBy<PlaylistListItem> { it.createdAtSec ?: Long.MIN_VALUE }
+                .then(byTitle),
+        )
+        LibrarySortField.SHUFFLED -> shuffle(filtered)
+        else -> filtered.sortedWith(byTitle)
+    }
+    return if (
+        state.direction == LibrarySortDirection.DESCENDING &&
+        state.field != LibrarySortField.SHUFFLED
+    ) {
+        sorted.asReversed()
+    } else {
+        sorted
+    }
+}
+
+private fun String.normalizedRemoteId(): String = removePrefix("VL")
