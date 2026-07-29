@@ -26,6 +26,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -53,6 +54,7 @@ interface SettingsRepository {
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
+    suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles)
     suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)
     suspend fun setFluidProgressEnabled(enabled: Boolean)
     suspend fun setAnimationSpeed(speed: AnimationSpeed)

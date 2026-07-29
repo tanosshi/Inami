@@ -26,6 +26,7 @@ data class AppSettings(
     val uiPreset: UiPreset = UiPreset.DEFAULT,
     val appFont: AppFont = AppFont.AUTO,
     val progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    val progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     val defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     val fluidProgressEnabled: Boolean = true,
     val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
@@ -308,6 +309,24 @@ enum class ProgressBarStyle {
     CAPSULE,
     SPLIT_MARKER,
     WAVEFORM,
+}
+
+@Serializable
+data class ProgressBarStateStyles(
+    val draggingEnabled: Boolean = false,
+    val draggingStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    val pausedEnabled: Boolean = false,
+    val pausedStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+) {
+    fun resolve(
+        defaultStyle: ProgressBarStyle,
+        isDragging: Boolean,
+        isPlaying: Boolean,
+    ): ProgressBarStyle = when {
+        isDragging && draggingEnabled -> draggingStyle
+        !isPlaying && pausedEnabled -> pausedStyle
+        else -> defaultStyle
+    }
 }
 
 @Serializable

@@ -55,6 +55,7 @@ import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
@@ -397,6 +398,8 @@ class SettingsViewModel @Inject constructor(
     fun setAppFont(font: AppFont) = launchUpdate { settingsRepository.setAppFont(font) }
     fun setProgressBarStyle(style: ProgressBarStyle) =
         launchUpdate { settingsRepository.setProgressBarStyle(style) }
+    fun setProgressBarStateStyles(styles: ProgressBarStateStyles) =
+        launchUpdate { settingsRepository.setProgressBarStateStyles(styles) }
     fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         launchUpdate { settingsRepository.setDefaultPlayerLayout(layout) }
 

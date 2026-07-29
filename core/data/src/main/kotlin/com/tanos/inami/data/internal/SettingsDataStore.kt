@@ -37,6 +37,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -104,6 +105,12 @@ internal class SettingsDataStore(
         fun setUiPreset(preset: UiPreset) { prefs[Keys.UI_PRESET] = preset.name }
         fun setAppFont(font: AppFont) { prefs[Keys.APP_FONT] = font.name }
         fun setProgressBarStyle(style: ProgressBarStyle) { prefs[Keys.PROGRESS_BAR_STYLE] = style.name }
+        fun setProgressBarStateStyles(styles: ProgressBarStateStyles) {
+            prefs[Keys.PROGRESS_BAR_DRAGGING_ENABLED] = styles.draggingEnabled
+            prefs[Keys.PROGRESS_BAR_DRAGGING_STYLE] = styles.draggingStyle.name
+            prefs[Keys.PROGRESS_BAR_PAUSED_ENABLED] = styles.pausedEnabled
+            prefs[Keys.PROGRESS_BAR_PAUSED_STYLE] = styles.pausedStyle.name
+        }
         fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) { prefs[Keys.DEFAULT_PLAYER_LAYOUT] = layout.name }
         fun setFluidProgressEnabled(enabled: Boolean) { prefs[Keys.FLUID_PROGRESS] = enabled }
         fun setAnimationSpeed(speed: AnimationSpeed) { prefs[Keys.ANIMATION_SPEED] = speed.name }
@@ -453,6 +460,10 @@ internal class SettingsDataStore(
         val UI_PRESET = stringPreferencesKey("ui_preset")
         val APP_FONT = stringPreferencesKey("app_font")
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
+        val PROGRESS_BAR_DRAGGING_ENABLED = booleanPreferencesKey("progress_bar_dragging_enabled")
+        val PROGRESS_BAR_DRAGGING_STYLE = stringPreferencesKey("progress_bar_dragging_style")
+        val PROGRESS_BAR_PAUSED_ENABLED = booleanPreferencesKey("progress_bar_paused_enabled")
+        val PROGRESS_BAR_PAUSED_STYLE = stringPreferencesKey("progress_bar_paused_style")
         val DEFAULT_PLAYER_LAYOUT = stringPreferencesKey("default_player_layout")
         val FLUID_PROGRESS = booleanPreferencesKey("fluid_progress")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
@@ -483,6 +494,20 @@ internal class SettingsDataStore(
                 else -> enumOrDefault(savedFont, defaults.appFont)
             },
             progressBarStyle = enumOrDefault(this[Keys.PROGRESS_BAR_STYLE], defaults.progressBarStyle),
+            progressBarStateStyles = ProgressBarStateStyles(
+                draggingEnabled = this[Keys.PROGRESS_BAR_DRAGGING_ENABLED]
+                    ?: defaults.progressBarStateStyles.draggingEnabled,
+                draggingStyle = enumOrDefault(
+                    this[Keys.PROGRESS_BAR_DRAGGING_STYLE],
+                    defaults.progressBarStateStyles.draggingStyle,
+                ),
+                pausedEnabled = this[Keys.PROGRESS_BAR_PAUSED_ENABLED]
+                    ?: defaults.progressBarStateStyles.pausedEnabled,
+                pausedStyle = enumOrDefault(
+                    this[Keys.PROGRESS_BAR_PAUSED_STYLE],
+                    defaults.progressBarStateStyles.pausedStyle,
+                ),
+            ),
             defaultPlayerLayout = enumOrDefault(this[Keys.DEFAULT_PLAYER_LAYOUT], defaults.defaultPlayerLayout),
             fluidProgressEnabled = this[Keys.FLUID_PROGRESS] ?: defaults.fluidProgressEnabled,
             animationSpeed = enumOrDefault(this[Keys.ANIMATION_SPEED], defaults.animationSpeed),

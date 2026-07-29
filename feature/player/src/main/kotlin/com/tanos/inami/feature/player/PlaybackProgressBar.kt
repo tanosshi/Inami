@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -8,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -42,6 +44,7 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.playback.analysis.placeholderWaveform
 import com.tanos.inami.playback.analysis.WaveformData
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -56,6 +59,8 @@ fun PlaybackProgressBar(
     style: ProgressBarStyle,
     activeColor: Color,
     inactiveColor: Color,
+    stateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
+    isPlaying: Boolean = true,
     fluid: Boolean = true,
     isScrubbing: Boolean = false,
     canvasHeight: Dp = 36.dp,
@@ -65,6 +70,11 @@ fun PlaybackProgressBar(
     modifier: Modifier = Modifier,
 ) {
     val fraction = progress.coerceIn(0f, 1f)
+    val effectiveStyle = stateStyles.resolve(
+        defaultStyle = style,
+        isDragging = isScrubbing,
+        isPlaying = isPlaying,
+    )
     var interactionFraction by remember { mutableStateOf<Float?>(null) }
     var previousModelFraction by remember { mutableFloatStateOf(fraction) }
     val modelJumped = fraction < previousModelFraction ||
@@ -106,11 +116,18 @@ fun PlaybackProgressBar(
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
     val haptics = LocalHapticController.current
     var lastHapticBucket by remember { mutableStateOf(-1) }
-    Canvas(
+    Crossfade(
+        targetState = effectiveStyle,
         modifier = modifier
             .fillMaxWidth()
-            .height(canvasHeight)
-            .semantics {
+            .height(canvasHeight),
+        animationSpec = tween(durationMillis = STYLE_MORPH_ANIMATION_MS),
+        label = "progressBarStyleMorph",
+    ) { animatedStyle ->
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics {
                 contentDescription = "Playback position"
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     current = renderedTarget,
@@ -162,7 +179,7 @@ fun PlaybackProgressBar(
     ) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
-        when (style) {
+        when (animatedStyle) {
             ProgressBarStyle.ROUNDED -> {
                 drawLine(
                     inactiveColor,
@@ -306,8 +323,10 @@ fun PlaybackProgressBar(
             }
         }
     }
+    }
 }
 
+private const val STYLE_MORPH_ANIMATION_MS = 240
 private const val FLUID_ANIMATION_MS = 420
 private const val WAVEFORM_LOAD_ANIMATION_MS = 140
 private const val SEEK_JUMP_THRESHOLD = 0.015f

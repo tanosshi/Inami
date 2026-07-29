@@ -15,6 +15,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
@@ -34,6 +35,7 @@ fun PlayerScreen(
     onOpenLyrics: () -> Unit = {},
     onOpenSongOptions: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     commentButtonEnabled: Boolean = false,
@@ -136,6 +138,7 @@ fun PlayerScreen(
         onOpenLyrics = onOpenLyrics,
         onOpenSongOptions = onOpenSongOptions,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         modifier = modifier,
@@ -174,6 +177,7 @@ internal fun PlayerScreenContent(
     onOpenLyrics: () -> Unit = {},
     onOpenSongOptions: () -> Unit = {},
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
     fluidProgressEnabled: Boolean = true,
     commentButtonEnabled: Boolean = false,
@@ -218,6 +222,7 @@ internal fun PlayerScreenContent(
         onOpenLyrics = onOpenLyrics,
         onOpenSongOptions = onOpenSongOptions,
         progressBarStyle = progressBarStyle,
+        progressBarStateStyles = progressBarStateStyles,
         defaultPlayerLayout = defaultPlayerLayout,
         fluidProgressEnabled = fluidProgressEnabled,
         onPlayPause = onPlayPause,

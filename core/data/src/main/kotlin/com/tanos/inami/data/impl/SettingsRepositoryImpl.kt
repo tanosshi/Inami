@@ -31,6 +31,7 @@ import com.tanos.inami.model.NavMode
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -98,6 +99,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }
     override suspend fun setProgressBarStyle(style: ProgressBarStyle) =
         store.edit { it.setProgressBarStyle(style) }
+    override suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles) =
+        store.edit { it.setProgressBarStateStyles(styles) }
     override suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         store.edit { it.setDefaultPlayerLayout(layout) }
     override suspend fun setFluidProgressEnabled(enabled: Boolean) =

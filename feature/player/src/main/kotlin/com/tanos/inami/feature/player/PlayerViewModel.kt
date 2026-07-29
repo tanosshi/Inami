@@ -48,14 +48,20 @@ class PlayerViewModel @Inject constructor(
     private val _findingDownloadSources = MutableStateFlow(false)
     val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
 
-    /** Amplitude envelope for the WAVEFORM seekbar; computed only while that style is active. */
+    /** Amplitude envelope for any enabled WAVEFORM progress-bar state. */
     val waveform: StateFlow<WaveformData?> =
         combine(
             playerController.state.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id },
-            settingsRepository.observeSettings().map { it.progressBarStyle }.distinctUntilChanged(),
-        ) { song, style -> song to style }
-            .flatMapLatest { (song, style) ->
-                if (style == ProgressBarStyle.WAVEFORM && song != null) {
+            settingsRepository.observeSettings().map { settings ->
+                settings.progressBarStyle == ProgressBarStyle.WAVEFORM ||
+                    (settings.progressBarStateStyles.draggingEnabled &&
+                        settings.progressBarStateStyles.draggingStyle == ProgressBarStyle.WAVEFORM) ||
+                    (settings.progressBarStateStyles.pausedEnabled &&
+                        settings.progressBarStateStyles.pausedStyle == ProgressBarStyle.WAVEFORM)
+            }.distinctUntilChanged(),
+        ) { song, needsWaveform -> song to needsWaveform }
+            .flatMapLatest { (song, needsWaveform) ->
+                if (needsWaveform && song != null) {
                     waveformRepository.waveformFor(song)
                 } else {
                     flowOf(null)
