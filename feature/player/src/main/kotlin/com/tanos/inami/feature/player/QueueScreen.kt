@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +54,8 @@ fun QueueRoute(
         state = uiState,
         onNavigateUp = onNavigateUp,
         onPlayIndex = viewModel::playQueueIndex,
+        onRetryRadio = viewModel::retrySongRadio,
+        onKeepPlaying = viewModel::dismissSongRadio,
         modifier = modifier,
     )
 }
@@ -63,13 +66,15 @@ fun QueueScreen(
     state: PlayerUiState,
     onNavigateUp: () -> Unit,
     onPlayIndex: (Int) -> Unit,
+    onRetryRadio: () -> Unit = {},
+    onKeepPlaying: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
             InamiTopBar(
-                title = "Playing queue",
+                title = state.radioTitle ?: "Playing queue",
                 onNavigateUp = onNavigateUp,
             )
         },
@@ -106,6 +111,24 @@ fun QueueScreen(
                 bottom = innerPadding.calculateBottomPadding() + 16.dp,
             ),
         ) {
+            state.radioSubtitle?.let { subtitle ->
+                item(key = "song-radio-status") {
+                    Text(
+                        text = subtitle,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.canRetryRadio) {
+                item(key = "song-radio-actions") {
+                    Row(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = onRetryRadio) { Text("Retry") }
+                        TextButton(onClick = onKeepPlaying) { Text("Keep playing") }
+                    }
+                }
+            }
             itemsIndexed(
                 items = queue,
                 key = { _, song -> song.id },

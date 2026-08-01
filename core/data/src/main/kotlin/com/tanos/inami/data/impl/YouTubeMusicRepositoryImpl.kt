@@ -9,12 +9,23 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.RadioPage
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RecommendationContentType
+import com.tanos.inami.model.RecommendationFailure
+import com.tanos.inami.model.RecommendationPlayability
+import com.tanos.inami.model.RecommendationProviderResult
+import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.time.Instant
@@ -85,6 +96,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     )
     override val connection: StateFlow<YouTubeMusicConnection> = _connection.asStateFlow()
     @Volatile private var lastDiagnostics: List<RequestDiagnostic> = emptyList()
+    private val radioCache = object : LinkedHashMap<String, CachedRadioPage>(RADIO_CACHE_CAP, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, CachedRadioPage>): Boolean =
+            size > RADIO_CACHE_CAP
+    }
 
     init {
         if (!savedCookies().isNullOrBlank()) {
@@ -333,6 +348,136 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun startRadio(
+        seedVideoId: String,
+        limit: Int,
+    ): RecommendationProviderResult = withContext(ioDispatcher) {
+        require(seedVideoId.matches(YOUTUBE_VIDEO_ID)) { "Invalid YouTube video ID." }
+        val cookies = savedCookies().orEmpty()
+        val requestedMode = if (cookies.isBlank()) {
+            YouTubeRecommendationMode.ANONYMOUS
+        } else {
+            YouTubeRecommendationMode.AUTHENTICATED
+        }
+        cachedRadioPage(seedVideoId, requestedMode)?.let {
+            return@withContext RecommendationProviderResult.Success(it, requestCount = 0)
+        }
+        val primary = requestRadio(
+            payload = buildRadioBody(seedVideoId),
+            cookies = cookies,
+            mode = requestedMode,
+            playlistId = radioPlaylistId(seedVideoId),
+            limit = limit,
+            transport = "innertube_song_radio",
+        )
+        if (primary is RecommendationProviderResult.Success) {
+            cacheRadioPage(seedVideoId, primary.page)
+        }
+        if (
+            requestedMode == YouTubeRecommendationMode.AUTHENTICATED &&
+            primary is RecommendationProviderResult.Failure &&
+            primary.reason == RecommendationFailure.AUTHENTICATION_EXPIRED
+        ) {
+            return@withContext when (
+                val anonymous = requestRadio(
+                    payload = buildRadioBody(seedVideoId),
+                    cookies = "",
+                    mode = YouTubeRecommendationMode.ANONYMOUS,
+                    playlistId = radioPlaylistId(seedVideoId),
+                    limit = limit,
+                    transport = "innertube_song_radio_anonymous_fallback",
+                )
+            ) {
+                is RecommendationProviderResult.Success -> {
+                    cacheRadioPage(seedVideoId, anonymous.page)
+                    RecommendationProviderResult.Success(
+                        page = anonymous.page.copy(accountReconnectRequired = true),
+                        requestCount = primary.requestCount + anonymous.requestCount,
+                    )
+                }
+                is RecommendationProviderResult.Failure -> anonymous.copy(
+                    requestCount = primary.requestCount + anonymous.requestCount,
+                )
+            }
+        }
+        primary
+    }
+
+    @Synchronized
+    private fun cachedRadioPage(seedVideoId: String, mode: YouTubeRecommendationMode): RadioPage? {
+        val key = "$seedVideoId:${mode.name}:en"
+        val cached = radioCache[key] ?: return null
+        if (System.currentTimeMillis() - cached.savedAtMs > RADIO_CACHE_TTL_MS) {
+            radioCache.remove(key)
+            return null
+        }
+        return cached.page
+    }
+
+    @Synchronized
+    private fun cacheRadioPage(seedVideoId: String, page: RadioPage) {
+        radioCache["$seedVideoId:${page.youtubeMode.name}:en"] = CachedRadioPage(
+            savedAtMs = System.currentTimeMillis(),
+            page = page,
+        )
+    }
+
+    override suspend fun continueRadio(
+        continuation: String,
+        mode: YouTubeRecommendationMode,
+        limit: Int,
+    ): RecommendationProviderResult = withContext(ioDispatcher) {
+        if (continuation.isBlank()) {
+            return@withContext RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
+        }
+        val cookies = when (mode) {
+            YouTubeRecommendationMode.AUTHENTICATED -> savedCookies()
+                ?: return@withContext RecommendationProviderResult.Failure(
+                    RecommendationFailure.AUTHENTICATION_EXPIRED,
+                )
+            YouTubeRecommendationMode.ANONYMOUS -> ""
+            YouTubeRecommendationMode.UNAVAILABLE -> return@withContext RecommendationProviderResult.Failure(
+                RecommendationFailure.UNAVAILABLE,
+            )
+        }
+        requestRadio(
+            payload = buildRadioContinuationBody(continuation),
+            cookies = cookies,
+            mode = mode,
+            playlistId = null,
+            limit = limit,
+            transport = "innertube_song_radio_continuation",
+        )
+    }
+
+    private suspend fun requestRadio(
+        payload: JsonObject,
+        cookies: String,
+        mode: YouTubeRecommendationMode,
+        playlistId: String?,
+        limit: Int,
+        transport: String,
+    ): RecommendationProviderResult = try {
+        val page = parseRadioPage(
+            root = postInnertube(cookies, "next", payload, transport),
+            mode = mode,
+            requestedPlaylistId = playlistId,
+            limit = limit.coerceIn(1, MAX_RADIO_PAGE_SIZE),
+        )
+        if (page.candidates.isEmpty()) {
+            RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
+        } else {
+            RecommendationProviderResult.Success(page)
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        RecommendationProviderResult.Failure(
+            error.toRecommendationFailure(authenticated = mode == YouTubeRecommendationMode.AUTHENTICATED),
+            youtubeMode = mode,
+        )
+    }
+
     override suspend fun searchPlaylists(
         query: String,
         limit: Int,
@@ -421,7 +566,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             })
             payload.forEach { (key, value) -> put(key, value) }
         }.toString().toRequestBody(JSON_MEDIA_TYPE)
-        val url = "$BASE_URL/youtubei/v1/$endpoint?alt=json&key=$INNERTUBE_API_KEY"
+        val url = "$BASE_URL/youtubei/v1/$endpoint?alt=json&key=$YOUTUBE_MUSIC_INNERTUBE_API_KEY"
         val request = Request.Builder()
             .url(url)
             .post(body)
@@ -446,7 +591,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     transport = transport,
                     requestUrl = url.substringBefore("&key=") + "&key=<redacted>",
                     statusCode = response.code,
-                    responseUrl = response.request.url.toString().replace(INNERTUBE_API_KEY, "<redacted>"),
+                    responseUrl = response.request.url.toString().replace(YOUTUBE_MUSIC_INNERTUBE_API_KEY, "<redacted>"),
                     contentType = response.header("Content-Type").orEmpty(),
                     responseBytes = responseText.toByteArray().size,
                     jsonFound = parsed != null,
@@ -460,6 +605,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 failRequest(
                     response.code,
                     parsed?.findFirstString("message") ?: "YouTube Music returned HTTP ${response.code}",
+                    authenticated = cookies.isNotBlank(),
                 )
             }
             parsed ?: error("YouTube Music returned a non-JSON response")
@@ -479,8 +625,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         })
     }
 
-    private fun failRequest(statusCode: Int, message: String): Nothing {
-        if (statusCode == 401 || statusCode == 403) {
+    private fun failRequest(statusCode: Int, message: String, authenticated: Boolean): Nothing {
+        if (authenticated && (statusCode == 401 || statusCode == 403)) {
             _connection.value = YouTubeMusicConnection.Error(
                 "Your YouTube Music session expired. Reconnect with fresh cookies.",
             )
@@ -580,7 +726,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 put("user", buildJsonObject {})
             })
         }.toString().toRequestBody(JSON_MEDIA_TYPE)
-        val url = "$BASE_URL/youtubei/v1/browse?alt=json&key=$INNERTUBE_API_KEY"
+        val url = "$BASE_URL/youtubei/v1/browse?alt=json&key=$YOUTUBE_MUSIC_INNERTUBE_API_KEY"
         val request = Request.Builder()
             .url(url)
             .post(body)
@@ -604,7 +750,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 transport = transport,
                 requestUrl = url.substringBefore("&key=") + "&key=<redacted>",
                 statusCode = response.code,
-                responseUrl = response.request.url.toString().replace(INNERTUBE_API_KEY, "<redacted>"),
+                responseUrl = response.request.url.toString().replace(YOUTUBE_MUSIC_INNERTUBE_API_KEY, "<redacted>"),
                 contentType = response.header("Content-Type").orEmpty(),
                 responseBytes = responseText.toByteArray().size,
                 jsonFound = parsed != null,
@@ -618,6 +764,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 failRequest(
                     response.code,
                     diagnostic.error ?: "YouTube Music returned HTTP ${response.code}",
+                    authenticated = cookies.isNotBlank(),
                 )
             }
             parsed ?: error("YouTube Music returned non-JSON account data")
@@ -653,7 +800,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             )
             recordDiagnostic(diagnostic)
             if (!response.isSuccessful) {
-                failRequest(response.code, "YouTube Music returned HTTP ${response.code}")
+                failRequest(
+                    response.code,
+                    "YouTube Music returned HTTP ${response.code}",
+                    authenticated = cookies.isNotBlank(),
+                )
             }
             parsed ?: error("ytInitialData was not embedded in the HTML response")
         }
@@ -669,7 +820,11 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         return client.newCall(request).awaitResponse().use { response ->
             persistRotatedCookies(cookies, response.headers("Set-Cookie"))
             if (!response.isSuccessful) {
-                failRequest(response.code, "YouTube Music returned HTTP ${response.code}.")
+                failRequest(
+                    response.code,
+                    "YouTube Music returned HTTP ${response.code}.",
+                    authenticated = cookies.isNotBlank(),
+                )
             }
             response.body?.string() ?: error("YouTube Music returned an empty response.")
         }
@@ -748,8 +903,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val WARM_CACHE_DELAY_MS = 2_000L
         const val STREAMING_DISABLED_SINCE_KEY = "streaming_disabled_since_sec"
         const val STREAMING_DISABLED_PURGE_SEC = 12 * 60 * 60L
+        const val MAX_RADIO_PAGE_SIZE = 50
+        const val RADIO_CACHE_CAP = 8
+        const val RADIO_CACHE_TTL_MS = 20 * 60 * 1_000L
         const val TAG = "YouTubeMusicRepo"
-        const val INNERTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
         const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -768,6 +925,11 @@ private data class RequestDiagnostic(
     val playlistRenderers: Int = 0,
     val topLevelKeys: List<String> = emptyList(),
     val error: String? = null,
+)
+
+private data class CachedRadioPage(
+    val savedAtMs: Long,
+    val page: RadioPage,
 )
 
 internal fun isYouTubeMusicLibraryCacheFresh(cachedAtMs: Long, nowMs: Long): Boolean =
@@ -850,6 +1012,18 @@ fun extractAuthUser(input: String): String {
 internal fun buildSearchBody(query: String): JsonObject = buildJsonObject {
     put("query", query)
     put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+}
+
+internal fun radioPlaylistId(videoId: String): String = "RDAMVM$videoId"
+
+internal fun buildRadioBody(videoId: String): JsonObject = buildJsonObject {
+    put("videoId", videoId)
+    put("playlistId", radioPlaylistId(videoId))
+    put("params", "wAEB")
+}
+
+internal fun buildRadioContinuationBody(continuation: String): JsonObject = buildJsonObject {
+    put("continuation", continuation)
 }
 
 internal fun buildPlaylistSearchBody(query: String): JsonObject = buildJsonObject {
@@ -956,7 +1130,7 @@ private fun authCookieValue(header: String): String? {
     return cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"]
 }
 
-private fun webRemixVersion(): String =
+internal fun webRemixVersion(): String =
     "1.${LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE)}.01.00"
 
 fun extractInitialData(html: String): JsonElement? {
@@ -1083,6 +1257,75 @@ fun parseTracks(root: JsonElement): List<RemoteTrack> {
     return tracks.distinctBy { it.sourceId }
 }
 
+internal fun parseRadioPage(
+    root: JsonElement,
+    mode: YouTubeRecommendationMode,
+    requestedPlaylistId: String?,
+    limit: Int,
+): RadioPage {
+    val playlistId = root.findStrings("playlistId")
+        .firstOrNull { it.startsWith("RD") }
+        ?: requestedPlaylistId
+    val continuation = root.findContinuationToken()
+    val candidates = parseTracks(root).take(limit).mapIndexed { index, track ->
+        RecommendationCandidate(
+            remoteId = track.sourceId,
+            title = track.title,
+            artists = listOfNotNull(track.artist?.takeIf(String::isNotBlank)),
+            album = track.album,
+            durationMs = track.durationMs.takeIf { it > 0L },
+            artworkUrl = track.thumbnailUrl,
+            sourceUrl = track.sourceUrl,
+            source = RecommendationSource.YOUTUBE_MUSIC,
+            providerRank = index,
+            providerPlaylistId = playlistId,
+            continuationContext = continuation,
+            contentType = RecommendationContentType.UNKNOWN,
+            explicit = null,
+            playability = RecommendationPlayability.UNKNOWN,
+        )
+    }
+    return RadioPage(
+        candidates = candidates,
+        providerPlaylistId = playlistId,
+        continuation = continuation,
+        youtubeMode = mode,
+        source = RecommendationSource.YOUTUBE_MUSIC,
+    )
+}
+
+private fun JsonElement.findContinuationToken(): String? {
+    var token: String? = null
+    walkObjects { objectNode ->
+        if (token != null) return@walkObjects
+        token = (objectNode["continuationCommand"] as? JsonObject)?.findFirstString("token")
+            ?: (objectNode["nextContinuationData"] as? JsonObject)?.findFirstString("continuation")
+            ?: (objectNode["reloadContinuationData"] as? JsonObject)?.findFirstString("continuation")
+    }
+    return token
+}
+
+private fun Throwable.toRecommendationFailure(authenticated: Boolean): RecommendationFailure {
+    if (authenticated && isYouTubeMusicAuthenticationFailure(this)) {
+        return RecommendationFailure.AUTHENTICATION_EXPIRED
+    }
+    if (generateSequence(this) { it.cause }.any { it is UnknownHostException || it is ConnectException }) {
+        return RecommendationFailure.OFFLINE
+    }
+    if (generateSequence(this) { it.cause }.any { it is SocketTimeoutException }) {
+        return RecommendationFailure.TIMEOUT
+    }
+    val detail = generateSequence(this) { it.cause }
+        .mapNotNull(Throwable::message)
+        .joinToString(" ")
+        .lowercase()
+    return when {
+        "429" in detail || "rate limit" in detail -> RecommendationFailure.RATE_LIMITED
+        "json" in detail || "parse" in detail || "renderer" in detail -> RecommendationFailure.PARSE_CHANGED
+        else -> RecommendationFailure.UNAVAILABLE
+    }
+}
+
 private fun JsonElement.walkObjects(block: (JsonObject) -> Unit) {
     when (this) {
         is JsonObject -> {
@@ -1195,3 +1438,5 @@ private fun String.isMeaningfulMetadata(): Boolean =
 private val ytmJson = Json { ignoreUnknownKeys = true }
 private val TRACK_COUNT = Regex("(\\d[\\d,]*)\\s+(?:songs?|tracks?)", RegexOption.IGNORE_CASE)
 private val DURATION = Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")
+private val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
+internal const val YOUTUBE_MUSIC_INNERTUBE_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"

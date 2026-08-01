@@ -2,11 +2,14 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.model.LastFmVerification
+import com.tanos.inami.model.LastFmSignalBundle
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.Scrobble
 import kotlinx.coroutines.flow.Flow
 
 interface LastFmRepository {
+    suspend fun recommendationSignals(): LastFmSignalBundle = LastFmSignalBundle()
+
     fun observeProfile(): Flow<ProfileUiState>
 
     suspend fun requestAuthToken(): InamiResult<AuthRequest>

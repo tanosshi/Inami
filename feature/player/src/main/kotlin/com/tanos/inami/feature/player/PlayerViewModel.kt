@@ -116,6 +116,10 @@ class PlayerViewModel @Inject constructor(
 
     fun removeQueueItem(index: Int) = playerController.removeQueueItem(index)
 
+    fun retrySongRadio() = playerController.retrySongRadio()
+
+    fun dismissSongRadio() = playerController.dismissSongRadio()
+
 
     fun cycleRepeatMode() {
         val next = when (playerController.state.value.repeatMode) {

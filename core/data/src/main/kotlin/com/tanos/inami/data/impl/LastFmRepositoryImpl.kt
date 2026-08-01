@@ -10,6 +10,9 @@ import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmProfile
+import com.tanos.inami.model.LastFmRecommendationMode
+import com.tanos.inami.model.LastFmSignalBundle
+import com.tanos.inami.model.LastFmTrackIdentity
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.LastFmVerification
@@ -87,6 +90,21 @@ internal class LastFmRepositoryImpl @Inject constructor(
     }
 
     override fun observeProfile(): Flow<ProfileUiState> = profileState.asStateFlow()
+
+    override suspend fun recommendationSignals(): LastFmSignalBundle {
+        val profile = profileState.value
+        if (!profile.isLoggedIn) return LastFmSignalBundle()
+        return LastFmSignalBundle(
+            mode = LastFmRecommendationMode.CONNECTED_ACCOUNT,
+            topArtists = profile.topArtists.mapTo(mutableSetOf()) { it.name },
+            topTracks = profile.topTracks.mapTo(mutableSetOf()) {
+                LastFmTrackIdentity(title = it.name, artist = it.artist)
+            },
+            recentTracks = profile.recentTracks.mapTo(mutableSetOf()) {
+                LastFmTrackIdentity(title = it.name, artist = it.artist)
+            },
+        )
+    }
 
     override suspend fun requestAuthToken(): InamiResult<AuthRequest> = withContext(ioDispatcher) {
         val config = configProvider.current()

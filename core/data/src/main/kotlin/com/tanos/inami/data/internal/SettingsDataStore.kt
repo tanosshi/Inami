@@ -276,6 +276,10 @@ internal class SettingsDataStore(
         fun setSoundCloudSearchEnabled(enabled: Boolean) { prefs[Keys.SOUNDCLOUD_SEARCH] = enabled }
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
+        fun setAutoplaySimilarSongs(enabled: Boolean) { prefs[Keys.AUTOPLAY_SIMILAR_SONGS] = enabled }
+        fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) {
+            prefs[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT] = enabled
+        }
         fun setStrictYouTubeSearchEnabled(enabled: Boolean) { prefs[Keys.STRICT_YOUTUBE_SEARCH] = enabled }
         fun setEnsureYouTubeMusicResults(enabled: Boolean) { prefs[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS] = enabled }
         fun setYouTubeMusicLightMetadata(enabled: Boolean) {
@@ -434,6 +438,8 @@ internal class SettingsDataStore(
         val SOUNDCLOUD_SEARCH = booleanPreferencesKey("soundcloud_search_enabled")
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
+        val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
+        val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
         val YOUTUBE_MUSIC_LIGHT_METADATA = booleanPreferencesKey("youtube_music_light_metadata")
@@ -694,6 +700,9 @@ internal class SettingsDataStore(
             resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
                 ?: defaults.resolveImportDownloadsEnabled,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
+            autoplaySimilarSongs = this[Keys.AUTOPLAY_SIMILAR_SONGS] ?: defaults.autoplaySimilarSongs,
+            lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
+                ?: defaults.lastFmRecommendationImprovementEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]
                 ?: defaults.strictYouTubeSearchEnabled,
             ensureYouTubeMusicResults = this[Keys.ENSURE_YOUTUBE_MUSIC_RESULTS]

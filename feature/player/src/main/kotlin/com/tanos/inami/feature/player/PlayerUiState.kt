@@ -4,6 +4,9 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.RecommendationSource
+import com.tanos.inami.model.SongRadioState
+import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.playback.SleepTimerState
 
 data class PlayerUiState(
@@ -22,6 +25,37 @@ data class PlayerUiState(
     val currentIndex: Int get() = playback.currentIndex
     val repeatMode: RepeatMode get() = playback.repeatMode
     val shuffleEnabled: Boolean get() = playback.shuffleEnabled
+    val canRetryRadio: Boolean
+        get() = when (val radio = playback.songRadioState) {
+            is SongRadioState.Failed -> radio.canRetry
+            is SongRadioState.WaitingForConnection -> true
+            else -> false
+        }
+    val radioTitle: String?
+        get() = when (playback.songRadioState) {
+            SongRadioState.Idle -> null
+            is SongRadioState.Building -> "Building Song Radio"
+            is SongRadioState.Ready -> "Song Radio"
+            is SongRadioState.WaitingForConnection -> "Song Radio"
+            is SongRadioState.Failed -> "Song Radio unavailable"
+        }
+    val radioSubtitle: String?
+        get() = when (val radio = playback.songRadioState) {
+            SongRadioState.Idle -> null
+            is SongRadioState.Building -> "Based on ${radio.seed.title}"
+            is SongRadioState.Ready -> when {
+                radio.session.providerHealth.reconnectRequired ->
+                    "Using anonymous recommendations · reconnect YouTube Music"
+                radio.source == RecommendationSource.NEWPIPE_RELATED -> "Using related-video fallback"
+                radio.session.lastFmMode != com.tanos.inami.model.LastFmRecommendationMode.NONE ->
+                    "Improved with Last.fm"
+                radio.session.youtubeMode == YouTubeRecommendationMode.AUTHENTICATED ->
+                    "Personalized with YouTube Music"
+                else -> "Using anonymous recommendations"
+            }
+            is SongRadioState.WaitingForConnection -> "Waiting for connection"
+            is SongRadioState.Failed -> "Couldn’t build Song Radio · keep playing"
+        }
 
     val progressFraction: Float
         get() = if (durationMs > 0L) {
