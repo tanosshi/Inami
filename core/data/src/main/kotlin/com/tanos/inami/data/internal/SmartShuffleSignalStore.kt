@@ -48,6 +48,11 @@ internal class SmartShuffleSignalStore @Inject constructor(
         }
     }
 
+    suspend fun candidate(songId: Long): SmartShuffleSignalCandidate? {
+        val projection = dao.candidateProjections(listOf(songId)).singleOrNull() ?: return null
+        return projection.toSignalCandidate(favoritesRepository.isFavorite(songId))
+    }
+
     suspend fun transitionsFrom(songId: Long): Map<Long, SmartShuffleTransitionEntity> =
         dao.transitionsFrom(songId, TRANSITION_LIMIT).associateBy { it.toSongId }
 
