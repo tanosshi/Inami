@@ -7,7 +7,11 @@ import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "play_events",
-    indices = [Index("songId"), Index("playedAtSec")],
+    indices = [
+        Index("songId"),
+        Index("playedAtSec"),
+        Index(value = ["songId", "playedAtSec", "completed"]),
+    ],
     foreignKeys = [
         ForeignKey(
             entity = SongEntity::class,

@@ -60,6 +60,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
     @Volatile private var preAmpDb: Float = 0f
+    @Volatile private var smartShuffleEnabled: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -194,6 +195,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 loudnessEnhancer.setEnabled(mode != NormalizationMode.OFF || preAmp != 0f)
                 applyGainFor(player.currentMediaItem)
             }
+            .launchIn(serviceScope)
+
+        settingsRepository.observeSettings()
+            .map { it.smartShuffleEnabled }
+            .distinctUntilChanged()
+            .onEach { smartShuffleEnabled = it }
             .launchIn(serviceScope)
 
         settingsRepository.observeSettings()

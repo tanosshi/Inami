@@ -195,6 +195,11 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
             },
             connectionLabel = if (networkPolicy == LastFmImportNetworkPolicy.UNMETERED.name) "Wi-Fi" else "Connected",
         )
+        LastFmHistoryImportEngine.STATE_BUILDING -> LastFmHistoryImportState.Building(
+            username = username,
+            downloaded = downloadedCount,
+            completedChunks = completedChunkCount,
+        )
         LastFmHistoryImportEngine.STATE_RETRYING -> LastFmHistoryImportState.Retrying(
             username,
             lastProviderError.toFailure(),

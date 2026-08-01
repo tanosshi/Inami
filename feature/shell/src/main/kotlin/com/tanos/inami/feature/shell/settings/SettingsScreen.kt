@@ -415,6 +415,7 @@ fun SettingsRoute(
             onAutomaticSleepTimerBedtimeMinutesChange = viewModel::setAutomaticSleepTimerBedtimeMinutes,
             onAutomaticSleepTimerInactivityChecksChange = viewModel::setAutomaticSleepTimerInactivityChecks,
             onGaplessPlaybackEnabledChange = viewModel::setGaplessPlaybackEnabled,
+            onSmartShuffleEnabledChange = viewModel::setSmartShuffleEnabled,
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
@@ -1276,6 +1277,7 @@ fun SettingsScreen(
     onAutomaticSleepTimerBedtimeMinutesChange: (Int) -> Unit = {},
     onAutomaticSleepTimerInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit = {},
     onGaplessPlaybackEnabledChange: (Boolean) -> Unit = {},
+    onSmartShuffleEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
@@ -1552,6 +1554,12 @@ fun SettingsScreen(
                             checked = settings.gaplessPlaybackEnabled,
                             onCheckedChange = onGaplessPlaybackEnabledChange,
                         )
+                        SettingsSearchId.SMART_SHUFFLE -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.smartShuffleEnabled,
+                            onCheckedChange = onSmartShuffleEnabledChange,
+                        )
                         SettingsSearchId.CROSSFADE -> SwitchRow(
                             title = entry.title,
                             subtitle = entry.description,
@@ -1812,6 +1820,12 @@ fun SettingsScreen(
                 },
                 checked = settings.gaplessPlaybackEnabled,
                 onCheckedChange = onGaplessPlaybackEnabledChange,
+            )
+            SwitchRow(
+                title = "Smart shuffle",
+                subtitle = "Use local metadata and listening patterns to create a more related shuffle order. Works offline.",
+                checked = settings.smartShuffleEnabled,
+                onCheckedChange = onSmartShuffleEnabledChange,
             )
             SwitchRow(
                 title = "Crossfade",

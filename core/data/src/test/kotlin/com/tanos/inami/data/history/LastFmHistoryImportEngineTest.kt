@@ -29,6 +29,7 @@ class LastFmHistoryImportEngineTest {
         val dao = mockk<LastFmHistoryDao>()
         val archive = mockk<LastFmHistoryArchive>()
         val pacer = mockk<LastFmRequestPacer>()
+        val aggregator = mockk<LastFmHistoryAggregator>()
         val requestCount = AtomicInteger()
         val cursors = mutableListOf<Long?>()
         val staged = mutableListOf<LastFmHistoryStagingEntity>()
@@ -45,6 +46,8 @@ class LastFmHistoryImportEngineTest {
         coEvery { archive.recover(USERNAME) } returns LastFmHistoryRecoveryReport(0, 0, 0)
         coEvery { archive.eventKeysSince(USERNAME, any()) } returns emptySet()
         coEvery { archive.verify(USERNAME) } returns LastFmHistoryVerification(true, 3, emptyList())
+        coJustRun { aggregator.applyChunk(any(), any(), any()) }
+        coJustRun { aggregator.applyPending(any(), any()) }
         coEvery { archive.finalizeNextChunk(any(), any(), any(), any(), any(), any()) } answers {
             chunk(recordCount = staged.size)
         }
@@ -59,7 +62,7 @@ class LastFmHistoryImportEngineTest {
             }
         }
 
-        val result = LastFmHistoryImportEngine(api, dao, archive, pacer).runFullImport(
+        val result = LastFmHistoryImportEngine(api, dao, archive, pacer, aggregator).runFullImport(
             USERNAME,
             LastFmImportNetworkPolicy.ANY,
         )

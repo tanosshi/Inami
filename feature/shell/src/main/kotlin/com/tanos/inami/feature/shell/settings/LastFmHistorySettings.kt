@@ -180,6 +180,14 @@ private fun HistoryStateContent(
         is LastFmHistoryImportState.Preparing,
         is LastFmHistoryImportState.WaitingForNetwork,
         -> Unit
+        is LastFmHistoryImportState.Building -> HistoryActions(
+            title = "Building Music Mercy",
+            detail = "${formatCount(state.downloaded)} scrobbles across ${state.completedChunks} chunks are being summarized locally.",
+            primaryLabel = "Pause",
+            primaryIcon = Icons.Filled.Pause,
+            onPrimary = onPause,
+            onCancel = onCancel,
+        )
         is LastFmHistoryImportState.Downloading -> HistoryProgress(
             title = "Downloading ${formatCount(state.downloaded)}" +
                 (state.expectedTotal?.let { " of ${formatCount(it)}" } ?: " scrobbles"),

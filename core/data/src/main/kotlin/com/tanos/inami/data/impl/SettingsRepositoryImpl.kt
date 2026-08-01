@@ -128,6 +128,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     ) = store.edit { it.setAutomaticSleepTimerInactivityChecks(checks) }
     override suspend fun setGaplessPlaybackEnabled(enabled: Boolean) =
         store.edit { it.setGaplessPlaybackEnabled(enabled) }
+    override suspend fun setSmartShuffleEnabled(enabled: Boolean) =
+        store.edit { it.setSmartShuffleEnabled(enabled) }
     override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }

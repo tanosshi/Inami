@@ -130,6 +130,135 @@ interface LastFmHistoryDao {
     )
     suspend fun aggregates(username: String): List<LastFmTrackAggregateEntity>
 
+    @Query(
+        """
+        SELECT * FROM lastfm_track_aggregates
+        WHERE username = :username COLLATE NOCASE AND trackKey IN (:trackKeys)
+        """,
+    )
+    suspend fun aggregatesByKeys(username: String, trackKeys: List<String>): List<LastFmTrackAggregateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertBucket(bucket: LastFmTrackBucketEntity): Long
+
+    @Query(
+        """
+        UPDATE lastfm_track_buckets SET playCount = playCount + :additionalPlays
+        WHERE username = :username COLLATE NOCASE AND trackKey = :trackKey
+            AND period = :period AND bucketStart = :bucketStart
+        """,
+    )
+    suspend fun incrementBucket(
+        username: String,
+        trackKey: String,
+        period: String,
+        bucketStart: Long,
+        additionalPlays: Int,
+    )
+
+    @Transaction
+    suspend fun mergeBuckets(buckets: List<LastFmTrackBucketEntity>) {
+        buckets.forEach { bucket ->
+            if (insertBucket(bucket) == -1L) {
+                incrementBucket(
+                    bucket.username,
+                    bucket.trackKey,
+                    bucket.period,
+                    bucket.bucketStart,
+                    bucket.playCount,
+                )
+            }
+        }
+    }
+
+    @Query(
+        """
+        SELECT * FROM lastfm_track_buckets
+        WHERE username = :username COLLATE NOCASE AND trackKey IN (:trackKeys) AND period = 'DAY'
+        ORDER BY trackKey, bucketStart
+        """,
+    )
+    suspend fun dayBuckets(username: String, trackKeys: List<String>): List<LastFmTrackBucketEntity>
+
+    @Query(
+        """
+        UPDATE lastfm_track_aggregates SET
+            activeDayCount = :activeDayCount,
+            activeWeekCount = :activeWeekCount,
+            activeMonthCount = :activeMonthCount,
+            peak30DayPlays = :peak30DayPlays,
+            peak90DayPlays = :peak90DayPlays,
+            medianActiveGapDays = :medianActiveGapDays,
+            recent90DayPlays = :recent90DayPlays,
+            recent180DayPlays = :recent180DayPlays,
+            aggregateVersion = :aggregateVersion
+        WHERE username = :username COLLATE NOCASE AND trackKey = :trackKey
+        """,
+    )
+    suspend fun updateDerivedAggregate(
+        username: String,
+        trackKey: String,
+        activeDayCount: Int,
+        activeWeekCount: Int,
+        activeMonthCount: Int,
+        peak30DayPlays: Int,
+        peak90DayPlays: Int,
+        medianActiveGapDays: Double,
+        recent90DayPlays: Int,
+        recent180DayPlays: Int,
+        aggregateVersion: Int,
+    )
+
+    @Query(
+        """
+        SELECT * FROM lastfm_history_chunks
+        WHERE username = :username COLLATE NOCASE AND aggregateVersion < :aggregateVersion
+        ORDER BY generation, chunkIndex
+        """,
+    )
+    suspend fun chunksNeedingAggregation(
+        username: String,
+        aggregateVersion: Int,
+    ): List<LastFmHistoryChunkEntity>
+
+    @Query(
+        """
+        UPDATE lastfm_history_chunks SET aggregateVersion = :aggregateVersion
+        WHERE username = :username COLLATE NOCASE AND generation = :generation AND chunkIndex = :chunkIndex
+        """,
+    )
+    suspend fun markChunkAggregated(
+        username: String,
+        generation: Long,
+        chunkIndex: Int,
+        aggregateVersion: Int,
+    )
+
+    @Query("UPDATE lastfm_history_chunks SET aggregateVersion = 0 WHERE username = :username COLLATE NOCASE")
+    suspend fun resetChunkAggregateVersions(username: String)
+
+    @Query("SELECT * FROM music_mercy_feedback WHERE username = :username COLLATE NOCASE")
+    suspend fun mercyFeedback(username: String): List<MusicMercyFeedbackEntity>
+
+    @Upsert
+    suspend fun upsertMercyFeedback(feedback: MusicMercyFeedbackEntity)
+
+    @Query(
+        """
+        SELECT s.id AS songId, s.title AS title, s.artist AS artist, s.album AS album,
+            MAX(p.playedAtSec) AS lastPlayedEpochSec,
+            SUM(CASE WHEN p.completed = 1 THEN 1 ELSE 0 END) AS completedPlays,
+            SUM(CASE WHEN p.completed = 0 THEN 1 ELSE 0 END) AS skippedPlays,
+            s.isUnavailable AS unavailable
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        WHERE s.isDeleted = 0
+        GROUP BY s.id
+        """,
+
+    )
+    suspend fun localTrackActivity(): List<LocalTrackActivityRow>
+
     @Query("DELETE FROM lastfm_track_aggregates WHERE username = :username COLLATE NOCASE")
     suspend fun deleteAggregates(username: String)
 
@@ -153,6 +282,8 @@ interface LastFmHistoryDao {
     @Transaction
     suspend fun deleteAccount(username: String) {
         deleteMercyState(username)
+        deleteMercyFeedback(username)
+        deleteBuckets(username)
         deleteAggregates(username)
         deleteStaging(username)
         deleteChunks(username)
@@ -161,6 +292,12 @@ interface LastFmHistoryDao {
 
     @Query("DELETE FROM music_mercy_state WHERE username = :username COLLATE NOCASE")
     suspend fun deleteMercyState(username: String)
+
+    @Query("DELETE FROM music_mercy_feedback WHERE username = :username COLLATE NOCASE")
+    suspend fun deleteMercyFeedback(username: String)
+
+    @Query("DELETE FROM lastfm_track_buckets WHERE username = :username COLLATE NOCASE")
+    suspend fun deleteBuckets(username: String)
 
     @Query("DELETE FROM lastfm_history_staging WHERE username = :username COLLATE NOCASE")
     suspend fun deleteStaging(username: String)
@@ -171,3 +308,14 @@ interface LastFmHistoryDao {
     @Query("DELETE FROM lastfm_history_imports WHERE username = :username COLLATE NOCASE")
     suspend fun deleteImport(username: String)
 }
+
+data class LocalTrackActivityRow(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val lastPlayedEpochSec: Long,
+    val completedPlays: Int,
+    val skippedPlays: Int,
+    val unavailable: Boolean,
+)
