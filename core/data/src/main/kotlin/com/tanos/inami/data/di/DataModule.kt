@@ -6,6 +6,7 @@ import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.LyricsRepository
@@ -33,6 +34,7 @@ import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.LoginTransferRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
 import com.tanos.inami.data.impl.LastFmRepositoryImpl
+import com.tanos.inami.data.impl.LastFmHistoryRepositoryImpl
 import com.tanos.inami.data.impl.LibraryRepositoryImpl
 import com.tanos.inami.data.impl.LyricsRepositoryImpl
 import com.tanos.inami.data.impl.MetadataRepositoryImpl
@@ -98,6 +100,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindLastFmRepository(impl: LastFmRepositoryImpl): LastFmRepository
+
+    @Binds @Singleton
+    fun bindLastFmHistoryRepository(impl: LastFmHistoryRepositoryImpl): LastFmHistoryRepository
 
     @Binds @Singleton
     fun bindCommentsRepository(impl: CommentsRepositoryImpl): CommentsRepository

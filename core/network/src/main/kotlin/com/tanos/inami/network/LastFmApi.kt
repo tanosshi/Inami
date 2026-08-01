@@ -26,6 +26,16 @@ interface LastFmApi {
         @Query("from") fromSec: Long? = null,
     ): LastFmRecentTracksResponse
 
+    @GET("2.0/?method=user.getRecentTracks&format=json")
+    suspend fun getHistoryPage(
+        @Query("user") user: String,
+        @Query("limit") limit: Int = 200,
+        @Query("page") page: Int = 1,
+        @Query("from") fromEpochSec: Long? = null,
+        @Query("to") toEpochSec: Long? = null,
+        @Query("extended") extended: Int = 1,
+    ): retrofit2.Response<LastFmHistoryResponseDto>
+
     @GET("2.0/?method=user.getInfo&format=json")
     suspend fun getUserInfo(@Query("user") user: String): LastFmUserInfoResponse
 
@@ -200,6 +210,15 @@ class StubLastFmApi : LastFmApi {
     override suspend fun getTopAlbums(user: String, limit: Int): LastFmTopAlbumsResponse = throw NotConfigured
     override suspend fun getRecentTracks(user: String, limit: Int, fromSec: Long?): LastFmRecentTracksResponse =
         throw NotConfigured
+
+    override suspend fun getHistoryPage(
+        user: String,
+        limit: Int,
+        page: Int,
+        fromEpochSec: Long?,
+        toEpochSec: Long?,
+        extended: Int,
+    ): retrofit2.Response<LastFmHistoryResponseDto> = throw NotConfigured
 
     override suspend fun updateNowPlaying(artist: String, track: String, album: String?): LastFmStatusResponse =
         LastFmStatusResponse(status = "ignored")

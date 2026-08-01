@@ -176,6 +176,41 @@ class LastFmHistoryArchive(
         }
     }
 
+    suspend fun eventKeysSince(username: String, minimumTimestampEpochSec: Long): Set<String> {
+        val keys = dao.stagedEventKeysSince(username, minimumTimestampEpochSec).toMutableSet()
+        dao.chunks(username)
+            .filter { it.maximumTimestampEpochSec >= minimumTimestampEpochSec }
+            .forEach { chunk ->
+                forEachRecord(username, chunk) { record ->
+                    if (record.timestampEpochSec >= minimumTimestampEpochSec) keys += record.eventKey
+                }
+            }
+        return keys
+    }
+
+    suspend fun verify(username: String): LastFmHistoryVerification {
+        val accountHash = accountHash(username)
+        val chunks = dao.chunks(username)
+        var records = 0L
+        val corrupt = mutableListOf<Int>()
+        chunks.forEach { chunk ->
+            val file = File(locations(accountHash).chunks, chunk.fileName)
+            val valid = runCatching {
+                val inspection = inspect(file)
+                inspection.recordCount == chunk.recordCount &&
+                    inspection.minimumTimestampEpochSec == chunk.minimumTimestampEpochSec &&
+                    inspection.maximumTimestampEpochSec == chunk.maximumTimestampEpochSec &&
+                    sha256(file) == chunk.sha256
+            }.getOrDefault(false)
+            if (valid) records += chunk.recordCount else corrupt += chunk.chunkIndex
+        }
+        return LastFmHistoryVerification(
+            valid = corrupt.isEmpty(),
+            verifiedRecords = records,
+            corruptChunkIndices = corrupt,
+        )
+    }
+
     suspend fun delete(username: String) {
         val accountDirectory = locations(accountHash(username)).account
         if (accountDirectory.exists() && !accountDirectory.deleteRecursively()) {
@@ -298,6 +333,7 @@ class LastFmHistoryArchive(
 data class CompactLastFmScrobble(
     @SerialName("v") val version: Int,
     @SerialName("ts") val timestampEpochSec: Long,
+    @SerialName("e") val eventKey: String,
     @SerialName("t") val title: String,
     @SerialName("ar") val artist: String,
     @SerialName("al") val album: String? = null,
@@ -311,6 +347,7 @@ data class CompactLastFmScrobble(
 private fun LastFmHistoryStagingEntity.toCompactRecord() = CompactLastFmScrobble(
     version = LastFmHistoryArchive.FORMAT_VERSION,
     timestampEpochSec = timestampEpochSec,
+    eventKey = eventKey,
     title = title,
     artist = artist,
     album = album,
@@ -325,6 +362,12 @@ data class LastFmHistoryRecoveryReport(
     val recoveredChunks: Int,
     val deletedPartialFiles: Int,
     val missingOrCorruptChunks: Int,
+)
+
+data class LastFmHistoryVerification(
+    val valid: Boolean,
+    val verifiedRecords: Long,
+    val corruptChunkIndices: List<Int>,
 )
 
 sealed class LastFmHistoryStorageException(message: String) : Exception(message) {
