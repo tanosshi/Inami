@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsDataStoreTest {
@@ -38,6 +39,8 @@ class SettingsDataStoreTest {
                     pausedStyle = ProgressBarStyle.FLAT,
                 ),
             )
+            preferences.setAutoEnrich(true)
+            preferences.setAutoEnrichOnlineOnly(true)
         }
 
         val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
@@ -46,6 +49,8 @@ class SettingsDataStoreTest {
         assertFalse(saved.useDynamicColor)
         assertFalse(saved.amoledDark)
         assertFalse(saved.playerTopShowSongProperties)
+        assertTrue(saved.autoEnrichEnabled)
+        assertTrue(saved.autoEnrichOnlineOnly)
         assertEquals(
             ProgressBarStateStyles(
                 draggingEnabled = true,

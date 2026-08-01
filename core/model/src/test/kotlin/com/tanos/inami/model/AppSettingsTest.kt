@@ -7,5 +7,6 @@ class AppSettingsTest {
     @Test
     fun `online recommendations default off`() {
         assertFalse(AppSettings().autoplaySimilarSongs)
+        assertFalse(AppSettings().autoEnrichOnlineOnly)
     }
 }

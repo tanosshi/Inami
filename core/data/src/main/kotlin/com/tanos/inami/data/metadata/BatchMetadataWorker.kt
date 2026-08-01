@@ -75,7 +75,19 @@ class BatchMetadataWorker @AssistedInject constructor(
             .filter { it.enabled && (categories == null || it.category in categories) }
         val requestedCategories = (options.map { it.providerCategory.name.lowercase() } +
             customProviders.map { it.category.name.lowercase() }).toSet()
-        val total = repository.observeCountNeedingEnrichment().first()
+        val candidateTotal = repository.observeCountNeedingEnrichment().first()
+        val onlineOnly = settings.observeAutoEnrichOnlineOnly().first()
+        val pending = runCatching {
+            songSource.songsNeedingEnrichment(
+                limit = candidateTotal.coerceAtLeast(PAGE_SIZE),
+                onlineOnly = onlineOnly,
+            )
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            repository.startEnrichmentRun(runId, requestedCategories, 0)
+            return handleQueueFailure(error, runId)
+        }
+        val total = pending.size
         repository.startEnrichmentRun(runId, requestedCategories, total)
         if (options.isEmpty() && customProviders.isEmpty()) {
             repository.updateEnrichmentStatus(
@@ -90,13 +102,6 @@ class BatchMetadataWorker @AssistedInject constructor(
         var completed = 0
         var failed = 0
         var consecutiveFailures = 0
-        val pending = runCatching {
-            songSource.songsNeedingEnrichment(total.coerceAtLeast(PAGE_SIZE))
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            return handleQueueFailure(error, runId)
-        }
-
         for (item in pending) {
             updateCategories(
                 runId = runId,
