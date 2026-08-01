@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.playback.queue.MediaItemMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -181,6 +182,10 @@ class CrossfadeController(
 
     private fun prime(nextIndex: Int) {
         val item = runCatching { primary.getMediaItemAt(nextIndex) }.getOrNull() ?: return
+        if (!SmartShuffleFallbackPolicy.canCrossfadeInto(MediaItemMapper.isPendingStream(item))) {
+            unprime()
+            return
+        }
         if (primedIndex == nextIndex && primedMediaId == item.mediaId) return
 
         stopOverlap(restorePrimaryVolume = false)

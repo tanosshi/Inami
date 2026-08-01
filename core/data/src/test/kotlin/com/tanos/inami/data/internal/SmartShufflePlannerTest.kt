@@ -116,7 +116,36 @@ class SmartShufflePlannerTest {
         }
 
         assertEquals(10_000, size)
+        println("smart-shuffle-plan tracks=10000 durationMs=$elapsed")
         assertTrue("Planning took " + elapsed + "ms", elapsed < 1_500)
+    }
+
+    @Test
+    fun thousandItemPlanningStaysWithinInteractiveBudget() {
+        val queue = (0 until 1_000).map(::item)
+        val elapsed = measureTimeMillis {
+            val plan = SmartShufflePlanner.plan(request(queue, seed = 13), emptyMap(), emptyMap(), NOW)
+            assertEquals(1_000, plan.orderedQueueIndices.size)
+            assertEquals(SmartShufflePlanner.SMART_WINDOW_SIZE, plan.smartPrefixLength)
+            assertTrue(plan.reasonsByQueueIndex.size <= SmartShufflePlanner.SMART_WINDOW_SIZE)
+        }
+
+        println("smart-shuffle-plan tracks=1000 durationMs=$elapsed")
+        assertTrue("Planning took " + elapsed + "ms", elapsed < 750)
+    }
+
+    @Test
+    fun fiftyThousandItemPlanningKeepsCandidateWindowBounded() {
+        val queue = (0 until 50_000).map(::item)
+        val elapsed = measureTimeMillis {
+            val plan = SmartShufflePlanner.plan(request(queue, seed = 17), emptyMap(), emptyMap(), NOW)
+            assertEquals(50_000, plan.orderedQueueIndices.size)
+            assertEquals(SmartShufflePlanner.SMART_WINDOW_SIZE, plan.smartPrefixLength)
+            assertTrue(plan.reasonsByQueueIndex.size <= SmartShufflePlanner.MAX_CANDIDATE_COUNT)
+        }
+
+        println("smart-shuffle-plan tracks=50000 durationMs=$elapsed")
+        assertTrue("Planning took " + elapsed + "ms", elapsed < 5_000)
     }
 
     @Test

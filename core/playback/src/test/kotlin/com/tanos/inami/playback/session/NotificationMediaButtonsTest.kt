@@ -29,4 +29,12 @@ class NotificationMediaButtonsTest {
             NotificationMediaButtons.slotsFor(3),
         )
     }
+
+    @Test
+    fun `shuffle display name reports configured mode and active state`() {
+        assertEquals("Shuffle off", NotificationMediaButtons.shuffleDisplayName(false, false))
+        assertEquals("Shuffle on", NotificationMediaButtons.shuffleDisplayName(false, true))
+        assertEquals("Smart shuffle off", NotificationMediaButtons.shuffleDisplayName(true, false))
+        assertEquals("Smart shuffle on", NotificationMediaButtons.shuffleDisplayName(true, true))
+    }
 }

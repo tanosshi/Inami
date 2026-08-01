@@ -11,7 +11,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
@@ -23,6 +26,7 @@ import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +47,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var playerFactory: InamiPlayerFactory
     @Inject lateinit var sleepTimer: SleepTimerControllerImpl
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
+    @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -53,14 +59,15 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
+    private var smartShuffleEnabled = false
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var becomingNoisy: BecomingNoisyReceiver? = null
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
     private var resumeAfterGapJob: Job? = null
+    private var smartShuffleController: SmartShuffleController? = null
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
     @Volatile private var preAmpDb: Float = 0f
-    @Volatile private var smartShuffleEnabled: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -73,6 +80,13 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         exo.addListener(playerListener)
         sleepTimer.attach(exo)
+
+        smartShuffleController = SmartShuffleController(
+            player = exo,
+            repository = smartShuffleRepository,
+            scope = serviceScope,
+            defaultDispatcher = defaultDispatcher,
+        ).also(SmartShuffleController::start)
 
         val callback = InamiLibrarySessionCallback(handler = this)
         session = MediaLibrarySession.Builder(this, exo, callback)
@@ -122,6 +136,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     override fun onDestroy() {
+        smartShuffleController?.release()
+        smartShuffleController = null
         serviceScope.cancel()
         becomingNoisy?.unregister()
         becomingNoisy = null
@@ -178,6 +194,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             NotificationMediaButtons.create(
                 actions = notificationActions,
                 shuffleEnabled = player.shuffleModeEnabled,
+                smartShuffleEnabled = smartShuffleEnabled,
                 repeatMode = player.repeatMode,
             ),
         )
@@ -200,7 +217,11 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         settingsRepository.observeSettings()
             .map { it.smartShuffleEnabled }
             .distinctUntilChanged()
-            .onEach { smartShuffleEnabled = it }
+            .onEach { enabled ->
+                smartShuffleEnabled = enabled
+                smartShuffleController?.setEnabled(enabled)
+                updateNotificationButtons(player)
+            }
             .launchIn(serviceScope)
 
         settingsRepository.observeSettings()

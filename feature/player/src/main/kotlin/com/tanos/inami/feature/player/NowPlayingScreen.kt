@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -40,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -1073,12 +1075,17 @@ private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (t
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
 }
 
-private fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: Boolean): String = when (this) {
+internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: Boolean): String = when (this) {
     PlayerCustomAction.LIKE -> if (state.isLiked) "Unlike" else "Like"
     PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
     PlayerCustomAction.LYRICS -> if (lyricsShown) "Hide lyrics" else "Show lyrics"
     PlayerCustomAction.QUEUE -> "Queue"
-    PlayerCustomAction.SHUFFLE -> "Shuffle"
+    PlayerCustomAction.SHUFFLE -> when {
+        state.smartShuffleEnabled && state.shuffleEnabled -> "Smart shuffle on"
+        state.smartShuffleEnabled -> "Smart shuffle off"
+        state.shuffleEnabled -> "Shuffle on"
+        else -> "Shuffle off"
+    }
     PlayerCustomAction.REPEAT -> "Repeat"
     PlayerCustomAction.COMMENTS -> "Comments"
 }
@@ -1143,6 +1150,15 @@ internal fun PlayerActionButton(
         PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
         else -> false
     }
+    val iconTint by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+            active -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 180),
+        label = "playerActionTint",
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -1159,12 +1175,16 @@ internal fun PlayerActionButton(
         Icon(
             imageVector = action.icon(state),
             contentDescription = action.displayLabel(state, lyricsShown),
-            tint = when {
-                !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                active -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            tint = iconTint,
         )
+        if (action == PlayerCustomAction.SHUFFLE && state.smartShuffleEnabled) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.align(Alignment.TopEnd).size(12.dp),
+                tint = iconTint,
+            )
+        }
     }
 }
 
