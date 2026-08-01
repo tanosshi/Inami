@@ -46,19 +46,6 @@ fun RecommendationAnalysisRoute(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text("Testing and diagnostics tool", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Runs recommendation analysis without playback, queue changes, history, scrobbling, likes, downloads, or permanent result storage.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         OutlinedTextField(
             value = input,
             onValueChange = { viewModel.input.value = it },
