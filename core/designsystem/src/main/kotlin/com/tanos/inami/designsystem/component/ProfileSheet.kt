@@ -3,6 +3,7 @@ package com.tanos.inami.designsystem.component
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ fun ProfileSheet(
     onConfigure: () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
     onSignIn: () -> Unit = {},
+    additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -62,6 +64,7 @@ fun ProfileSheet(
             onConfigure = onConfigure,
             onOpenLastFm = onOpenLastFm,
             onSignIn = onSignIn,
+            additionalContent = additionalContent,
         )
     }
 }
@@ -73,6 +76,7 @@ fun ProfileSheetContent(
     onConfigure: () -> Unit = {},
     onSignIn: () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
+    additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -156,6 +160,8 @@ fun ProfileSheetContent(
             )
             Button(onClick = onSignIn) { Text("Sign in to Last.fm") }
         }
+
+        additionalContent()
 
         Row(
             modifier = Modifier.fillMaxWidth(),

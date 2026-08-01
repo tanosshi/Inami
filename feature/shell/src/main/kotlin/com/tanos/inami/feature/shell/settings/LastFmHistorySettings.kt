@@ -62,6 +62,7 @@ internal fun LastFmHistorySettings(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var showRestartConfirmation by rememberSaveable { mutableStateOf(false) }
+    var showMercyDebug by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(username) { viewModel.load(username) }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -113,6 +114,13 @@ internal fun LastFmHistorySettings(
             )
         }
 
+        OutlinedButton(
+            onClick = { showMercyDebug = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Mercy debug")
+        }
+
         state.errorMessage?.let { message ->
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
@@ -161,6 +169,13 @@ internal fun LastFmHistorySettings(
                 showRestartConfirmation = false
                 viewModel.restart(username, LastFmImportNetworkPolicy.ANY)
             },
+        )
+    }
+    if (showMercyDebug) {
+        MusicMercyDebugDialog(
+            username = username,
+            connected = connected,
+            onDismiss = { showMercyDebug = false },
         )
     }
 }
