@@ -4,6 +4,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
@@ -18,6 +19,12 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RadioPage
+import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RecommendationSource
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
@@ -29,6 +36,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -168,6 +176,7 @@ class StreamingViewModelsTest {
             soulseek,
             telemetry,
             youtubeMusic,
+            mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -242,6 +251,7 @@ class StreamingViewModelsTest {
             soulseek,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -303,6 +313,7 @@ class StreamingViewModelsTest {
             soulseek,
             mockk(relaxed = true),
             youtubeMusic,
+            mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -355,6 +366,7 @@ class StreamingViewModelsTest {
             soulseek,
             mockk(relaxed = true),
             youtubeMusic,
+            mockk(relaxed = true),
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -371,6 +383,129 @@ class StreamingViewModelsTest {
         advanceTimeBy(351)
         runCurrent()
         verify(exactly = 1) { streaming.search(any(), any()) }
+    }
+
+    @Test
+    fun `disabled online recommendations never start radio`() = runTest {
+        val track = track().copy(sourceId = "j1DnOm0DdQU")
+        val seedSpec = MediaItemSpec(
+            id = track.sourceId,
+            uri = "https://cdn.test/audio",
+            title = track.title,
+            artist = track.artist.orEmpty(),
+            source = SongSource.STREAM,
+            sourceUrl = track.sourceUrl,
+            sourceBackend = StreamSource.NEWPIPE.name,
+        )
+        val recommendation = mockk<RecommendationRepository>(relaxed = true)
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            coEvery { resolveToSpec(track) } returns InamiResult.Success(seedSpec)
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settings = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns flowOf(
+                AppSettings(streamingEnabled = true, autoplaySimilarSongs = false),
+            )
+        }
+        val music = mockk<MusicRepository>(relaxed = true) {
+            every { observeSongs(any()) } returns flowOf(emptyList())
+            every { observeArtists(any()) } returns flowOf(emptyList())
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settings,
+            soulseek,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            recommendation,
+        )
+
+        viewModel.play(track)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { recommendation.startSongRadio(any(), any()) }
+        verify { player.setRadioSeed(seedSpec) }
+        verify(exactly = 0) { player.appendRadioItems(any()) }
+    }
+
+    @Test
+    fun `online seed starts before radio response and recommendations append later`() = runTest {
+        val track = track().copy(sourceId = "j1DnOm0DdQU")
+        val seedSpec = MediaItemSpec(
+            id = track.sourceId,
+            uri = "https://cdn.test/audio",
+            title = track.title,
+            artist = track.artist.orEmpty(),
+            source = SongSource.STREAM,
+            sourceUrl = track.sourceUrl,
+            sourceBackend = StreamSource.NEWPIPE.name,
+        )
+        val radioGate = CompletableDeferred<RadioPage?>()
+        val recommendation = mockk<RecommendationRepository>(relaxed = true) {
+            coEvery { startSongRadio(any(), any()) } coAnswers { radioGate.await() }
+        }
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            coEvery { resolveToSpec(track) } returns InamiResult.Success(seedSpec)
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settings = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns flowOf(
+                AppSettings(streamingEnabled = true, autoplaySimilarSongs = true),
+            )
+        }
+        val music = mockk<MusicRepository>(relaxed = true) {
+            every { observeSongs(any()) } returns flowOf(emptyList())
+            every { observeArtists(any()) } returns flowOf(emptyList())
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settings,
+            soulseek,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            recommendation,
+        )
+
+        viewModel.play(track)
+        runCurrent()
+
+        verify { player.setRadioSeed(seedSpec) }
+        verify { player.play() }
+        verify(exactly = 0) { player.appendRadioItems(any()) }
+
+        val candidate = RecommendationCandidate(
+            remoteId = "candidate01",
+            title = "Related",
+            artists = listOf("Related artist"),
+            source = RecommendationSource.YOUTUBE_MUSIC,
+            providerRank = 0,
+        )
+        radioGate.complete(
+            RadioPage(
+                candidates = listOf(candidate),
+                providerPlaylistId = "RDAMVMj1DnOm0DdQU",
+                continuation = "token",
+                youtubeMode = YouTubeRecommendationMode.ANONYMOUS,
+                source = RecommendationSource.YOUTUBE_MUSIC,
+            ),
+        )
+        advanceUntilIdle()
+
+        verify { player.appendRadioItems(listOf(candidate)) }
     }
 
     private fun track() = RemoteTrack(

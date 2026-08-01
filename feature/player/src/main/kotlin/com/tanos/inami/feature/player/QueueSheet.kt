@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +59,8 @@ fun QueueSheet(
     onPlayIndex: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
+    onRetryRadio: () -> Unit = {},
+    onKeepPlaying: () -> Unit = {},
 ) {
     val queue = state.queue
     ModalBottomSheet(
@@ -71,12 +74,26 @@ fun QueueSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Playing queue", style = MaterialTheme.typography.titleLarge)
+                Text(state.radioTitle ?: "Playing queue", style = MaterialTheme.typography.titleLarge)
                 Text(
                     text = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            state.radioSubtitle?.let { subtitle ->
+                Text(
+                    text = subtitle,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.canRetryRadio) {
+                Row(Modifier.padding(horizontal = 12.dp)) {
+                    TextButton(onClick = onRetryRadio) { Text("Retry") }
+                    TextButton(onClick = onKeepPlaying) { Text("Keep playing") }
+                }
             }
             if (queue.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {

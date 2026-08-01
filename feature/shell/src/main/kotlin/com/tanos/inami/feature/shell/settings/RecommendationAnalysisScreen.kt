@@ -1,0 +1,184 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.model.RecommendationAnalysis
+import java.util.Locale
+
+@Composable
+fun RecommendationAnalysisRoute(
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    viewModel: RecommendationAnalysisViewModel = hiltViewModel(),
+) {
+    val input by viewModel.input.collectAsStateWithLifecycle()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val loading = state is RecommendationAnalysisUiState.Loading
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(contentPadding)
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("Testing and diagnostics tool", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Runs recommendation analysis without playback, queue changes, history, scrobbling, likes, downloads, or permanent result storage.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        OutlinedTextField(
+            value = input,
+            onValueChange = { viewModel.input.value = it },
+            label = { Text("Song name or YouTube URL") },
+            placeholder = { Text("Song name, music.youtube.com, youtube.com, or youtu.be") },
+            singleLine = true,
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = viewModel::analyze,
+            enabled = input.isNotBlank() && !loading,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Analyse recommendations") }
+        if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+
+        when (val current = state) {
+            RecommendationAnalysisUiState.Idle -> Text(
+                "No analysis run.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            RecommendationAnalysisUiState.Loading -> Text("Running real recommendation pipeline…")
+            is RecommendationAnalysisUiState.Failed -> {
+                Text(current.message, color = MaterialTheme.colorScheme.error)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = viewModel::analyze) { Text("Run again") }
+                    OutlinedButton(onClick = viewModel::clear) { Text("Clear") }
+                }
+            }
+            is RecommendationAnalysisUiState.Ready -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
+                    ) { Text("Copy results") }
+                    OutlinedButton(onClick = viewModel::analyze) { Text("Run again") }
+                    OutlinedButton(onClick = viewModel::clear) { Text("Clear") }
+                }
+                AnalysisResults(
+                    analysis = current.analysis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalysisResults(analysis: RecommendationAnalysis, modifier: Modifier = Modifier) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            AnalysisCard(
+                title = "Pipeline summary",
+                lines = listOf(
+                    "Seed: ${analysis.seed.title} — ${analysis.seed.artist}",
+                    "Video ID: ${analysis.seed.videoId.orEmpty()}",
+                    "Seed resolution: ${if (analysis.seedResolvedFromSearch) "music search" else "parsed URL"}",
+                    "Mode: ${analysis.mode?.name ?: "UNAVAILABLE"}",
+                    "YouTube Music: ${analysis.youtubeMode.name}",
+                    "Last.fm refinement: ${analysis.lastFmRefinementUsed} (${analysis.lastFmMode.name})",
+                    "NewPipe fallback: ${analysis.newPipeFallbackUsed}",
+                    "Requests: ${analysis.requestCount}",
+                    "Total time: ${analysis.totalAnalysisTimeMs} ms",
+                ),
+            )
+        }
+        item { Text("Ordered recommendations (${analysis.results.size})", style = MaterialTheme.typography.titleMedium) }
+        items(analysis.results, key = { "${it.finalRank}:${it.videoId}" }) { item ->
+            AnalysisCard(
+                title = "${item.finalRank}. ${item.title}",
+                lines = listOf(
+                    item.artist,
+                    "Video ID: ${item.videoId}",
+                    "Provider rank: ${item.providerRank} · Final rank: ${item.finalRank}",
+                    "Score adjustment: ${String.format(Locale.ROOT, "%+.3f", item.scoreAdjustment)}",
+                ),
+            )
+        }
+        item { HorizontalDivider() }
+        item { Text("Duplicate or rejected items (${analysis.rejectedItems.size})", style = MaterialTheme.typography.titleMedium) }
+        items(analysis.rejectedItems, key = { "${it.providerRank}:${it.videoId}:${it.reason}" }) { item ->
+            AnalysisCard(
+                title = item.title.ifBlank { "Missing title" },
+                lines = listOf(
+                    item.artist.ifBlank { "Unknown artist" },
+                    "Video ID: ${item.videoId.ifBlank { "Missing" }}",
+                    "Provider rank: ${item.providerRank} · Rejected: ${item.reason.name}",
+                ),
+            )
+        }
+        item { HorizontalDivider() }
+        item { Text("Provider errors (${analysis.providerErrors.size})", style = MaterialTheme.typography.titleMedium) }
+        items(analysis.providerErrors, key = { "${it.provider}:${it.failure}" }) { error ->
+            Text(
+                "${error.provider.name}: ${error.failure.name}",
+                color = MaterialTheme.colorScheme.error,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnalysisCard(title: String, lines: List<String>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            lines.forEach { line ->
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

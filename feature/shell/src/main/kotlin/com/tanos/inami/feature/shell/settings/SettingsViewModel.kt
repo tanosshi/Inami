@@ -32,6 +32,7 @@ import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
@@ -95,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     private val translationBatchController: TranslationBatchController,
     private val lyricsIndexController: LyricsIndexController,
     private val telemetryRepository: TelemetryRepository,
+    private val recommendationRepository: RecommendationRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -492,6 +494,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
+
+    fun setAutoplaySimilarSongs(enabled: Boolean) = launchUpdate {
+        settingsRepository.setAutoplaySimilarSongs(enabled)
+        if (!enabled) recommendationRepository.clearSongRadio()
+    }
+
+    fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setLastFmRecommendationImprovementEnabled(enabled) }
 
     fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStrictYouTubeSearchEnabled(enabled) }

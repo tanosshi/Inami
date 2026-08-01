@@ -90,6 +90,7 @@ import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
 import com.tanos.inami.feature.shell.settings.ResolveIndicator
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
+import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
@@ -187,6 +188,7 @@ fun InamiShell(
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
+    var showRecommendationAnalysis by rememberSaveable { mutableStateOf(false) }
     var showTelemetry by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
@@ -634,6 +636,7 @@ fun InamiShell(
                 onOpenLogs = { showLogs = true },
                 onOpenDebug = { showDebug = true },
                 onOpenBpmPredictor = { showBpmPredictor = true },
+                onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
                 onOpenTelemetry = { showTelemetry = true },
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                 onOpenCrossSyncing = { showCrossSyncing = true },
@@ -743,6 +746,15 @@ fun InamiShell(
         }
     }
 
+    AnimatedScreen(visible = showRecommendationAnalysis) {
+        FullScreenOverlay(
+            title = "Recommendation analysis",
+            onBack = { showRecommendationAnalysis = false },
+        ) { padding ->
+            RecommendationAnalysisRoute(contentPadding = padding)
+        }
+    }
+
     AnimatedScreen(visible = showTelemetry) {
         FullScreenOverlay(title = "Telemetry", onBack = { showTelemetry = false }) { padding ->
             TelemetryRoute(contentPadding = padding)
@@ -843,6 +855,7 @@ fun InamiShell(
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
+                showRecommendationAnalysis = false
                 showTelemetry = false
                 cancelAndCloseLastFm()
                 showMetadataInspector = false
@@ -871,6 +884,7 @@ fun InamiShell(
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
+                showRecommendationAnalysis = false
                 showTelemetry = false
                 cancelAndCloseLastFm()
                 showMetadataInspector = false

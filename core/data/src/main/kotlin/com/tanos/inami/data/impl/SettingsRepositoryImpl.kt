@@ -289,6 +289,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) =
         store.edit { it.setResolveImportDownloadsEnabled(enabled) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
+    override suspend fun setAutoplaySimilarSongs(enabled: Boolean) =
+        store.edit { it.setAutoplaySimilarSongs(enabled) }
+    override suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) =
+        store.edit { it.setLastFmRecommendationImprovementEnabled(enabled) }
     override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) =
         store.edit { it.setStrictYouTubeSearchEnabled(enabled) }
     override suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) =

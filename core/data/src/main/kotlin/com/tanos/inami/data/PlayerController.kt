@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RepeatMode
 import kotlinx.coroutines.flow.StateFlow
 
@@ -9,6 +10,10 @@ interface PlayerController {
     val state: StateFlow<PlaybackState>
 
     fun setQueue(items: List<MediaItemSpec>, startIndex: Int)
+    fun setRadioSeed(seed: MediaItemSpec) = setQueue(listOf(seed), startIndex = 0)
+    fun appendRadioItems(items: List<RecommendationCandidate>) = Unit
+    fun retrySongRadio() = Unit
+    fun dismissSongRadio() = Unit
     fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun play()

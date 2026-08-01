@@ -221,6 +221,7 @@ fun SettingsRoute(
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
+    onOpenRecommendationAnalysis: () -> Unit = {},
     onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
@@ -437,6 +438,7 @@ fun SettingsRoute(
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenBpmPredictor = onOpenBpmPredictor,
+            onOpenRecommendationAnalysis = onOpenRecommendationAnalysis,
             onOpenTelemetry = onOpenTelemetry,
             onTelemetryChange = viewModel::setTelemetryEnabled,
             onOpenLibrarySources = onOpenLibrarySources,
@@ -455,6 +457,8 @@ fun SettingsRoute(
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onSoundCloudSearchEnabledChange = viewModel::setSoundCloudSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
+            onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
+            onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
             onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,
             onNewPipeResolveAmountChange = viewModel::setNewPipeResolveAmount,
@@ -1293,6 +1297,7 @@ fun SettingsScreen(
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
+    onOpenRecommendationAnalysis: () -> Unit = {},
     onOpenTelemetry: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
@@ -1305,6 +1310,8 @@ fun SettingsScreen(
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onSoundCloudSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
+    onAutoplaySimilarSongsChange: (Boolean) -> Unit = {},
+    onLastFmRecommendationImprovementChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
     onEnsureYouTubeMusicResultsChange: (Boolean) -> Unit = {},
     onNewPipeResolveAmountChange: (Int) -> Unit = {},
@@ -2578,6 +2585,12 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                SwitchRow(
+                    title = "Autoplay online recommendations",
+                    subtitle = "Automatically continue with similar online songs after playing a song.",
+                    checked = settings.autoplaySimilarSongs,
+                    onCheckedChange = onAutoplaySimilarSongsChange,
+                )
                 when (val connection = youtubeMusicConnection) {
                     YouTubeMusicConnection.Disconnected -> {
                         Text("Link your account to show its playlists in the Playlists tab.")
@@ -2666,6 +2679,13 @@ fun SettingsScreen(
         }
 
         settingsSection("Last.fm") {
+            SwitchRow(
+                title = "Improve Song Radio with Last.fm",
+                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
+                checked = settings.lastFmRecommendationImprovementEnabled,
+                enabled = profile.isLoggedIn,
+                onCheckedChange = onLastFmRecommendationImprovementChange,
+            )
             SwitchRow(
                 title = "Last.fm scrobbling",
                 subtitle = "Submit plays to your Last.fm profile.",
@@ -2813,6 +2833,12 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Predict song BPM")
+                }
+                OutlinedButton(
+                    onClick = { haptic.quickClick(); onOpenRecommendationAnalysis() },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Recommendation analysis")
                 }
                 DiagnosticsSplitButton(
                     onOpenLogs = onOpenLogs,

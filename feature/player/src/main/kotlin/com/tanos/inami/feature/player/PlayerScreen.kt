@@ -153,6 +153,8 @@ fun PlayerScreen(
             onPlayIndex = viewModel::playQueueIndex,
             onMove = viewModel::moveQueueItem,
             onRemove = viewModel::removeQueueItem,
+            onRetryRadio = viewModel::retrySongRadio,
+            onKeepPlaying = viewModel::dismissSongRadio,
         )
     }
 }

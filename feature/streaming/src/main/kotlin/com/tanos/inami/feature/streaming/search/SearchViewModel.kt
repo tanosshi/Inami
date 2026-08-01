@@ -8,6 +8,7 @@ import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
@@ -16,6 +17,7 @@ import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
@@ -26,7 +28,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -65,6 +70,7 @@ class SearchViewModel @Inject constructor(
     private val soulseekController: SoulseekDownloadController,
     private val telemetryRepository: TelemetryRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val recommendationRepository: RecommendationRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -77,6 +83,7 @@ class SearchViewModel @Inject constructor(
     private val lyricsMatches = MutableStateFlow<List<SongWithMatchedLyrics>>(emptyList())
     private val matchedLyrics = MutableStateFlow<Map<Long, List<String>>>(emptyMap())
     private val isLyricsSearchLoading = MutableStateFlow(false)
+    private var playJob: Job? = null
 
     private val remoteSearchProviders = settingsRepository.observeSettings()
         .map { settings ->
@@ -470,6 +477,10 @@ class SearchViewModel @Inject constructor(
 
     private fun resolveAndEnqueue(track: RemoteTrack, autoPlay: Boolean) {
         if (track.sourceId in resolvingIds.value) return
+        if (autoPlay) {
+            playJob?.cancel()
+            recommendationRepository.clearSongRadio()
+        }
         resolvingIds.update { it + track.sourceId }
         activityStatus.value = if (autoPlay) {
             "Resolving \"${track.title}\" with ${track.backend.name}..."
@@ -477,19 +488,39 @@ class SearchViewModel @Inject constructor(
             "Resolving \"${track.title}\" before adding it to the queue..."
         }
         val startedAt = System.nanoTime()
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
+            val radio = if (autoPlay) {
+                async {
+                    val enabled = settingsRepository.observeSettings().first().autoplaySimilarSongs
+                    enabled to if (enabled) {
+                        recommendationRepository.startSongRadio(track.toRecommendationSeed())
+                    } else {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
             try {
                 when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }) {
                     is InamiResult.Success -> {
                         val spec = result.data
                         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                         if (autoPlay) {
-                            playerController.setQueue(listOf(spec), startIndex = 0)
+                            playerController.setRadioSeed(spec)
                             playerController.play()
+                            val (radioEnabled, page) = radio?.await() ?: (false to null)
+                            if (page != null) {
+                                playerController.appendRadioItems(page.candidates)
+                            } else if (radioEnabled) {
+                                message.value = "Couldn’t build Song Radio. The selected song will keep playing."
+                            }
                             activityStatus.value =
                                 "Resolved with ${spec.sourceBackend ?: track.backend.name} in ${elapsedMs} ms. " +
                                     "Connecting the player..."
-                            message.value = "Resolved \"${track.title}\" in ${elapsedMs} ms"
+                            if (page != null) {
+                                message.value = "Song Radio ready"
+                            }
                         } else {
                             playerController.enqueueResolved(spec)
                             activityStatus.value = "Added \"${track.title}\" to the queue after ${elapsedMs} ms."
@@ -498,6 +529,7 @@ class SearchViewModel @Inject constructor(
                     }
 
                     is InamiResult.Error -> {
+                        radio?.cancel()
                         activityStatus.value =
                             "Resolution failed for \"${track.title}\": ${result.throwable.detailedReason()}"
                         message.value = "Couldn't resolve \"${track.title}\": ${result.throwable.shortReason()}"
@@ -506,19 +538,30 @@ class SearchViewModel @Inject constructor(
                     InamiResult.Loading -> Unit
                 }
             } catch (error: TimeoutCancellationException) {
+                radio?.cancel()
                 activityStatus.value =
                     "Resolution timed out after ${RESOLVE_TIMEOUT_MS / 1000}s for \"${track.title}\"."
                 message.value = "Couldn't stream \"${track.title}\": resolution timed out"
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
+                radio?.cancel()
                 activityStatus.value = "Streaming failed for \"${track.title}\": ${error.detailedReason()}"
                 message.value = "Couldn't stream \"${track.title}\": ${error.shortReason()}"
             } finally {
                 resolvingIds.update { it - track.sourceId }
             }
         }
+        if (autoPlay) playJob = job
     }
+
+    private fun RemoteTrack.toRecommendationSeed() = RecommendationSeed(
+        videoId = youtubeInfo?.videoId ?: sourceId.takeIf { it.matches(YOUTUBE_VIDEO_ID) },
+        title = title,
+        artist = artist.orEmpty(),
+        album = album,
+        sourceUrl = sourceUrl,
+    )
 
     private fun Song.toSpec() = MediaItemSpec(
         id = id.toString(),
@@ -575,6 +618,7 @@ class SearchViewModel @Inject constructor(
         const val MAX_PRERESOLVE_COUNT = 24
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 45_000L
+        val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
     }
 
     private data class SearchProviders(

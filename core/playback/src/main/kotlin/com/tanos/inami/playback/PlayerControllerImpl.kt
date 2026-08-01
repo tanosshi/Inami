@@ -21,9 +21,11 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
@@ -32,6 +34,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.MediaItemMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -57,6 +60,7 @@ class PlayerControllerImpl @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
     private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
+    private val recommendationRepository: Lazy<RecommendationRepository>,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -68,6 +72,8 @@ class PlayerControllerImpl @Inject constructor(
     private var activeSongObserverJob: Job? = null
     private var observedSongId: Long? = null
     private var streamPreloadJob: Job? = null
+    private var radioRefillJob: Job? = null
+    private var lastRadioRefillAttemptMs: Long = 0L
     private var streamPreloadAnchorMediaId: String? = null
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
@@ -81,6 +87,9 @@ class PlayerControllerImpl @Inject constructor(
     init {
         favoritesRepository.observeFavorites()
             .onEach { ids -> _state.value = _state.value.copy(favoriteSongIds = ids) }
+            .launchIn(scope)
+        recommendationRepository.get().songRadioState
+            .onEach { radio -> _state.value = _state.value.copy(songRadioState = radio) }
             .launchIn(scope)
     }
 
@@ -129,6 +138,7 @@ class PlayerControllerImpl @Inject constructor(
                     )
                 }
             }
+            maybeRefillSongRadio(player = controller ?: return)
         }
 
     }
@@ -183,6 +193,15 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        recommendationRepository.get().clearSongRadio()
+        setQueueInternal(items, startIndex)
+    }
+
+    override fun setRadioSeed(seed: MediaItemSpec) {
+        setQueueInternal(listOf(seed), startIndex = 0)
+    }
+
+    private fun setQueueInternal(items: List<MediaItemSpec>, startIndex: Int) {
         resetStreamPreload()
         pendingStreamMediaId = null
         ensureConnected { c ->
@@ -192,6 +211,30 @@ class PlayerControllerImpl @Inject constructor(
             c.prepare()
             c.play()
         }
+    }
+
+    override fun appendRadioItems(items: List<RecommendationCandidate>) {
+        if (items.isEmpty()) return
+        ensureConnected { controller ->
+            val existingIds = (0 until controller.mediaItemCount)
+                .mapTo(hashSetOf()) { controller.getMediaItemAt(it).mediaId }
+            val additions = items
+                .filter { it.remoteId !in existingIds }
+                .map { MediaItemMapper.fromSpec(it.toPendingSpec()) }
+            if (additions.isNotEmpty()) controller.addMediaItems(additions)
+        }
+    }
+
+    override fun retrySongRadio() {
+        scope.launch {
+            recommendationRepository.get().retrySongRadio(RADIO_TARGET_SIZE)
+                ?.candidates
+                ?.let(::appendRadioItems)
+        }
+    }
+
+    override fun dismissSongRadio() {
+        recommendationRepository.get().clearSongRadio()
     }
 
     override fun playNext(spec: MediaItemSpec) {
@@ -209,6 +252,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        recommendationRepository.get().clearSongRadio()
         resetStreamPreload()
         val queue = items.map { it.toPendingSong() }
         val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
@@ -271,6 +315,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun skipToNext() = ensureConnected {
+        it.currentMediaItem?.mediaId?.let(recommendationRepository.get()::recordSongRadioSkip)
         it.seekToNextMediaItem()
         SharedHaptics.playSkipNext(context)
     }
@@ -439,6 +484,8 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun release() {
+        recommendationRepository.get().clearSongRadio()
+        radioRefillJob?.cancel()
         tickerJob?.cancel()
         activeSongObserverJob?.cancel()
         observedSongId = null
@@ -647,6 +694,20 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    private fun maybeRefillSongRadio(player: Player) {
+        val itemsAhead = player.mediaItemCount - player.currentMediaItemIndex - 1
+        if (itemsAhead >= RADIO_LOW_WATER_MARK || radioRefillJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (now - lastRadioRefillAttemptMs < RADIO_REFILL_RETRY_COOLDOWN_MS) return
+        lastRadioRefillAttemptMs = now
+        radioRefillJob = scope.launch {
+            recommendationRepository.get().continueSongRadio(RADIO_TARGET_SIZE - itemsAhead)
+                ?.candidates
+                ?.take(RADIO_TARGET_SIZE - itemsAhead)
+                ?.let(::appendRadioItems)
+        }
+    }
+
     private fun resetStreamPreload() {
         streamPreloadJob?.cancel()
         streamPreloadJob = null
@@ -704,6 +765,20 @@ class PlayerControllerImpl @Inject constructor(
                 ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() },
         )
 
+    private fun RecommendationCandidate.toPendingSpec(): MediaItemSpec {
+        val watchUrl = sourceUrl ?: "https://www.youtube.com/watch?v=$remoteId"
+        return MediaItemSpec(
+            id = remoteId,
+            uri = watchUrl,
+            title = title,
+            artist = artists.joinToString().ifBlank { "Unknown artist" },
+            artworkUri = artworkUrl,
+            source = SongSource.STREAM,
+            sourceUrl = watchUrl,
+            sourceBackend = StreamSource.NEWPIPE.name,
+        )
+    }
+
     private fun Int.toDomainRepeat(): RepeatMode = when (this) {
         Player.REPEAT_MODE_ONE -> RepeatMode.ONE
         Player.REPEAT_MODE_ALL -> RepeatMode.ALL
@@ -736,6 +811,9 @@ class PlayerControllerImpl @Inject constructor(
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
+        const val RADIO_LOW_WATER_MARK = 8
+        const val RADIO_TARGET_SIZE = 25
+        const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
     }
 }
 
