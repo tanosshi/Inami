@@ -849,6 +849,9 @@ class SettingsViewModel @Inject constructor(
             if (enabled) _showEnrichModal.value = true
         }
 
+    fun setAutoEnrichOnlineOnly(enabled: Boolean) =
+        launchUpdate { settingsRepository.setAutoEnrichOnlineOnly(enabled) }
+
     fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =
         launchUpdate { settingsRepository.setMetadataEnricherOptions(options) }
 

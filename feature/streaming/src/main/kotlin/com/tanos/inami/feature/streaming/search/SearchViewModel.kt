@@ -489,9 +489,10 @@ class SearchViewModel @Inject constructor(
         }
         val startedAt = System.nanoTime()
         val job = viewModelScope.launch {
+            val playbackSettings = async { settingsRepository.observeSettings().first() }
             val radio = if (autoPlay) {
                 async {
-                    val enabled = settingsRepository.observeSettings().first().autoplaySimilarSongs
+                    val enabled = playbackSettings.await().autoplaySimilarSongs
                     enabled to if (enabled) {
                         recommendationRepository.startSongRadio(track.toRecommendationSeed())
                     } else {
@@ -501,10 +502,24 @@ class SearchViewModel @Inject constructor(
             } else {
                 null
             }
+            val enrichedTrack = async {
+                val settings = playbackSettings.await()
+                if (settings.autoEnrichEnabled) {
+                    runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
+                        .applyMinimalQuickFilter(settings.minimalQuickFilterEnabled) ?: track
+                } else {
+                    track
+                }
+            }
             try {
                 when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }) {
                     is InamiResult.Success -> {
-                        val spec = result.data
+                        val metadata = enrichedTrack.await()
+                        val spec = result.data.copy(
+                            title = metadata.title,
+                            artist = metadata.artist.orEmpty().ifBlank { result.data.artist },
+                            artworkUri = metadata.thumbnailUrl ?: result.data.artworkUri,
+                        )
                         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                         if (autoPlay) {
                             playerController.setRadioSeed(spec)

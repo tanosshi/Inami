@@ -368,6 +368,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
             BackupSettingsGroup.METADATA_AND_LYRICS -> {
                 settingsRepository.setAutoEnrichEnabled(s.autoEnrichEnabled)
+                settingsRepository.setAutoEnrichOnlineOnly(s.autoEnrichOnlineOnly)
                 settingsRepository.setMetadataEnricherOptions(s.metadataEnricherOptions)
                 settingsRepository.setFloatingLyricsEnabled(s.floatingLyricsEnabled)
                 settingsRepository.setLyricsSource(s.lyricsSource)
@@ -446,7 +447,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "samsungShrinkCoverOnPause",
         )
         BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
-            "autoEnrichEnabled", "metadataEnricherOptions",
+            "autoEnrichEnabled", "autoEnrichOnlineOnly", "metadataEnricherOptions",
             "floatingLyricsEnabled", "lyricsSource",
             "translationProvidersEnabled", "translationProviderOrder",
             "translationTargetLanguage", "autoTranslateLyrics", "autoSaveTranslations", "showTranslateIconOnLyrics",

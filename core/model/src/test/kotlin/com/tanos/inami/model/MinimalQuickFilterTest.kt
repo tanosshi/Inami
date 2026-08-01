@@ -49,8 +49,30 @@ class MinimalQuickFilterTest {
     }
 
     @Test
+    fun `radio metadata removes matching artist prefix with optional article`() {
+        val candidate = RecommendationCandidate(
+            remoteId = "remote-1",
+            title = "Rory in early 20s - Yaderi",
+            artists = listOf("Rory in the early 20s"),
+            source = RecommendationSource.YOUTUBE_MUSIC,
+            providerRank = 0,
+        )
+
+        assertEquals("Yaderi", candidate.applyMinimalQuickFilter(true)?.title)
+        assertEquals(candidate, candidate.applyMinimalQuickFilter(false))
+    }
+
+    @Test
     fun `non release hyphenated names remain unchanged`() {
         assertEquals("A-B", "A-B".withoutReleaseSuffix())
         assertEquals("Live - Berlin", "Live - Berlin".withoutReleaseSuffix())
+        val track = RemoteTrack(
+            sourceId = "remote-2",
+            sourceUrl = "https://example.test/track",
+            title = "Live - Berlin",
+            artist = "Other Artist",
+            backend = StreamSource.NEWPIPE,
+        )
+        assertEquals("Live - Berlin", track.applyMinimalQuickFilter(true)?.title)
     }
 }

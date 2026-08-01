@@ -90,6 +90,8 @@ interface SettingsRepository {
 
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
 
+    suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) = Unit
+
     suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean)
     suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>)
     suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit

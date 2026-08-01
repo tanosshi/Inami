@@ -164,6 +164,7 @@ internal class SettingsDataStore(
         }
 
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
+        fun setAutoEnrichOnlineOnly(enabled: Boolean) { prefs[Keys.AUTO_ENRICH_ONLINE_ONLY] = enabled }
         fun setAutoRescanOnPermissionGrant(enabled: Boolean) { prefs[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT] = enabled }
         fun setMetadataBackfillVersion(version: Int) { prefs[Keys.METADATA_BACKFILL_VERSION] = version }
         fun setMinimalQuickFilterEnabled(enabled: Boolean) { prefs[Keys.MINIMAL_QUICK_FILTER] = enabled }
@@ -364,6 +365,7 @@ internal class SettingsDataStore(
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
         val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
+        val AUTO_ENRICH_ONLINE_ONLY = booleanPreferencesKey("auto_enrich_online_only")
         val AUTO_RESCAN_ON_PERMISSION_GRANT = booleanPreferencesKey("auto_rescan_on_permission_grant")
         val METADATA_BACKFILL_VERSION = androidx.datastore.preferences.core.intPreferencesKey("metadata_backfill_version")
         val MINIMAL_QUICK_FILTER = booleanPreferencesKey("minimal_quick_filter")
@@ -570,6 +572,7 @@ internal class SettingsDataStore(
             crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
             crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
+            autoEnrichOnlineOnly = this[Keys.AUTO_ENRICH_ONLINE_ONLY] ?: defaults.autoEnrichOnlineOnly,
             autoRescanOnPermissionGrant = this[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT]
                 ?: defaults.autoRescanOnPermissionGrant,
             minimalQuickFilterEnabled = this[Keys.MINIMAL_QUICK_FILTER]

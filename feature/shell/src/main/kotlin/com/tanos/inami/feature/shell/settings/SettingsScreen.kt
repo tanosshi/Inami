@@ -516,6 +516,7 @@ fun SettingsRoute(
             onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
             onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
+            onAutoEnrichOnlineOnlyChange = viewModel::setAutoEnrichOnlineOnly,
             onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
@@ -1366,6 +1367,7 @@ fun SettingsScreen(
     onPlayerShowLyricsChange: (Boolean) -> Unit = {},
     onSamsungShrinkCoverOnPauseChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
+    onAutoEnrichOnlineOnlyChange: (Boolean) -> Unit = {},
     onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
@@ -2192,6 +2194,13 @@ fun SettingsScreen(
                 subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
                 checked = settings.autoEnrichEnabled,
                 onCheckedChange = onAutoEnrichChange,
+            )
+            SwitchRow(
+                title = "Only enrich online songs",
+                subtitle = "Limit automatic enrichment to app downloads and songs being streamed.",
+                checked = settings.autoEnrichOnlineOnly,
+                enabled = settings.autoEnrichEnabled,
+                onCheckedChange = onAutoEnrichOnlineOnlyChange,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

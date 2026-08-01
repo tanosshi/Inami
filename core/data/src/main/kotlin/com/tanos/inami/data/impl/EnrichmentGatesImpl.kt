@@ -25,6 +25,9 @@ class EnrichmentSettingsImpl @Inject constructor(
     override fun observeAutoEnrichEnabled(): Flow<Boolean> =
         settingsRepository.observeSettings().map { it.autoEnrichEnabled }
 
+    override fun observeAutoEnrichOnlineOnly(): Flow<Boolean> =
+        settingsRepository.observeSettings().map { it.autoEnrichOnlineOnly }
+
     override fun observeOptions(): Flow<Set<MetadataEnricherOption>> =
         settingsRepository.observeSettings().map { it.metadataEnricherOptions }
 
@@ -38,30 +41,42 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
     private val songDao: SongDao,
     private val settingsStore: SettingsDataStore,
 ) : EnrichmentSongSource {
-    override suspend fun songsNeedingEnrichment(limit: Int): List<PendingEnrichment> {
+    override suspend fun songsNeedingEnrichment(limit: Int, onlineOnly: Boolean): List<PendingEnrichment> {
+        val settings = settingsStore.settings.first()
         val ignoredUris = settingsStore.ignoredSafTrees.first()
         val matcher = IgnoredFolderMatcher.fromTreeUris(ignoredUris)
-        
-        val ids = metadataCacheDao.songIdsNeedingEnrichment(limit * 5)
+        val onlineMatcher = settings.downloadTreeUri
+            ?.takeIf(String::isNotBlank)
+            ?.let { IgnoredFolderMatcher.fromTreeUris(setOf(it)) }
         val result = mutableListOf<PendingEnrichment>()
-        for (songId in ids) {
-            val song = songDao.getById(songId) ?: continue
-            
-            val isIgnored = matcher.containsDocument(song.mediaUri.toUri())
-            if (isIgnored) continue
+        var offset = 0
+        while (result.size < limit) {
+            val ids = metadataCacheDao.songIdsNeedingEnrichment(ENRICHMENT_SCAN_PAGE_SIZE, offset)
+            if (ids.isEmpty()) break
+            offset += ids.size
+            for (songId in ids) {
+                val song = songDao.getById(songId) ?: continue
+                val uri = song.mediaUri.toUri()
+                if (matcher.containsDocument(uri)) continue
+                if (onlineOnly && onlineMatcher?.containsDocument(uri) != true) continue
 
-            result += PendingEnrichment(
-                songId = song.id,
-                input = MetadataInput(
-                    title = song.title,
-                    artist = song.artist,
-                    album = song.album,
-                    durationMs = song.durationMs,
-                    sourceUrl = null,
-                ),
-            )
-            if (result.size >= limit) break
+                result += PendingEnrichment(
+                    songId = song.id,
+                    input = MetadataInput(
+                        title = song.title,
+                        artist = song.artist,
+                        album = song.album,
+                        durationMs = song.durationMs,
+                        sourceUrl = null,
+                    ),
+                )
+                if (result.size >= limit) break
+            }
         }
         return result
+    }
+
+    private companion object {
+        const val ENRICHMENT_SCAN_PAGE_SIZE = 200
     }
 }

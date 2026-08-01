@@ -22,6 +22,7 @@ import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
@@ -31,12 +32,14 @@ import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.MediaItemMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +64,7 @@ class PlayerControllerImpl @Inject constructor(
     private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     private val recommendationRepository: Lazy<RecommendationRepository>,
+    private val settingsRepository: SettingsRepository,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -81,6 +85,8 @@ class PlayerControllerImpl @Inject constructor(
     private var bufferingIndicatorJob: Job? = null
     private var bufferingIndicatorMediaId: String? = null
     private var bufferingIndicatorVisible: Boolean = false
+    @Volatile private var minimalQuickFilterEnabled: Boolean = false
+    @Volatile private var autoEnrichMetadataEnabled: Boolean = false
 
     private val scope = appScope + mainDispatcher
 
@@ -90,6 +96,12 @@ class PlayerControllerImpl @Inject constructor(
             .launchIn(scope)
         recommendationRepository.get().songRadioState
             .onEach { radio -> _state.value = _state.value.copy(songRadioState = radio) }
+            .launchIn(scope)
+        settingsRepository.observeSettings()
+            .onEach { settings ->
+                minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
+                autoEnrichMetadataEnabled = settings.autoEnrichEnabled
+            }
             .launchIn(scope)
     }
 
@@ -220,6 +232,7 @@ class PlayerControllerImpl @Inject constructor(
                 .mapTo(hashSetOf()) { controller.getMediaItemAt(it).mediaId }
             val additions = items
                 .filter { it.remoteId !in existingIds }
+                .mapNotNull { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) }
                 .map { MediaItemMapper.fromSpec(it.toPendingSpec()) }
             if (additions.isNotEmpty()) controller.addMediaItems(additions)
         }
@@ -389,7 +402,7 @@ class PlayerControllerImpl @Inject constructor(
             reResolvingStream = true
             scope.launch {
                 try {
-                    val track = RemoteTrack(
+                    val rawTrack = RemoteTrack(
                         sourceId = item.mediaId,
                         sourceUrl = sourceUrl,
                         title = item.mediaMetadata.title?.toString().orEmpty(),
@@ -397,12 +410,28 @@ class PlayerControllerImpl @Inject constructor(
                         thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
                         backend = backend,
                     )
-                    val resolved = streamingRepository.resolveToSpec(
-                        track = track,
-                        forceRefresh = forceRefresh,
-                    )
+                    val track = rawTrack.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: rawTrack
+                    val enriched = if (autoEnrichMetadataEnabled) {
+                        async { runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track) }
+                    } else {
+                        null
+                    }
+                    val resolved = async {
+                        streamingRepository.resolveToSpec(
+                            track = track,
+                            forceRefresh = forceRefresh,
+                        )
+                    }.await()
                     if (resolved is InamiResult.Success) {
-                        val newItem = MediaItemMapper.fromSpec(resolved.data)
+                        val metadata = enriched?.await()
+                            ?.applyMinimalQuickFilter(minimalQuickFilterEnabled)
+                            ?: track
+                        val spec = resolved.data.copy(
+                            title = metadata.title,
+                            artist = metadata.artist.orEmpty().ifBlank { resolved.data.artist },
+                            artworkUri = metadata.thumbnailUrl ?: resolved.data.artworkUri,
+                        )
+                        val newItem = MediaItemMapper.fromSpec(spec)
                         if (
                             forceRefresh &&
                             item.localConfiguration?.uri == newItem.localConfiguration?.uri &&

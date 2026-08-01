@@ -48,10 +48,11 @@ interface MetadataCacheDao {
         SELECT s.id FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
         WHERE m.songId IS NULL OR m.enriched = 0
-        LIMIT :limit
+        ORDER BY s.id
+        LIMIT :limit OFFSET :offset
         """,
     )
-    suspend fun songIdsNeedingEnrichment(limit: Int): List<Long>
+    suspend fun songIdsNeedingEnrichment(limit: Int, offset: Int = 0): List<Long>
 
     @Query(
         """

@@ -4,6 +4,9 @@ private val releaseSuffix = Regex(
     pattern = """\s*[-–—]\s*(?:EP|Single|Deluxe(?:\s+Edition)?|Expanded(?:\s+Edition)?|Remaster(?:ed)?(?:\s+\d{4})?)\s*$""",
     option = RegexOption.IGNORE_CASE,
 )
+private val artistTitleSeparator = Regex("\\s+[|\\-–—]\\s+")
+private val comparisonNoise = Regex("[^\\p{L}\\p{N}]+")
+private val comparisonArticles = setOf("a", "an", "the")
 
 fun String.withoutReleaseSuffix(): String {
     val filtered = replace(releaseSuffix, "").trim()
@@ -12,6 +15,19 @@ fun String.withoutReleaseSuffix(): String {
 
 fun String.isUnknownArtistName(): Boolean =
     trim().equals("<unknown>", ignoreCase = true)
+
+private fun String.withoutMatchingArtistPrefix(artist: String?): String {
+    val separator = artistTitleSeparator.find(this) ?: return this
+    val prefix = substring(0, separator.range.first).trim()
+    val remainder = substring(separator.range.last + 1).trim()
+    if (prefix.isBlank() || remainder.isBlank() || artist.isNullOrBlank()) return this
+    fun comparable(value: String): String = value
+        .lowercase()
+        .split(comparisonNoise)
+        .filter { it.isNotBlank() && it !in comparisonArticles }
+        .joinToString(" ")
+    return remainder.takeIf { comparable(prefix) == comparable(artist) } ?: this
+}
 
 fun Song.applyMinimalQuickFilter(enabled: Boolean): Song? {
     if (!enabled) return this
@@ -26,9 +42,21 @@ fun Song.applyMinimalQuickFilter(enabled: Boolean): Song? {
 fun RemoteTrack.applyMinimalQuickFilter(enabled: Boolean): RemoteTrack? {
     if (!enabled) return this
     if (artist?.isUnknownArtistName() == true) return null
+    val filteredArtist = artist?.withoutReleaseSuffix()
     return copy(
-        title = title.withoutReleaseSuffix(),
-        artist = artist?.withoutReleaseSuffix(),
+        title = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtist),
+        artist = filteredArtist,
+        album = album?.withoutReleaseSuffix(),
+    )
+}
+
+fun RecommendationCandidate.applyMinimalQuickFilter(enabled: Boolean): RecommendationCandidate? {
+    if (!enabled) return this
+    if (artists.any(String::isUnknownArtistName)) return null
+    val filteredArtists = artists.map(String::withoutReleaseSuffix)
+    return copy(
+        title = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtists.firstOrNull()),
+        artists = filteredArtists,
         album = album?.withoutReleaseSuffix(),
     )
 }

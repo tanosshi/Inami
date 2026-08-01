@@ -151,6 +151,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
 
+    override suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) =
+        store.edit { it.setAutoEnrichOnlineOnly(enabled) }
+
     override suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean) =
         store.edit { it.setAutoRescanOnPermissionGrant(enabled) }
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) =

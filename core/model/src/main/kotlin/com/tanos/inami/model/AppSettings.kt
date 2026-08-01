@@ -54,6 +54,7 @@ data class AppSettings(
     val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
 
     val autoEnrichEnabled: Boolean = false,
+    val autoEnrichOnlineOnly: Boolean = false,
     val autoRescanOnPermissionGrant: Boolean = true,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
     val minimalQuickFilterEnabled: Boolean = false,
