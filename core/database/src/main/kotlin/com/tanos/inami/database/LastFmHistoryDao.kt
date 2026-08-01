@@ -23,6 +23,21 @@ interface LastFmHistoryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertStaging(records: List<LastFmHistoryStagingEntity>): List<Long>
 
+    @Transaction
+    suspend fun checkpointPage(
+        checkpoint: LastFmHistoryImportEntity,
+        records: List<LastFmHistoryStagingEntity>,
+    ): Int {
+        val inserted = insertStaging(records).count { it != -1L }
+        upsertImport(
+            checkpoint.copy(
+                downloadedCount = checkpoint.downloadedCount + inserted,
+                currentStagingCount = checkpoint.currentStagingCount + inserted,
+            ),
+        )
+        return inserted
+    }
+
     @Query(
         """
         SELECT * FROM lastfm_history_staging
@@ -44,6 +59,14 @@ interface LastFmHistoryDao {
         """,
     )
     suspend fun stagingCount(username: String, generation: Long): Int
+
+    @Query(
+        """
+        SELECT eventKey FROM lastfm_history_staging
+        WHERE username = :username COLLATE NOCASE AND timestampEpochSec >= :minimumTimestampEpochSec
+        """,
+    )
+    suspend fun stagedEventKeysSince(username: String, minimumTimestampEpochSec: Long): List<String>
 
     @Query(
         """
@@ -85,6 +108,15 @@ interface LastFmHistoryDao {
         """,
     )
     suspend fun deleteChunk(username: String, generation: Long, chunkIndex: Int)
+
+    @Query("SELECT COUNT(*) FROM lastfm_history_chunks WHERE username = :username COLLATE NOCASE")
+    suspend fun chunkCount(username: String): Int
+
+    @Query("SELECT COALESCE(SUM(recordCount), 0) FROM lastfm_history_chunks WHERE username = :username COLLATE NOCASE")
+    suspend fun finalizedRecordCount(username: String): Long
+
+    @Query("SELECT COALESCE(SUM(compressedBytes), 0) FROM lastfm_history_chunks WHERE username = :username COLLATE NOCASE")
+    suspend fun finalizedBytes(username: String): Long
 
     @Upsert
     suspend fun upsertAggregates(aggregates: List<LastFmTrackAggregateEntity>)

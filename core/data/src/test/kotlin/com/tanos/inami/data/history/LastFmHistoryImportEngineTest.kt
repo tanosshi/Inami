@@ -1,0 +1,123 @@
+package com.tanos.inami.data.history
+
+import com.tanos.inami.data.LastFmImportNetworkPolicy
+import com.tanos.inami.database.LastFmHistoryChunkEntity
+import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.LastFmHistoryStagingEntity
+import com.tanos.inami.network.LastFmApi
+import com.tanos.inami.network.LastFmDateDto
+import com.tanos.inami.network.LastFmHistoryNamedDto
+import com.tanos.inami.network.LastFmHistoryPageAttrDto
+import com.tanos.inami.network.LastFmHistoryResponseDto
+import com.tanos.inami.network.LastFmHistoryTrackDto
+import com.tanos.inami.network.LastFmHistoryTracksDto
+import io.mockk.coEvery
+import io.mockk.coJustRun
+import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import retrofit2.Response
+
+class LastFmHistoryImportEngineTest {
+
+    @Test
+    fun fullImportUsesTimestampCursorAndDeduplicatesInclusiveBoundary() = runTest {
+        val api = mockk<LastFmApi>()
+        val dao = mockk<LastFmHistoryDao>()
+        val archive = mockk<LastFmHistoryArchive>()
+        val pacer = mockk<LastFmRequestPacer>()
+        val requestCount = AtomicInteger()
+        val cursors = mutableListOf<Long?>()
+        val staged = mutableListOf<LastFmHistoryStagingEntity>()
+
+        coEvery { dao.importFor(USERNAME) } returns null
+        coEvery { dao.stagingCount(USERNAME, any()) } returns 0
+        coEvery { dao.finalizedRecordCount(USERNAME) } returns 0
+        coEvery { dao.chunkCount(USERNAME) } returns 0
+        coEvery { dao.finalizedBytes(USERNAME) } returns 0
+        coJustRun { dao.upsertImport(any()) }
+        coEvery { dao.checkpointPage(any(), any()) } answers {
+            secondArg<List<LastFmHistoryStagingEntity>>().also(staged::addAll).size
+        }
+        coEvery { archive.recover(USERNAME) } returns LastFmHistoryRecoveryReport(0, 0, 0)
+        coEvery { archive.eventKeysSince(USERNAME, any()) } returns emptySet()
+        coEvery { archive.verify(USERNAME) } returns LastFmHistoryVerification(true, 3, emptyList())
+        coEvery { archive.finalizeNextChunk(any(), any(), any(), any(), any(), any()) } answers {
+            chunk(recordCount = staged.size)
+        }
+        coJustRun { pacer.awaitSlot(any(), any()) }
+        coEvery {
+            api.getHistoryPage(USERNAME, 200, 1, null, any(), 1)
+        } answers {
+            cursors += arg<Long?>(4)
+            when (requestCount.getAndIncrement()) {
+                0 -> Response.success(page(3, 100, 90))
+                else -> Response.success(page(3, 90, 80))
+            }
+        }
+
+        val result = LastFmHistoryImportEngine(api, dao, archive, pacer).runFullImport(
+            USERNAME,
+            LastFmImportNetworkPolicy.ANY,
+        )
+
+        assertTrue(result is LastFmImportRunResult.Completed)
+        assertEquals(2, requestCount.get())
+        assertEquals(90L, cursors[1])
+        assertEquals(3, staged.map { it.eventKey }.distinct().size)
+        assertEquals(listOf(100L, 90L, 80L), staged.map { it.timestampEpochSec })
+    }
+
+    @Test
+    fun repeatedBoundaryMovesCursorBackOneSecond() {
+        assertEquals(99L, TimestampCursor.next(100, 100, repeatedBoundaryOnly = false))
+        assertEquals(99L, TimestampCursor.next(101, 100, repeatedBoundaryOnly = true))
+        assertEquals(90L, TimestampCursor.next(100, 90, repeatedBoundaryOnly = false))
+    }
+
+    private fun page(total: Long, vararg timestamps: Long) = LastFmHistoryResponseDto(
+        recenttracks = LastFmHistoryTracksDto(
+            tracks = timestamps.map { timestamp ->
+                LastFmHistoryTrackDto(
+                    name = "Track $timestamp",
+                    artist = LastFmHistoryNamedDto(text = "Artist"),
+                    album = LastFmHistoryNamedDto(text = "Album"),
+                    date = LastFmDateDto(timestamp.toString()),
+                )
+            },
+            attr = LastFmHistoryPageAttrDto(
+                user = USERNAME,
+                page = "1",
+                perPage = "200",
+                totalPages = "1",
+                total = total.toString(),
+            ),
+        ),
+    )
+
+    private fun chunk(recordCount: Int) = LastFmHistoryChunkEntity(
+        username = USERNAME,
+        accountHash = LastFmHistoryArchive.accountHash(USERNAME),
+        generation = 1,
+        chunkIndex = 1,
+        fileName = LastFmHistoryArchive.chunkFileName(1),
+        formatVersion = 1,
+        recordCount = recordCount,
+        minimumTimestampEpochSec = 80,
+        maximumTimestampEpochSec = 100,
+        firstCursorEpochSec = 100,
+        lastCursorEpochSec = 80,
+        compressedBytes = 100,
+        sha256 = "0".repeat(64),
+        createdAtEpochMs = 1,
+        aggregateVersion = 0,
+        finalized = true,
+    )
+
+    private companion object {
+        const val USERNAME = "tanosshi"
+    }
+}
