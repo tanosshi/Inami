@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.player
 
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -113,5 +114,23 @@ class PlayerUiStateTest {
         assertNull(SleepTimerState.Inactive.remainingLabel())
         assertEquals("End of track", SleepTimerState.EndOfTrack.remainingLabel())
         assertEquals("1:00", SleepTimerState.Running(0L, 60_000L).remainingLabel())
+    }
+
+    @Test
+    fun shuffleLabel_reportsConfiguredModeAndActiveState() {
+        fun label(smart: Boolean, shuffled: Boolean) = PlayerCustomAction.SHUFFLE.displayLabel(
+            state = PlayerUiState(
+                playback = PlaybackState(
+                    shuffleEnabled = shuffled,
+                    smartShuffleEnabled = smart,
+                ),
+            ),
+            lyricsShown = false,
+        )
+
+        assertEquals("Shuffle off", label(smart = false, shuffled = false))
+        assertEquals("Shuffle on", label(smart = false, shuffled = true))
+        assertEquals("Smart shuffle off", label(smart = true, shuffled = false))
+        assertEquals("Smart shuffle on", label(smart = true, shuffled = true))
     }
 }

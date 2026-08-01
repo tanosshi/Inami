@@ -25,6 +25,7 @@ data class PlayerUiState(
     val currentIndex: Int get() = playback.currentIndex
     val repeatMode: RepeatMode get() = playback.repeatMode
     val shuffleEnabled: Boolean get() = playback.shuffleEnabled
+    val smartShuffleEnabled: Boolean get() = playback.smartShuffleEnabled
     val canRetryRadio: Boolean
         get() = when (val radio = playback.songRadioState) {
             is SongRadioState.Failed -> radio.canRetry

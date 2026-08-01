@@ -23,6 +23,12 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SmartShuffleFallbackRequest
+import com.tanos.inami.data.SmartShuffleFallbackResult
+import com.tanos.inami.data.SmartShuffleHistoryItem
+import com.tanos.inami.data.SmartShuffleQueueItem
+import com.tanos.inami.data.SmartShuffleRepository
+import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
@@ -39,6 +45,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -50,6 +57,8 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.plus
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,11 +69,13 @@ class PlayerControllerImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
+    @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     private val favoritesRepository: FavoritesRepository,
     private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     private val recommendationRepository: Lazy<RecommendationRepository>,
     private val settingsRepository: SettingsRepository,
+    private val smartShuffleRepository: SmartShuffleRepository,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -81,12 +92,21 @@ class PlayerControllerImpl @Inject constructor(
     private var streamPreloadAnchorMediaId: String? = null
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
+    private var smartFallbackJob: Job? = null
+    private var smartFallbackAnchorMediaId: String? = null
+    @Volatile private var reservedSmartFallback: ReservedSmartFallback? = null
+    private val smartFallbackSession = SmartShuffleFallbackSession()
+    private val smartFallbackUnavailableRemoteIds = mutableSetOf<String>()
+    private val smartShuffleHistory = ArrayDeque<SmartShuffleHistoryItem>()
+    private var lastSuccessfulSmartSeed: SmartShuffleQueueItem? = null
+    private var insertedFallbackLocalSongId: Long? = null
     private val pendingControllerActions = mutableListOf<(MediaController) -> Unit>()
     private var bufferingIndicatorJob: Job? = null
     private var bufferingIndicatorMediaId: String? = null
     private var bufferingIndicatorVisible: Boolean = false
     @Volatile private var minimalQuickFilterEnabled: Boolean = false
     @Volatile private var autoEnrichMetadataEnabled: Boolean = false
+    @Volatile private var smartShuffleEnabled: Boolean = false
 
     private val scope = appScope + mainDispatcher
 
@@ -101,6 +121,9 @@ class PlayerControllerImpl @Inject constructor(
             .onEach { settings ->
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
                 autoEnrichMetadataEnabled = settings.autoEnrichEnabled
+                smartShuffleEnabled = settings.smartShuffleEnabled
+                _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
+                if (!smartShuffleEnabled) resetSmartFallbackPreparation()
             }
             .launchIn(scope)
     }
@@ -116,38 +139,65 @@ class PlayerControllerImpl @Inject constructor(
             manageTicker(player)
         }
 
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            if (!shuffleModeEnabled) resetSmartFallbackPreparation()
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            if (repeatMode == Player.REPEAT_MODE_ONE) resetSmartFallbackPreparation()
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             _state.value = _state.value.copy(playbackError = error.userFacingMessage())
-            val mediaId = controller?.currentMediaItem?.mediaId
-            if (
-                mediaId != null &&
-                mediaId != streamRecoveryMediaId &&
-                shouldReResolveStream(error)
-            ) {
+            val liveController = controller ?: return
+            val mediaItem = liveController.currentMediaItem ?: return
+            val mediaId = mediaItem.mediaId
+            localSongId(mediaItem)?.takeIf { it == insertedFallbackLocalSongId }?.let { failedId ->
+                smartFallbackSession.rejectLocal(failedId)
+                insertedFallbackLocalSongId = null
+            }
+            if (mediaId != streamRecoveryMediaId && shouldReResolveStream(error)) {
                 streamRecoveryMediaId = mediaId
                 reResolveCurrentStream()
+                return
             }
+            recoverFailedRemote(
+                player = liveController,
+                failedIndex = liveController.currentMediaItemIndex,
+                failedItem = mediaItem,
+                failureKind = SmartShuffleFallbackPolicy.classifyPlaybackError(error.errorCode),
+            )
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             resetStreamPreload()
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
-            _state.value = _state.value.copy(playbackError = null)
+            val keepFallbackNotice = mediaItem?.let(::localSongId) == insertedFallbackLocalSongId
+            if (!keepFallbackNotice) insertedFallbackLocalSongId = null
+            _state.value = _state.value.copy(
+                playbackError = null,
+                playbackNotice = _state.value.playbackNotice.takeIf { keepFallbackNotice },
+            )
             observeActiveSong(mediaItem)
+            if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
+                rememberSuccessfulSmartSeed(mediaItem)
+            }
             if (mediaItem != null && MediaItemMapper.isPendingStream(mediaItem)) {
-                // Skipped onto a not-yet-resolved online track: never let the player
-                // parse the placeholder watch-page URI — stop, resolve, then swap it in.
-                controller?.let { c ->
+                controller?.let { liveController ->
                     pendingStreamMediaId = mediaItem.mediaId
-                    c.stop()
-                    c.playWhenReady = true
-                    resolveStreamItem(
-                        index = c.currentMediaItemIndex,
-                        item = mediaItem,
-                        positionMs = 0L,
-                        playAfter = true,
-                    )
+                    liveController.stop()
+                    liveController.playWhenReady = true
+                    if (isSmartFallbackActive(liveController)) {
+                        prepareDemandedRemote(liveController, mediaItem)
+                    } else {
+                        resolveStreamItem(
+                            index = liveController.currentMediaItemIndex,
+                            item = mediaItem,
+                            positionMs = 0L,
+                            playAfter = true,
+                        )
+                    }
                 }
             }
             maybeRefillSongRadio(player = controller ?: return)
@@ -215,6 +265,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun setQueueInternal(items: List<MediaItemSpec>, startIndex: Int) {
         resetStreamPreload()
+        resetSmartFallbackPreparation(resetSession = true)
         pendingStreamMediaId = null
         ensureConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
@@ -267,6 +318,7 @@ class PlayerControllerImpl @Inject constructor(
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
         recommendationRepository.get().clearSongRadio()
         resetStreamPreload()
+        resetSmartFallbackPreparation(resetSession = true)
         val queue = items.map { it.toPendingSong() }
         val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
         pendingStreamMediaId = items.getOrNull(safeIndex)?.id
@@ -448,6 +500,7 @@ class PlayerControllerImpl @Inject constructor(
                                 ctrl.getMediaItemAt(index).mediaId == item.mediaId
                             ) {
                                 if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
+                                smartFallbackUnavailableRemoteIds.remove(item.mediaId)
                                 ctrl.replaceMediaItem(index, newItem)
                                 ctrl.seekTo(index, positionMs)
                                 ctrl.prepare()
@@ -458,11 +511,35 @@ class PlayerControllerImpl @Inject constructor(
                         _state.value = _state.value.copy(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
                         )
+                        controller?.let { liveController ->
+                            recoverFailedRemote(
+                                player = liveController,
+                                failedIndex = index,
+                                failedItem = item,
+                                failureKind = SmartShuffleFallbackPolicy.classifyResolverFailure(
+                                    httpStatus = resolved.throwable.httpStatusCode(),
+                                    timedOut = false,
+                                ),
+                            )
+                        }
                     }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
                 } catch (error: Exception) {
                     _state.value = _state.value.copy(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
                     )
+                    controller?.let { liveController ->
+                        recoverFailedRemote(
+                            player = liveController,
+                            failedIndex = index,
+                            failedItem = item,
+                            failureKind = SmartShuffleFallbackPolicy.classifyResolverFailure(
+                                httpStatus = error.httpStatusCode(),
+                                timedOut = false,
+                            ),
+                        )
+                    }
                 } finally {
                     reResolvingStream = false
                 }
@@ -683,6 +760,10 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun maybePreloadUpcomingStreams(player: Player) {
+        if (isSmartFallbackActive(player)) {
+            maybePrepareSmartShuffleFallback(player)
+            return
+        }
         val currentItem = player.currentMediaItem ?: return
         if (
             player.currentPosition < STREAM_PRELOAD_DELAY_MS ||
@@ -698,7 +779,6 @@ class PlayerControllerImpl @Inject constructor(
             },
         )
         if (targetIndices.isEmpty()) return
-
         streamPreloadAnchorMediaId = currentItem.mediaId
         streamPreloadJob?.cancel()
         streamPreloadJob = scope.launch {
@@ -720,6 +800,424 @@ class PlayerControllerImpl @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    private fun isSmartFallbackActive(player: Player): Boolean =
+        smartShuffleEnabled &&
+            player.shuffleModeEnabled &&
+            player.repeatMode != Player.REPEAT_MODE_ONE
+
+    private fun maybePrepareSmartShuffleFallback(player: Player) {
+        val nextIndex = player.nextMediaItemIndex
+        if (nextIndex == C.INDEX_UNSET || nextIndex !in 0 until player.mediaItemCount) {
+            resetSmartFallbackPreparation()
+            return
+        }
+        val remoteItem = player.getMediaItemAt(nextIndex)
+        if (remoteItem.mediaId in smartFallbackUnavailableRemoteIds) return
+        if (
+            !MediaItemMapper.isPendingStream(remoteItem) ||
+            !SmartShuffleFallbackPolicy.shouldPrepare(
+                durationMs = player.duration,
+                positionMs = player.currentPosition,
+                isPendingRemote = true,
+            )
+        ) {
+            if (!MediaItemMapper.isPendingStream(remoteItem)) resetSmartFallbackPreparation()
+            return
+        }
+        if (
+            smartFallbackAnchorMediaId == remoteItem.mediaId &&
+            smartFallbackJob?.isActive == true
+        ) {
+            return
+        }
+        startSmartFallbackPreparation(
+            player = player,
+            remoteIndex = nextIndex,
+            remoteItem = remoteItem,
+            deadlineMs = SmartShuffleFallbackPolicy.readinessDeadlineMs(
+                durationMs = player.duration,
+                positionMs = player.currentPosition,
+            ),
+        )
+    }
+
+    private fun prepareDemandedRemote(player: MediaController, remoteItem: MediaItem) {
+        if (remoteItem.mediaId in smartFallbackUnavailableRemoteIds) {
+            resolveStreamItem(
+                index = player.currentMediaItemIndex,
+                item = remoteItem,
+                positionMs = 0L,
+                playAfter = true,
+            )
+            return
+        }
+        val reservation = reservedSmartFallback
+        if (reservation?.remoteMediaId == remoteItem.mediaId) {
+            activateSmartFallback(
+                player = player,
+                failedItem = remoteItem,
+                reservation = reservation,
+                failureKind = SmartShuffleRemoteFailureKind.TEMPORARY,
+            )
+            return
+        }
+        if (
+            smartFallbackAnchorMediaId == remoteItem.mediaId &&
+            smartFallbackJob?.isActive == true
+        ) {
+            return
+        }
+        startSmartFallbackPreparation(
+            player = player,
+            remoteIndex = player.currentMediaItemIndex,
+            remoteItem = remoteItem,
+            deadlineMs = SmartShuffleFallbackPolicy.DEMANDED_REMOTE_TIMEOUT_MS,
+        )
+    }
+
+    private fun startSmartFallbackPreparation(
+        player: Player,
+        remoteIndex: Int,
+        remoteItem: MediaItem,
+        deadlineMs: Long,
+    ) {
+        resetSmartFallbackPreparation()
+        smartFallbackAnchorMediaId = remoteItem.mediaId
+        val fallbackRequest = buildSmartFallbackRequest(player, remoteItem)
+        val readinessStartedAtNs = System.nanoTime()
+        smartFallbackJob = scope.launch {
+            try {
+                val fallbackDeferred = async(defaultDispatcher) {
+                    fallbackRequest?.let { reserveRelatedLocalFallback(it, remoteItem.mediaId) }
+                }
+                val remoteDeferred = async {
+                    val track = remoteItem.toRemoteTrack()
+                    if (track == null) null else streamingRepository.prefetchToSpec(track)
+                }
+                val resolved = withTimeoutOrNull(deadlineMs) { remoteDeferred.await() }
+                when (resolved) {
+                    is InamiResult.Success -> {
+                        fallbackDeferred.cancel()
+                        replacePreparedRemote(player, remoteIndex, remoteItem, resolved.data)
+                        smartFallbackSession.resolved(remoteItem.mediaId)
+                        recordSmartFallbackDiagnostic(
+                            request = fallbackRequest,
+                            reason = "RESOLVED",
+                            readinessStartedAtNs = readinessStartedAtNs,
+                            reservation = null,
+                        )
+                    }
+                    is InamiResult.Error -> {
+                        val reservation = fallbackDeferred.await()
+                        val failureKind = SmartShuffleFallbackPolicy.classifyResolverFailure(
+                            httpStatus = resolved.throwable.httpStatusCode(),
+                            timedOut = false,
+                        )
+                        recordSmartFallbackDiagnostic(
+                            request = fallbackRequest,
+                            reason = failureKind.name,
+                            readinessStartedAtNs = readinessStartedAtNs,
+                            reservation = reservation,
+                        )
+                        recoverWithReservation(
+                            player = player,
+                            failedItem = remoteItem,
+                            reservation = reservation,
+                            failureKind = failureKind,
+                        )
+                    }
+                    null, InamiResult.Loading -> {
+                        remoteDeferred.cancel()
+                        val reservation = fallbackDeferred.await()
+                        recordSmartFallbackDiagnostic(
+                            request = fallbackRequest,
+                            reason = "TIMEOUT",
+                            readinessStartedAtNs = readinessStartedAtNs,
+                            reservation = reservation,
+                        )
+                        recoverWithReservation(
+                            player = player,
+                            failedItem = remoteItem,
+                            reservation = reservation,
+                            failureKind = SmartShuffleRemoteFailureKind.TEMPORARY,
+                        )
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } finally {
+                if (smartFallbackAnchorMediaId == remoteItem.mediaId) {
+                    smartFallbackAnchorMediaId = null
+                    smartFallbackJob = null
+                    reservedSmartFallback = null
+                }
+            }
+        }
+    }
+
+    private fun replacePreparedRemote(
+        player: Player,
+        expectedIndex: Int,
+        expectedItem: MediaItem,
+        resolvedSpec: MediaItemSpec,
+    ) {
+        val liveIndex = player.indexOfMediaId(expectedItem.mediaId)
+        if (liveIndex == C.INDEX_UNSET || liveIndex != expectedIndex) return
+        val resolvedItem = MediaItemMapper.fromSpec(resolvedSpec)
+        player.replaceMediaItem(liveIndex, resolvedItem)
+        if (liveIndex == player.currentMediaItemIndex) {
+            player.seekTo(liveIndex, 0L)
+            player.prepare()
+            player.play()
+        }
+        if (pendingStreamMediaId == expectedItem.mediaId) pendingStreamMediaId = null
+        smartFallbackUnavailableRemoteIds.remove(expectedItem.mediaId)
+    }
+
+    private fun buildSmartFallbackRequest(
+        player: Player,
+        remoteItem: MediaItem,
+    ): SmartShuffleFallbackRequest? {
+        val primary = lastSuccessfulSmartSeed
+            ?: player.currentMediaItem?.let { current ->
+                current.toSmartShuffleQueueItem(player.currentMediaItemIndex)
+            }
+            ?: return null
+        val secondary = remoteItem.toSmartShuffleQueueItem(player.indexOfMediaId(remoteItem.mediaId))
+            .takeIf { it.title.isNotBlank() || it.artists.isNotEmpty() }
+        val nearbyLocalIds = (0 until player.mediaItemCount)
+            .mapNotNull { index -> localSongId(player.getMediaItemAt(index)) }
+            .toSet()
+        val queueId = (0 until player.mediaItemCount)
+            .joinToString(separator = "|") { index -> player.getMediaItemAt(index).mediaId }
+        return SmartShuffleFallbackRequest(
+            primarySeed = primary,
+            secondarySeed = secondary,
+            recentHistory = smartShuffleHistory.toList(),
+            nearbyLocalSongIds = nearbyLocalIds,
+            rejectedLocalSongIds = smartFallbackSession.rejectedLocalSongIds(),
+            queueGeneration = queueId.hashCode().toLong(),
+            stableQueueId = queueId,
+            seed = queueId.hashCode().toLong(),
+        )
+    }
+
+    private suspend fun reserveRelatedLocalFallback(
+        initialRequest: SmartShuffleFallbackRequest,
+        remoteMediaId: String,
+    ): ReservedSmartFallback? {
+        val startedAtNs = System.nanoTime()
+        val rejected = initialRequest.rejectedLocalSongIds.toMutableSet()
+        repeat(MAX_LOCAL_FALLBACK_ATTEMPTS) { attempt ->
+            val result = smartShuffleRepository.selectLocalFallback(
+                initialRequest.copy(
+                    rejectedLocalSongIds = rejected,
+                    seed = initialRequest.seed xor attempt.toLong(),
+                ),
+            )
+            if (result !is SmartShuffleFallbackResult.Found) return null
+            val song = musicRepository.getSong(result.localSongId)
+            if (song != null && song.sourceUri.isNotBlank()) {
+                val reservation = ReservedSmartFallback(
+                    remoteMediaId = remoteMediaId,
+                    song = song,
+                    selectionTimeMs = (System.nanoTime() - startedAtNs) / 1_000_000L,
+                )
+                reservedSmartFallback = reservation
+                return reservation
+            }
+            rejected += result.localSongId
+            smartFallbackSession.rejectLocal(result.localSongId)
+        }
+        return null
+    }
+
+    private fun recoverFailedRemote(
+        player: Player,
+        failedIndex: Int,
+        failedItem: MediaItem,
+        failureKind: SmartShuffleRemoteFailureKind,
+    ) {
+        if (
+            failureKind == SmartShuffleRemoteFailureKind.NOT_ELIGIBLE ||
+            !isSmartFallbackActive(player) ||
+            MediaItemMapper.sourceOf(failedItem) != SongSource.STREAM ||
+            failedIndex !in 0 until player.mediaItemCount
+        ) {
+            return
+        }
+        val existing = reservedSmartFallback
+        if (existing?.remoteMediaId == failedItem.mediaId) {
+            activateSmartFallback(player, failedItem, existing, failureKind)
+            return
+        }
+        if (smartFallbackJob?.isActive == true) return
+        val fallbackRequest = buildSmartFallbackRequest(player, failedItem) ?: return
+        val readinessStartedAtNs = System.nanoTime()
+        smartFallbackAnchorMediaId = failedItem.mediaId
+        smartFallbackJob = scope.launch {
+            try {
+                val reservation = withContext(defaultDispatcher) {
+                    reserveRelatedLocalFallback(fallbackRequest, failedItem.mediaId)
+                }
+                recordSmartFallbackDiagnostic(
+                    request = fallbackRequest,
+                    reason = failureKind.name,
+                    readinessStartedAtNs = readinessStartedAtNs,
+                    reservation = reservation,
+                )
+                recoverWithReservation(
+                    player = player,
+                    failedItem = failedItem,
+                    reservation = reservation,
+                    failureKind = failureKind,
+                )
+            } finally {
+                if (smartFallbackAnchorMediaId == failedItem.mediaId) {
+                    smartFallbackAnchorMediaId = null
+                    smartFallbackJob = null
+                    reservedSmartFallback = null
+                }
+            }
+        }
+    }
+
+    private fun recordSmartFallbackDiagnostic(
+        request: SmartShuffleFallbackRequest?,
+        reason: String,
+        readinessStartedAtNs: Long,
+        reservation: ReservedSmartFallback?,
+    ) {
+        SmartShuffleDiagnostics.recordFallback(
+            SmartShuffleFallbackDiagnostic(
+                queueGeneration = request?.queueGeneration ?: 0L,
+                reason = reason,
+                readinessDurationMs = (System.nanoTime() - readinessStartedAtNs) / 1_000_000L,
+                localSelectionTimeMs = reservation?.selectionTimeMs ?: 0L,
+                localAvailable = reservation != null,
+            ),
+        )
+    }
+
+    private fun recoverWithReservation(
+        player: Player,
+        failedItem: MediaItem,
+        reservation: ReservedSmartFallback?,
+        failureKind: SmartShuffleRemoteFailureKind,
+    ) {
+        if (reservation == null) {
+            smartFallbackUnavailableRemoteIds += failedItem.mediaId
+            return
+        }
+        activateSmartFallback(player, failedItem, reservation, failureKind)
+    }
+
+    private fun activateSmartFallback(
+        player: Player,
+        failedItem: MediaItem,
+        reservation: ReservedSmartFallback,
+        failureKind: SmartShuffleRemoteFailureKind,
+    ) {
+        if (!isSmartFallbackActive(player) || reservation.remoteMediaId != failedItem.mediaId) return
+        val failedIndex = player.indexOfMediaId(failedItem.mediaId)
+        if (
+            failedIndex == C.INDEX_UNSET ||
+            failedIndex != player.currentMediaItemIndex && failedIndex != player.nextMediaItemIndex
+        ) {
+            return
+        }
+        val disposition = smartFallbackSession.disposition(failedItem.mediaId, failureKind)
+        if (disposition == SmartShuffleRemoteDisposition.KEEP_NORMAL_HANDLING) return
+        val fallbackItem = MediaItemMapper.fromSong(reservation.song)
+        val replacingCurrent = failedIndex == player.currentMediaItemIndex
+        player.replaceMediaItem(failedIndex, fallbackItem)
+        if (disposition == SmartShuffleRemoteDisposition.DEFER_ONCE) {
+            val insertionIndex = SmartShuffleFallbackPolicy.deferredInsertionIndex(
+                failedIndex = failedIndex,
+                queueSizeAfterReplacement = player.mediaItemCount,
+            )
+            player.addMediaItem(insertionIndex, failedItem)
+        }
+        pendingStreamMediaId = null
+        insertedFallbackLocalSongId = reservation.song.id
+        _state.value = _state.value.copy(
+            playbackError = null,
+            playbackNotice = SMART_SHUFFLE_FALLBACK_MESSAGE,
+        )
+        if (replacingCurrent) {
+            player.seekTo(failedIndex, 0L)
+            player.prepare()
+            player.play()
+        }
+    }
+
+    private fun rememberSuccessfulSmartSeed(item: MediaItem) {
+        val index = controller?.indexOfMediaId(item.mediaId) ?: C.INDEX_UNSET
+        val seed = item.toSmartShuffleQueueItem(index)
+        val previous = lastSuccessfulSmartSeed
+        if (previous != null && previous.stableQueueId != seed.stableQueueId) {
+            smartShuffleHistory.addLast(
+                SmartShuffleHistoryItem(
+                    localSongId = previous.localSongId,
+                    stableQueueId = previous.stableQueueId,
+                    primaryArtist = previous.artists.firstOrNull(),
+                    album = previous.album,
+                    emittedAtEpochMs = System.currentTimeMillis(),
+                ),
+            )
+            while (smartShuffleHistory.size > MAX_SMART_SHUFFLE_HISTORY) {
+                smartShuffleHistory.removeFirst()
+            }
+        }
+        lastSuccessfulSmartSeed = seed
+    }
+
+    private fun MediaItem.toSmartShuffleQueueItem(queueIndex: Int): SmartShuffleQueueItem {
+        val source = MediaItemMapper.sourceOf(this)
+        return SmartShuffleQueueItem(
+            queueIndex = queueIndex,
+            stableQueueId = mediaId,
+            localSongId = localSongId(this),
+            sourceType = if (source == SongSource.LOCAL) {
+                SmartShuffleSourceType.LOCAL
+            } else {
+                SmartShuffleSourceType.REMOTE
+            },
+            title = mediaMetadata.title?.toString().orEmpty(),
+            artists = mediaMetadata.artist?.toString()?.split(ARTIST_SEPARATORS)
+                ?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+            albumArtist = mediaMetadata.albumArtist?.toString(),
+            album = mediaMetadata.albumTitle?.toString(),
+            genres = mediaMetadata.genre?.toString()?.takeIf(String::isNotBlank)?.let(::setOf).orEmpty(),
+            year = mediaMetadata.recordingYear,
+            durationMs = null,
+            folderKey = null,
+            isPlayable = mediaMetadata.isPlayable != false,
+            isUnavailable = false,
+            wasManuallyPinned = false,
+        )
+    }
+
+    private fun Player.indexOfMediaId(mediaId: String): Int =
+        (0 until mediaItemCount).firstOrNull { getMediaItemAt(it).mediaId == mediaId } ?: C.INDEX_UNSET
+
+    private fun localSongId(item: MediaItem): Long? =
+        item.mediaId.toLongOrNull().takeIf { MediaItemMapper.sourceOf(item) == SongSource.LOCAL }
+
+    private fun resetSmartFallbackPreparation(resetSession: Boolean = false) {
+        smartFallbackJob?.cancel()
+        smartFallbackJob = null
+        smartFallbackAnchorMediaId = null
+        reservedSmartFallback = null
+        if (resetSession) {
+            smartFallbackSession.reset()
+            smartFallbackUnavailableRemoteIds.clear()
+            smartShuffleHistory.clear()
+            lastSuccessfulSmartSeed = null
+            insertedFallbackLocalSongId = null
         }
     }
 
@@ -835,6 +1333,21 @@ class PlayerControllerImpl @Inject constructor(
         return details.distinct().joinToString(": ").ifBlank { javaClass.simpleName }
     }
 
+    private fun Throwable.httpStatusCode(): Int? {
+        var current: Throwable? = this
+        while (current != null) {
+            if (current is HttpDataSource.InvalidResponseCodeException) return current.responseCode
+            current = current.cause
+        }
+        return null
+    }
+
+    private data class ReservedSmartFallback(
+        val remoteMediaId: String,
+        val song: Song,
+        val selectionTimeMs: Long,
+    )
+
     private companion object {
         const val POSITION_POLL_MS = 500L
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
@@ -843,6 +1356,11 @@ class PlayerControllerImpl @Inject constructor(
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
+        const val MAX_LOCAL_FALLBACK_ATTEMPTS = 4
+        const val MAX_SMART_SHUFFLE_HISTORY = 100
+        const val SMART_SHUFFLE_FALLBACK_MESSAGE =
+            "The online song was unavailable, so Smart Shuffle continued with a local track."
+        val ARTIST_SEPARATORS = Regex("[,;&/]")
     }
 }
 

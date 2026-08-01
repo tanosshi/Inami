@@ -201,6 +201,7 @@ fun MiniPlayerBar(
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
+    playbackNotice != null -> playbackNotice.orEmpty()
     playbackError != null -> "Playback failed: $playbackError"
     isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist

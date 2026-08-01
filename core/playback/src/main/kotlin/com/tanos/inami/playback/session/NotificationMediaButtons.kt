@@ -12,6 +12,7 @@ internal object NotificationMediaButtons {
     fun create(
         actions: List<NotificationPlayerAction>,
         shuffleEnabled: Boolean = false,
+        smartShuffleEnabled: Boolean = false,
         repeatMode: Int = Player.REPEAT_MODE_OFF,
     ): List<CommandButton> {
         val normalized = normalizeNotificationPlayerActions(actions)
@@ -20,6 +21,7 @@ internal object NotificationMediaButtons {
             action.toButton(
                 slot = slots[index],
                 shuffleEnabled = shuffleEnabled,
+                smartShuffleEnabled = smartShuffleEnabled,
                 repeatMode = repeatMode,
             )
         }
@@ -41,16 +43,24 @@ internal object NotificationMediaButtons {
         )
     }
 
+    internal fun shuffleDisplayName(smartShuffleEnabled: Boolean, shuffleEnabled: Boolean): String = when {
+        smartShuffleEnabled && shuffleEnabled -> "Smart shuffle on"
+        smartShuffleEnabled -> "Smart shuffle off"
+        shuffleEnabled -> "Shuffle on"
+        else -> "Shuffle off"
+    }
+
     private fun NotificationPlayerAction.toButton(
         slot: Int,
         shuffleEnabled: Boolean,
+        smartShuffleEnabled: Boolean,
         repeatMode: Int,
     ): CommandButton {
         val builder = when (this) {
             NotificationPlayerAction.SHUFFLE -> CommandButton.Builder(
                 if (shuffleEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF,
             )
-                .setDisplayName(if (shuffleEnabled) "Shuffle on" else "Shuffle off")
+                .setDisplayName(shuffleDisplayName(smartShuffleEnabled, shuffleEnabled))
                 .setSessionCommand(InamiCommands.TOGGLE_SHUFFLE)
             NotificationPlayerAction.PREVIOUS -> CommandButton.Builder(CommandButton.ICON_PREVIOUS)
                 .setDisplayName("Previous")

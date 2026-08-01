@@ -11,9 +11,11 @@ data class PlaybackState(
     val durationMs: Long = 0L,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
+    val smartShuffleEnabled: Boolean = false,
     val playOrder: List<Int> = emptyList(),
     val favoriteSongIds: Set<Long> = emptySet(),
     val playbackError: String? = null,
+    val playbackNotice: String? = null,
     val songRadioState: SongRadioState = SongRadioState.Idle,
 )
 
