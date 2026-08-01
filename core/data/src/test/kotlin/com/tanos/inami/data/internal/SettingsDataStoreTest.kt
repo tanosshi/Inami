@@ -41,6 +41,7 @@ class SettingsDataStoreTest {
             )
             preferences.setAutoEnrich(true)
             preferences.setAutoEnrichOnlineOnly(true)
+            preferences.setSmartShuffleEnabled(true)
         }
 
         val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
@@ -51,6 +52,7 @@ class SettingsDataStoreTest {
         assertFalse(saved.playerTopShowSongProperties)
         assertTrue(saved.autoEnrichEnabled)
         assertTrue(saved.autoEnrichOnlineOnly)
+        assertTrue(saved.smartShuffleEnabled)
         assertEquals(
             ProgressBarStateStyles(
                 draggingEnabled = true,

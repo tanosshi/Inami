@@ -1,0 +1,254 @@
+package com.tanos.inami.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+
+@Dao
+interface SmartShuffleDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTransition(transition: SmartShuffleTransitionEntity): Long
+
+    @Query(
+        """
+        UPDATE smart_shuffle_transitions
+        SET completedTransitions = MIN(1000000, completedTransitions + :completedDelta),
+            manualQueueTransitions = MIN(1000000, manualQueueTransitions + :manualDelta),
+            earlySkipTransitions = MIN(1000000, earlySkipTransitions + :earlySkipDelta),
+            lastObservedAt = MAX(lastObservedAt, :observedAt)
+        WHERE fromSongId = :fromSongId AND toSongId = :toSongId
+        """,
+    )
+    suspend fun incrementTransition(
+        fromSongId: Long,
+        toSongId: Long,
+        completedDelta: Int,
+        manualDelta: Int,
+        earlySkipDelta: Int,
+        observedAt: Long,
+    )
+
+    @Transaction
+    suspend fun recordTransition(
+        fromSongId: Long,
+        toSongId: Long,
+        completedDelta: Int,
+        manualDelta: Int,
+        earlySkipDelta: Int,
+        observedAt: Long,
+    ) {
+        if (fromSongId == toSongId || completedDelta + manualDelta + earlySkipDelta <= 0) return
+        insertTransition(
+            SmartShuffleTransitionEntity(
+                fromSongId = fromSongId,
+                toSongId = toSongId,
+                lastObservedAt = observedAt,
+            ),
+        )
+        incrementTransition(
+            fromSongId = fromSongId,
+            toSongId = toSongId,
+            completedDelta = completedDelta.coerceAtLeast(0),
+            manualDelta = manualDelta.coerceAtLeast(0),
+            earlySkipDelta = earlySkipDelta.coerceAtLeast(0),
+            observedAt = observedAt,
+        )
+    }
+
+    @Query(
+        """
+        SELECT * FROM smart_shuffle_transitions
+        WHERE fromSongId = :fromSongId
+        ORDER BY (completedTransitions * 2 + manualQueueTransitions * 3 - earlySkipTransitions) DESC,
+                 lastObservedAt DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun transitionsFrom(fromSongId: Long, limit: Int): List<SmartShuffleTransitionEntity>
+
+    @Query(
+        """
+        SELECT candidate.songId
+        FROM song_genres seed
+        JOIN song_genres candidate ON candidate.genreId = seed.genreId
+        JOIN songs song ON song.id = candidate.songId
+        WHERE seed.songId = :songId
+          AND candidate.songId != :songId
+          AND song.isDeleted = 0
+          AND song.isUnavailable = 0
+        GROUP BY candidate.songId
+        ORDER BY COUNT(*) DESC, candidate.songId
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsBySharedGenres(songId: Long, limit: Int): List<Long>
+
+    @Query(
+        """
+        SELECT candidate.songId
+        FROM playlist_songs seed
+        JOIN playlist_songs candidate ON candidate.playlistId = seed.playlistId
+        JOIN songs song ON song.id = candidate.songId
+        WHERE seed.songId = :songId
+          AND candidate.songId != :songId
+          AND song.isDeleted = 0
+          AND song.isUnavailable = 0
+        GROUP BY candidate.songId
+        ORDER BY COUNT(DISTINCT candidate.playlistId) DESC, candidate.songId
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsBySharedPlaylists(songId: Long, limit: Int): List<Long>
+
+    @Query(
+        """
+        SELECT song.id
+        FROM songs song
+        LEFT JOIN albums album ON album.id = song.albumId
+        LEFT JOIN artists albumArtist ON albumArtist.id = album.artistId
+        WHERE song.id != :songId
+          AND song.isDeleted = 0
+          AND song.isUnavailable = 0
+          AND (
+              (:artist != '' AND song.artist = :artist COLLATE NOCASE)
+              OR (:albumArtist != '' AND albumArtist.name = :albumArtist COLLATE NOCASE)
+          )
+        ORDER BY song.sortTitle, song.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsByArtist(
+        songId: Long,
+        artist: String,
+        albumArtist: String,
+        limit: Int,
+    ): List<Long>
+
+    @Query(
+        """
+        SELECT song.id
+        FROM songs song
+        WHERE song.id != :songId
+          AND song.isDeleted = 0
+          AND song.isUnavailable = 0
+          AND (
+              (:album != '' AND song.album = :album COLLATE NOCASE)
+              OR (:folderPrefix != '' AND song.mediaUri LIKE :folderPrefix || '%')
+          )
+        ORDER BY song.sortTitle, song.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsByAlbumOrFolder(
+        songId: Long,
+        album: String,
+        folderPrefix: String,
+        limit: Int,
+    ): List<Long>
+
+    @Query(
+        """
+        SELECT song.id
+        FROM songs song
+        LEFT JOIN play_events event ON event.songId = song.id
+        WHERE song.isDeleted = 0 AND song.isUnavailable = 0
+        GROUP BY song.id
+        ORDER BY MAX(event.playedAtSec) IS NOT NULL,
+                 MAX(event.playedAtSec),
+                 SUM(CASE WHEN event.completed = 1 THEN 1 ELSE 0 END),
+                 song.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun leastRecentlyPlayedCandidateIds(limit: Int): List<Long>
+
+    @Query(
+        """
+        SELECT id FROM songs
+        WHERE isDeleted = 0 AND isUnavailable = 0 AND id >= :pivotSongId
+        ORDER BY id
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsAtOrAfter(pivotSongId: Long, limit: Int): List<Long>
+
+    @Query(
+        """
+        SELECT id FROM songs
+        WHERE isDeleted = 0 AND isUnavailable = 0 AND id < :pivotSongId
+        ORDER BY id
+        LIMIT :limit
+        """,
+    )
+    suspend fun candidateIdsBefore(pivotSongId: Long, limit: Int): List<Long>
+
+    @Query("SELECT COALESCE(MAX(id), 0) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0")
+    suspend fun maxPlayableSongId(): Long
+
+    @Query(
+        """
+        SELECT
+            song.id AS songId,
+            song.title AS title,
+            NULLIF(song.artist, '') AS artist,
+            albumArtist.name AS albumArtist,
+            NULLIF(song.album, '') AS album,
+            song.year AS year,
+            song.durationMs AS durationMs,
+            replace(song.mediaUri, song.displayName, '') AS folderKey,
+            0 AS isFavourite,
+            (SELECT COUNT(*) FROM play_events completed
+                WHERE completed.songId = song.id AND completed.completed = 1) AS playCount,
+            (SELECT MAX(recent.playedAtSec) * 1000 FROM play_events recent
+                WHERE recent.songId = song.id) AS lastPlayedAt,
+            (SELECT COUNT(*) FROM play_events skipped
+                WHERE skipped.songId = song.id
+                  AND skipped.completed = 0
+                  AND skipped.msPlayed < 30000) AS earlySkipCount,
+            COALESCE((SELECT group_concat(link.genreId, ',') FROM song_genres link
+                WHERE link.songId = song.id), '') AS genreIdsCsv,
+            COALESCE((SELECT group_concat(member.playlistId, ',') FROM playlist_songs member
+                WHERE member.songId = song.id), '') AS playlistIdsCsv
+        FROM songs song
+        LEFT JOIN albums album ON album.id = song.albumId
+        LEFT JOIN artists albumArtist ON albumArtist.id = album.artistId
+        WHERE song.id IN (:songIds)
+          AND song.isDeleted = 0
+          AND song.isUnavailable = 0
+        """,
+    )
+    suspend fun candidateProjections(songIds: List<Long>): List<SmartShuffleCandidateProjection>
+
+    @Query(
+        """
+        DELETE FROM smart_shuffle_transitions
+        WHERE fromSongId = :fromSongId
+          AND toSongId NOT IN (
+              SELECT toSongId FROM smart_shuffle_transitions
+              WHERE fromSongId = :fromSongId
+              ORDER BY lastObservedAt DESC
+              LIMIT :keepCount
+          )
+        """,
+    )
+    suspend fun trimTransitionsFrom(fromSongId: Long, keepCount: Int): Int
+}
+
+data class SmartShuffleCandidateProjection(
+    val songId: Long,
+    val title: String,
+    val artist: String?,
+    val albumArtist: String?,
+    val album: String?,
+    val year: Int?,
+    val durationMs: Long?,
+    val folderKey: String?,
+    val isFavourite: Boolean,
+    val playCount: Int,
+    val lastPlayedAt: Long?,
+    val earlySkipCount: Int,
+    val genreIdsCsv: String,
+    val playlistIdsCsv: String,
+)

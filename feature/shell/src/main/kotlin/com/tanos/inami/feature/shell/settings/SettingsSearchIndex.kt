@@ -11,6 +11,7 @@ internal enum class SettingsSearchId {
     UI_PRESETS,
     EXPRESSIVE_VIBRATIONS,
     GAPLESS_PLAYBACK,
+    SMART_SHUFFLE,
     CROSSFADE,
     VOLUME_NORMALIZING,
     PLAYER_LOOK,
@@ -94,6 +95,12 @@ internal val settingsSearchEntries = listOf(
         "Playback",
         "Gapless playback",
         "Play queued tracks without added silence between them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SMART_SHUFFLE,
+        "Playback",
+        "Smart shuffle",
+        "Use local metadata and listening patterns to create a more related shuffle order. Works offline.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.CROSSFADE,

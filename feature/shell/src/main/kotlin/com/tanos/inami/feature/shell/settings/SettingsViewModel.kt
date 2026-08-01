@@ -726,6 +726,9 @@ class SettingsViewModel @Inject constructor(
     fun setGaplessPlaybackEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setGaplessPlaybackEnabled(enabled) }
 
+    fun setSmartShuffleEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setSmartShuffleEnabled(enabled) }
+
     fun setCrossfadeEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setCrossfadeEnabled(enabled) }
 

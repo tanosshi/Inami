@@ -44,6 +44,12 @@ sealed interface LastFmHistoryImportState {
     data object NotDownloaded : LastFmHistoryImportState
     data class Preparing(val username: String) : LastFmHistoryImportState
     data class WaitingForNetwork(val username: String, val requiresUnmetered: Boolean) : LastFmHistoryImportState
+    data class Building(
+        val username: String,
+        val downloaded: Long,
+        val completedChunks: Int,
+    ) : LastFmHistoryImportState
+
     data class Downloading(
         val username: String,
         val downloaded: Long,

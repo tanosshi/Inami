@@ -57,6 +57,7 @@ class LastFmHistoryNotifications @Inject constructor(
     private fun buildProgress(entity: LastFmHistoryImportEntity, ongoing: Boolean): Notification {
         val title = when (entity.state) {
             LastFmHistoryImportEngine.STATE_RETRYING -> "Retrying Last.fm history"
+            LastFmHistoryImportEngine.STATE_BUILDING -> "Building Music Mercy"
             LastFmHistoryImportEngine.STATE_PAUSED -> "Last.fm history paused"
             LastFmHistoryImportEngine.STATE_COMPLETED -> "Last.fm history complete"
             LastFmHistoryImportEngine.STATE_PARTIAL -> "Completed with missing data"
@@ -184,6 +185,7 @@ class LastFmHistoryNotifications @Inject constructor(
         private const val PROGRESS_MAX = 1_000
         private val ACTIVE_STATES = setOf(
             LastFmHistoryImportEngine.STATE_DOWNLOADING,
+            LastFmHistoryImportEngine.STATE_BUILDING,
             LastFmHistoryImportEngine.STATE_RETRYING,
             LastFmHistoryImportEngine.STATE_PAUSED,
         )

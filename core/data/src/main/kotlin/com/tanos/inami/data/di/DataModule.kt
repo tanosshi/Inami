@@ -12,6 +12,7 @@ import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.PlaylistRepository
@@ -39,6 +40,7 @@ import com.tanos.inami.data.impl.LibraryRepositoryImpl
 import com.tanos.inami.data.impl.LyricsRepositoryImpl
 import com.tanos.inami.data.impl.MetadataRepositoryImpl
 import com.tanos.inami.data.impl.MusicRepositoryImpl
+import com.tanos.inami.data.impl.MusicMercyRepositoryImpl
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.impl.TelemetryRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
@@ -79,6 +81,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindMusicRepository(impl: MusicRepositoryImpl): MusicRepository
+
+    @Binds @Singleton
+    fun bindMusicMercyRepository(impl: MusicMercyRepositoryImpl): MusicMercyRepository
 
     @Binds @Singleton
     fun bindSongRepository(impl: SongRepositoryImpl): SongRepository

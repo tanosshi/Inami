@@ -34,6 +34,7 @@ class LastFmHistoryImportEngine @Inject constructor(
     private val dao: LastFmHistoryDao,
     private val archive: LastFmHistoryArchive,
     private val pacer: LastFmRequestPacer,
+    private val aggregator: LastFmHistoryAggregator,
 ) {
     suspend fun prepare(username: String): LastFmImportEstimate {
         val normalizedUsername = username.requireValidUsername()
@@ -163,6 +164,13 @@ class LastFmHistoryImportEngine @Inject constructor(
             }
 
             checkpoint = finalizeTail(checkpoint)
+            checkpoint = checkpoint.copy(
+                state = STATE_BUILDING,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            )
+            dao.upsertImport(checkpoint)
+            onProgress(checkpoint)
+            aggregator.applyPending(normalizedUsername)
             val verification = archive.verify(normalizedUsername)
             val complete = verification.valid &&
                 (incremental || checkpoint.expectedTotal == null || checkpoint.downloadedCount == checkpoint.expectedTotal)
@@ -294,6 +302,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                 firstCursorEpochSec = current.snapshotUpperEpochSec,
                 lastCursorEpochSec = current.backwardCursorEpochSec,
             ) ?: break
+            aggregator.applyChunk(current.username, chunk)
             current = current.copy(
                 completedChunkCount = current.completedChunkCount + 1,
                 currentStagingCount = current.currentStagingCount - chunk.recordCount,
@@ -315,6 +324,7 @@ class LastFmHistoryImportEngine @Inject constructor(
             firstCursorEpochSec = checkpoint.snapshotUpperEpochSec,
             lastCursorEpochSec = checkpoint.backwardCursorEpochSec,
         ) ?: return checkpoint
+        aggregator.applyChunk(checkpoint.username, chunk)
         return checkpoint.copy(
             completedChunkCount = checkpoint.completedChunkCount + 1,
             currentStagingCount = checkpoint.currentStagingCount - chunk.recordCount,
@@ -522,6 +532,7 @@ class LastFmHistoryImportEngine @Inject constructor(
         const val INCREMENTAL_OVERLAP_SECONDS = 300L
         const val STATE_DOWNLOADING = "DOWNLOADING"
         const val STATE_RETRYING = "RETRYING"
+        const val STATE_BUILDING = "BUILDING"
         const val STATE_PAUSED = "PAUSED"
         const val STATE_CANCELLED = "CANCELLED"
         const val STATE_PARTIAL = "PARTIAL"

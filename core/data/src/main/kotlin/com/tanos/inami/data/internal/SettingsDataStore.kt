@@ -146,6 +146,7 @@ internal class SettingsDataStore(
             prefs[Keys.AUTO_SLEEP_TIMER_INACTIVITY_CHECKS] = checks.mapTo(mutableSetOf()) { it.name }
         }
         fun setGaplessPlaybackEnabled(enabled: Boolean) { prefs[Keys.GAPLESS_PLAYBACK_ENABLED] = enabled }
+        fun setSmartShuffleEnabled(enabled: Boolean) { prefs[Keys.SMART_SHUFFLE_ENABLED] = enabled }
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
@@ -350,6 +351,7 @@ internal class SettingsDataStore(
         val AUTO_SLEEP_TIMER_INACTIVITY_CHECKS =
             stringSetPreferencesKey("auto_sleep_timer_inactivity_checks")
         val GAPLESS_PLAYBACK_ENABLED = booleanPreferencesKey("gapless_playback_enabled")
+        val SMART_SHUFFLE_ENABLED = booleanPreferencesKey("smart_shuffle_enabled")
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
@@ -554,6 +556,7 @@ internal class SettingsDataStore(
                 }
                 ?: defaults.automaticSleepTimerInactivityChecks,
             gaplessPlaybackEnabled = this[Keys.GAPLESS_PLAYBACK_ENABLED] ?: defaults.gaplessPlaybackEnabled,
+            smartShuffleEnabled = this[Keys.SMART_SHUFFLE_ENABLED] ?: defaults.smartShuffleEnabled,
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
             crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),

@@ -427,6 +427,76 @@ val MIGRATION_20_21: Migration = object : Migration(20, 21) {
     }
 }
 
+val MIGRATION_21_22: Migration = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lastfm_track_buckets (
+                username TEXT NOT NULL,
+                trackKey TEXT NOT NULL,
+                period TEXT NOT NULL,
+                bucketStart INTEGER NOT NULL,
+                playCount INTEGER NOT NULL,
+                PRIMARY KEY(username, trackKey, period, bucketStart)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_track_buckets_username_trackKey_period " +
+                "ON lastfm_track_buckets(username, trackKey, period)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS music_mercy_feedback (
+                username TEXT NOT NULL,
+                trackKey TEXT NOT NULL,
+                blocked INTEGER NOT NULL,
+                dismissedUntilEpochSec INTEGER,
+                lastShownEpochSec INTEGER,
+                dismissalCount INTEGER NOT NULL,
+                PRIMARY KEY(username, trackKey)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_music_mercy_feedback_username_lastShownEpochSec " +
+                "ON music_mercy_feedback(username, lastShownEpochSec)",
+        )
+    }
+}
+
+val MIGRATION_22_23: Migration = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS smart_shuffle_transitions (
+                fromSongId INTEGER NOT NULL,
+                toSongId INTEGER NOT NULL,
+                completedTransitions INTEGER NOT NULL,
+                manualQueueTransitions INTEGER NOT NULL,
+                earlySkipTransitions INTEGER NOT NULL,
+                lastObservedAt INTEGER NOT NULL,
+                PRIMARY KEY(fromSongId, toSongId),
+                FOREIGN KEY(fromSongId) REFERENCES songs(id) ON UPDATE NO ACTION ON DELETE CASCADE,
+                FOREIGN KEY(toSongId) REFERENCES songs(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_smart_shuffle_transitions_toSongId " +
+                "ON smart_shuffle_transitions(toSongId)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_smart_shuffle_transitions_lastObservedAt " +
+                "ON smart_shuffle_transitions(lastObservedAt)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_play_events_songId_playedAtSec_completed " +
+                "ON play_events(songId, playedAtSec, completed)",
+        )
+    }
+}
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -454,6 +524,8 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_18_19,
     MIGRATION_19_20,
     MIGRATION_20_21,
+    MIGRATION_21_22,
+    MIGRATION_22_23,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

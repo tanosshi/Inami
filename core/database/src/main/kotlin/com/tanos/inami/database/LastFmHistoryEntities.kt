@@ -121,6 +121,33 @@ data class LastFmTrackAggregateEntity(
 )
 
 @Entity(
+    tableName = "lastfm_track_buckets",
+    indices = [Index(value = ["username", "trackKey", "period"])],
+    primaryKeys = ["username", "trackKey", "period", "bucketStart"],
+)
+data class LastFmTrackBucketEntity(
+    val username: String,
+    val trackKey: String,
+    val period: String,
+    val bucketStart: Long,
+    val playCount: Int,
+)
+
+@Entity(
+    tableName = "music_mercy_feedback",
+    indices = [Index(value = ["username", "lastShownEpochSec"])],
+    primaryKeys = ["username", "trackKey"],
+)
+data class MusicMercyFeedbackEntity(
+    val username: String,
+    val trackKey: String,
+    val blocked: Boolean,
+    val dismissedUntilEpochSec: Long?,
+    val lastShownEpochSec: Long?,
+    val dismissalCount: Int,
+)
+
+@Entity(
     tableName = "music_mercy_state",
     primaryKeys = ["username", "selectionDayEpochDay"],
 )

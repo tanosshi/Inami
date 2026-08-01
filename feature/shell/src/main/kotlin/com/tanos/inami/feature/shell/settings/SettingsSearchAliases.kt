@@ -67,6 +67,10 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "strong vibration interaction response",
         "feel button presses and gestures",
     ),
+    SettingsSearchId.SMART_SHUFFLE to listOf(
+        "related offline shuffle local metadata listening patterns",
+        "smarter shuffle order without internet",
+    ),
     SettingsSearchId.GAPLESS_PLAYBACK to listOf(
         "remove silence between tracks seamless albums continuous queue",
         "no pause between songs",
@@ -264,6 +268,11 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "rumble on navigation and player actions",
         "enable richer haptics across interface",
         "disable all expressive vibration effects",
+    ),
+    SettingsSearchId.SMART_SHUFFLE to listOf(
+        "create a related queue from local genres artists albums playlists and listening history",
+        "use smart offline music ordering when shuffle is enabled",
+        "keep normal random shuffle when this preference is disabled",
     ),
     SettingsSearchId.GAPLESS_PLAYBACK to listOf(
         "gapless albums no silence between consecutive tracks",

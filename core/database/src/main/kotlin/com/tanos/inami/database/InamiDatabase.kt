@@ -21,6 +21,7 @@ import androidx.room.TypeConverters
         PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
         PlayEventEntity::class,
+        SmartShuffleTransitionEntity::class,
         CommentEntity::class,
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
@@ -31,9 +32,11 @@ import androidx.room.TypeConverters
         LastFmHistoryChunkEntity::class,
         LastFmHistoryStagingEntity::class,
         LastFmTrackAggregateEntity::class,
+        LastFmTrackBucketEntity::class,
+        MusicMercyFeedbackEntity::class,
         MusicMercyStateEntity::class,
     ],
-    version = 21,
+    version = 23,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
@@ -45,6 +48,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun smartPlaylistDao(): SmartPlaylistDao
     abstract fun playStatsDao(): PlayStatsDao
+    abstract fun smartShuffleDao(): SmartShuffleDao
     abstract fun commentDao(): CommentDao
     abstract fun metadataCacheDao(): MetadataCacheDao
     abstract fun providerCommentsDao(): ProviderCommentsDao
