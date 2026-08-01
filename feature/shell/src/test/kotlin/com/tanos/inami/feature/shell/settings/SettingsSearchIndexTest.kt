@@ -73,11 +73,35 @@ class SettingsSearchIndexTest {
             "disable activity logging" to SettingsSearchId.TELEMETRY,
             "vibrate when pressing buttons" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
             "change player button positions" to SettingsSearchId.PLAYER_LOOK,
+            "show words while using another app" to SettingsSearchId.FLOATING_LYRICS,
+            "stop music automatically every night" to SettingsSearchId.AUTOMATIC_SLEEP_TIMER,
+            "same song appears more than once" to SettingsSearchId.REMOVE_DUPLICATES,
+            "hide verse chorus labels" to SettingsSearchId.PROCESS_LYRICS,
+            "skip automatic metadata for local files" to SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,
+            "scan all lyrics before searching" to SettingsSearchId.PRE_INDEX_LYRICS,
+            "hide playlist row numbers" to SettingsSearchId.PLAYLIST_COVERS,
+            "find artist pictures from deezer" to SettingsSearchId.DEEZER_ARTIST_SEARCH,
+            "show songs not in library on album page" to SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
+            "continue music after queue ends" to SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
+            "sync linked playlists offline" to SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS,
+            "save liked music offline" to SettingsSearchId.AUTO_DOWNLOAD_LIKED,
+            "better similar songs with last fm" to SettingsSearchId.LASTFM_RECOMMENDATIONS,
+            "send played songs to last fm" to SettingsSearchId.LASTFM_SCROBBLING,
+            "show account avatar instead of gear" to SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE,
         )
 
         queries.forEach { (query, expected) ->
             assertEquals(query, expected, searchSettings(query).first().id)
         }
+    }
+
+    @Test
+    fun `every searchable setting has aliases`() {
+        assertEquals(
+            SettingsSearchId.entries.toSet(),
+            settingsSearchEntries.map { it.id }.toSet(),
+        )
+        assertTrue(settingsSearchAliases.values.all { it.isNotEmpty() })
     }
 
     @Test

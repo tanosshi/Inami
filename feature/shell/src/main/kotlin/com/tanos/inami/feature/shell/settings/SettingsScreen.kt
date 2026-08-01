@@ -1644,6 +1644,112 @@ fun SettingsScreen(
                             checked = settings.showExtraSearchInformation,
                             onCheckedChange = onShowExtraSearchInformationChange,
                         )
+                        SettingsSearchId.FLOATING_LYRICS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.floatingLyricsEnabled,
+                            onCheckedChange = onFloatingLyricsChange,
+                        )
+                        SettingsSearchId.AUTOMATIC_SLEEP_TIMER -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.automaticSleepTimerEnabled,
+                            onCheckedChange = onAutomaticSleepTimerEnabledChange,
+                        )
+                        SettingsSearchId.REMOVE_DUPLICATES -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.hideDuplicatesEnabled,
+                            onCheckedChange = onHideDuplicatesChange,
+                        )
+                        SettingsSearchId.PROCESS_LYRICS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.processLyrics,
+                            onCheckedChange = onProcessLyricsChange,
+                        )
+                        SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.autoEnrichOnlineOnly,
+                            enabled = settings.autoEnrichEnabled,
+                            onCheckedChange = onAutoEnrichOnlineOnlyChange,
+                        )
+                        SettingsSearchId.PRE_INDEX_LYRICS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.lyricsPreIndexEnabled,
+                            onCheckedChange = onLyricsPreIndexChange,
+                        )
+                        SettingsSearchId.PLAYLIST_COVERS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.playlistShowCovers,
+                            onCheckedChange = onPlaylistShowCoversChange,
+                        )
+                        SettingsSearchId.DEEZER_ARTIST_SEARCH -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.deezerArtistSearchEnabled,
+                            onCheckedChange = onDeezerArtistSearchEnabledChange,
+                        )
+                        SettingsSearchId.FIND_MISSING_ALBUM_SONGS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.findMissingAlbumSongs,
+                            onCheckedChange = onFindMissingAlbumSongsChange,
+                        )
+                        SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.autoplaySimilarSongs,
+                            onCheckedChange = onAutoplaySimilarSongsChange,
+                        )
+                        SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.youtubeMusicAutoDownloadPlaylists,
+                            enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                            onCheckedChange = { enabled ->
+                                if (enabled && settings.downloadTreeUri.isNullOrBlank()) {
+                                    onNeedDownloadFolder()
+                                } else {
+                                    onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
+                                }
+                            },
+                        )
+                        SettingsSearchId.AUTO_DOWNLOAD_LIKED -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.youtubeMusicAutoDownloadLiked,
+                            enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                            onCheckedChange = { enabled ->
+                                if (enabled && settings.downloadTreeUri.isNullOrBlank()) {
+                                    onNeedDownloadFolder()
+                                } else {
+                                    onYouTubeMusicAutoDownloadLikedChange(enabled)
+                                }
+                            },
+                        )
+                        SettingsSearchId.LASTFM_RECOMMENDATIONS -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.lastFmRecommendationImprovementEnabled,
+                            enabled = profile.isLoggedIn,
+                            onCheckedChange = onLastFmRecommendationImprovementChange,
+                        )
+                        SettingsSearchId.LASTFM_SCROBBLING -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.scrobblingEnabled,
+                            onCheckedChange = onScrobblingChange,
+                        )
+                        SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE -> SwitchRow(
+                            title = entry.title,
+                            subtitle = entry.description,
+                            checked = settings.replaceSettingsWithProfile,
+                            onCheckedChange = onReplaceSettingsWithProfileChange,
+                        )
                         SettingsSearchId.TELEMETRY -> TelemetrySettingRow(
                             checked = settings.telemetryEnabled,
                             onChange = onTelemetryChange,

@@ -173,6 +173,7 @@ class LyricsViewModelTest {
         override suspend fun setCustomSeedColor(color: Long?) = Unit
         override suspend fun setSyncThemeToAlbum(enabled: Boolean) = Unit
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
+        override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationStrength(strength: com.tanos.inami.model.VolumeNormalizationStrength) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
@@ -308,5 +309,23 @@ class LyricsViewModelTest {
         override suspend fun setHideDuplicatesEnabled(enabled: Boolean) = Unit
         override suspend fun setTelemetryEnabled(enabled: Boolean) = Unit
         override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) = Unit
+        override suspend fun setColorSource(source: com.tanos.inami.model.ColorSource) = Unit
+        override suspend fun setProgressBarStateStyles(
+            styles: com.tanos.inami.model.ProgressBarStateStyles,
+        ) = Unit
+        override suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
+        override suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) = Unit
+        override suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
+        override suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
+        override suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit
+        override suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) = Unit
+        override suspend fun setEnsureYouTubeMusicResults(enabled: Boolean) = Unit
+        override suspend fun setYouTubeMusicLightMetadata(enabled: Boolean) = Unit
+        override suspend fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = Unit
+        override suspend fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = Unit
+        override suspend fun setNewPipeResolveAmount(amount: Int) = Unit
+        override suspend fun setYtDlpCustomArguments(arguments: String) = Unit
+        override suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
+        override suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
     }
 }
