@@ -76,6 +76,8 @@ import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.profile.MusicMercyCard
+import com.tanos.inami.feature.shell.profile.MusicMercyViewModel
 import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
@@ -141,6 +143,7 @@ fun InamiShell(
     onAudioPermissionGranted: () -> Unit = {},
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
+    libraryHandoffViewModel: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
     val startRoute = tabs.firstOrNull() ?: Tracks
@@ -165,6 +168,12 @@ fun InamiShell(
     } else {
         ProfileUiState()
     }
+    val musicMercyViewModel: MusicMercyViewModel = hiltViewModel()
+    val musicMercyState by musicMercyViewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(profileState.username, profileState.isLoggedIn) {
+        musicMercyViewModel.load(profileState.username, profileState.isLoggedIn)
+    }
+
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
     val activeDownloadIds by downloadsViewModel.activeDownloadIds.collectAsStateWithLifecycle()
 
@@ -410,6 +419,19 @@ fun InamiShell(
                             showLastFmConnect = true
                         }
                     }
+                },
+                additionalContent = {
+                    MusicMercyCard(
+                        state = musicMercyState,
+                        onPlay = libraryHandoffViewModel::playSong,
+                        onDismiss = musicMercyViewModel::dismiss,
+                        onHide = musicMercyViewModel::hide,
+                        onOpenSettings = {
+                            showProfileSheet = false
+                            showSettings = true
+                        },
+                        onRepair = musicMercyViewModel::repair,
+                    )
                 },
             )
         }
