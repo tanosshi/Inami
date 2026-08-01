@@ -2688,6 +2688,10 @@ fun SettingsScreen(
         }
 
         settingsSection("Last.fm") {
+            LastFmHistorySettings(
+                username = profile.username.takeIf { profile.isLoggedIn },
+                connected = profile.isLoggedIn,
+            )
             SwitchRow(
                 title = "Improve Song Radio with Last.fm",
                 subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
