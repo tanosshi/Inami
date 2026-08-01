@@ -27,8 +27,13 @@ import androidx.room.TypeConverters
         TelemetryCounterEntity::class,
         LyricsSearchIndexEntity::class,
         LyricsIndexStateEntity::class,
+        LastFmHistoryImportEntity::class,
+        LastFmHistoryChunkEntity::class,
+        LastFmHistoryStagingEntity::class,
+        LastFmTrackAggregateEntity::class,
+        MusicMercyStateEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
@@ -44,6 +49,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun metadataCacheDao(): MetadataCacheDao
     abstract fun providerCommentsDao(): ProviderCommentsDao
     abstract fun telemetryDao(): TelemetryDao
+    abstract fun lastFmHistoryDao(): LastFmHistoryDao
 
     companion object {
         const val NAME = "inami.db"

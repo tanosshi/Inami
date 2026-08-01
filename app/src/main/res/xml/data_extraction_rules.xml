@@ -5,11 +5,13 @@
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
+        <exclude domain="file" path="lastfm-history/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="custom_provider_secure.xml" />
         <exclude domain="sharedpref" path="lastfm_secure.xml" />
         <exclude domain="sharedpref" path="soulseek_secure.xml" />
         <exclude domain="sharedpref" path="youtube_music_account.xml" />
+        <exclude domain="file" path="lastfm-history/" />
     </device-transfer>
 </data-extraction-rules>

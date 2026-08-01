@@ -275,6 +275,158 @@ val MIGRATION_19_20: Migration = object : Migration(19, 20) {
     }
 }
 
+val MIGRATION_20_21: Migration = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lastfm_history_imports (
+                username TEXT NOT NULL PRIMARY KEY,
+                accountHash TEXT NOT NULL,
+                state TEXT NOT NULL,
+                formatVersion INTEGER NOT NULL,
+                generation INTEGER NOT NULL,
+                startedAtEpochMs INTEGER NOT NULL,
+                updatedAtEpochMs INTEGER NOT NULL,
+                snapshotUpperEpochSec INTEGER,
+                expectedTotal INTEGER,
+                downloadedCount INTEGER NOT NULL,
+                newestStoredEpochSec INTEGER,
+                oldestStoredEpochSec INTEGER,
+                backwardCursorEpochSec INTEGER,
+                completedChunkCount INTEGER NOT NULL,
+                currentStagingCount INTEGER NOT NULL,
+                storedBytes INTEGER NOT NULL,
+                networkPolicy TEXT NOT NULL,
+                retryCount INTEGER NOT NULL,
+                retryAtEpochMs INTEGER,
+                lastProviderError TEXT,
+                lastSuccessfulRequestAtEpochMs INTEGER,
+                completedAtEpochMs INTEGER
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_lastfm_history_imports_accountHash " +
+                "ON lastfm_history_imports(accountHash)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lastfm_history_chunks (
+                username TEXT NOT NULL,
+                accountHash TEXT NOT NULL,
+                generation INTEGER NOT NULL,
+                chunkIndex INTEGER NOT NULL,
+                fileName TEXT NOT NULL,
+                formatVersion INTEGER NOT NULL,
+                recordCount INTEGER NOT NULL,
+                minimumTimestampEpochSec INTEGER NOT NULL,
+                maximumTimestampEpochSec INTEGER NOT NULL,
+                firstCursorEpochSec INTEGER,
+                lastCursorEpochSec INTEGER,
+                compressedBytes INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                createdAtEpochMs INTEGER NOT NULL,
+                aggregateVersion INTEGER NOT NULL,
+                finalized INTEGER NOT NULL,
+                PRIMARY KEY(username, generation, chunkIndex)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lastfm_history_chunks_accountHash ON lastfm_history_chunks(accountHash)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_history_chunks_username_minimumTimestampEpochSec " +
+                "ON lastfm_history_chunks(username, minimumTimestampEpochSec)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_history_chunks_username_maximumTimestampEpochSec " +
+                "ON lastfm_history_chunks(username, maximumTimestampEpochSec)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lastfm_history_staging (
+                username TEXT NOT NULL,
+                generation INTEGER NOT NULL,
+                requestSequence INTEGER NOT NULL,
+                recordSequence INTEGER NOT NULL,
+                eventKey TEXT NOT NULL,
+                timestampEpochSec INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                artist TEXT NOT NULL,
+                album TEXT,
+                trackMbid TEXT,
+                artistMbid TEXT,
+                albumMbid TEXT,
+                lastFmUrl TEXT,
+                loved INTEGER NOT NULL,
+                PRIMARY KEY(username, generation, requestSequence, recordSequence)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_lastfm_history_staging_username_generation_eventKey " +
+                "ON lastfm_history_staging(username, generation, eventKey)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_history_staging_username_generation_timestampEpochSec " +
+                "ON lastfm_history_staging(username, generation, timestampEpochSec)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS lastfm_track_aggregates (
+                username TEXT NOT NULL,
+                trackKey TEXT NOT NULL,
+                artistKey TEXT NOT NULL,
+                displayTitle TEXT NOT NULL,
+                displayArtist TEXT NOT NULL,
+                displayAlbum TEXT,
+                trackMbid TEXT,
+                artistMbid TEXT,
+                totalScrobbles INTEGER NOT NULL,
+                firstScrobbleEpochSec INTEGER NOT NULL,
+                lastScrobbleEpochSec INTEGER NOT NULL,
+                lovedEver INTEGER NOT NULL,
+                activeDayCount INTEGER NOT NULL,
+                activeWeekCount INTEGER NOT NULL,
+                activeMonthCount INTEGER NOT NULL,
+                peak30DayPlays INTEGER NOT NULL,
+                peak90DayPlays INTEGER NOT NULL,
+                medianActiveGapDays REAL NOT NULL,
+                recent90DayPlays INTEGER NOT NULL,
+                recent180DayPlays INTEGER NOT NULL,
+                aggregateVersion INTEGER NOT NULL,
+                PRIMARY KEY(username, trackKey)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_lastfm_track_aggregates_username ON lastfm_track_aggregates(username)")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_track_aggregates_username_lastScrobbleEpochSec " +
+                "ON lastfm_track_aggregates(username, lastScrobbleEpochSec)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_track_aggregates_username_totalScrobbles " +
+                "ON lastfm_track_aggregates(username, totalScrobbles)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_lastfm_track_aggregates_username_artistKey " +
+                "ON lastfm_track_aggregates(username, artistKey)",
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS music_mercy_state (
+                username TEXT NOT NULL,
+                selectionDayEpochDay INTEGER NOT NULL,
+                selectionSeed INTEGER NOT NULL,
+                selectedTrackKeysJson TEXT NOT NULL,
+                aggregateVersion INTEGER NOT NULL,
+                generatedAtEpochMs INTEGER NOT NULL,
+                PRIMARY KEY(username, selectionDayEpochDay)
+            )
+            """.trimIndent(),
+        )
+    }
+}
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -301,6 +453,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_17_18,
     MIGRATION_18_19,
     MIGRATION_19_20,
+    MIGRATION_20_21,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
