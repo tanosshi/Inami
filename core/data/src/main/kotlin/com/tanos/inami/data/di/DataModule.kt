@@ -20,6 +20,7 @@ import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
+import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SongRepository
 import com.tanos.inami.data.StreamingRepository
@@ -48,6 +49,7 @@ import com.tanos.inami.data.impl.RecommendationRepositoryImpl
 import com.tanos.inami.data.impl.RecyclingBinRepositoryImpl
 import com.tanos.inami.data.impl.SettingsRepositoryImpl
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
+import com.tanos.inami.data.impl.SmartShuffleRepositoryImpl
 import com.tanos.inami.data.impl.SoulseekRepositoryImpl
 import com.tanos.inami.data.impl.SongRepositoryImpl
 import com.tanos.inami.data.impl.StreamingRepositoryImpl
@@ -93,6 +95,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindSmartPlaylistRepository(impl: SmartPlaylistRepositoryImpl): SmartPlaylistRepository
+
+    @Binds @Singleton
+    fun bindSmartShuffleRepository(impl: SmartShuffleRepositoryImpl): SmartShuffleRepository
 
     @Binds @Singleton
     fun bindPlayStatsRepository(impl: PlayStatsRepositoryImpl): PlayStatsRepository
