@@ -91,7 +91,12 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         if (savedCookies().isNullOrBlank()) {
             YouTubeMusicConnection.Disconnected
         } else {
-            YouTubeMusicConnection.Loading
+            cachedLibrary()?.let {
+                YouTubeMusicConnection.Connected(
+                    library = it,
+                    lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
+                )
+            } ?: YouTubeMusicConnection.Loading
         },
     )
     override val connection: StateFlow<YouTubeMusicConnection> = _connection.asStateFlow()
@@ -115,14 +120,26 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             require(authCookieValue(normalized) != null) {
                 "The file is missing __Secure-3PAPISID. Export all cookies for music.youtube.com while signed in."
             }
-            preferences.edit().putString(COOKIES_KEY, normalized).apply()
-            preferences.edit().putString(AUTH_USER_KEY, extractAuthUser(cookieText)).apply()
-            _connection.value = YouTubeMusicConnection.Loading
+            preferences.edit()
+                .putString(COOKIES_KEY, normalized)
+                .putString(AUTH_USER_KEY, extractAuthUser(cookieText))
+                .apply()
+            val cached = cachedLibrary()
+            _connection.value = cached?.let {
+                YouTubeMusicConnection.Connected(
+                    library = it,
+                    isRefreshing = true,
+                    lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
+                )
+            } ?: YouTubeMusicConnection.Loading
             Log.d(TAG, "connect: fetching library after storing cookies")
-            fetchLibrary(normalized).also { library ->
+            fetchLibrary(normalized).requireCompleteLibrary().also { library ->
                 cacheLibrary(library)
                 Log.d(TAG, "connect: loaded ${library.playlists.size} playlists")
-                _connection.value = YouTubeMusicConnection.Connected(library)
+                _connection.value = YouTubeMusicConnection.Connected(
+                    library = library,
+                    lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
+                )
             }
         }.onFailure { error ->
             preferences.edit().remove(COOKIES_KEY).remove(AUTH_USER_KEY).apply()
@@ -141,38 +158,52 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             ?: return@withContext Result.failure(IllegalStateException("YouTube Music is not linked."))
         val cached = cachedLibrary()
         val nowMs = System.currentTimeMillis()
-        val cachedAtMs = preferences.getLong(LIBRARY_CACHE_UPDATED_AT_KEY, 0L)
+        val cachedAtMs = cachedLibraryUpdatedAt()
         if (
             _connection.value is YouTubeMusicConnection.Connected &&
             cached != null &&
             isYouTubeMusicLibraryCacheFresh(cachedAtMs, nowMs)
         ) {
-            _connection.value = YouTubeMusicConnection.Connected(cached)
+            _connection.value = YouTubeMusicConnection.Connected(
+                library = cached,
+                lastSuccessfulUpdateMillis = cachedAtMs,
+            )
             return@withContext Result.success(cached)
         }
 
-        _connection.value = YouTubeMusicConnection.Loading
+        _connection.value = cached?.let {
+            YouTubeMusicConnection.Connected(
+                library = it,
+                isRefreshing = true,
+                lastSuccessfulUpdateMillis = cachedAtMs,
+            )
+        } ?: YouTubeMusicConnection.Loading
         Log.d(TAG, "refreshLibrary: fetching library")
-        runCatchingCancellable { fetchLibrary(cookies) }
+        runCatchingCancellable { fetchLibrary(cookies).requireCompleteLibrary() }
             .onSuccess {
                 cacheLibrary(it)
                 Log.d(TAG, "refreshLibrary: loaded ${it.playlists.size} playlists")
-                _connection.value = YouTubeMusicConnection.Connected(it)
+                _connection.value = YouTubeMusicConnection.Connected(
+                    library = it,
+                    lastSuccessfulUpdateMillis = cachedLibraryUpdatedAt(),
+                )
             }
             .onFailure { error ->
                 Log.w(TAG, "refreshLibrary: failed (${error.javaClass.simpleName})")
-                _connection.value = if (isYouTubeMusicAuthenticationFailure(error)) {
-                    YouTubeMusicConnection.Error(
-                        "Your YouTube Music session expired. Reconnect with fresh cookies.",
-                    )
+                val message = if (isYouTubeMusicAuthenticationFailure(error)) {
+                    "Your YouTube Music session expired. Reconnect with fresh cookies."
                 } else {
-                    cached?.let(YouTubeMusicConnection::Connected)
-                        ?: YouTubeMusicConnection.Error(
-                            ProviderDiagnostics.redact(
-                                error.message ?: "Could not refresh YouTube Music playlists",
-                            ),
-                        )
+                    ProviderDiagnostics.redact(
+                        error.message ?: "Could not refresh YouTube Music playlists",
+                    )
                 }
+                _connection.value = cached?.let {
+                    YouTubeMusicConnection.Connected(
+                        library = it,
+                        refreshError = message,
+                        lastSuccessfulUpdateMillis = cachedAtMs,
+                    )
+                } ?: YouTubeMusicConnection.Error(message)
             }
     }
 
@@ -286,12 +317,15 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         if (nowSec - disabledSince < STREAMING_DISABLED_PURGE_SEC) return@withContext
         val editor = preferences.edit()
         preferences.all.keys
-            .filter { it.startsWith(TRACKS_CACHE_KEY_PREFIX) }
+            .filter {
+                it.startsWith(TRACKS_CACHE_KEY_PREFIX) ||
+                    it.startsWith(LIBRARY_CACHE_KEY_PREFIX) ||
+                    it.startsWith(LIBRARY_CACHE_UPDATED_AT_KEY_PREFIX) ||
+                    it == LEGACY_LIBRARY_CACHE_KEY ||
+                    it == LEGACY_LIBRARY_CACHE_UPDATED_AT_KEY
+            }
             .forEach { editor.remove(it) }
-        editor
-            .remove(LIBRARY_CACHE_KEY)
-            .remove(LIBRARY_CACHE_UPDATED_AT_KEY)
-            .apply()
+        editor.apply()
         Log.d(TAG, "onStreamingEngineState: purged playlist caches after ${nowSec - disabledSince}s disabled")
     }
 
@@ -637,10 +671,20 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     override suspend fun exportSession(): String? = withContext(ioDispatcher) { savedCookies() }
 
     override suspend fun disconnect() = withContext(ioDispatcher) {
-        preferences.edit()
+        val accountKey = currentAccountKey()
+        val editor = preferences.edit()
             .remove(COOKIES_KEY)
             .remove(AUTH_USER_KEY)
-            .apply()
+        if (accountKey != null) {
+            editor
+                .remove(libraryCacheKey(accountKey))
+                .remove(libraryCacheUpdatedAtKey(accountKey))
+        }
+        preferences.all.keys
+            .filter { it.startsWith(TRACKS_CACHE_KEY_PREFIX) }
+            .forEach { editor.remove(it) }
+        editor.apply()
+        synchronized(radioCache) { radioCache.clear() }
         _connection.value = YouTubeMusicConnection.Disconnected
     }
 
@@ -843,29 +887,62 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     private fun savedCookies(): String? = preferences.getString(COOKIES_KEY, null)
     private fun savedAuthUser(): String = preferences.getString(AUTH_USER_KEY, "0") ?: "0"
 
-    private fun cachedLibrary(): YouTubeMusicLibrary? =
-        preferences.getString(LIBRARY_CACHE_KEY, null)?.let { encoded ->
-            runCatchingCancellable {
-                val root = ytmJson.parseToJsonElement(encoded).jsonObject
-                YouTubeMusicLibrary(
-                    playlists = root["playlists"]?.jsonArray.orEmpty().mapNotNull { item ->
-                        val obj = item.jsonObject
-                        val id = obj.string("id")
-                        val title = obj.string("title")
-                        if (id.isBlank() || title.isBlank()) return@mapNotNull null
-                        YouTubeMusicPlaylist(
-                            id = id,
-                            title = title,
-                            trackCount = obj.string("trackCount").toIntOrNull(),
-                            thumbnailUrl = obj.string("thumbnailUrl").ifBlank { null },
-                            isLikedSongs = obj.string("isLikedSongs").toBooleanStrictOrNull() ?: false,
-                        )
-                    },
-                )
-            }.getOrNull()
-        }
+    private fun currentAccountKey(): String? {
+        val cookies = savedCookies()?.takeIf { it.isNotBlank() } ?: return null
+        return youtubeMusicAccountKey(cookies, savedAuthUser())
+    }
+
+    private fun libraryCacheKey(accountKey: String): String = LIBRARY_CACHE_KEY_PREFIX + accountKey
+
+    private fun libraryCacheUpdatedAtKey(accountKey: String): String =
+        LIBRARY_CACHE_UPDATED_AT_KEY_PREFIX + accountKey
+
+    private fun cachedLibraryUpdatedAt(): Long {
+        val accountKey = currentAccountKey() ?: return 0L
+        migrateLegacyLibraryCache(accountKey)
+        return preferences.getLong(libraryCacheUpdatedAtKey(accountKey), 0L)
+    }
+
+    private fun cachedLibrary(): YouTubeMusicLibrary? {
+        val accountKey = currentAccountKey() ?: return null
+        migrateLegacyLibraryCache(accountKey)
+        val encoded = preferences.getString(libraryCacheKey(accountKey), null) ?: return null
+        return runCatchingCancellable {
+            val root = ytmJson.parseToJsonElement(encoded).jsonObject
+            YouTubeMusicLibrary(
+                playlists = root["playlists"]?.jsonArray.orEmpty().mapNotNull { item ->
+                    val obj = item.jsonObject
+                    val id = obj.string("id")
+                    val title = obj.string("title")
+                    if (id.isBlank() || title.isBlank()) return@mapNotNull null
+                    YouTubeMusicPlaylist(
+                        id = id,
+                        title = title,
+                        trackCount = obj.string("trackCount").toIntOrNull(),
+                        thumbnailUrl = obj.string("thumbnailUrl").ifBlank { null },
+                        isLikedSongs = obj.string("isLikedSongs").toBooleanStrictOrNull() ?: false,
+                    )
+                },
+            )
+        }.getOrNull()
+    }
+
+    private fun migrateLegacyLibraryCache(accountKey: String) {
+        if (preferences.contains(libraryCacheKey(accountKey))) return
+        val encoded = preferences.getString(LEGACY_LIBRARY_CACHE_KEY, null) ?: return
+        preferences.edit()
+            .putString(libraryCacheKey(accountKey), encoded)
+            .putLong(
+                libraryCacheUpdatedAtKey(accountKey),
+                preferences.getLong(LEGACY_LIBRARY_CACHE_UPDATED_AT_KEY, 0L),
+            )
+            .remove(LEGACY_LIBRARY_CACHE_KEY)
+            .remove(LEGACY_LIBRARY_CACHE_UPDATED_AT_KEY)
+            .apply()
+    }
 
     private fun cacheLibrary(library: YouTubeMusicLibrary) {
+        val accountKey = currentAccountKey() ?: return
         val encoded = buildJsonObject {
             put("playlists", buildJsonArray {
                 library.playlists.forEach { playlist ->
@@ -879,10 +956,12 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                 }
             })
         }.toString()
-        preferences.edit()
-            .putString(LIBRARY_CACHE_KEY, encoded)
-            .putLong(LIBRARY_CACHE_UPDATED_AT_KEY, System.currentTimeMillis())
-            .apply()
+        val editor = preferences.edit()
+            .putLong(libraryCacheUpdatedAtKey(accountKey), System.currentTimeMillis())
+        if (cachedLibrary() != library) {
+            editor.putString(libraryCacheKey(accountKey), encoded)
+        }
+        editor.apply()
     }
 
     @Synchronized
@@ -896,8 +975,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val PREFERENCES_NAME = "youtube_music_account"
         const val COOKIES_KEY = "cookies"
         const val AUTH_USER_KEY = "auth_user"
-        const val LIBRARY_CACHE_KEY = "library_cache_v1"
-        const val LIBRARY_CACHE_UPDATED_AT_KEY = "library_cache_updated_at_ms"
+        const val LIBRARY_CACHE_KEY_PREFIX = "library_cache_v2_"
+        const val LIBRARY_CACHE_UPDATED_AT_KEY_PREFIX = "library_cache_updated_at_v2_"
+        const val LEGACY_LIBRARY_CACHE_KEY = "library_cache_v1"
+        const val LEGACY_LIBRARY_CACHE_UPDATED_AT_KEY = "library_cache_updated_at_ms"
         const val TRACKS_CACHE_KEY_PREFIX = "playlist_tracks_v1_"
         const val TRACKS_CACHE_TTL_SEC = 6 * 60 * 60L
         const val WARM_CACHE_DELAY_MS = 2_000L
@@ -931,6 +1012,27 @@ private data class CachedRadioPage(
     val savedAtMs: Long,
     val page: RadioPage,
 )
+
+internal fun youtubeMusicAccountKey(cookieText: String, authUser: String): String {
+    val authCookie = requireNotNull(authCookieValue(cookieText)) {
+        "YouTube Music account key requires an authenticated cookie."
+    }
+    return MessageDigest.getInstance("SHA-256")
+        .digest("${authUser.trim()}:$authCookie".toByteArray())
+        .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        .take(24)
+}
+
+internal fun YouTubeMusicLibrary.requireCompleteLibrary(): YouTubeMusicLibrary {
+    require(playlists.isNotEmpty()) { "YouTube Music returned an incomplete empty playlist list." }
+    require(playlists.all { it.id.isNotBlank() && it.title.isNotBlank() }) {
+        "YouTube Music returned an incomplete playlist entry."
+    }
+    require(playlists.map { it.id }.distinct().size == playlists.size) {
+        "YouTube Music returned duplicate playlist identifiers."
+    }
+    return this
+}
 
 internal fun isYouTubeMusicLibraryCacheFresh(cachedAtMs: Long, nowMs: Long): Boolean =
     cachedAtMs > 0L &&

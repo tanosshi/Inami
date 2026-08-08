@@ -8,7 +8,9 @@ import com.tanos.inami.data.internal.toModel
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.model.ArtistPlayCount
 import com.tanos.inami.model.GenrePlayCount
+import com.tanos.inami.model.HistorySongPlayCount
 import com.tanos.inami.model.PlayEvent
+import com.tanos.inami.model.RecentPlay
 import com.tanos.inami.model.SongPlayCount
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +33,42 @@ internal class PlayStatsRepositoryImpl @Inject constructor(
         dao.topSongs(limit).map { rows -> rows.map { it.toModel() } }
 
     override fun observePlayedSongIds(): Flow<List<Long>> = dao.playedSongIds()
+
+    override fun observeRecentPlays(
+        startSec: Long?,
+        endSec: Long?,
+        limit: Int,
+    ): Flow<List<RecentPlay>> = dao.recentPlays(startSec, endSec, limit).map { rows ->
+        rows.map { row ->
+            RecentPlay(
+                eventId = row.eventId,
+                songId = row.songId,
+                title = row.title,
+                artist = row.artist,
+                album = row.album,
+                artworkUri = row.artworkUri,
+                playedAtSec = row.playedAtSec,
+            )
+        }
+    }
+
+    override fun observeTopSongsInRange(
+        startSec: Long?,
+        endSec: Long?,
+        limit: Int,
+    ): Flow<List<HistorySongPlayCount>> = dao.topSongsInRange(startSec, endSec, limit).map { rows ->
+        rows.map { row ->
+            HistorySongPlayCount(
+                songId = row.songId,
+                title = row.title,
+                artist = row.artist,
+                album = row.album,
+                artworkUri = row.artworkUri,
+                playCount = row.playCount,
+                lastPlayedSec = row.lastPlayedSec,
+            )
+        }
+    }
 
     override fun observeTopArtists(limit: Int): Flow<List<ArtistPlayCount>> =
         dao.topArtists(limit).map { rows -> rows.map { it.toModel() } }
