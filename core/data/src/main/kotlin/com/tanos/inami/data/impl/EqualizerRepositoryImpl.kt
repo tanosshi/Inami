@@ -116,6 +116,7 @@ internal class EqualizerRepositoryImpl @Inject constructor(
         targetKey: String,
         presetId: String,
         priority: Int,
+        enabled: Boolean,
     ) {
         require(targetKey.isNotBlank()) { "Assignment key is blank" }
         require(presets.first().any { it.id == presetId }) { "Unknown equalizer preset: $presetId" }
@@ -127,7 +128,7 @@ internal class EqualizerRepositoryImpl @Inject constructor(
                 targetType = targetType.name,
                 targetKey = targetKey,
                 presetId = presetId,
-                enabled = true,
+                enabled = enabled,
                 priority = priority,
                 createdAtEpochMs = existing?.createdAtEpochMs ?: now,
                 updatedAtEpochMs = now,

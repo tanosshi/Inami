@@ -27,6 +27,7 @@ interface EqualizerRepository {
         targetKey: String,
         presetId: String,
         priority: Int = 0,
+        enabled: Boolean = true,
     )
     suspend fun removeAssignment(targetType: EqualizerAssignmentTargetType, targetKey: String)
 }

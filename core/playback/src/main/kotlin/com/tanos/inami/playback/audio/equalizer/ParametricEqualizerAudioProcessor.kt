@@ -12,12 +12,15 @@ import kotlin.math.roundToInt
 @UnstableApi
 class ParametricEqualizerAudioProcessor(
     private val runtime: EqualizerRuntime,
+    private val analyzer: EqualizerAnalyzer,
 ) : BaseAudioProcessor() {
     private val engine = EqualizerDspEngine()
     private var reusableSamples = FloatArray(0)
+    private var reusableInputSamples = FloatArray(0)
     private var ditherStates = IntArray(0)
     private var configuredEncoding = C.ENCODING_INVALID
     private var configuredChannels = 0
+    private var configuredSampleRate = 0
 
     val meters: EqualizerMeterSnapshot
         get() = engine.meterSnapshot()
@@ -26,6 +29,7 @@ class ParametricEqualizerAudioProcessor(
         requireSupportedEncoding(inputAudioFormat)
         configuredEncoding = inputAudioFormat.encoding
         configuredChannels = inputAudioFormat.channelCount
+        configuredSampleRate = inputAudioFormat.sampleRate
         ditherStates = IntArray(configuredChannels) { channel -> 0x6D2B79F5 xor (channel * 0x9E3779B9.toInt()) }
         runtime.configure(inputAudioFormat.sampleRate)
         engine.configure(inputAudioFormat.sampleRate, configuredChannels)
@@ -39,7 +43,8 @@ class ParametricEqualizerAudioProcessor(
         if (frameCount <= 0) return
         val snapshot = runtime.latest()
         engine.submit(snapshot)
-        if (!snapshot.enabled && !engine.isTransitioning) {
+        val captureAnalysis = analyzer.shouldCapture
+        if (!snapshot.enabled && !engine.isTransitioning && !captureAnalysis) {
             val output = replaceOutputBuffer(inputBuffer.remaining())
             output.put(inputBuffer)
             output.flip()
@@ -51,12 +56,29 @@ class ParametricEqualizerAudioProcessor(
         for (index in 0 until sampleCount) {
             reusableSamples[index] = decode(inputBuffer, configuredEncoding)
         }
+        if (captureAnalysis) {
+            if (reusableInputSamples.size < sampleCount) reusableInputSamples = FloatArray(sampleCount)
+            reusableSamples.copyInto(reusableInputSamples, endIndex = sampleCount)
+        }
         engine.processInterleaved(reusableSamples, frameCount)
+        val comparisonGain = if (captureAnalysis) {
+            analyzer.capture(
+                input = reusableInputSamples,
+                output = reusableSamples,
+                frameCount = frameCount,
+                channelCount = configuredChannels,
+                sampleRate = configuredSampleRate,
+                equalized = snapshot.enabled,
+                meters = engine.meterSnapshot(),
+            )
+        } else {
+            1f
+        }
         val output = replaceOutputBuffer(frameCount * bytesPerFrame).order(ByteOrder.LITTLE_ENDIAN)
         for (index in 0 until sampleCount) {
             encode(
                 output = output,
-                value = reusableSamples[index],
+                value = reusableSamples[index] * comparisonGain,
                 encoding = configuredEncoding,
                 channel = index % configuredChannels,
             )
@@ -66,13 +88,17 @@ class ParametricEqualizerAudioProcessor(
 
     override fun onFlush() {
         engine.flush()
+        analyzer.flush()
     }
 
     override fun onReset() {
         configuredEncoding = C.ENCODING_INVALID
         configuredChannels = 0
+        configuredSampleRate = 0
         reusableSamples = FloatArray(0)
+        reusableInputSamples = FloatArray(0)
         ditherStates = IntArray(0)
+        analyzer.flush()
         engine.reset()
     }
 

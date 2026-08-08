@@ -9,6 +9,7 @@ import com.tanos.inami.model.EqualizerFilterType
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.LimiterConfig
 import com.tanos.inami.model.PreampConfig
+import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
 import com.tanos.inami.playback.audio.equalizer.EqualizerDspEngine
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntimeCompiler
@@ -17,6 +18,10 @@ import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcesso
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,8 +94,10 @@ class EqualizerDspTest {
                 ),
             )
         }
+        val analyzerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val analyzer = EqualizerAnalyzer(analyzerScope)
         listOf(C.ENCODING_PCM_24BIT, C.ENCODING_PCM_32BIT).forEach { encoding ->
-            val processor = ParametricEqualizerAudioProcessor(runtime)
+            val processor = ParametricEqualizerAudioProcessor(runtime, analyzer)
             processor.configure(AudioFormat(48_000, 1, encoding))
             processor.flush()
             val input = when (encoding) {
@@ -109,5 +116,6 @@ class EqualizerDspTest {
             val output = processor.getOutput()
             assertEquals(input.capacity(), output.remaining())
         }
+        analyzerScope.cancel()
     }
 }

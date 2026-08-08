@@ -46,23 +46,35 @@ class EqualizerRuntime @Inject constructor() {
     private data class Request(val preset: EqualizerPreset, val enabled: Boolean, val revision: Long)
 
     private val revisions = AtomicLong(0)
-    private val request = AtomicReference(Request(com.tanos.inami.model.BuiltInEqualizerPresets.flat, false, 0))
+    private val baseRequest = AtomicReference(Request(com.tanos.inami.model.BuiltInEqualizerPresets.flat, false, 0))
+    private val auditionRequest = AtomicReference<Request?>(null)
     private val requested = AtomicReference(EqualizerRuntimeSnapshot.BYPASSED)
     @Volatile private var sampleRate = 48_000
 
     fun submit(preset: EqualizerPreset, enabled: Boolean) {
         val next = Request(preset, enabled, revisions.incrementAndGet())
-        request.set(next)
-        requested.set(EqualizerRuntimeCompiler.compile(preset, enabled, sampleRate, next.revision))
+        baseRequest.set(next)
+        if (auditionRequest.get() == null) compile(next)
+    }
+
+    fun setAuditionOverride(preset: EqualizerPreset, enabled: Boolean) {
+        val next = Request(preset, enabled, revisions.incrementAndGet())
+        auditionRequest.set(next)
+        compile(next)
+    }
+
+    fun clearAuditionOverride() {
+        auditionRequest.set(null)
+        val base = baseRequest.get().copy(revision = revisions.incrementAndGet())
+        baseRequest.set(base)
+        compile(base)
     }
 
     fun configure(sampleRate: Int) {
         if (sampleRate <= 0 || sampleRate == this.sampleRate) return
         this.sampleRate = sampleRate
-        val current = request.get()
-        val updated = current.copy(revision = revisions.incrementAndGet())
-        request.set(updated)
-        requested.set(EqualizerRuntimeCompiler.compile(updated.preset, updated.enabled, sampleRate, updated.revision))
+        val current = auditionRequest.get() ?: baseRequest.get()
+        compile(current.copy(revision = revisions.incrementAndGet()))
     }
 
     fun submit(snapshot: EqualizerRuntimeSnapshot) {
@@ -70,6 +82,12 @@ class EqualizerRuntime @Inject constructor() {
     }
 
     fun latest(): EqualizerRuntimeSnapshot = requested.get()
+
+    private fun compile(request: Request) {
+        requested.set(
+            EqualizerRuntimeCompiler.compile(request.preset, request.enabled, sampleRate, request.revision),
+        )
+    }
 }
 
 object EqualizerRuntimeCompiler {

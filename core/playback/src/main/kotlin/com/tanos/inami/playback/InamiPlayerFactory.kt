@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
+import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
 import com.tanos.inami.playback.audio.equalizer.EqualizerPlaybackBridge
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcessor
@@ -41,6 +42,7 @@ class InamiPlayerFactory @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:PlaybackHttpClient private val okHttpClient: OkHttpClient,
     private val equalizerRuntime: EqualizerRuntime,
+    private val equalizerAnalyzer: EqualizerAnalyzer,
     @Suppress("unused") private val equalizerBridge: EqualizerPlaybackBridge,
 ) {
     private val mediaSourceFactory by lazy {
@@ -50,7 +52,7 @@ class InamiPlayerFactory @Inject constructor(
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
         val volumeNormalizer = VolumeNormalizationProcessor()
-        val equalizerProcessor = ParametricEqualizerAudioProcessor(equalizerRuntime)
+        val equalizerProcessor = ParametricEqualizerAudioProcessor(equalizerRuntime, equalizerAnalyzer)
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
