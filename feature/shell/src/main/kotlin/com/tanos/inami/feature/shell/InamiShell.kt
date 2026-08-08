@@ -83,6 +83,7 @@ import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
+import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
@@ -207,6 +208,7 @@ fun InamiShell(
     var showDefaultComments by rememberSaveable { mutableStateOf(false) }
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
+    var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
@@ -652,6 +654,7 @@ fun InamiShell(
                 onOpenPlayerLook = { showPlayerLook = true },
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
+                onOpenEqualizer = { showEqualizer = true },
                 onOpenHigherQualitySongs = {
                     showSettings = false
                     haptic.screenTransition()
@@ -720,6 +723,13 @@ fun InamiShell(
         BackHandler { showMetadataEnricherSettings = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
+        }
+    }
+
+    AnimatedScreen(visible = showEqualizer) {
+        BackHandler { showEqualizer = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            EqualizerRoute(onNavigateUp = { showEqualizer = false })
         }
     }
 

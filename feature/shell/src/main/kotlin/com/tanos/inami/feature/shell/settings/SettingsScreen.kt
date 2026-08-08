@@ -226,6 +226,7 @@ fun SettingsRoute(
     onOpenPlayerLook: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
@@ -546,6 +547,7 @@ fun SettingsRoute(
             onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
+            onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
             onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
@@ -1403,6 +1405,7 @@ fun SettingsScreen(
     onMinimalQuickFilterChange: (Boolean) -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
+    onOpenEqualizer: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
@@ -1662,6 +1665,26 @@ fun SettingsScreen(
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Equalizer", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Shape your sound with parametric filters, presets and live testing.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        if (settings.equalizer.enabled) "On" else "Off",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenEqualizer() }) { Text("Open") }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

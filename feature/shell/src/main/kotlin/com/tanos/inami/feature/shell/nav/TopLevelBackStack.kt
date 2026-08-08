@@ -149,6 +149,7 @@ fun keyId(key: NavKey): String = when (key) {
     is TagEditor -> "tagEditor:${key.songId}"
     MetadataInspector -> "metaInspector"
     MetadataEnricherSettings -> "metadataEnricherSettings"
+    EqualizerSettings -> "equalizerSettings"
     RecyclingBin -> "recyclingBin"
     TrueSongs -> "trueSongs"
     CrossSyncing -> "crossSyncing"
@@ -235,6 +236,7 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("tagEditor:") -> id.removePrefix("tagEditor:").toLongOrNull()?.let(::TagEditor)
     id == "metaInspector" -> MetadataInspector
     id == "metadataEnricherSettings" -> MetadataEnricherSettings
+    id == "equalizerSettings" -> EqualizerSettings
     id == "recyclingBin" -> RecyclingBin
     id == "trueSongs" -> TrueSongs
     id == "crossSyncing" -> CrossSyncing
