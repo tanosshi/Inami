@@ -25,6 +25,7 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
+import com.tanos.inami.model.SongPlayCount
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.applyMinimalQuickFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -68,8 +69,12 @@ class LibraryViewModel @Inject constructor(
         favoritesRepository.observeFavorites()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
-    private val playedSongIds: StateFlow<Set<Long>> =
+    val songPlayStats: StateFlow<List<SongPlayCount>> =
         playStatsRepository.observeTopSongs(Int.MAX_VALUE)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val playedSongIds: StateFlow<Set<Long>> =
+        songPlayStats
             .map { songs -> songs.mapTo(mutableSetOf()) { it.songId } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 

@@ -27,7 +27,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -170,9 +169,6 @@ fun SongRow(
     selected: Boolean = false,
 ) {
     val haptic = LocalHapticController.current
-    LaunchedEffect(Unit) {
-        haptic.infiniteScrollTick()
-    }
     val subtitle = remember(artist, album) {
         when {
             artist.isBlank() -> album

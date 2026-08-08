@@ -4,8 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.animateColorAsState
@@ -72,6 +75,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import androidx.compose.material3.Button
@@ -116,6 +120,8 @@ import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.LoadingState
+import com.tanos.inami.feature.library.browse.InamiFastScrollbar
+import com.tanos.inami.feature.library.browse.unicodeBucket
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
@@ -961,6 +967,11 @@ internal fun mergePlaylistDisplayRows(
     return rows
 }
 
+private data class PlaylistFastScrollEntry(
+    val key: String,
+    val title: String,
+)
+
 @Composable
 private fun PlaylistTrackList(
     playlist: Playlist,
@@ -1008,10 +1019,36 @@ private fun PlaylistTrackList(
     val displayRows = remember(tracks, pendingTracks) {
         mergePlaylistDisplayRows(tracks, pendingTracks)
     }
+    val fastScrollItems = remember(displayRows, onlineTracks) {
+        displayRows.map { row ->
+            when (row) {
+                is PlaylistDisplayRow.Local -> PlaylistFastScrollEntry(row.key, row.song.title)
+                is PlaylistDisplayRow.Pending -> PlaylistFastScrollEntry(
+                    row.key,
+                    row.item.pending.remoteTrack.title,
+                )
+            }
+        } + onlineTracks.map { track -> PlaylistFastScrollEntry("online_${track.sourceId}", track.title) }
+    }
+    val locale = LocalConfiguration.current.locales[0]
+    val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
+    var isFastScrollbarDragging by remember { mutableStateOf(false) }
+    Box(modifier) {
+    InamiFastScrollbar(
+        listState = reorderState.listState,
+        items = fastScrollItems,
+        itemKey = PlaylistFastScrollEntry::key,
+        itemToLazyIndex = { it + 1 },
+        labelForItem = { item, _, _ -> unicodeBucket(item.title, locale) },
+        isEnabled = reorderState.draggingIndex == null,
+        onDraggingChanged = { isFastScrollbarDragging = it },
+        contentPadding = listPadding,
+        modifier = Modifier.fillMaxSize(),
+    ) {
     LazyColumn(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         state = reorderState.listState,
-        contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        contentPadding = listPadding,
     ) {
         item {
             PlaylistHeader(
@@ -1020,6 +1057,7 @@ private fun PlaylistTrackList(
                 onlineTracks = onlineTracks,
                 onlineTrackCount = onlineTracks.size + pendingTracks.size,
                 selectionActive = selectionActive,
+                fastScrollDragging = isFastScrollbarDragging,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -1119,6 +1157,8 @@ private fun PlaylistTrackList(
         }
         item { Spacer(Modifier.height(12.dp)) }
     }
+    }
+    }
 }
 
 @Composable
@@ -1128,6 +1168,7 @@ private fun PlaylistHeader(
     onlineTracks: List<RemoteTrack>,
     onlineTrackCount: Int,
     selectionActive: Boolean,
+    fastScrollDragging: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onAddMusic: () -> Unit,
@@ -1240,16 +1281,23 @@ private fun PlaylistHeader(
                     }
                 }
             } else {
-                OutlinedButton(
-                    onClick = onShuffle,
-                    enabled = totalTracks > 0 && !selectionActive,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(21.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(),
+                AnimatedVisibility(
+                    visible = !fastScrollDragging,
+                    enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
+                    exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Filled.Shuffle, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Shuffle", fontSize = 16.sp)
+                    OutlinedButton(
+                        onClick = onShuffle,
+                        enabled = totalTracks > 0 && !selectionActive,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(21.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(),
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Shuffle", fontSize = 16.sp)
+                    }
                 }
             }
         }

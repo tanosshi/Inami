@@ -1547,6 +1547,7 @@ fun SettingsScreen(
                 (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f
             }.average().let { if (it.isNaN()) 0f else it.toFloat() }
             SettingsIntroCard(
+                modifier = Modifier.padding(top = 8.dp),
                 title = if (activeDownloads.isNotEmpty()) {
                     "Downloads are in progress"
                 } else {
@@ -1595,6 +1596,7 @@ fun SettingsScreen(
                 title = "AMOLED dark (pure black)",
                 subtitle = "Use true black surfaces in dark mode to save power on OLED screens.",
                 checked = settings.amoledDark,
+                enabled = settings.themeMode != ThemeMode.LIGHT,
                 onCheckedChange = onAmoledDarkChange,
             )
             Text("Preset", style = MaterialTheme.typography.titleSmall)
@@ -1689,12 +1691,9 @@ fun SettingsScreen(
             )
             SwitchRow(
                 title = "Gapless playback",
-                subtitle = if (settings.crossfadeEnabled) {
-                    "Crossfade is active; gapless playback applies when crossfade is off."
-                } else {
-                    "Play queued tracks without added silence between them."
-                },
+                subtitle = "Play queued tracks without added silence between them.",
                 checked = settings.gaplessPlaybackEnabled,
+                enabled = !settings.crossfadeEnabled,
                 onCheckedChange = onGaplessPlaybackEnabledChange,
             )
             SwitchRow(
@@ -3363,12 +3362,13 @@ private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
 private fun SettingsIntroCard(
     title: String,
     subtitle: String,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     progress: Float? = null,
 ) {
     val haptic = LocalHapticController.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
+    Surface (
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         onClick = { if (onClick != null) { haptic.quickClick(); onClick() } },

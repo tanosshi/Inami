@@ -45,18 +45,17 @@ fun InamiTheme(
     SideEffect {
         hapticController.enabled = settings.expressiveVibrationsEnabled
     }
-    CompositionLocalProvider(LocalHapticController provides hapticController) {
-        InamiTheme(
-            preset = preset,
-            darkTheme = darkTheme,
-            useDynamicColor = settings.useDynamicColor,
-            customSeedColor = settings.customSeedColor,
-            amoledDark = settings.amoledDark,
-            cornerRadiusDp = settings.cornerRadiusDp,
-            typographyOverride = typographyFor(settings.appFont, settings.uiPreset, preset.typography),
-            content = content,
-        )
-    }
+    InamiTheme(
+        preset = preset,
+        darkTheme = darkTheme,
+        useDynamicColor = settings.useDynamicColor,
+        customSeedColor = settings.customSeedColor,
+        amoledDark = settings.amoledDark,
+        cornerRadiusDp = settings.cornerRadiusDp,
+        typographyOverride = typographyFor(settings.appFont, settings.uiPreset, preset.typography),
+        hapticController = hapticController,
+        content = content,
+    )
 }
 
 val isDynamicColorSupported: Boolean
@@ -83,6 +82,7 @@ fun InamiTheme(
     amoledDark: Boolean = false,
     cornerRadiusDp: Int? = null,
     typographyOverride: Typography? = null,
+    hapticController: HapticController = rememberHapticController(),
     content: @Composable () -> Unit,
 ) {
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
@@ -101,7 +101,10 @@ fun InamiTheme(
 
     ApplySystemBarIcons(darkTheme)
 
-    CompositionLocalProvider(LocalThemePreset provides preset) {
+    CompositionLocalProvider(
+        LocalThemePreset provides preset,
+        LocalHapticController provides hapticController,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typographyOverride ?: preset.typography,

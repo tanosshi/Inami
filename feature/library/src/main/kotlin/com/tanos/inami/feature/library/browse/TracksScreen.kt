@@ -4,7 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,9 +40,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,9 +57,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.feature.library.playlist.SelectionAction
 import com.tanos.inami.feature.library.playlist.SelectionActionBar
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.SongListItem
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.tanos.inami.model.SongPlayCount
 
 @Composable
 fun TracksScreen(
@@ -73,16 +76,10 @@ fun TracksScreen(
 ) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
-    val pagedState by viewModel.trackWindow.collectAsStateWithLifecycle()
     val fullState by viewModel.tracks.collectAsStateWithLifecycle()
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
-    val pagedHasMore by viewModel.trackWindowHasMore.collectAsStateWithLifecycle()
-    val state = if (sortFilter.filters.isEmpty()) {
-        pagedState
-    } else {
-        fullState.mapContent { songs -> songs.map(Song::toSongListItem) }
-    }
-    val hasMore = sortFilter.filters.isEmpty() && pagedHasMore
+    val playStats by viewModel.songPlayStats.collectAsStateWithLifecycle()
+    val playStatsBySong = remember(playStats) { playStats.associateBy(SongPlayCount::songId) }
     val visibleTrackIds by viewModel.visibleTrackIds.collectAsStateWithLifecycle()
     val playlists by actionsViewModel.playlists.collectAsStateWithLifecycle()
     val internalSelection = rememberTrackSelectionController()
@@ -100,8 +97,9 @@ fun TracksScreen(
     BackHandler(enabled = selection.isActive) { selection.clear() }
 
     TracksContent(
-        state = state,
-        hasMore = hasMore,
+        state = fullState,
+        sortField = sortFilter.field,
+        playStatsBySong = playStatsBySong,
         selectedIds = selection.selectedIds,
         onSongClick = { songId ->
             haptic.microDialPrecision()
@@ -111,7 +109,6 @@ fun TracksScreen(
             haptic.accordionUnfold()
             sheetSongId = songId
         },
-        onLoadNext = viewModel::loadNextTrackWindow,
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenFolderPicker = onOpenFolderPicker,
@@ -200,12 +197,12 @@ fun TracksScreen(
 
 @Composable
 private fun TracksContent(
-    state: UiState<List<SongListItem>>,
-    hasMore: Boolean,
+    state: UiState<List<Song>>,
+    sortField: LibrarySortField,
+    playStatsBySong: Map<Long, SongPlayCount>,
     selectedIds: Set<Long>,
     onSongClick: (Long) -> Unit,
     onSongOptions: (Long) -> Unit = {},
-    onLoadNext: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenFolderPicker: () -> Unit = {},
@@ -223,28 +220,36 @@ private fun TracksContent(
         modifier = modifier,
     ) { songs ->
         val listState = rememberLazyListState()
-        LaunchedEffect(listState, songs.size, hasMore) {
-            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-                .distinctUntilChanged()
-                .collectLatest { lastVisibleIndex ->
-                    if (
-                        hasMore &&
-                        lastVisibleIndex >= songs.lastIndex - TRACK_PREFETCH_DISTANCE
-                    ) {
-                        onLoadNext()
-                    }
-                }
-        }
+        val locale = LocalConfiguration.current.locales[0]
+        var isFastScrollbarDragging by remember { mutableStateOf(false) }
 
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
+            InamiFastScrollbar(
+                listState = listState,
+                items = songs,
+                itemKey = Song::id,
+                labelForItem = { song, index, totalCount ->
+                    trackFastScrollLabel(
+                        song = song,
+                        field = sortField,
+                        index = index,
+                        totalCount = totalCount,
+                        playStats = playStatsBySong[song.id],
+                        locale = locale,
+                    )
+                },
+                onDraggingChanged = { isFastScrollbarDragging = it },
+                contentPadding = contentPadding,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = contentPadding,
             ) {
                 items(
                     items = songs,
-                    key = SongListItem::id,
+                    key = Song::id,
                     contentType = { "track" },
                 ) { song ->
                     val haptic = LocalHapticController.current
@@ -253,11 +258,6 @@ private fun TracksContent(
                         artist = song.artist,
                         album = song.album,
                         artworkUri = song.artworkUri,
-                        modifier = Modifier.animateItem(
-                            fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
-                            placementSpec = tween(durationMillis = 180),
-                            fadeOutSpec = tween(durationMillis = 90),
-                        ),
                         onClick = { onSongClick(song.id) },
                         onLongClick = { onSongOptions(song.id) },
                         selected = song.id in selectedIds,
@@ -273,29 +273,36 @@ private fun TracksContent(
                 }
                 if (selectionActive) item { Spacer(Modifier.height(80.dp)) }
             }
-            val hapticFab = LocalHapticController.current
-            FloatingActionButton(
-                onClick = {
-                    if (!selectionActive) {
-                        hapticFab.successPulse()
-                        onShuffle()
-                    }
-                },
-                containerColor = if (selectionActive) {
-                    MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                contentColor = if (selectionActive) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
+            }
+            AnimatedVisibility(
+                visible = !isFastScrollbarDragging,
+                enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
+                exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = 20.dp, bottom = if (miniPlayerActive) 92.dp else 20.dp),
             ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
+                val hapticFab = LocalHapticController.current
+                FloatingActionButton(
+                    onClick = {
+                        if (!selectionActive) {
+                            hapticFab.successPulse()
+                            onShuffle()
+                        }
+                    },
+                    containerColor = if (selectionActive) {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (selectionActive) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    },
+                ) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
+                }
             }
             if (selectionActive) selectionActions()
         }
@@ -315,17 +322,6 @@ private fun shareSongs(context: Context, songs: List<Song>) {
     }
 }
 
-private fun Song.toSongListItem(): SongListItem = SongListItem(
-    id = id,
-    title = title,
-    artist = artist,
-    album = album,
-    durationMs = durationMs,
-    artworkUri = artworkUri,
-)
-
-private const val TRACK_PREFETCH_DISTANCE = 12
-
 @Preview
 @Composable
 private fun TracksContentPreview() {
@@ -333,17 +329,19 @@ private fun TracksContentPreview() {
         TracksContent(
             state = UiState.Content(
                 listOf(
-                    SongListItem(
+                    Song(
                         id = 1,
                         title = "Track",
                         artist = "Artist",
                         album = "Album",
                         durationMs = 180_000,
                         artworkUri = null,
+                        sourceUri = "file:///track.mp3",
                     ),
                 ),
             ),
-            hasMore = false,
+            sortField = LibrarySortField.TITLE,
+            playStatsBySong = emptyMap(),
             selectedIds = setOf(1),
             onSongClick = {},
             selectionActive = true,
