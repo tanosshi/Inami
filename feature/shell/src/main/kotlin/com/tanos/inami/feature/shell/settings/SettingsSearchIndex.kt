@@ -10,6 +10,7 @@ internal enum class SettingsSearchId {
     SYNC_THEME_TO_ALBUM,
     UI_PRESETS,
     EXPRESSIVE_VIBRATIONS,
+    EQUALIZER,
     GAPLESS_PLAYBACK,
     SMART_SHUFFLE,
     CROSSFADE,
@@ -104,6 +105,12 @@ internal val settingsSearchEntries = listOf(
         "Personalization",
         "Expressive Vibrations",
         "Enable high-fidelity haptic feedback for almost every interaction.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EQUALIZER,
+        "Playback",
+        "Equalizer",
+        "Shape your sound with parametric filters, presets and live testing.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.GAPLESS_PLAYBACK,

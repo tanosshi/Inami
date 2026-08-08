@@ -114,6 +114,9 @@ data object MetadataInspector : NavKey
 data object MetadataEnricherSettings : NavKey
 
 @Serializable
+data object EqualizerSettings : NavKey
+
+@Serializable
 data object RecyclingBin : NavKey
 
 @Serializable

@@ -56,6 +56,7 @@ import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
+import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
@@ -369,6 +370,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
@@ -423,6 +425,7 @@ fun InamiNavDisplay(
                     },
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
@@ -465,6 +468,9 @@ fun InamiNavDisplay(
             }
             entry<MetadataEnricherSettings> {
                 MetadataEnricherSettingsRoute(onNavigateUp = { onNavigateBack() })
+            }
+            entry<EqualizerSettings> {
+                EqualizerRoute(onNavigateUp = { onNavigateBack() })
             }
             entry<EnrichmentProgress> {
                 EnrichmentProgressScreen(
