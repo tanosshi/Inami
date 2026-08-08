@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.nav
 
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -30,6 +31,12 @@ data object Favourites : NavKey
 
 @Serializable
 data object Settings : NavKey
+
+@Serializable
+data class SettingsCategoryDetail(
+    val category: SettingsCategory,
+    val targetSettingId: String? = null,
+) : NavKey
 
 @Serializable
 data object PlayerPresets : NavKey

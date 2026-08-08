@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
@@ -82,6 +84,7 @@ fun InamiNavDisplay(
     val enterFadeDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 90)
     val enterScaleDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 140)
     val exitDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 70)
+    val settingsNavigationDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 240)
     NavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
@@ -358,6 +361,60 @@ fun InamiNavDisplay(
             entry<Settings> {
                 SettingsRoute(
                     contentPadding = contentPadding,
+                    onOpenMetadataInspector = { backStack.add(MetadataInspector) },
+                    onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
+                    onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
+                    onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
+                    onOpenTranslationProgress = { backStack.add(TranslationProgress) },
+                    onOpenPlayerPresets = { backStack.add(PlayerPresets) },
+                    onOpenNotificationStyle = { backStack.add(NotificationStyle) },
+                    onOpenDownloads = onOpenDownloads,
+                    onOpenRecyclingBin = { backStack.add(RecyclingBin) },
+                    onOpenTrueSongs = { backStack.add(TrueSongs) },
+                    onOpenCrossSyncing = { backStack.add(CrossSyncing) },
+                    onOpenPlayerLook = { backStack.add(PlayerLook) },
+                    onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
+                    onOpenCategory = { category, targetSettingId ->
+                        backStack.add(SettingsCategoryDetail(category, targetSettingId))
+                    },
+                )
+            }
+            entry<SettingsCategoryDetail>(
+                metadata = NavDisplay.transitionSpec {
+                    (
+                        slideInHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
+                            fadeIn(tween(settingsNavigationDuration))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
+                            fadeOut(tween(settingsNavigationDuration / 2))
+                        )
+                } + NavDisplay.popTransitionSpec {
+                    (
+                        slideInHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
+                            fadeIn(tween(settingsNavigationDuration))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
+                            fadeOut(tween(settingsNavigationDuration / 2))
+                        )
+                } + NavDisplay.predictivePopTransitionSpec {
+                    (
+                        slideInHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
+                            fadeIn(tween(settingsNavigationDuration))
+                        ) togetherWith (
+                        slideOutHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
+                            fadeOut(tween(settingsNavigationDuration / 2))
+                        )
+                },
+            ) { key ->
+                SettingsRoute(
+                    contentPadding = contentPadding,
+                    selectedCategory = key.category,
+                    selectedSettingId = key.targetSettingId,
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenCategory = { category, targetSettingId ->
+                        if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
+                        backStack.add(SettingsCategoryDetail(category, targetSettingId))
+                    },
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
