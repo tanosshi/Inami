@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +42,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 
 enum class LibraryEntityType {
     TRACKS,
     ALBUMS,
     ARTISTS,
     PLAYLISTS,
+    RECENT_HISTORY,
+    MOST_HISTORY,
+}
+
+enum class LibrarySortFilterSection {
+    SORT,
+    FILTER,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -56,13 +65,21 @@ fun LibrarySortFilterSheet(
     current: LibrarySortFilterState,
     onApply: (LibrarySortFilterState) -> Unit,
     onDismiss: () -> Unit,
+    initialSection: LibrarySortFilterSection = LibrarySortFilterSection.SORT,
 ) {
+    val haptics = LocalHapticController.current
     var staged by remember(current, entityType) { mutableStateOf(current.validFor(entityType)) }
-    var showingFilters by remember { mutableStateOf(false) }
+    var showingFilters by remember(initialSection) {
+        mutableStateOf(initialSection == LibrarySortFilterSection.FILTER)
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    LaunchedEffect(Unit) { haptics.sectionOpen() }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            haptics.sectionClose()
+            onDismiss()
+        },
         sheetState = sheetState,
     ) {
         Column(
@@ -88,7 +105,12 @@ fun LibrarySortFilterSheet(
                         style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                TextButton(onClick = { showingFilters = !showingFilters }) {
+                TextButton(
+                    onClick = {
+                        haptics.toggleSwitch()
+                        showingFilters = !showingFilters
+                    },
+                ) {
                     AnimatedContent(
                         targetState = showingFilters,
                         transitionSpec = {
@@ -137,13 +159,17 @@ fun LibrarySortFilterSheet(
                     .padding(top = 12.dp, bottom = 8.dp),
             ) {
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        haptics.sectionClose()
+                        onDismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text("Cancel")
                 }
                 Button(
                     onClick = {
+                        haptics.quickClick()
                         onApply(staged)
                         onDismiss()
                     },
@@ -163,6 +189,7 @@ private fun SortChoices(
     state: LibrarySortFilterState,
     onStateChange: (LibrarySortFilterState) -> Unit,
 ) {
+    val haptics = LocalHapticController.current
     var showingMore by remember(choices, state.field) {
         mutableStateOf(state.field !in sortChoicesPage(choices, showingMore = false))
     }
@@ -196,7 +223,10 @@ private fun SortChoices(
                             .selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
-                                onClick = { onStateChange(state.copy(field = field)) },
+                                onClick = {
+                                    haptics.quickClick()
+                                    onStateChange(state.copy(field = field))
+                                },
                             ),
                     )
                 }
@@ -205,7 +235,10 @@ private fun SortChoices(
 
         if (choices.size > PrimarySortChoiceCount) {
             TextButton(
-                onClick = { showingMore = !showingMore },
+                onClick = {
+                    if (showingMore) haptics.sectionClose() else haptics.sectionOpen()
+                    showingMore = !showingMore
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 AnimatedContent(
@@ -237,7 +270,10 @@ private fun SortChoices(
                 LibrarySortDirection.entries.forEachIndexed { index, direction ->
                     SegmentedButton(
                         selected = state.direction == direction,
-                        onClick = { onStateChange(state.copy(direction = direction)) },
+                        onClick = {
+                            haptics.toggleSwitch()
+                            onStateChange(state.copy(direction = direction))
+                        },
                         shape = SegmentedButtonDefaults.itemShape(
                             index = index,
                             count = LibrarySortDirection.entries.size,
@@ -277,7 +313,17 @@ private fun FilterChoices(
     onModeChange: (LibraryFilterMode) -> Unit,
     onToggle: (LibraryFilterOption) -> Unit,
 ) {
+    val haptics = LocalHapticController.current
     Column(modifier = Modifier.padding(vertical = 8.dp)) {
+        if (choices.isEmpty()) {
+            Text(
+                text = "No filters available for this view",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+            return@Column
+        }
         Text(
             text = "Match filters",
             style = MaterialTheme.typography.labelLarge,
@@ -291,7 +337,10 @@ private fun FilterChoices(
             LibraryFilterMode.entries.forEachIndexed { index, option ->
                 SegmentedButton(
                     selected = mode == option,
-                    onClick = { onModeChange(option) },
+                    onClick = {
+                        haptics.toggleSwitch()
+                        onModeChange(option)
+                    },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,
                         count = LibraryFilterMode.entries.size,
@@ -304,7 +353,10 @@ private fun FilterChoices(
         choices.forEach { option ->
             FilterChip(
                 selected = option in selected,
-                onClick = { onToggle(option) },
+                onClick = {
+                    haptics.toggleSwitch()
+                    onToggle(option)
+                },
                 label = { Text(option.label) },
             )
         }
@@ -329,6 +381,19 @@ private fun LibraryEntityType.availableSortFields(): List<LibrarySortField> = wh
         LibrarySortField.DATE_ADDED,
         LibrarySortField.SHUFFLED,
     )
+    LibraryEntityType.RECENT_HISTORY -> listOf(
+        LibrarySortField.LAST_PLAYED,
+        LibrarySortField.TITLE,
+        LibrarySortField.ARTIST,
+        LibrarySortField.ALBUM,
+    )
+    LibraryEntityType.MOST_HISTORY -> listOf(
+        LibrarySortField.MOST_PLAYED,
+        LibrarySortField.LAST_PLAYED,
+        LibrarySortField.TITLE,
+        LibrarySortField.ARTIST,
+        LibrarySortField.ALBUM,
+    )
 }
 
 private fun LibraryEntityType.availableFilters(): List<LibraryFilterOption> = when (this) {
@@ -336,7 +401,10 @@ private fun LibraryEntityType.availableFilters(): List<LibraryFilterOption> = wh
     LibraryEntityType.ALBUMS,
     LibraryEntityType.PLAYLISTS,
     -> listOf(LibraryFilterOption.LIKED)
-    LibraryEntityType.ARTISTS -> emptyList()
+    LibraryEntityType.ARTISTS,
+    LibraryEntityType.RECENT_HISTORY,
+    LibraryEntityType.MOST_HISTORY,
+    -> emptyList()
 }
 
 private fun LibrarySortFilterState.validFor(entityType: LibraryEntityType): LibrarySortFilterState {

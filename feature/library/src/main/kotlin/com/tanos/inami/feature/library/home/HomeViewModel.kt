@@ -78,7 +78,7 @@ class HomeViewModel @Inject constructor(
 
     private companion object {
         const val HOME_ITEM_LIMIT = 8
-        const val HOME_SUGGESTION_LIMIT = 6
+        const val HOME_SUGGESTION_LIMIT = 9
     }
 }
 

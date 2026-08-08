@@ -24,17 +24,21 @@ import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +46,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.util.formatLocalizedInteger
+import com.tanos.inami.feature.library.R
 import com.tanos.inami.model.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,13 +87,27 @@ fun HomeDashboardScreen(
                 )
             }
             item {
-                HomeSectionTitle(
-                    title = "Made for your library",
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 960.dp)
                         .padding(horizontal = 16.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HomeSectionTitle(
+                        title = "Made for your library",
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = viewModel::refresh,
+                        enabled = !state.isRefreshing,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.refresh_suggestions),
+                        )
+                    }
+                }
             }
             item {
                 SuggestionMosaic(
@@ -217,6 +236,32 @@ private fun HomeAction(
     }
 }
 
+private val SuggestionMosaicGap = 10.dp
+private const val MaximumSuggestionCount = 9
+
+internal data class SuggestionMosaicLayout(
+    val visibleCount: Int,
+    val compactCount: Int,
+    val bottomCount: Int,
+)
+
+internal fun suggestionMosaicLayout(itemCount: Int): SuggestionMosaicLayout {
+    val visibleCount = itemCount.coerceIn(0, MaximumSuggestionCount)
+    return if (visibleCount < 4) {
+        SuggestionMosaicLayout(
+            visibleCount = visibleCount,
+            compactCount = visibleCount,
+            bottomCount = 0,
+        )
+    } else {
+        SuggestionMosaicLayout(
+            visibleCount = visibleCount,
+            compactCount = 0,
+            bottomCount = visibleCount - 4,
+        )
+    }
+}
+
 @Composable
 private fun SuggestionMosaic(
     songs: List<Song>,
@@ -224,36 +269,96 @@ private fun SuggestionMosaic(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
-        val columnCount = if (maxWidth >= 600.dp) 6 else 3
-        val visibleSongs = songs.take(6)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            visibleSongs.chunked(columnCount).forEach { rowSongs ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowSongs.forEach { song ->
-                        ArtworkImage(
-                            model = song.artworkUri,
-                            contentDescription = song.title,
-                            modifier = Modifier
-                                .weight(1f)
-                                .aspectRatio(1f)
-                                .clickable { onSongClick(song.id) },
-                            shape = RoundedCornerShape(18.dp),
-                        )
-                    }
-                    repeat(columnCount - rowSongs.size) {
-                        Box(Modifier.weight(1f))
-                    }
-                }
-            }
-            if (songs.isEmpty()) {
+        val smallCard = (maxWidth - SuggestionMosaicGap * 4f) / 5f
+        val largeCard = smallCard * 2f + SuggestionMosaicGap
+        val layout = suggestionMosaicLayout(songs.size)
+        val visibleSongs = songs.take(layout.visibleCount)
+
+        when {
+            visibleSongs.isEmpty() -> {
                 Text(
                     "Play a few songs to build suggestions.",
                     modifier = Modifier.padding(16.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            layout.compactCount > 0 -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(SuggestionMosaicGap)) {
+                    visibleSongs.forEach { song ->
+                        key(song.id) {
+                            SuggestionArtwork(
+                                song = song,
+                                size = smallCard,
+                                onSongClick = onSongClick,
+                            )
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                Column(verticalArrangement = Arrangement.spacedBy(SuggestionMosaicGap)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(SuggestionMosaicGap)) {
+                        key(visibleSongs[0].id) {
+                            SuggestionArtwork(
+                                song = visibleSongs[0],
+                                size = largeCard,
+                                onSongClick = onSongClick,
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(SuggestionMosaicGap)) {
+                            visibleSongs.slice(1..2).forEach { song ->
+                                key(song.id) {
+                                    SuggestionArtwork(
+                                        song = song,
+                                        size = smallCard,
+                                        onSongClick = onSongClick,
+                                    )
+                                }
+                            }
+                        }
+                        key(visibleSongs[3].id) {
+                            SuggestionArtwork(
+                                song = visibleSongs[3],
+                                size = largeCard,
+                                onSongClick = onSongClick,
+                            )
+                        }
+                    }
+                    if (layout.bottomCount > 0) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(SuggestionMosaicGap)) {
+                            visibleSongs.drop(4).forEach { song ->
+                                key(song.id) {
+                                    SuggestionArtwork(
+                                        song = song,
+                                        size = smallCard,
+                                        onSongClick = onSongClick,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SuggestionArtwork(
+    song: Song,
+    size: androidx.compose.ui.unit.Dp,
+    onSongClick: (Long) -> Unit,
+) {
+    ArtworkImage(
+        model = song.artworkUri,
+        contentDescription = song.title,
+        modifier = Modifier
+            .size(size)
+            .clickable { onSongClick(song.id) },
+        shape = RoundedCornerShape(18.dp),
+    )
 }
 
 @Composable
