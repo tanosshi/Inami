@@ -15,6 +15,9 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
+import com.tanos.inami.playback.audio.equalizer.EqualizerPlaybackBridge
+import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
+import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcessor
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,6 +32,7 @@ class InamiPlayer(
     val exoPlayer: ExoPlayer,
     val gainProcessor: GainAudioProcessor,
     val volumeNormalizer: VolumeNormalizationProcessor,
+    val equalizerProcessor: ParametricEqualizerAudioProcessor,
 )
 
 @UnstableApi
@@ -36,6 +40,8 @@ class InamiPlayer(
 class InamiPlayerFactory @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:PlaybackHttpClient private val okHttpClient: OkHttpClient,
+    private val equalizerRuntime: EqualizerRuntime,
+    @Suppress("unused") private val equalizerBridge: EqualizerPlaybackBridge,
 ) {
     private val mediaSourceFactory by lazy {
         InamiMediaSourceFactory(context, okHttpClient)
@@ -44,6 +50,7 @@ class InamiPlayerFactory @Inject constructor(
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
         val volumeNormalizer = VolumeNormalizationProcessor()
+        val equalizerProcessor = ParametricEqualizerAudioProcessor(equalizerRuntime)
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -54,7 +61,8 @@ class InamiPlayerFactory @Inject constructor(
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer))
+                    // Order: ReplayGain/preamp, normalization, then user equalizer and safety limiter.
+                    .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer, equalizerProcessor))
                     .build()
         }.apply {
             // Preserve the device decoder when it works, but let Media3 try the next decoder after
@@ -123,6 +131,6 @@ class InamiPlayerFactory @Inject constructor(
             }
         })
 
-        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer)
+        return InamiPlayer(exoPlayer, gainProcessor, volumeNormalizer, equalizerProcessor)
     }
 }
