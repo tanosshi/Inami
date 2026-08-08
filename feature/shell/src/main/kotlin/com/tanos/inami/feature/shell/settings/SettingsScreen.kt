@@ -22,6 +22,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -40,6 +42,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,8 +53,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,6 +65,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Info
@@ -110,6 +118,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -162,6 +171,8 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.shell.shells.animationDurationMillis
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
@@ -228,6 +239,11 @@ fun SettingsRoute(
     onOpenTrueSongs: () -> Unit = {},
     onOpenCrossSyncing: () -> Unit = {},
     openYouTubeMusicLoginInitially: Boolean = false,
+    selectedCategory: SettingsCategory? = null,
+    selectedSettingId: String? = null,
+    onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
+    onNavigateUp: () -> Unit = {},
+    allowTwoPane: Boolean = true,
     viewModel: SettingsViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
     sleepTimerViewModel: SleepTimerViewModel = hiltViewModel(),
@@ -398,11 +414,20 @@ fun SettingsRoute(
             youtubeMusicConnection = youtubeMusicConnection,
             searchActive = searchActive,
             onSearchActiveChange = onSearchActiveChange,
+            selectedCategory = selectedCategory,
+            selectedSettingId = selectedSettingId,
+            onOpenCategory = onOpenCategory,
+            onNavigateUp = onNavigateUp,
+            allowTwoPane = allowTwoPane,
             contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() +
+                top = maxOf(
+                    innerPadding.calculateTopPadding(),
                     contentPadding.calculateTopPadding(),
-                bottom = innerPadding.calculateBottomPadding() +
+                ),
+                bottom = maxOf(
+                    innerPadding.calculateBottomPadding(),
                     contentPadding.calculateBottomPadding(),
+                ),
             ),
             onThemeModeChange = viewModel::setThemeMode,
             onThemePresetChange = viewModel::setThemePreset,
@@ -1266,6 +1291,11 @@ fun SettingsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
     onSearchActiveChange: (Boolean) -> Unit = {},
+    selectedCategory: SettingsCategory? = null,
+    selectedSettingId: String? = null,
+    onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
+    onNavigateUp: () -> Unit = {},
+    allowTwoPane: Boolean = true,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
     onUseDynamicColorChange: (Boolean) -> Unit = {},
@@ -1397,6 +1427,7 @@ fun SettingsScreen(
     val haptic = LocalHapticController.current
 
     BackHandler(enabled = searchActive) { onSearchActiveChange(false) }
+    BackHandler(enabled = !searchActive && selectedCategory != null) { onNavigateUp() }
     LaunchedEffect(searchActive) {
         if (!searchActive) settingsSearchQuery = ""
     }
@@ -1462,310 +1493,39 @@ fun SettingsScreen(
                     contentPadding = contentPadding,
                     modifier = modifier,
                 ) { entry ->
-                    when (entry.id) {
-                        SettingsSearchId.CUSTOMIZE_ENRICHER -> SettingsSearchActionRow(
-                            title = entry.title,
-                            description = if (
-                                settings.metadataEnricherOptions.isEmpty() &&
-                                settings.customMetadataProviders.none { it.enabled }
-                            ) {
-                                "Nothing selected. Choose providers for missing artwork, lyrics, tags and song information."
-                            } else {
-                                val selectedCount = settings.metadataEnricherOptions.size +
-                                    settings.customMetadataProviders.count { it.enabled }
-                                "$selectedCount options selected for artwork, lyrics, tags and song information."
-                            },
-                            actionLabel = "Customize",
-                            onClick = { haptic.quickClick(); onOpenEnricherSettings() },
-                        )
-                        SettingsSearchId.YOUTUBE_ENGINE -> SwitchRow(
-                            title = entry.title,
-                            subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
-                            checked = settings.streamingEnabled,
-                            onCheckedChange = { wantOn ->
-                                if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
-                            },
-                        )
-                        SettingsSearchId.STREAMING_ENGINE -> StreamingEngineRow(
-                            version = settings.ytDlpVersion,
-                            updatedAtMs = settings.ytDlpUpdatedAtMs,
-                            isUpdating = isStreamingEngineUpdating,
-                            onUpdate = onUpdateEngine,
-                            description = entry.description,
-                        )
-                        SettingsSearchId.DOWNLOAD_SOURCE -> Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(entry.title, style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                entry.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            StreamLikeDownloadSourceSelector(
-                                selected = settings.streamLikeDownloadSource,
-                                soulseekEnabled = settings.soulseekSearchEnabled,
-                                streamingEnabled = settings.streamingEnabled,
-                                onSelect = { haptic.quickClick(); onStreamLikeDownloadSourceChange(it) },
-                            )
-                        }
-                        SettingsSearchId.DYNAMIC_COLOR -> SwitchRow(
-                            title = entry.title,
-                            subtitle = if (isDynamicColorSupported) {
-                                "Use the system wallpaper accent (Android 12+)."
-                            } else {
-                                "Not supported on this device."
-                            },
-                            checked = settings.useDynamicColor && isDynamicColorSupported,
-                            enabled = isDynamicColorSupported,
-                            onCheckedChange = onUseDynamicColorChange,
-                        )
-                        SettingsSearchId.AMOLED_DARK -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.amoledDark,
-                            onCheckedChange = onAmoledDarkChange,
-                        )
-                        SettingsSearchId.SYNC_THEME_TO_ALBUM -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.syncThemeToAlbum,
-                            onCheckedChange = onSyncThemeToAlbumChange,
-                        )
-                        SettingsSearchId.UI_PRESETS -> SettingsSearchActionRow(
-                            title = entry.title,
-                            description = entry.description,
-                            actionLabel = "Choose",
-                            onClick = { haptic.quickClick(); onOpenUiPresets() },
-                        )
-                        SettingsSearchId.EXPRESSIVE_VIBRATIONS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.expressiveVibrationsEnabled,
-                            onCheckedChange = onExpressiveVibrationsEnabledChange,
-                        )
-                        SettingsSearchId.GAPLESS_PLAYBACK -> SwitchRow(
-                            title = entry.title,
-                            subtitle = if (settings.crossfadeEnabled) {
-                                "Crossfade is active; gapless playback applies when crossfade is off."
-                            } else {
-                                entry.description
-                            },
-                            checked = settings.gaplessPlaybackEnabled,
-                            onCheckedChange = onGaplessPlaybackEnabledChange,
-                        )
-                        SettingsSearchId.SMART_SHUFFLE -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.smartShuffleEnabled,
-                            onCheckedChange = onSmartShuffleEnabledChange,
-                        )
-                        SettingsSearchId.CROSSFADE -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.crossfadeEnabled,
-                            onCheckedChange = onCrossfadeEnabledChange,
-                        )
-                        SettingsSearchId.VOLUME_NORMALIZING -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.volumeNormalizationEnabled,
-                            onCheckedChange = onVolumeNormalizationEnabledChange,
-                        )
-                        SettingsSearchId.PLAYER_LOOK -> SettingsSearchActionRow(
-                            title = entry.title,
-                            description = entry.description,
-                            actionLabel = "Change",
-                            onClick = { haptic.quickClick(); onOpenPlayerLook() },
-                        )
-                        SettingsSearchId.MINIMAL_QUICK_FILTER -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.minimalQuickFilterEnabled,
-                            onCheckedChange = onMinimalQuickFilterChange,
-                        )
-                        SettingsSearchId.AUTO_ENRICH_METADATA -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.autoEnrichEnabled,
-                            onCheckedChange = onAutoEnrichChange,
-                        )
-                        SettingsSearchId.STRICT_SEARCH -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.strictYouTubeSearchEnabled,
-                            enabled = settings.streamingEnabled,
-                            onCheckedChange = onStrictYouTubeSearchChange,
-                        )
-                        SettingsSearchId.ENSURE_MUSIC_RESULTS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.ensureYouTubeMusicResults,
-                            enabled = settings.streamingEnabled,
-                            onCheckedChange = onEnsureYouTubeMusicResultsChange,
-                        )
-                        SettingsSearchId.SEARCH_BY_LYRICS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.searchByLyricsEnabled,
-                            onCheckedChange = onSearchByLyricsChange,
-                        )
-                        SettingsSearchId.SOUNDCLOUD -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.soundCloudSearchEnabled,
-                            onCheckedChange = onSoundCloudSearchEnabledChange,
-                        )
-                        SettingsSearchId.SOULSEEK -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.soulseekSearchEnabled,
-                            onCheckedChange = onSoulseekSearchEnabledChange,
-                        )
-                        SettingsSearchId.DOWNLOAD_RESOLVED_SONGS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = "Download resolved online songs into your library and replace their temporary online entries.",
-                            checked = settings.resolveImportDownloadsEnabled,
-                            onCheckedChange = onResolveImportDownloadsChange,
-                        )
-                        SettingsSearchId.DOWNLOAD_FOLDER -> SettingsSearchActionRow(
-                            title = entry.title,
-                            description = buildString {
-                                append(entry.description)
-                                append(' ')
-                                append(settings.downloadTreeUri ?: "No folder chosen yet.")
-                            },
-                            actionLabel = "Choose folder",
-                            onClick = { haptic.quickClick(); onPickDownloadFolder() },
-                        )
-                        SettingsSearchId.EXTRA_SEARCH_INFORMATION -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.showExtraSearchInformation,
-                            onCheckedChange = onShowExtraSearchInformationChange,
-                        )
-                        SettingsSearchId.FLOATING_LYRICS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.floatingLyricsEnabled,
-                            onCheckedChange = onFloatingLyricsChange,
-                        )
-                        SettingsSearchId.AUTOMATIC_SLEEP_TIMER -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.automaticSleepTimerEnabled,
-                            onCheckedChange = onAutomaticSleepTimerEnabledChange,
-                        )
-                        SettingsSearchId.REMOVE_DUPLICATES -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.hideDuplicatesEnabled,
-                            onCheckedChange = onHideDuplicatesChange,
-                        )
-                        SettingsSearchId.PROCESS_LYRICS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.processLyrics,
-                            onCheckedChange = onProcessLyricsChange,
-                        )
-                        SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.autoEnrichOnlineOnly,
-                            enabled = settings.autoEnrichEnabled,
-                            onCheckedChange = onAutoEnrichOnlineOnlyChange,
-                        )
-                        SettingsSearchId.PRE_INDEX_LYRICS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.lyricsPreIndexEnabled,
-                            onCheckedChange = onLyricsPreIndexChange,
-                        )
-                        SettingsSearchId.PLAYLIST_COVERS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.playlistShowCovers,
-                            onCheckedChange = onPlaylistShowCoversChange,
-                        )
-                        SettingsSearchId.DEEZER_ARTIST_SEARCH -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.deezerArtistSearchEnabled,
-                            onCheckedChange = onDeezerArtistSearchEnabledChange,
-                        )
-                        SettingsSearchId.FIND_MISSING_ALBUM_SONGS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.findMissingAlbumSongs,
-                            onCheckedChange = onFindMissingAlbumSongsChange,
-                        )
-                        SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.autoplaySimilarSongs,
-                            onCheckedChange = onAutoplaySimilarSongsChange,
-                        )
-                        SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.youtubeMusicAutoDownloadPlaylists,
-                            enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                            onCheckedChange = { enabled ->
-                                if (enabled && settings.downloadTreeUri.isNullOrBlank()) {
-                                    onNeedDownloadFolder()
-                                } else {
-                                    onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
-                                }
-                            },
-                        )
-                        SettingsSearchId.AUTO_DOWNLOAD_LIKED -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.youtubeMusicAutoDownloadLiked,
-                            enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                            onCheckedChange = { enabled ->
-                                if (enabled && settings.downloadTreeUri.isNullOrBlank()) {
-                                    onNeedDownloadFolder()
-                                } else {
-                                    onYouTubeMusicAutoDownloadLikedChange(enabled)
-                                }
-                            },
-                        )
-                        SettingsSearchId.LASTFM_RECOMMENDATIONS -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.lastFmRecommendationImprovementEnabled,
-                            enabled = profile.isLoggedIn,
-                            onCheckedChange = onLastFmRecommendationImprovementChange,
-                        )
-                        SettingsSearchId.LASTFM_SCROBBLING -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.scrobblingEnabled,
-                            onCheckedChange = onScrobblingChange,
-                        )
-                        SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE -> SwitchRow(
-                            title = entry.title,
-                            subtitle = entry.description,
-                            checked = settings.replaceSettingsWithProfile,
-                            onCheckedChange = onReplaceSettingsWithProfileChange,
-                        )
-                        SettingsSearchId.TELEMETRY -> TelemetrySettingRow(
-                            checked = settings.telemetryEnabled,
-                            onChange = onTelemetryChange,
-                        )
-                    }
+                    SettingsSearchActionRow(
+                        title = entry.title,
+                        description = entry.description,
+                        actionLabel = "Open",
+                        onClick = {
+                            haptic.quickClick()
+                            onSearchActiveChange(false)
+                            onOpenCategory(entry.category, entry.id.name)
+                        },
+                    )
                 }
             } else {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(contentPadding)
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        item(key = "settings-intro") {
+                val selectedSettingTitle = remember(selectedSettingId) {
+                    settingsSearchEntries.firstOrNull { it.id.name == selectedSettingId }?.title
+                }
+                val settingsPane: @Composable (SettingsCategory?, Modifier, Boolean) -> Unit =
+                    { visibleCategory, paneModifier, showBack ->
+                        CompositionLocalProvider(
+                            LocalSettingsSearchTargetTitle provides selectedSettingTitle.takeIf {
+                                visibleCategory == selectedCategory
+                            },
+                        ) {
+                        LazyColumn(
+                            state = rememberLazyListState(),
+                            modifier = paneModifier
+                                .fillMaxWidth()
+                                .padding(contentPadding)
+                                .padding(horizontal = 16.dp),
+                            contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (visibleCategory == null) {
+                                item(key = "settings-intro") {
             val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
             val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
             val warning = when {
@@ -1790,12 +1550,12 @@ fun SettingsScreen(
                 title = if (activeDownloads.isNotEmpty()) {
                     "Downloads are in progress"
                 } else {
-                    warning?.first ?: "need to put something good here"
+                    warning?.first ?: "Make Inami yours"
                 },
                 subtitle = if (activeDownloads.isNotEmpty()) {
                     "${activeDownloads.size} active · ${(downloadProgress * 100).toInt()}% overall"
                 } else {
-                    warning?.second ?: "go customize the app to your likings"
+                    warning?.second ?: "Adjust the player, library and online experience"
                 },
                 onClick = if (activeDownloads.isNotEmpty()) {
                     onOpenDownloads
@@ -1806,8 +1566,18 @@ fun SettingsScreen(
                 },
                 progress = downloadProgress.takeIf { activeDownloads.isNotEmpty() },
             )
-        }
-        settingsSection("Theme") {
+                                }
+                            }
+                            if (visibleCategory != null) {
+                                item(key = "category-header-${visibleCategory.name}") {
+                                    SettingsCategoryHeader(
+                                        category = visibleCategory,
+                                        showBack = showBack,
+                                        onNavigateUp = onNavigateUp,
+                                    )
+                                }
+                            }
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Theme") {
             Text("App theme", style = MaterialTheme.typography.titleMedium)
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
             SwitchRow(
@@ -1842,7 +1612,7 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Personalization") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1888,7 +1658,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Playback") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2084,7 +1854,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Player") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2209,7 +1979,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Library") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Library") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2302,7 +2072,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Metadata") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Metadata") {
             SwitchRow(
                 title = "Minimal quick filter",
                 subtitle = "Hide corrupted artists and remove release suffixes such as '- EP'",
@@ -2430,7 +2200,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Search") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Search") {
             if (settings.streamingEnabled) {
                 SwitchRow(
                     title = "Strict search",
@@ -2479,7 +2249,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Translation") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Translation") {
             val translationContext = LocalContext.current
             val deviceLanguage = remember { deviceLanguageCode(translationContext) }
             TranslationSettingsSection(
@@ -2497,7 +2267,7 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Playlists") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
             SwitchRow(
                 title = "Show album covers",
                 subtitle = "Show each song's cover in playlists instead of its number.",
@@ -2506,7 +2276,7 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Providers") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Providers") {
             SwitchRow(
                 title = "Deezer Artist Searching",
                 subtitle = "Find up to three online artist matches with artist artwork.",
@@ -2641,7 +2411,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Cross-syncing") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {
             Text(
                 text = "Sync your library with your YouTube Music account playlists.",
                 style = MaterialTheme.typography.bodySmall,
@@ -2652,7 +2422,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Downloads") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Downloads") {
             var concurrencySlider by remember(settings.maxConcurrentDownloads) {
                 mutableFloatStateOf(settings.maxConcurrentDownloads.toFloat())
             }
@@ -2705,12 +2475,14 @@ fun SettingsScreen(
         }
 
         settingsSection(
+            visibleCategory = visibleCategory,
+            onOpenCategory = onOpenCategory,
             title = "YouTube Music",
             enabled = settings.streamingEnabled,
             description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
         ) {
                 Text(
-                    "Manage everything related to YouTube Music.",
+                    "Link your account, tune recommendations and manage automatic downloads.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2807,7 +2579,7 @@ fun SettingsScreen(
                 }
         }
 
-        settingsSection("Last.fm") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
             LastFmHistorySettings(
                 username = profile.username.takeIf { profile.isLoggedIn },
                 connected = profile.isLoggedIn,
@@ -2859,7 +2631,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Backup & sync") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Backup & sync") {
             Text(
                 text = "Export or restore your playlists, smart playlists and play stats as a " +
                     "local JSON backup.",
@@ -2879,7 +2651,7 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Recycling bin") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {
             Text(
                 text = "Deleted songs are kept here before being removed for good.",
                 style = MaterialTheme.typography.bodySmall,
@@ -2904,9 +2676,9 @@ fun SettingsScreen(
             }
         }
 
-        settingsSection("Advanced") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Advanced") {
             Text(
-                text = "Only continue if you know what you're doing.",
+                text = "Technical options can affect search quality, diagnostics and app stability.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -2941,7 +2713,7 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection("Diagnostics") {
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Diagnostics") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2979,7 +2751,68 @@ fun SettingsScreen(
                 )
             }
         }
-    }
+                    }
+                        }
+                    }
+
+                val twoPane = allowTwoPane && supportsTwoPane()
+                if (twoPane) {
+                    Row(modifier = modifier.fillMaxSize()) {
+                        settingsPane(
+                            null,
+                            Modifier.weight(0.42f).fillMaxSize(),
+                            false,
+                        )
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(modifier = Modifier.weight(0.58f).fillMaxSize()) {
+                            if (selectedCategory == null) {
+                                SettingsCategoryPlaceholder(
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+                            } else {
+                                settingsPane(
+                                    selectedCategory,
+                                    Modifier
+                                        .align(Alignment.TopCenter)
+                                        .widthIn(max = 720.dp)
+                                        .fillMaxSize(),
+                                    false,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val navigationDuration = animationDurationMillis(
+                        settings.vendorAnimationSpeed,
+                        fastDurationMillis = 240,
+                    )
+                    AnimatedContent(
+                        targetState = selectedCategory,
+                        transitionSpec = {
+                            if (targetState != null) {
+                                (
+                                    slideInHorizontally(tween(navigationDuration)) { it / 4 } +
+                                        fadeIn(tween(navigationDuration))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(navigationDuration)) { -it / 6 } +
+                                        fadeOut(tween(navigationDuration / 2))
+                                    )
+                            } else {
+                                (
+                                    slideInHorizontally(tween(navigationDuration)) { -it / 6 } +
+                                        fadeIn(tween(navigationDuration))
+                                    ) togetherWith (
+                                    slideOutHorizontally(tween(navigationDuration)) { it / 4 } +
+                                        fadeOut(tween(navigationDuration / 2))
+                                    )
+                            }
+                        },
+                        contentKey = { it?.name ?: "settings-directory" },
+                        label = "Settings category navigation",
+                    ) { category ->
+                        settingsPane(category, modifier, category != null)
+                    }
+                }
             }
         }
     }
@@ -3128,17 +2961,32 @@ private val RadiusPresets = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
 
 private fun LazyListScope.settingsSection(
     title: String,
+    visibleCategory: SettingsCategory?,
+    onOpenCategory: (SettingsCategory, String?) -> Unit,
     enabled: Boolean = true,
     description: String? = null,
     content: @Composable () -> Unit,
 ) {
-    item(key = title) {
-        SettingsSection(
-            title = title,
-            enabled = enabled,
-            description = description,
-            content = content,
-        )
+    val category = checkNotNull(SettingsCategory.fromTitle(title)) {
+        "Unknown settings category: $title"
+    }
+    when {
+        visibleCategory == null -> item(key = title) {
+            SettingsSection(
+                category = category,
+                enabled = enabled,
+                description = description,
+                onClick = { onOpenCategory(category, null) },
+            )
+        }
+        visibleCategory == category -> item(key = "content-${category.name}") {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                content()
+            }
+        }
     }
 }
 
@@ -3188,79 +3036,142 @@ private fun TelemetrySettingRow(
 
 /** "Most opened settings section" telemetry hook; a no-op unless the route provides it. */
 internal val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
+private val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
 
 @Composable
 private fun SettingsSection(
-    title: String,
+    category: SettingsCategory,
     enabled: Boolean,
     description: String?,
-    content: @Composable () -> Unit,
+    onClick: () -> Unit,
 ) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (!enabled) expanded = false }
     val haptic = LocalHapticController.current
     val onSectionOpened = LocalSettingsSectionTelemetry.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (enabled) 1f else 0.45f)
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(enabled = enabled) {
-                    if (expanded) haptic.sectionClose() else haptic.sectionOpen()
-                    expanded = !expanded
-                    if (expanded) onSectionOpened(title)
-                }
-                .padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.62f)
+            .clip(RoundedCornerShape(20.dp))
+            .clickable {
+                haptic.screenTransition()
+                onSectionOpened(category.title)
+                onClick()
+            }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier.size(40.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = settingsSectionIcon(title),
-                    contentDescription = null,
-                    modifier = Modifier.size(26.dp),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = description ?: settingsSectionDescription(title),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             Icon(
-                imageVector = Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                modifier = Modifier
-                    .size(24.dp)
-                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                imageVector = settingsSectionIcon(category.title),
+                contentDescription = null,
+                modifier = Modifier.size(26.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
-        AnimatedVisibility(visible = expanded) {
-            Row(
-                modifier = Modifier.padding(start = 52.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 4.dp, bottom = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    content()
-                }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = category.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = description ?: category.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Filled.ChevronRight,
+            contentDescription = null,
+            modifier = Modifier.size(24.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsCategoryHeader(
+    category: SettingsCategory,
+    showBack: Boolean,
+    onNavigateUp: () -> Unit,
+) {
+    val searchTargetTitle = LocalSettingsSearchTargetTitle.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (showBack) {
+            IconButton(onClick = onNavigateUp) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to settings",
+                )
             }
         }
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = settingsSectionIcon(category.title),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = category.title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = category.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (searchTargetTitle != null) {
+                Text(
+                    text = "Opened at $searchTargetTitle",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryPlaceholder(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(32.dp).widthIn(max = 420.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Tune,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = "Choose a settings category",
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = "Its controls will stay visible here while you browse the directory.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -3273,8 +3184,30 @@ internal fun SwitchRow(
     enabled: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
+    val isSearchTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val targetContainerColor by animateColorAsState(
+        targetValue = if (isSearchTarget) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        } else {
+            Color.Transparent
+        },
+        animationSpec = tween(180),
+        label = "Settings search target",
+    )
+    LaunchedEffect(isSearchTarget) {
+        if (isSearchTarget) bringIntoViewRequester.bringIntoView()
+    }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
+            .clip(RoundedCornerShape(8.dp))
+            .background(targetContainerColor)
+            .padding(
+                horizontal = if (isSearchTarget) 10.dp else 0.dp,
+                vertical = if (isSearchTarget) 8.dp else 0.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -3502,27 +3435,6 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     else -> Icons.Filled.Settings
 }
 
-private fun settingsSectionDescription(title: String): String = when (title) {
-    "Theme" -> "Colours, light and dark mode, and accents"
-    "Personalization" -> "Layout, fonts, motion and tabs"
-    "Playback" -> "Sleep timer and listening behaviour"
-    "Player" -> "Customise the now-playing controls"
-    "Library" -> "Music folders, duplicates and lyrics"
-    "Metadata" -> "Artwork, lyrics and tag enrichment"
-    "Search" -> "Lyrics search and online result filtering"
-    "Playlists" -> "How playlists list and show songs"
-    "Translation" -> "Translate lyrics into your language"
-    "Last.fm" -> "Account and scrobbling preferences"
-    "Providers" -> "Online search and streaming services"
-    "Downloads" -> "Download source and storage location"
-    "YouTube Music" -> "Manage everything related to YouTube Music"
-    "Backup & sync" -> "Export or restore your local library data"
-    "Recycling bin" -> "Deleted songs and how long they are kept"
-    "Cross-syncing" -> "Keep playlists in step with YouTube Music"
-    "Advanced" -> "Only continue if you know what you're doing"
-    "Diagnostics" -> "Logs and troubleshooting information"
-    else -> "Manage $title settings"
-}
 
 @Composable
 private fun AutomaticSleepTimerSettings(

@@ -80,6 +80,7 @@ import com.tanos.inami.feature.shell.profile.MusicMercyCard
 import com.tanos.inami.feature.shell.profile.MusicMercyViewModel
 import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.SettingsRoute
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
@@ -183,6 +184,8 @@ fun InamiShell(
     var playerCardHidden by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var settingsSearchActive by rememberSaveable { mutableStateOf(false) }
+    var selectedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var selectedSettingsTargetId by rememberSaveable { mutableStateOf<String?>(null) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -300,6 +303,8 @@ fun InamiShell(
             telemetryViewModel.pageOpened("Settings")
         } else {
             settingsSearchActive = false
+            selectedSettingsCategory = null
+            selectedSettingsTargetId = null
         }
     }
     LaunchedEffect(showSearch) { if (showSearch) telemetryViewModel.pageOpened("Search") }
@@ -419,19 +424,6 @@ fun InamiShell(
                             showLastFmConnect = true
                         }
                     }
-                },
-                additionalContent = {
-                    MusicMercyCard(
-                        state = musicMercyState,
-                        onPlay = libraryHandoffViewModel::playSong,
-                        onDismiss = musicMercyViewModel::dismiss,
-                        onHide = musicMercyViewModel::hide,
-                        onOpenSettings = {
-                            showProfileSheet = false
-                            showSettings = true
-                        },
-                        onRepair = musicMercyViewModel::repair,
-                    )
                 },
             )
         }
@@ -612,18 +604,27 @@ fun InamiShell(
         FullScreenOverlay(
             title = "Settings",
             onBack = {
-                if (settingsSearchActive) settingsSearchActive = false else showSettings = false
+                when {
+                    settingsSearchActive -> settingsSearchActive = false
+                    selectedSettingsCategory != null -> {
+                        selectedSettingsCategory = null
+                        selectedSettingsTargetId = null
+                    }
+                    else -> showSettings = false
+                }
             },
             largeTitle = true,
             actionsBesideLargeTitle = true,
             centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
                 settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
             actions = {
-                IconButton(onClick = { settingsSearchActive = !settingsSearchActive }) {
-                    Icon(
-                        imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
-                        contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
-                    )
+                if (selectedSettingsCategory == null) {
+                    IconButton(onClick = { settingsSearchActive = !settingsSearchActive }) {
+                        Icon(
+                            imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
+                        )
+                    }
                 }
             },
         ) { padding ->
@@ -631,6 +632,16 @@ fun InamiShell(
                 contentPadding = padding,
                 searchActive = settingsSearchActive,
                 onSearchActiveChange = { settingsSearchActive = it },
+                selectedCategory = selectedSettingsCategory,
+                selectedSettingId = selectedSettingsTargetId,
+                onOpenCategory = { category, targetSettingId ->
+                    selectedSettingsCategory = category
+                    selectedSettingsTargetId = targetSettingId
+                },
+                onNavigateUp = {
+                    selectedSettingsCategory = null
+                    selectedSettingsTargetId = null
+                },
                 onOpenLibrarySources = { showLibrarySources = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
