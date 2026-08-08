@@ -19,6 +19,7 @@ data class EqualizerAppSettings(
     val analyzerEnabled: Boolean = true,
     val analyzerPosition: SpectrumPosition = SpectrumPosition.POST_EQ,
     val levelMatchEnabled: Boolean = true,
+    val assignmentAutomationEnabled: Boolean = true,
 )
 
 @Serializable
@@ -113,6 +114,10 @@ enum class EqualizerPresetSource {
     USER,
     IMPORTED_APO,
     IMPORTED_REW,
+    IMPORTED_AUTOEQ,
+    IMPORTED_WAVELET,
+    IMPORTED_GENERIC,
+    IMPORTED_EASY_EFFECTS,
     IMPORTED_INAMI,
     FORKED_BUILTIN,
 }
