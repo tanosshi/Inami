@@ -35,8 +35,10 @@ import androidx.room.TypeConverters
         LastFmTrackBucketEntity::class,
         MusicMercyFeedbackEntity::class,
         MusicMercyStateEntity::class,
+        EqualizerPresetEntity::class,
+        EqualizerAssignmentEntity::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
@@ -54,6 +56,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun providerCommentsDao(): ProviderCommentsDao
     abstract fun telemetryDao(): TelemetryDao
     abstract fun lastFmHistoryDao(): LastFmHistoryDao
+    abstract fun equalizerDao(): EqualizerDao
 
     companion object {
         const val NAME = "inami.db"

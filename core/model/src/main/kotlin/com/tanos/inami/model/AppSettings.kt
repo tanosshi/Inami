@@ -53,6 +53,7 @@ data class AppSettings(
     val customCrossfadeCurveStrength: Float = 1.5f,
     val volumeNormalizationEnabled: Boolean = false,
     val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
+    val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
 
     val autoEnrichEnabled: Boolean = false,
     val autoEnrichOnlineOnly: Boolean = false,
