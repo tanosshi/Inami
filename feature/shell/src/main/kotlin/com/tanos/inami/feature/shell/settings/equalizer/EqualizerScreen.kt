@@ -30,6 +30,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -52,6 +53,10 @@ fun EqualizerRoute(
     viewModel: EqualizerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) {
+        viewModel.startListeningLab()
+        onDispose { viewModel.finishListeningLab(returnPreviousSong = true) }
+    }
     EqualizerScreen(
         state = state,
         onNavigateUp = onNavigateUp,
@@ -59,6 +64,7 @@ fun EqualizerRoute(
         onPresetSelected = viewModel::activatePreset,
         onUiModeChange = viewModel::setUiMode,
         onBandChange = viewModel::updateBand,
+        tools = { EqualizerTools(state, viewModel) },
     )
 }
 
@@ -71,6 +77,7 @@ fun EqualizerScreen(
     onPresetSelected: (String) -> Unit,
     onUiModeChange: (EqualizerUiMode) -> Unit,
     onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
+    tools: @Composable () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -99,11 +106,20 @@ fun EqualizerScreen(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    EqualizerOverview(
-                        state = state,
-                        onPresetSelected = onPresetSelected,
+                    LazyColumn(
                         modifier = Modifier.weight(1.15f),
-                    )
+                        contentPadding = PaddingValues(bottom = 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item {
+                            EqualizerOverview(
+                                state = state,
+                                onPresetSelected = onPresetSelected,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        item { tools() }
+                    }
                     EqualizerControls(
                         state = state,
                         onUiModeChange = onUiModeChange,
@@ -124,6 +140,7 @@ fun EqualizerScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    item { tools() }
                     item {
                         EqualizerControls(
                             state = state,
@@ -156,6 +173,7 @@ private fun EqualizerOverview(
         )
         EqualizerResponseGraph(
             preset = state.activePreset,
+            spectrumLevelsDb = state.spectrum.levelsDb,
             modifier = Modifier.fillMaxWidth().height(240.dp),
         )
         Text("Presets", style = MaterialTheme.typography.titleMedium)
@@ -251,7 +269,11 @@ private fun BandCard(
 }
 
 @Composable
-private fun EqualizerResponseGraph(preset: EqualizerPreset, modifier: Modifier = Modifier) {
+private fun EqualizerResponseGraph(
+    preset: EqualizerPreset,
+    spectrumLevelsDb: List<Float>,
+    modifier: Modifier = Modifier,
+) {
     val response = remember(preset) {
         val sampleRate = 48_000
         val sections = preset.bands.filter(EqualizerBand::enabled)
@@ -264,10 +286,22 @@ private fun EqualizerResponseGraph(preset: EqualizerPreset, modifier: Modifier =
     }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val line = MaterialTheme.colorScheme.primary
+    val spectrumColor = MaterialTheme.colorScheme.tertiary
     Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))) {
         repeat(7) { index ->
             val y = size.height * index / 6f
             drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        }
+        if (spectrumLevelsDb.size > 1) {
+            val spectrumPath = Path().apply { moveTo(0f, size.height) }
+            spectrumLevelsDb.forEachIndexed { index, db ->
+                val x = size.width * index / (spectrumLevelsDb.size - 1)
+                val y = ((0f - db.coerceIn(-90f, 0f)) / 90f * size.height).coerceIn(0f, size.height)
+                spectrumPath.lineTo(x, y)
+            }
+            spectrumPath.lineTo(size.width, size.height)
+            spectrumPath.close()
+            drawPath(spectrumPath, spectrumColor.copy(alpha = 0.22f))
         }
         val path = Path()
         response.forEachIndexed { index, (_, db) ->
