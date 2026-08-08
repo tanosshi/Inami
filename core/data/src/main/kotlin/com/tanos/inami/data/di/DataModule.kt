@@ -4,6 +4,7 @@ import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.EqualizerRepository
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LastFmHistoryRepository
@@ -33,6 +34,7 @@ import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncTrackDownloaderImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
+import com.tanos.inami.data.impl.EqualizerRepositoryImpl
 import com.tanos.inami.data.impl.LoginTransferRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
 import com.tanos.inami.data.impl.LastFmRepositoryImpl
@@ -131,6 +133,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindThemeRepository(impl: ThemeRepositoryImpl): ThemeRepository
+
+    @Binds @Singleton
+    fun bindEqualizerRepository(impl: EqualizerRepositoryImpl): EqualizerRepository
 
     @Binds @Singleton
     fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository

@@ -5,6 +5,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -76,6 +77,7 @@ interface SettingsRepository {
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
+    suspend fun setEqualizer(settings: EqualizerAppSettings)
     suspend fun setRecycleBinRetentionDays(days: Int)
 
     suspend fun setPlaylistShowCovers(enabled: Boolean)

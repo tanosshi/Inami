@@ -497,6 +497,52 @@ val MIGRATION_22_23: Migration = object : Migration(22, 23) {
     }
 }
 
+val MIGRATION_23_24: Migration = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS equalizer_presets (
+                id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT,
+                iconKey TEXT,
+                colorArgb INTEGER,
+                category TEXT NOT NULL,
+                source TEXT NOT NULL,
+                payloadVersion INTEGER NOT NULL,
+                payloadJson TEXT NOT NULL,
+                createdAtEpochMs INTEGER NOT NULL,
+                updatedAtEpochMs INTEGER NOT NULL,
+                PRIMARY KEY(id)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS equalizer_assignments (
+                id TEXT NOT NULL,
+                targetType TEXT NOT NULL,
+                targetKey TEXT NOT NULL,
+                presetId TEXT NOT NULL,
+                enabled INTEGER NOT NULL,
+                priority INTEGER NOT NULL,
+                createdAtEpochMs INTEGER NOT NULL,
+                updatedAtEpochMs INTEGER NOT NULL,
+                PRIMARY KEY(id)
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_equalizer_assignments_targetType_targetKey " +
+                "ON equalizer_assignments(targetType, targetKey)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_equalizer_assignments_presetId " +
+                "ON equalizer_assignments(presetId)",
+        )
+    }
+}
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -526,6 +572,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_20_21,
     MIGRATION_21_22,
     MIGRATION_22_23,
+    MIGRATION_23_24,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

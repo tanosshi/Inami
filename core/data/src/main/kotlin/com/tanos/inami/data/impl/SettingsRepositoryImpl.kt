@@ -10,6 +10,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -139,6 +140,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setVolumeNormalizationEnabled(enabled) }
     override suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) =
         store.edit { it.setVolumeNormalizationStrength(strength) }
+    override suspend fun setEqualizer(settings: EqualizerAppSettings) =
+        store.edit { it.setEqualizer(settings) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
 

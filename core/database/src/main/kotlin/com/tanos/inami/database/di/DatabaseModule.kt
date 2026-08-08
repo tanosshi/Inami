@@ -7,6 +7,7 @@ import com.tanos.inami.database.INAMI_DATABASE_CALLBACK
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.CommentDao
+import com.tanos.inami.database.EqualizerDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.LastFmHistoryDao
@@ -61,4 +62,6 @@ object DatabaseModule {
     @Provides fun provideMetadataCacheDao(db: InamiDatabase): MetadataCacheDao = db.metadataCacheDao()
 
     @Provides fun provideProviderCommentsDao(db: InamiDatabase): ProviderCommentsDao = db.providerCommentsDao()
+
+    @Provides fun provideEqualizerDao(db: InamiDatabase): EqualizerDao = db.equalizerDao()
 }

@@ -15,6 +15,7 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.SyncProvider
@@ -152,6 +153,9 @@ internal class SettingsDataStore(
         fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
         fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
         fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
+        fun setEqualizer(settings: EqualizerAppSettings) {
+            prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
+        }
         fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
         fun setPlaylistShowCovers(enabled: Boolean) { prefs[Keys.PLAYLIST_SHOW_COVERS] = enabled }
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
@@ -358,6 +362,7 @@ internal class SettingsDataStore(
         val CUSTOM_CROSSFADE_CURVE_STRENGTH = floatPreferencesKey("custom_crossfade_curve_strength")
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
         val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
+        val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
@@ -564,6 +569,9 @@ internal class SettingsDataStore(
                 ?: defaults.customCrossfadeCurveStrength,
             volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
             volumeNormalizationStrength = enumOrDefault(this[Keys.VOLUME_NORM_STRENGTH], defaults.volumeNormalizationStrength),
+            equalizer = this[Keys.EQUALIZER_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
+                ?: defaults.equalizer,
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
             playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,
