@@ -15,6 +15,26 @@ data class SongPlayCount(
     val lastPlayedSec: Long,
 )
 
+data class RecentPlay(
+    val eventId: Long,
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUri: String?,
+    val playedAtSec: Long,
+)
+
+data class HistorySongPlayCount(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUri: String?,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+)
+
 data class ArtistPlayCount(
     val artistId: Long,
     val name: String,

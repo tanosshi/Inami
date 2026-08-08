@@ -2,6 +2,8 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.YouTubeMusicLibrary
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
@@ -326,6 +328,31 @@ class YouTubeMusicRepositoryImplTest {
         assertEquals(
             "EgWKAQIoAWoKEAkQChAFEAMQBA%3D%3D",
             body["params"]?.jsonPrimitive?.content,
+        )
+    }
+
+    @Test
+    fun `account cache keys separate auth users and sessions`() {
+        val first = youtubeMusicAccountKey("__Secure-3PAPISID=session-a", "0")
+
+        assertEquals(first, youtubeMusicAccountKey("__Secure-3PAPISID=session-a", "0"))
+        assertTrue(first != youtubeMusicAccountKey("__Secure-3PAPISID=session-a", "1"))
+        assertTrue(first != youtubeMusicAccountKey("__Secure-3PAPISID=session-b", "0"))
+    }
+
+    @Test
+    fun `complete library rejects empty partial and duplicate snapshots`() {
+        val playlist = YouTubeMusicPlaylist(id = "PL1", title = "Saved")
+
+        assertEquals(
+            listOf(playlist),
+            YouTubeMusicLibrary(listOf(playlist)).requireCompleteLibrary().playlists,
+        )
+        assertTrue(runCatching { YouTubeMusicLibrary().requireCompleteLibrary() }.isFailure)
+        assertTrue(
+            runCatching {
+                YouTubeMusicLibrary(listOf(playlist, playlist)).requireCompleteLibrary()
+            }.isFailure,
         )
     }
 

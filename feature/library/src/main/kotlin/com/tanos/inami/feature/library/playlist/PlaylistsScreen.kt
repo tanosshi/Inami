@@ -181,11 +181,10 @@ fun PlaylistsScreen(
     ) { innerPadding ->
         val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         var refreshing by remember { mutableStateOf(false) }
-        LaunchedEffect(youtubeMusicConnection) {
-            if (youtubeMusicConnection !is YouTubeMusicConnection.Loading) refreshing = false
-        }
-        LaunchedEffect(Unit) {
-            if (youtubeMusicConnection !is YouTubeMusicConnection.Disconnected) viewModel.refreshYouTubeMusic()
+        val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
+            (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.isRefreshing == true
+        LaunchedEffect(repositoryRefreshing) {
+            if (!repositoryRefreshing) refreshing = false
         }
         Column(
             modifier = Modifier
@@ -194,7 +193,7 @@ fun PlaylistsScreen(
                 .fillMaxSize(),
         ) {
             PullToRefreshBox(
-                isRefreshing = refreshing,
+                isRefreshing = refreshing || repositoryRefreshing,
                 onRefresh = {
                     refreshing = true
                     viewModel.refreshYouTubeMusic { refreshing = false }

@@ -447,6 +447,9 @@ fun RecentlyPlayedScreen(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryRecentlyPlayedScreen(
@@ -454,6 +457,9 @@ fun RecentlyPlayedScreen(
         onSongClick = { songId -> handoff.playSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
+        onOpenArtist = onOpenArtist,
+        onOpenAlbum = onOpenAlbum,
+        onOpenProperties = onOpenProperties,
     )
 }
 
@@ -462,6 +468,9 @@ fun MostPlayedScreen(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryMostPlayedScreen(
@@ -469,6 +478,9 @@ fun MostPlayedScreen(
         onSongClick = { songId -> handoff.playSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
+        onOpenArtist = onOpenArtist,
+        onOpenAlbum = onOpenAlbum,
+        onOpenProperties = onOpenProperties,
     )
 }
 

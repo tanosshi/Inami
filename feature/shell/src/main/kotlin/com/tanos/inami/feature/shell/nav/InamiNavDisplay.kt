@@ -346,12 +346,18 @@ fun InamiNavDisplay(
                 RecentlyPlayedScreen(
                     onNavigateUp = { onNavigateBack() },
                     contentPadding = contentPadding,
+                    onOpenArtist = { backStack.add(ArtistDetail(it.toString())) },
+                    onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+                    onOpenProperties = { backStack.add(SongProperties(it)) },
                 )
             }
             entry<MostPlayed> {
                 MostPlayedScreen(
                     onNavigateUp = { onNavigateBack() },
                     contentPadding = contentPadding,
+                    onOpenArtist = { backStack.add(ArtistDetail(it.toString())) },
+                    onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+                    onOpenProperties = { backStack.add(SongProperties(it)) },
                 )
             }
             entry<FolderPicker> {

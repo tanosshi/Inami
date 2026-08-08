@@ -37,6 +37,47 @@ interface PlayStatsDao {
 
     @Query(
         """
+        SELECT p.id AS eventId, p.songId AS songId, s.title AS title,
+               s.artist AS artist, s.album AS album, s.artworkUri AS artworkUri,
+               p.playedAtSec AS playedAtSec
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        WHERE s.isDeleted = 0
+          AND (:startSec IS NULL OR p.playedAtSec >= :startSec)
+          AND (:endSec IS NULL OR p.playedAtSec < :endSec)
+        ORDER BY p.playedAtSec DESC, p.id DESC
+        LIMIT :limit
+        """
+    )
+    fun recentPlays(
+        startSec: Long?,
+        endSec: Long?,
+        limit: Int,
+    ): Flow<List<RecentPlayRow>>
+
+    @Query(
+        """
+        SELECT s.id AS songId, s.title AS title, s.artist AS artist,
+               s.album AS album, s.artworkUri AS artworkUri,
+               COUNT(p.id) AS playCount, MAX(p.playedAtSec) AS lastPlayedSec
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        WHERE p.completed = 1 AND s.isDeleted = 0
+          AND (:startSec IS NULL OR p.playedAtSec >= :startSec)
+          AND (:endSec IS NULL OR p.playedAtSec < :endSec)
+        GROUP BY s.id
+        ORDER BY playCount DESC, lastPlayedSec DESC
+        LIMIT :limit
+        """
+    )
+    fun topSongsInRange(
+        startSec: Long?,
+        endSec: Long?,
+        limit: Int,
+    ): Flow<List<HistorySongPlayCountRow>>
+
+    @Query(
+        """
         SELECT a.id AS artistId, a.name AS name, COUNT(p.id) AS playCount
         FROM play_events p
         JOIN songs s ON s.id = p.songId
@@ -108,6 +149,26 @@ interface PlayStatsDao {
 data class SongPlayCountRow(
     val songId: Long,
     val title: String,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+)
+
+data class RecentPlayRow(
+    val eventId: Long,
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUri: String?,
+    val playedAtSec: Long,
+)
+
+data class HistorySongPlayCountRow(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val artworkUri: String?,
     val playCount: Int,
     val lastPlayedSec: Long,
 )

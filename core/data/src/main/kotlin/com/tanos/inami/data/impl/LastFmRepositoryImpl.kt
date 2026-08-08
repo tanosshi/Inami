@@ -6,6 +6,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.internal.LastFmProfileCacheStore
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
@@ -52,6 +53,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 internal class LastFmRepositoryImpl @Inject constructor(
     private val api: LastFmApi,
     private val sessionStore: LastFmSessionStore,
+    private val profileCacheStore: LastFmProfileCacheStore,
     private val configProvider: MutableLastFmConfigProvider,
     private val deezerArtistSearchService: DeezerArtistSearchService,
     @ApplicationScope private val applicationScope: CoroutineScope,
@@ -81,6 +83,12 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 }
 
                 configProvider.updateSessionKey(storedProfile.sessionKey)
+                profileState.value = profileCacheStore.read(storedProfile.username)?.state
+                    ?: ProfileUiState(
+                        avatarUrl = storedProfile.avatarUrl,
+                        username = storedProfile.username,
+                        isLoggedIn = true,
+                    )
                 while (currentCoroutineContext().isActive) {
                     refreshStoredProfile(storedProfile)
                     delay(PROFILE_REFRESH_INTERVAL_MS)
@@ -173,9 +181,10 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 )
                 configProvider.updateSessionKey(candidate.sessionKey)
 
-                val profile = fetchProfileState(candidate)
+                val refresh = fetchProfileState(candidate)
+                val profile = refresh.state
                 val verification = LastFmVerification(profile)
-                pendingProfile = candidate.copy(avatarUrl = profile.avatarUrl)
+                pendingProfile = candidate.copy(avatarUrl = refresh.remoteAvatarUrl)
                 pendingVerification = verification
 
                 LastFmDebugLog.i(
@@ -218,7 +227,12 @@ internal class LastFmRepositoryImpl @Inject constructor(
         pendingProfile = null
         pendingVerification = null
         configProvider.updateSessionKey(profile.sessionKey)
-        verification?.let { profileState.value = it.profile }
+        verification?.let {
+            profileState.value = persistProfileRefresh(
+                profile = profile,
+                refresh = ProfileRefresh(it.profile, profile.avatarUrl),
+            )
+        }
         LastFmDebugLog.i("auth/confirm", "Last.fm connected successfully as ${profile.username}")
         InamiResult.Success(Unit)
     }
@@ -239,9 +253,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
             withContext(ioDispatcher) {
                 try {
                     LastFmDebugLog.d("profile/refresh", "Manual refresh started for ${storedProfile.username}")
-                    val refreshed = fetchProfileState(storedProfile)
+                    val refreshed = fetchProfileState(storedProfile, profileState.value)
                     if (sessionStore.profile.value?.sessionKey == storedProfile.sessionKey) {
-                        profileState.value = refreshed
+                        profileState.value = persistProfileRefresh(storedProfile, refreshed)
                     }
                     LastFmDebugLog.i("profile/refresh", "Manual refresh completed")
                     InamiResult.Success(Unit)
@@ -258,9 +272,11 @@ internal class LastFmRepositoryImpl @Inject constructor(
     override suspend fun signOut() {
         refreshMutex.withLock {
             LastFmDebugLog.i("auth/signout", "Signing out of Last.fm")
+            val storedProfile = sessionStore.profile.value
             pendingProfile = null
             pendingVerification = null
             configProvider.updateSessionKey(null)
+            storedProfile?.let { profileCacheStore.clear(it.username) }
             sessionStore.clear()
             profileState.value = ProfileUiState()
         }
@@ -360,9 +376,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
             withContext(ioDispatcher) {
                 try {
                     LastFmDebugLog.d("profile/background", "Background refresh started for ${profile.username}")
-                    val refreshed = fetchProfileState(profile)
+                    val refreshed = fetchProfileState(profile, profileState.value)
                     if (sessionStore.profile.value?.sessionKey == profile.sessionKey) {
-                        profileState.value = refreshed
+                        profileState.value = persistProfileRefresh(profile, refreshed)
                         LastFmDebugLog.d("profile/background", "Background refresh applied")
                     } else {
                         LastFmDebugLog.w("profile/background", "Refresh result ignored because session changed")
@@ -390,8 +406,20 @@ internal class LastFmRepositoryImpl @Inject constructor(
      * Loads each profile section independently. A broken stats endpoint must never invalidate a
      * session that auth.getSession already returned successfully.
      */
-    private suspend fun fetchProfileState(profile: LastFmProfile): ProfileUiState = coroutineScope {
+    private suspend fun fetchProfileState(
+        profile: LastFmProfile,
+        baseline: ProfileUiState? = null,
+    ): ProfileRefresh = coroutineScope {
         LastFmDebugLog.d("profile/load", "Loading profile sections for ${profile.username}")
+        val cached = profileCacheStore.read(profile.username)
+        val previous = baseline
+            ?.takeIf { it.isLoggedIn && it.username.equals(profile.username, ignoreCase = true) }
+            ?: cached?.state
+            ?: ProfileUiState(
+                avatarUrl = profile.avatarUrl,
+                username = profile.username,
+                isLoggedIn = true,
+            )
 
         val infoRequest = async { safeApiCall("user.getInfo") { api.getUserInfo(profile.username).user } }
         val recentRequest = async {
@@ -430,74 +458,105 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val artists = artistsRequest.await()
         val tracks = tracksRequest.await()
         val albums = albumsRequest.await()
+        check(listOf(info, recent, today, artists, tracks, albums).any { it != null }) {
+            "Every Last.fm profile section failed to refresh."
+        }
 
-        val rawTopArtists = artists?.artist.orEmpty().take(TOP_ITEM_LIMIT)
+        val rawTopArtists = artists?.artist.orEmpty()
         val repeatedLastFmPlaceholder = findRepeatedArtistPlaceholder(rawTopArtists.map { artist ->
             largestImage(artist.image)
         })
+        val resolvedTopArtists = if (artists == null) {
+            previous.topArtists
+        } else {
+            rawTopArtists.map { artist ->
+                async {
+                    val lastFmArtwork = largestImage(artist.image)
+                        ?.takeUnless { url ->
+                            url == repeatedLastFmPlaceholder || url.isKnownLastFmPlaceholder()
+                        }
+                    val artwork = lastFmArtwork ?: findDeezerArtistArtwork(artist.name)
+                    LastFmArtistPlayCount(
+                        name = artist.name,
+                        playCount = artist.playcount?.toLongOrNull() ?: 0L,
+                        artworkUrl = artwork,
+                    )
+                }
+            }.awaitAll()
+        }
 
-        val resolvedTopArtists = rawTopArtists.map { artist ->
-            async {
-                val lastFmArtwork = largestImage(artist.image)
-                    ?.takeUnless { url ->
-                        url == repeatedLastFmPlaceholder || url.isKnownLastFmPlaceholder()
-                    }
-
-                val artwork = lastFmArtwork ?: findDeezerArtistArtwork(artist.name)
-                LastFmArtistPlayCount(
-                    name = artist.name,
-                    playCount = artist.playcount?.toLongOrNull() ?: 0L,
-                    artworkUrl = artwork,
-                )
-            }
-        }.awaitAll()
-
-        val result = ProfileUiState(
-            avatarUrl = info?.let { largestImage(it.image) } ?: profile.avatarUrl,
-            username = info?.name?.ifBlank { profile.username } ?: profile.username,
-            realName = info?.realname.orEmpty(),
-            scrobblesToday = today?.attr?.total?.toIntOrNull() ?: 0,
-            totalScrobbles = info?.playcount?.toLongOrNull() ?: 0L,
-            artistCount = artists?.attr?.total?.toIntOrNull() ?: 0,
-            albumCount = albums?.attr?.total?.toIntOrNull() ?: 0,
-            trackCount = tracks?.attr?.total?.toIntOrNull() ?: 0,
-            recentTracks = recent?.tracks.orEmpty().take(RECENT_TRACK_LIMIT).map { track ->
-                LastFmRecentTrack(
-                    name = track.name,
-                    artist = track.artist.value(),
-                    album = track.album.value().takeIf(String::isNotBlank),
-                    artworkUrl = largestImage(track.image),
-                    playedAtEpochSec = track.date?.uts?.toLongOrNull(),
-                    isNowPlaying = track.attr?.nowplaying.equals("true", ignoreCase = true),
-                )
-            },
-            topArtists = resolvedTopArtists,
-            topTracks = tracks?.track.orEmpty().map { track ->
-                LastFmTrackPlayCount(
-                    name = track.name,
-                    artist = track.artist.value(),
-                    playCount = track.playcount?.toLongOrNull() ?: 0L,
-                    artworkUrl = largestImage(track.image),
-                )
-            },
-            topAlbums = albums?.album.orEmpty().map { album ->
-                LastFmAlbumPlayCount(
-                    name = album.name,
-                    artist = album.artist.value(),
-                    playCount = album.playcount?.toLongOrNull() ?: 0L,
-                    artworkUrl = largestImage(album.image),
-                )
-            },
-            lastUpdatedEpochMillis = System.currentTimeMillis(),
-            isLoggedIn = true,
+        val remoteAvatarUrl = info?.let { largestImage(it.image) }
+            ?: cached?.remoteAvatarUrl
+            ?: profile.avatarUrl
+        val result = mergeLastFmProfileState(
+            previous = previous,
+            accountUsername = profile.username,
+            refreshedAtMillis = System.currentTimeMillis(),
+            sections = LastFmProfileSections(
+                avatarUrl = remoteAvatarUrl,
+                username = info?.name?.ifBlank { profile.username },
+                realName = info?.realname,
+                scrobblesToday = today?.attr?.total?.toIntOrNull(),
+                totalScrobbles = info?.playcount?.toLongOrNull(),
+                artistCount = artists?.attr?.total?.toIntOrNull(),
+                albumCount = albums?.attr?.total?.toIntOrNull(),
+                trackCount = tracks?.attr?.total?.toIntOrNull(),
+                recentTracks = recent?.tracks?.take(RECENT_TRACK_LIMIT)?.map { track ->
+                    LastFmRecentTrack(
+                        name = track.name,
+                        artist = track.artist.value(),
+                        album = track.album.value().takeIf(String::isNotBlank),
+                        artworkUrl = largestImage(track.image),
+                        playedAtEpochSec = track.date?.uts?.toLongOrNull(),
+                        isNowPlaying = track.attr?.nowplaying.equals("true", ignoreCase = true),
+                    )
+                },
+                topArtists = resolvedTopArtists.takeIf { artists != null },
+                topTracks = tracks?.track?.map { track ->
+                    LastFmTrackPlayCount(
+                        name = track.name,
+                        artist = track.artist.value(),
+                        playCount = track.playcount?.toLongOrNull() ?: 0L,
+                        artworkUrl = largestImage(track.image),
+                    )
+                },
+                topAlbums = albums?.album?.map { album ->
+                    LastFmAlbumPlayCount(
+                        name = album.name,
+                        artist = album.artist.value(),
+                        playCount = album.playcount?.toLongOrNull() ?: 0L,
+                        artworkUrl = largestImage(album.image),
+                    )
+                },
+            ),
         )
 
         LastFmDebugLog.i(
             stage = "profile/load",
             message = "Profile assembled: username=${result.username}, info=${info != null}, recent=${recent != null}, " +
-                    "artists=${artists != null}, tracks=${tracks != null}, albums=${albums != null}",
+                "artists=${artists != null}, tracks=${tracks != null}, albums=${albums != null}",
         )
-        result
+        ProfileRefresh(result, remoteAvatarUrl)
+    }
+
+    private fun persistProfileRefresh(
+        profile: LastFmProfile,
+        refresh: ProfileRefresh,
+    ): ProfileUiState {
+        val cached = profileCacheStore.read(profile.username)
+        val avatar = profileCacheStore.cacheAvatar(
+            username = profile.username,
+            remoteAvatarUrl = refresh.remoteAvatarUrl,
+            cachedRemoteAvatarUrl = cached?.remoteAvatarUrl,
+            cachedLocalAvatarPath = cached?.localAvatarPath,
+        )
+        profileCacheStore.write(
+            username = profile.username,
+            state = refresh.state,
+            remoteAvatarUrl = avatar.remoteUrl,
+            localAvatarPath = avatar.localPath,
+        )
+        return profileCacheStore.read(profile.username)?.state ?: refresh.state
     }
 
     private suspend fun <T> safeApiCall(name: String, block: suspend () -> T): T? {
@@ -584,6 +643,11 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private fun startOfTodayEpochSec(): Long =
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
 
+    private data class ProfileRefresh(
+        val state: ProfileUiState,
+        val remoteAvatarUrl: String?,
+    )
+
     private companion object {
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
         const val RECENT_TRACK_LIMIT = 4
@@ -596,3 +660,40 @@ internal class LastFmRepositoryImpl @Inject constructor(
         )
     }
 }
+
+internal data class LastFmProfileSections(
+    val avatarUrl: String? = null,
+    val username: String? = null,
+    val realName: String? = null,
+    val scrobblesToday: Int? = null,
+    val totalScrobbles: Long? = null,
+    val artistCount: Int? = null,
+    val albumCount: Int? = null,
+    val trackCount: Int? = null,
+    val recentTracks: List<LastFmRecentTrack>? = null,
+    val topArtists: List<LastFmArtistPlayCount>? = null,
+    val topTracks: List<LastFmTrackPlayCount>? = null,
+    val topAlbums: List<LastFmAlbumPlayCount>? = null,
+)
+
+internal fun mergeLastFmProfileState(
+    previous: ProfileUiState,
+    accountUsername: String,
+    sections: LastFmProfileSections,
+    refreshedAtMillis: Long,
+): ProfileUiState = ProfileUiState(
+    avatarUrl = sections.avatarUrl ?: previous.avatarUrl,
+    username = sections.username ?: accountUsername,
+    realName = sections.realName ?: previous.realName,
+    scrobblesToday = sections.scrobblesToday ?: previous.scrobblesToday,
+    totalScrobbles = sections.totalScrobbles ?: previous.totalScrobbles,
+    artistCount = sections.artistCount ?: previous.artistCount,
+    albumCount = sections.albumCount ?: previous.albumCount,
+    trackCount = sections.trackCount ?: previous.trackCount,
+    recentTracks = sections.recentTracks ?: previous.recentTracks,
+    topArtists = sections.topArtists ?: previous.topArtists,
+    topTracks = sections.topTracks ?: previous.topTracks,
+    topAlbums = sections.topAlbums ?: previous.topAlbums,
+    lastUpdatedEpochMillis = refreshedAtMillis,
+    isLoggedIn = true,
+)
