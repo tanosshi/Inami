@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,6 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.model.Album
-import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun AlbumsScreen(
@@ -54,12 +54,19 @@ fun AlbumsScreen(
             albums
         }
     }
-    AlbumsContent(state = state, onAlbumClick = onAlbumClick, modifier = modifier, contentPadding = contentPadding)
+    AlbumsContent(
+        state = state,
+        sortField = LibrarySortField.TITLE,
+        onAlbumClick = onAlbumClick,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
 }
 
 @Composable
 private fun AlbumsContent(
     state: UiState<List<Album>>,
+    sortField: LibrarySortField,
     onAlbumClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -69,28 +76,39 @@ private fun AlbumsContent(
         emptyMessage = "No albums yet",
         modifier = modifier,
     ) { albums ->
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 140.dp),
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 12.dp,
-                bottom = contentPadding.calculateBottomPadding() + 12.dp,
-            ),
-        ) {
-            items(albums, key = { it.id }) { album ->
-                AlbumTile(
-                    album = album,
-                    onClick = { onAlbumClick(album.id) },
-                    modifier = Modifier
-                        .animateItem(
-                            fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
-                            placementSpec = tween(durationMillis = 180),
-                            fadeOutSpec = tween(durationMillis = 90),
-                        )
-                        .padding(4.dp),
-                )
+        val gridState = rememberLazyGridState()
+        val locale = LocalConfiguration.current.locales[0]
+        val gridPadding = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 12.dp,
+        )
+        Box(Modifier.fillMaxSize()) {
+            InamiFastGridScrollbar(
+                gridState = gridState,
+                items = albums,
+                itemKey = Album::id,
+                labelForItem = { album, index, totalCount ->
+                    albumFastScrollLabel(album, sortField, index, totalCount, locale)
+                },
+                contentPadding = gridPadding,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 140.dp),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = gridPadding,
+            ) {
+                items(albums, key = { it.id }) { album ->
+                    AlbumTile(
+                        album = album,
+                        onClick = { onAlbumClick(album.id) },
+                        modifier = Modifier.padding(4.dp),
+                    )
+                }
+            }
             }
         }
     }
@@ -105,9 +123,6 @@ fun AlbumTile(
 ) {
     val haptic = LocalHapticController.current
     val shape = RoundedCornerShape(12.dp)
-    LaunchedEffect(Unit) {
-        haptic.infiniteScrollTick()
-    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -124,6 +139,7 @@ fun AlbumTile(
             contentScale = ContentScale.Crop,
             shape = shape,
             modifier = Modifier.fillMaxSize(),
+            crossfade = false,
         )
         Box(
             modifier = Modifier
@@ -167,6 +183,7 @@ private fun AlbumsContentPreview() {
                     Album(2, "Odyssey", 2, "Home", 2014, null, 10),
                 ),
             ),
+            sortField = LibrarySortField.TITLE,
             onAlbumClick = {},
         )
     }

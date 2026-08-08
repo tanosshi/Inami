@@ -6,9 +6,12 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -71,6 +74,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -84,6 +88,9 @@ import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.browse.InamiFastScrollbar
+import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
+import com.tanos.inami.feature.library.browse.unicodeBucket
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -180,6 +187,8 @@ fun PlaylistsScreen(
         },
     ) { innerPadding ->
         val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+        val listState = rememberLazyListState()
+        val locale = LocalConfiguration.current.locales[0]
         var refreshing by remember { mutableStateOf(false) }
         val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
             (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.isRefreshing == true
@@ -201,21 +210,36 @@ fun PlaylistsScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (playlistItems.isNotEmpty()) {
-                    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = listPadding) {
+                    Box(Modifier.fillMaxSize()) {
+                    InamiFastScrollbar(
+                        listState = listState,
+                        items = playlistItems,
+                        itemKey = PlaylistListItem::key,
+                        labelForItem = { item, index, totalCount ->
+                            playlistListFastScrollLabel(
+                                title = item.title,
+                                createdAtSec = item.createdAtSec,
+                                field = sortFilter.field,
+                                index = index,
+                                totalCount = totalCount,
+                                locale = locale,
+                            )
+                        },
+                        contentPadding = listPadding,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = listPadding,
+                    ) {
                         items(
                             items = playlistItems,
                             key = PlaylistListItem::key,
                             contentType = { item -> item::class },
                         ) { item ->
-                            Box(
-                                Modifier.animateItem(
-                                    fadeInSpec = tween(durationMillis = 140, delayMillis = 30),
-                                    placementSpec = tween(durationMillis = 180),
-                                    fadeOutSpec = tween(durationMillis = 90),
-                                ),
-                            ) {
+                            Box(Modifier) {
                                 val haptic = LocalHapticController.current
-                                LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
                                 when (item) {
                                     is PlaylistListItem.Local -> {
                                         val playlist = item.playlist
@@ -250,6 +274,8 @@ fun PlaylistsScreen(
                                 }
                             }
                         }
+                    }
+                    }
                     }
                 } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -464,6 +490,7 @@ fun YouTubeMusicPlaylistRow(
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(8.dp),
+                    crossfade = false,
                 )
             } else {
                 Surface(
@@ -508,6 +535,8 @@ fun YouTubeMusicPlaylistContent(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val locale = LocalConfiguration.current.locales[0]
+    var isFastScrollbarDragging by remember { mutableStateOf(false) }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -530,11 +559,17 @@ fun YouTubeMusicPlaylistContent(
                     }
                     if (state.isAccountLibraryPlaylist) {
                         if (state.tracks.isNotEmpty()) {
-                            IconButton(onClick = {
-                                haptic.successPulse()
-                                onShuffle()
-                            }) {
-                                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                            AnimatedVisibility(
+                                visible = !isFastScrollbarDragging,
+                                enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
+                                exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
+                            ) {
+                                IconButton(onClick = {
+                                    haptic.successPulse()
+                                    onShuffle()
+                                }) {
+                                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                                }
                             }
                         }
                     } else {
@@ -581,48 +616,61 @@ fun YouTubeMusicPlaylistContent(
                     }
                 }
             }
-            else -> LazyColumn(
-                state = listState,
-                modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-            ) {
-                itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
-                    val haptic = LocalHapticController.current
-                    LaunchedEffect(Unit) { haptic.infiniteScrollTick() }
-                    ListItem(
-                        modifier = Modifier.clickable {
-                            haptic.microDialPrecision()
-                            onPlay(track)
-                        },
-                        headlineContent = {
-                            Text(
-                                text = track.title,
-                                fontWeight = playlistTrackFontWeight(track.sourceId == playingVideoId),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        supportingContent = { Text(track.artist.orEmpty(), maxLines = 1) },
-                        leadingContent = {
-                            if (track.thumbnailUrl != null) {
-                                ArtworkImage(
-                                    model = track.thumbnailUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    shape = RoundedCornerShape(6.dp),
+            else -> Box(Modifier.padding(padding).fillMaxSize()) {
+                val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+                InamiFastScrollbar(
+                    listState = listState,
+                    items = state.tracks,
+                    itemKey = { it.sourceId },
+                    labelForItem = { track, _, _ -> unicodeBucket(track.title, locale) },
+                    onDraggingChanged = { isFastScrollbarDragging = it },
+                    contentPadding = listPadding,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = listPadding,
+                ) {
+                    itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
+                        val haptic = LocalHapticController.current
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                haptic.microDialPrecision()
+                                onPlay(track)
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = track.title,
+                                    fontWeight = playlistTrackFontWeight(track.sourceId == playingVideoId),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                            } else Text("${index + 1}")
-                        },
-                        trailingContent = {
-                            when {
-                                track.sourceId in state.resolvingIds ->
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                            }
-                        },
-                    )
+                            },
+                            supportingContent = { Text(track.artist.orEmpty(), maxLines = 1) },
+                            leadingContent = {
+                                if (track.thumbnailUrl != null) {
+                                    ArtworkImage(
+                                        model = track.thumbnailUrl,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(48.dp),
+                                        shape = RoundedCornerShape(6.dp),
+                                        crossfade = false,
+                                    )
+                                } else Text("${index + 1}")
+                            },
+                            trailingContent = {
+                                when {
+                                    track.sourceId in state.resolvingIds ->
+                                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
+                                }
+                            },
+                        )
+                    }
+                    state.error?.let { message -> item("error") { Text(message, Modifier.padding(16.dp)) } }
                 }
-                state.error?.let { message -> item("error") { Text(message, Modifier.padding(16.dp)) } }
+                }
             }
         }
     }
@@ -731,6 +779,7 @@ private fun PlaylistRow(
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
                     shape = RoundedCornerShape(8.dp),
+                    crossfade = false,
                 )
             } else {
                 Icon(
