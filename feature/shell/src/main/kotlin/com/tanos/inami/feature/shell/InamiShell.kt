@@ -469,6 +469,7 @@ fun InamiShell(
                 showOneLineLyric = settings.playerShowOneLineLyric,
                 lyricsLook = settings.lyricsLook,
                 lyricsFontScale = playerLyricsFontScale(settings.playerLyricsFontScalePercent),
+                animationSpeed = settings.animationSpeed,
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
