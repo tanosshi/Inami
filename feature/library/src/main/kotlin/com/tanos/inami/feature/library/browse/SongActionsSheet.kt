@@ -101,6 +101,10 @@ class SongActionsViewModel @Inject constructor(
         viewModelScope.launch { onLoaded(musicRepository.getSongs(songIds)) }
     }
 
+    fun loadAlbumSongs(albumId: Long, onLoaded: (List<Song>) -> Unit) {
+        viewModelScope.launch { onLoaded(musicRepository.observeAlbumTracks(albumId).first()) }
+    }
+
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
     fun recycle(song: Song) {
@@ -114,7 +118,13 @@ class SongActionsViewModel @Inject constructor(
     }
 
     fun addToPlaylist(songId: Long, playlistId: Long) {
-        viewModelScope.launch { playlistRepository.addToPlaylist(playlistId, listOf(songId)) }
+        addToPlaylist(listOf(songId), playlistId)
+    }
+
+    fun addToPlaylist(songIds: List<Long>, playlistId: Long) {
+        if (songIds.isNotEmpty()) {
+            viewModelScope.launch { playlistRepository.addToPlaylist(playlistId, songIds) }
+        }
     }
 
     fun goToArtist(song: Song, onFound: (Long) -> Unit) {
