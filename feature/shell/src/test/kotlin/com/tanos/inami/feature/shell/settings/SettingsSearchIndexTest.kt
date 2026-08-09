@@ -72,6 +72,16 @@ class SettingsSearchIndexTest {
             "replace streaming entry with local file" to SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
             "disable activity logging" to SettingsSearchId.TELEMETRY,
             "vibrate when pressing buttons" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
+            "change bass and treble" to SettingsSearchId.EQUALIZER,
+            "usb c headphone dongle" to SettingsSearchId.EXTERNAL_AUDIO,
+            "intelligent shuffle similar songs" to SettingsSearchId.SMART_SHUFFLE,
+            "block wifi and mobile data" to SettingsSearchId.OFFLINE_MODE,
+            "stop refreshing listening profile" to SettingsSearchId.LASTFM_TRACKING,
+            "load comments automatically" to SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
+            "hide comment profile pictures" to SettingsSearchId.COMMENT_PROFILE_PICTURES,
+            "disable online translations" to SettingsSearchId.ONLINE_TRANSLATIONS,
+            "only first enabled translation service" to SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
+            "prepare youtube streams ahead" to SettingsSearchId.ONLINE_SONG_PRELOADING,
             "change player button positions" to SettingsSearchId.PLAYER_LOOK,
             "show words while using another app" to SettingsSearchId.FLOATING_LYRICS,
             "stop music automatically every night" to SettingsSearchId.AUTOMATIC_SLEEP_TIMER,
@@ -109,11 +119,15 @@ class SettingsSearchIndexTest {
             SettingsSearchId.entries.toSet(),
             settingsSearchEntries.map { it.id }.toSet(),
         )
-        assertTrue(settingsSearchAliases.values.all { it.isNotEmpty() })
+        assertTrue(settingsSearchAliases.values.all { it.size >= MINIMUM_ALIAS_COUNT })
     }
 
     @Test
     fun `unrelated query returns empty results`() {
         assertTrue(searchSettings("quantum refrigerator").isEmpty())
+    }
+
+    private companion object {
+        const val MINIMUM_ALIAS_COUNT = 8
     }
 }
