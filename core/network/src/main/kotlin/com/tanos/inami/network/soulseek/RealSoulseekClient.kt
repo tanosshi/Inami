@@ -8,6 +8,7 @@ import com.tanos.inami.model.SoulseekLoginResult
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import com.tanos.inami.network.SoulseekClient
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -32,6 +33,7 @@ import javax.inject.Singleton
 @Singleton
 class RealSoulseekClient @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val networkAccessPolicy: NetworkAccessPolicy,
 ) : SoulseekClient {
 
     override suspend fun login(username: String, password: String): SoulseekLoginResult =
@@ -398,6 +400,7 @@ class RealSoulseekClient @Inject constructor(
     }
 
     private fun connectAndLogin(username: String, password: String): ServerConnection {
+        networkAccessPolicy.requireOnline()
         require(username.isNotBlank()) { "Enter your Soulseek username" }
         require(password.isNotEmpty()) { "Enter your Soulseek password" }
         val socket = Socket().apply {

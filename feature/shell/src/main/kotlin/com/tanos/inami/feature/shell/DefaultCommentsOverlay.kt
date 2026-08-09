@@ -48,6 +48,8 @@ import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 @Composable
 internal fun DefaultCommentsOverlay(
     onBack: () -> Unit,
+    allowNetworkFetch: Boolean = true,
+    showProfilePictures: Boolean = true,
     commentsViewModel: YtmCommentsViewModel = hiltViewModel(),
     playerViewModel: PlayerBarViewModel = hiltViewModel(),
 ) {
@@ -58,8 +60,10 @@ internal fun DefaultCommentsOverlay(
     val isAmoled = MaterialTheme.colorScheme.surface == Color.Black &&
         MaterialTheme.colorScheme.surfaceContainerLow == Color.Black
 
-    LaunchedEffect(song?.id) {
-        commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
+    LaunchedEffect(song?.id, allowNetworkFetch) {
+        if (allowNetworkFetch) {
+            commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
+        }
     }
 
     Surface(
@@ -113,8 +117,12 @@ internal fun DefaultCommentsOverlay(
                     modifier = Modifier.fillMaxSize().padding(padding),
                 )
                 commentsState.comments.isEmpty() -> CommentMessage(
-                    title = "No comments yet",
-                    message = "There aren't any public comments for this song.",
+                    title = if (allowNetworkFetch) "No comments yet" else "Offline mode is active",
+                    message = if (allowNetworkFetch) {
+                        "There aren't any public comments for this song."
+                    } else {
+                        "Comments can be loaded again after offline mode is disabled."
+                    },
                     modifier = Modifier.fillMaxSize().padding(padding),
                 )
                 else -> LazyColumn(
@@ -132,6 +140,7 @@ internal fun DefaultCommentsOverlay(
                         MaterialCommentCard(
                             comment = comment,
                             compact = isAmoled,
+                            showProfilePicture = showProfilePictures,
                             onTimestampClick = playerViewModel::seekTo,
                         )
                     }
@@ -184,6 +193,7 @@ private fun CommentMessage(
 private fun MaterialCommentCard(
     comment: SongComment,
     compact: Boolean,
+    showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,
 ) {
     Surface(
@@ -199,7 +209,7 @@ private fun MaterialCommentCard(
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            if (comment.profile.isNotBlank()) {
+            if (showProfilePicture && comment.profile.isNotBlank()) {
                 ArtworkImage(
                     model = comment.profile,
                     contentDescription = null,

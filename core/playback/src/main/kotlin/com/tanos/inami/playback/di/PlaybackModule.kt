@@ -3,6 +3,7 @@ package com.tanos.inami.playback.di
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.playback.PlayerControllerImpl
 import com.tanos.inami.playback.analysis.WaveformRepository
 import com.tanos.inami.playback.analysis.WaveformRepositoryImpl
@@ -43,7 +44,7 @@ object PlaybackNetworkModule {
     @Provides
     @Singleton
     @PlaybackHttpClient
-    fun providePlaybackOkHttpClient(): OkHttpClient {
+    fun providePlaybackOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient {
         val browserHeaderInterceptor = Interceptor { chain ->
             val original = chain.request()
             val builder = original.newBuilder()
@@ -56,6 +57,7 @@ object PlaybackNetworkModule {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            .addInterceptor(offlineModeInterceptor)
             .addInterceptor(browserHeaderInterceptor)
             .build()
     }

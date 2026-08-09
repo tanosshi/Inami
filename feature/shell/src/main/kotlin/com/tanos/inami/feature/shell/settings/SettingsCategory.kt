@@ -47,6 +47,10 @@ enum class SettingsCategory(
         title = "Providers",
         description = "Online discovery, streaming engines and provider accounts",
     ),
+    NETWORKING(
+        title = "Networking",
+        description = "Offline mode, background fetching, translations and preloading",
+    ),
     CROSS_SYNCING(
         title = "Cross-syncing",
         description = "Keep local and YouTube Music playlists in step",

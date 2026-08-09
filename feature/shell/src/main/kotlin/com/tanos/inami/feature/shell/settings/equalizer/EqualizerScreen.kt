@@ -94,10 +94,11 @@ fun EqualizerRoute(
         onEnabledChange = viewModel::setEnabled,
         onPresetSelected = viewModel::requestPresetSelection,
         onUiModeChange = viewModel::setUiMode,
-        onBandChange = viewModel::updateBand,
         onSave = { viewModel.requestSave() },
         onRevert = viewModel::revertChanges,
+        graphEditor = { EqualizerInteractiveGraph(state, viewModel, Modifier.fillMaxWidth()) },
         listeningLab = { ListeningLabSection(state, viewModel) },
+        frequencyEditor = { EqualizerFrequencyEditor(state, viewModel, Modifier.fillMaxWidth()) },
         assignments = { AssignmentSection(state, viewModel) },
         importExport = { ImportExportSection(state, viewModel) },
     )
@@ -118,10 +119,11 @@ fun EqualizerScreen(
     onEnabledChange: (Boolean) -> Unit,
     onPresetSelected: (String) -> Unit,
     onUiModeChange: (EqualizerUiMode) -> Unit,
-    onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
     onSave: () -> Unit,
     onRevert: () -> Unit,
+    graphEditor: @Composable () -> Unit,
     listeningLab: @Composable () -> Unit,
+    frequencyEditor: @Composable () -> Unit,
     assignments: @Composable () -> Unit,
     importExport: @Composable () -> Unit,
 ) {
@@ -133,6 +135,12 @@ fun EqualizerScreen(
                     IconButton(onClick = onNavigateUp) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
                     }
+                },
+                actions = {
+                    Switch(
+                        checked = state.settings.enabled,
+                        onCheckedChange = onEnabledChange,
+                    )
                 },
             )
         },
@@ -154,13 +162,11 @@ fun EqualizerScreen(
                 item {
                     EqualizerOverview(
                         state = state,
-                        onEnabledChange = onEnabledChange,
                         onSave = onSave,
                         onRevert = onRevert,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item { listeningLab() }
                 item {
                     PresetCarousel(
                         state = state,
@@ -168,14 +174,16 @@ fun EqualizerScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                item { graphEditor() }
+                item { listeningLab() }
                 item {
-                    EqualizerControls(
+                    EqualizerModeSelector(
                         state = state,
                         onUiModeChange = onUiModeChange,
-                        onBandChange = onBandChange,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                item { frequencyEditor() }
                 item { assignments() }
                 item { importExport() }
             }
@@ -186,7 +194,6 @@ fun EqualizerScreen(
 @Composable
 private fun EqualizerOverview(
     state: EqualizerUiState,
-    onEnabledChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onRevert: () -> Unit,
     modifier: Modifier,
@@ -230,31 +237,6 @@ private fun EqualizerOverview(
             TextButton(onClick = onRevert, enabled = state.isDirty) { Text("Revert") }
             Button(onClick = onSave, enabled = state.isDirty) { Text("Save") }
         }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            shape = RoundedCornerShape(20.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Equalizer", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        if (state.settings.enabled) "Processing enabled" else "Dry playback",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = state.settings.enabled, onCheckedChange = onEnabledChange)
-            }
-        }
-        EqualizerResponseGraph(
-            preset = state.activePreset,
-            spectrumLevelsDb = state.spectrum.levelsDb,
-            modifier = Modifier.fillMaxWidth().height(240.dp),
-        )
         state.errorMessage?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
@@ -283,47 +265,21 @@ private fun PresetCarousel(
 }
 
 @Composable
-private fun EqualizerControls(
+private fun EqualizerModeSelector(
     state: EqualizerUiState,
     onUiModeChange: (EqualizerUiMode) -> Unit,
-    onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
     modifier: Modifier,
 ) {
-    Column(
+    Row(
         modifier.animateContentSize(tween(190, easing = FastOutSlowInEasing)),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EqualizerUiMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = state.settings.uiMode == mode,
-                    onClick = { onUiModeChange(mode) },
-                    label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },
-                )
-            }
-        }
-        AnimatedContent(
-            targetState = state.settings.uiMode,
-            transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(100)) },
-            label = "Equalizer editor mode",
-        ) { mode ->
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Bands", style = MaterialTheme.typography.titleMedium)
-                if (state.activePreset.bands.isEmpty()) {
-                    Text(
-                        "Flat has no active filters. Choose a preset to start shaping sound.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                state.activePreset.bands.forEach { band ->
-                    BandCard(
-                        band = band,
-                        advanced = mode == EqualizerUiMode.ADVANCED,
-                        onBandChange = onBandChange,
-                    )
-                }
-            }
+        EqualizerUiMode.entries.forEach { mode ->
+            FilterChip(
+                selected = state.settings.uiMode == mode,
+                onClick = { onUiModeChange(mode) },
+                label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },
+            )
         }
     }
 }

@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
@@ -484,6 +485,13 @@ fun SettingsRoute(
             onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
             onSoundCloudSearchEnabledChange = viewModel::setSoundCloudSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
+            onOfflineModeChange = viewModel::setOfflineMode,
+            onLastFmTrackingChange = viewModel::setLastFmTrackingEnabled,
+            onAutomaticCommentFetchChange = viewModel::setAutomaticCommentFetchEnabled,
+            onCommentProfilePicturesChange = viewModel::setCommentProfilePicturesEnabled,
+            onTranslationsEnabledChange = viewModel::setTranslationsEnabled,
+            onSingleTranslationEngineChange = viewModel::setSingleTranslationEngine,
+            onOnlineSongPreloadingChange = viewModel::setOnlineSongPreloadingEnabled,
             onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
             onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
@@ -1345,6 +1353,13 @@ fun SettingsScreen(
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
     onSoundCloudSearchEnabledChange: (Boolean) -> Unit = {},
     onStreamingEnabledChange: (Boolean) -> Unit = {},
+    onOfflineModeChange: (Boolean) -> Unit = {},
+    onLastFmTrackingChange: (Boolean) -> Unit = {},
+    onAutomaticCommentFetchChange: (Boolean) -> Unit = {},
+    onCommentProfilePicturesChange: (Boolean) -> Unit = {},
+    onTranslationsEnabledChange: (Boolean) -> Unit = {},
+    onSingleTranslationEngineChange: (Boolean) -> Unit = {},
+    onOnlineSongPreloadingChange: (Boolean) -> Unit = {},
     onAutoplaySimilarSongsChange: (Boolean) -> Unit = {},
     onLastFmRecommendationImprovementChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
@@ -2433,6 +2448,72 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Networking") {
+            val networking = settings.networking
+            val onlineControlsEnabled = !networking.offlineMode
+
+            SwitchRow(
+                title = "Offline mode",
+                subtitle = if (networking.offlineMode) {
+                    "All outgoing network requests are blocked. Local music, cached artwork and downloaded content remain available."
+                } else {
+                    "Turn off every network path while keeping your individual preferences saved."
+                },
+                checked = networking.offlineMode,
+                onCheckedChange = onOfflineModeChange,
+            )
+
+            Text("Background activity", style = MaterialTheme.typography.titleSmall)
+            SwitchRow(
+                title = "Last.fm tracking",
+                subtitle = "Refresh profile data in the background and submit enabled scrobbles. Turning this off prevents Last.fm fetching at app start.",
+                checked = networking.lastFmTrackingEnabled,
+                enabled = onlineControlsEnabled,
+                onCheckedChange = onLastFmTrackingChange,
+            )
+            SwitchRow(
+                title = "Automatic comment fetching",
+                subtitle = "Fetch comments shortly after an online song starts. Comments can still be loaded manually.",
+                checked = networking.automaticCommentFetchEnabled,
+                enabled = onlineControlsEnabled,
+                onCheckedChange = onAutomaticCommentFetchChange,
+            )
+            SwitchRow(
+                title = "Comment profile pictures",
+                subtitle = "Load remote profile pictures beside comments. Initials are shown when disabled.",
+                checked = networking.commentProfilePicturesEnabled,
+                enabled = onlineControlsEnabled,
+                onCheckedChange = onCommentProfilePicturesChange,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Translations", style = MaterialTheme.typography.titleSmall)
+            SwitchRow(
+                title = "Online translations",
+                subtitle = "Allow manual and automatic lyric or comment translation requests.",
+                checked = networking.translationsEnabled,
+                enabled = onlineControlsEnabled,
+                onCheckedChange = onTranslationsEnabledChange,
+            )
+            SwitchRow(
+                title = "Use one translation engine",
+                subtitle = "Use only the first enabled engine instead of contacting all enabled engines in parallel.",
+                checked = networking.singleTranslationEngine,
+                enabled = onlineControlsEnabled && networking.translationsEnabled,
+                onCheckedChange = onSingleTranslationEngineChange,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Streaming", style = MaterialTheme.typography.titleSmall)
+            SwitchRow(
+                title = "Preload upcoming online songs",
+                subtitle = "Resolve upcoming online queue items in advance for faster transitions.",
+                checked = networking.onlineSongPreloadingEnabled,
+                enabled = onlineControlsEnabled,
+                onCheckedChange = onOnlineSongPreloadingChange,
+            )
+        }
+
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {
             Text(
                 text = "Sync your library with your YouTube Music account playlists.",
@@ -3449,6 +3530,7 @@ private fun settingsSectionIcon(title: String): ImageVector = when (title) {
     "Translation" -> Icons.Filled.Translate
     "Last.fm" -> Icons.Filled.Person
     "Providers" -> Icons.Filled.Cloud
+    "Networking" -> Icons.Filled.Wifi
     "Downloads" -> Icons.Filled.Download
     "YouTube Music" -> Icons.Filled.PlayCircle
     "Backup & sync" -> Icons.Filled.Backup

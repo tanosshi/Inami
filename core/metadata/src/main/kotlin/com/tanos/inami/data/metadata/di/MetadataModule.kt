@@ -14,6 +14,7 @@ import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.NoOpWordTimingProvider
 import com.tanos.inami.data.metadata.WordTimingProvider
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.network.http.OfflineModeInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -41,7 +42,7 @@ object MetadataModule {
     @Provides
     @Singleton
     @MetadataHttpClient
-    fun provideMetadataOkHttpClient(): OkHttpClient {
+    fun provideMetadataOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
             val original = chain.request()
             val request = if (original.header("User-Agent") == null) {
@@ -56,6 +57,7 @@ object MetadataModule {
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(18, TimeUnit.SECONDS)
             .cookieJar(LastFmCookieJar())
+            .addInterceptor(offlineModeInterceptor)
             .addInterceptor(userAgentInterceptor)
             .addInterceptor(lastFmHtmlPacingInterceptor)
             .build()

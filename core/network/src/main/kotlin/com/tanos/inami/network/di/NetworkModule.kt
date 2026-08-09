@@ -9,6 +9,7 @@ import com.tanos.inami.network.SoulseekClient
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.http.HttpClientProvider
+import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.network.lastfm.LastFmApiFactory
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
@@ -35,10 +36,13 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(): OkHttpClient =
+    fun provideOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient =
         // TODO: pass enableLogging = BuildConfig.DEBUG from :app once buildConfig is on; the
         //   logger never logs at BODY level so the Last.fm session key is never written out.
-        HttpClientProvider.build(enableLogging = false)
+        HttpClientProvider.build(
+            enableLogging = false,
+            extraInterceptors = listOf(offlineModeInterceptor),
+        )
 
     @Provides
     @Singleton

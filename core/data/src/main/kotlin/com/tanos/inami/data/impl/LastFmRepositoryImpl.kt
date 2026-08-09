@@ -6,6 +6,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.model.LastFmAlbumPlayCount
@@ -38,6 +39,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -54,6 +58,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val api: LastFmApi,
     private val sessionStore: LastFmSessionStore,
     private val profileCacheStore: LastFmProfileCacheStore,
+    private val settingsRepository: SettingsRepository,
     private val configProvider: MutableLastFmConfigProvider,
     private val deezerArtistSearchService: DeezerArtistSearchService,
     @ApplicationScope private val applicationScope: CoroutineScope,
@@ -71,7 +76,13 @@ internal class LastFmRepositoryImpl @Inject constructor(
     init {
         LastFmDebugLog.i("repository/init", "LastFmRepository created")
         applicationScope.launch {
-            sessionStore.profile.collectLatest { storedProfile ->
+            combine(
+                sessionStore.profile,
+                settingsRepository.observeSettings()
+                    .map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+                    .distinctUntilChanged(),
+            ) { storedProfile, trackingEnabled -> storedProfile to trackingEnabled }
+                .collectLatest { (storedProfile, trackingEnabled) ->
                 LastFmDebugLog.d(
                     stage = "repository/session",
                     message = "Stored profile flow changed: present=${storedProfile != null}, username=${storedProfile?.username.orEmpty()}",
@@ -89,6 +100,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                         username = storedProfile.username,
                         isLoggedIn = true,
                     )
+                if (!trackingEnabled) return@collectLatest
                 while (currentCoroutineContext().isActive) {
                     refreshStoredProfile(storedProfile)
                     delay(PROFILE_REFRESH_INTERVAL_MS)

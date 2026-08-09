@@ -21,6 +21,7 @@ class SettingsCategoryTest {
                 "Translation",
                 "Playlists",
                 "Providers",
+                "Networking",
                 "Cross-syncing",
                 "Downloads",
                 "YouTube Music",

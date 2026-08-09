@@ -45,6 +45,7 @@ import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.Playlist
@@ -499,6 +500,29 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setAutoplaySimilarSongs(enabled)
         if (!enabled) recommendationRepository.clearSongRadio()
     }
+
+    fun setOfflineMode(enabled: Boolean) = updateNetworking { copy(offlineMode = enabled) }
+
+    fun setLastFmTrackingEnabled(enabled: Boolean) =
+        updateNetworking { copy(lastFmTrackingEnabled = enabled) }
+
+    fun setAutomaticCommentFetchEnabled(enabled: Boolean) =
+        updateNetworking { copy(automaticCommentFetchEnabled = enabled) }
+
+    fun setCommentProfilePicturesEnabled(enabled: Boolean) =
+        updateNetworking { copy(commentProfilePicturesEnabled = enabled) }
+
+    fun setTranslationsEnabled(enabled: Boolean) =
+        updateNetworking { copy(translationsEnabled = enabled) }
+
+    fun setSingleTranslationEngine(enabled: Boolean) =
+        updateNetworking { copy(singleTranslationEngine = enabled) }
+
+    fun setOnlineSongPreloadingEnabled(enabled: Boolean) =
+        updateNetworking { copy(onlineSongPreloadingEnabled = enabled) }
+
+    private fun updateNetworking(transform: NetworkingSettings.() -> NetworkingSettings) =
+        launchUpdate { settingsRepository.setNetworking(settings.value.networking.transform()) }
 
     fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setLastFmRecommendationImprovementEnabled(enabled) }

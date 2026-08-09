@@ -85,6 +85,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -631,6 +632,9 @@ fun YtmPlayerSheet(
     fluidProgressEnabled: Boolean = true,
     showLike: Boolean = true,
     showComments: Boolean = true,
+    autoLoadComments: Boolean = true,
+    allowManualCommentFetch: Boolean = true,
+    showCommentProfilePictures: Boolean = true,
     showShare: Boolean = true,
     showDownload: Boolean = true,
     showShuffle: Boolean = true,
@@ -682,6 +686,9 @@ fun YtmPlayerSheet(
         fluidProgressEnabled = fluidProgressEnabled,
         showLike = showLike,
         showComments = showComments,
+        autoLoadComments = autoLoadComments,
+        allowManualCommentFetch = allowManualCommentFetch,
+        showCommentProfilePictures = showCommentProfilePictures,
         showShare = showShare,
         showDownload = showDownload,
         showShuffle = showShuffle,
@@ -722,6 +729,9 @@ fun YtmPlayerSheetContent(
     commentsInitiallyExpanded: Boolean = false,
     showLike: Boolean = true,
     showComments: Boolean = true,
+    autoLoadComments: Boolean = true,
+    allowManualCommentFetch: Boolean = true,
+    showCommentProfilePictures: Boolean = true,
     showShare: Boolean = true,
     showDownload: Boolean = true,
     showShuffle: Boolean = true,
@@ -738,8 +748,10 @@ fun YtmPlayerSheetContent(
     BackHandler(enabled = commentsExpanded) { commentsExpanded = false }
     BackHandler(enabled = lyricsExpanded && !commentsExpanded) { lyricsExpanded = false }
 
-    LaunchedEffect(song?.id) {
-        onLoadComments(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
+    LaunchedEffect(song?.id, autoLoadComments) {
+        if (autoLoadComments) {
+            onLoadComments(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
+        }
     }
 
     LaunchedEffect(findingDownloadSources) {
@@ -1151,12 +1163,30 @@ fun YtmPlayerSheetContent(
                     }
 
                     commentsState.comments.isEmpty() -> {
-                        Text(
-                            text = "No comments yet.",
-                            fontSize = 16.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).padding(20.dp),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().weight(1f).padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                        ) {
+                            Text(
+                                text = when {
+                                    autoLoadComments -> "No comments yet."
+                                    allowManualCommentFetch -> "Automatic comment fetching is off."
+                                    else -> "Offline mode is active."
+                                },
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!autoLoadComments && allowManualCommentFetch && song != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onLoadComments(song.id, song.artist, song.title, song.streamSourceUrl)
+                                    },
+                                ) {
+                                    Text("Load comments")
+                                }
+                            }
+                        }
                     }
 
                     else -> {
@@ -1169,7 +1199,11 @@ fun YtmPlayerSheetContent(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(commentsState.comments) { comment ->
-                                YtmCommentRow(comment, onTimestampClick = onSeekTo)
+                                YtmCommentRow(
+                                    comment = comment,
+                                    showProfilePicture = showCommentProfilePictures,
+                                    onTimestampClick = onSeekTo,
+                                )
                             }
                         }
                     }
@@ -1207,13 +1241,14 @@ private fun YtmExpandedLyrics(
 @Composable
 private fun YtmCommentRow(
     comment: SongComment,
+    showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (comment.profile.isNotBlank()) {
+        if (showProfilePicture && comment.profile.isNotBlank()) {
             ArtworkImage(
                 model = comment.profile,
                 contentDescription = null,

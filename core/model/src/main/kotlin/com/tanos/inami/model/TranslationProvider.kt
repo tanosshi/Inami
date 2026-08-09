@@ -23,6 +23,12 @@ fun effectiveTranslationProviders(
     enabled: Set<TranslationProvider>,
 ): List<TranslationProvider> = order.filter { it in enabled }
 
+fun AppSettings.activeTranslationProviders(): List<TranslationProvider> {
+    if (networking.offlineMode || !networking.translationsEnabled) return emptyList()
+    val providers = effectiveTranslationProviders(translationProviderOrder, translationProvidersEnabled)
+    return if (networking.singleTranslationEngine) providers.take(1) else providers
+}
+
 /** Dedupes a persisted order and appends any missing providers (enum grew / corrupt pref). */
 fun repairedTranslationOrder(stored: List<TranslationProvider>): List<TranslationProvider> {
     val seen = stored.distinct()

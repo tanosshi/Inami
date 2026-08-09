@@ -18,6 +18,8 @@ import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
@@ -55,11 +57,15 @@ import javax.inject.Singleton
 internal class SettingsRepositoryImpl @Inject constructor(
     private val store: SettingsDataStore,
     private val customProviderSecretStore: CustomProviderSecretStore,
+    private val networkAccessPolicy: NetworkAccessPolicy,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
 
     private val settings = store.settings
-        .map(::secureCustomProviderHeaders)
+        .map { current ->
+            networkAccessPolicy.setOffline(current.networking.offlineMode)
+            secureCustomProviderHeaders(current)
+        }
         .distinctUntilChanged()
         .shareIn(
             scope = applicationScope,
@@ -142,6 +148,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setVolumeNormalizationStrength(strength) }
     override suspend fun setEqualizer(settings: EqualizerAppSettings) =
         store.edit { it.setEqualizer(settings) }
+    override suspend fun setNetworking(settings: NetworkingSettings) =
+        store.edit { it.setNetworking(settings) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
 

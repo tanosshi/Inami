@@ -390,6 +390,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setLegalDisclaimerAccepted(s.legalDisclaimerAccepted)
             }
             BackupSettingsGroup.SERVICES -> {
+                settingsRepository.setNetworking(s.networking)
                 settingsRepository.setSoulseekSearchEnabled(s.soulseekSearchEnabled)
                 settingsRepository.setSoundCloudSearchEnabled(s.soundCloudSearchEnabled)
                 settingsRepository.setStreamingEnabled(s.streamingEnabled)
@@ -459,7 +460,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "legalDisclaimerAccepted",
         )
         BackupSettingsGroup.SERVICES -> setOf(
-            "soulseekSearchEnabled", "streamingEnabled", "strictYouTubeSearchEnabled",
+            "networking", "soulseekSearchEnabled", "streamingEnabled", "strictYouTubeSearchEnabled",
             "ensureYouTubeMusicResults",
             "newPipeResolveAmount", "showExtraSearchInformation",
             "deezerArtistSearchEnabled", "ytDlpVersion", "ytDlpUpdatedAtMs", "soulseekUsername",
