@@ -11,8 +11,6 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.equalizer.io.EqualizerImportExportManager
-import com.tanos.inami.data.equalizerAlbumAssignmentKey
-import com.tanos.inami.data.equalizerArtistAssignmentKey
 import com.tanos.inami.model.BuiltInEqualizerPresets
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.EqualizerAssignment
@@ -24,6 +22,7 @@ import com.tanos.inami.model.EqualizerImportPreview
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.EqualizerPresetSource
 import com.tanos.inami.model.EqualizerUiMode
+import com.tanos.inami.model.ListeningLabSize
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
@@ -44,6 +43,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -56,6 +56,11 @@ private data class EqualizerBaseState(
     val settings: EqualizerAppSettings,
 )
 
+private data class EqualizerContentBase(
+    val base: EqualizerBaseState,
+    val editor: EqualizerEditorState,
+)
+
 private data class ListeningSignals(
     val playback: PlaybackState,
     val spectrum: EqualizerSpectrumSnapshot,
@@ -66,7 +71,6 @@ private data class ListeningSignals(
 private data class ListeningControlState(
     val active: Boolean = false,
     val comparison: ListeningComparison = ListeningComparison.A,
-    val presetBId: String? = null,
     val temporarySongActive: Boolean = false,
     val loopEnabled: Boolean = false,
     val loopStartMs: Long = 0L,
@@ -83,6 +87,14 @@ data class EqualizerUiState(
     val loading: Boolean = true,
     val settings: EqualizerAppSettings = EqualizerAppSettings(),
     val activePreset: EqualizerPreset = BuiltInEqualizerPresets.flat,
+    val savedBaseline: EqualizerPreset = BuiltInEqualizerPresets.flat,
+    val sourcePresetId: String? = BuiltInEqualizerPresets.flat.id,
+    val sourcePresetKind: PresetKind = PresetKind.BUILT_IN,
+    val isDirty: Boolean = false,
+    val saveDialogVisible: Boolean = false,
+    val pendingSaveMode: PresetSaveMode? = null,
+    val pendingNavigation: PendingEditorNavigation? = null,
+    val leaveReady: Boolean = false,
     val presets: List<EqualizerPreset> = BuiltInEqualizerPresets.all,
     val assignments: List<EqualizerAssignment> = emptyList(),
     val playback: PlaybackState = PlaybackState(),
@@ -90,8 +102,7 @@ data class EqualizerUiState(
     val spectrum: EqualizerSpectrumSnapshot = EqualizerSpectrumSnapshot(),
     val meters: EqualizerAnalyzerMeters = EqualizerAnalyzerMeters(),
     val outputRoute: EqualizerOutputRoute = EqualizerOutputRoute(),
-    internal val listeningComparison: ListeningComparison = ListeningComparison.A,
-    val listeningPresetBId: String? = null,
+    val listeningComparison: ListeningComparison = ListeningComparison.A,
     val temporarySongActive: Boolean = false,
     val loopEnabled: Boolean = false,
     val loopStartMs: Long = 0L,
@@ -124,6 +135,7 @@ class EqualizerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
     private val actionError = MutableStateFlow<String?>(null)
+    private val editorState = MutableStateFlow(EqualizerEditorState())
     private val listeningControl = MutableStateFlow(ListeningControlState())
     private val ioState = MutableStateFlow(EqualizerIoState())
     private var playbackSnapshot: PlaybackSnapshot? = null
@@ -137,6 +149,9 @@ class EqualizerViewModel @Inject constructor(
     ) { state, presets, assignments, settings ->
         EqualizerBaseState(state, presets, assignments, settings.equalizer)
     }
+    private val contentBase = combine(baseState, editorState) { base, editor ->
+        EqualizerContentBase(base, editor)
+    }
     private val listeningSignals = combine(
         playerController.state,
         analyzer.spectrum,
@@ -144,16 +159,26 @@ class EqualizerViewModel @Inject constructor(
         outputRouteMonitor.route,
     ) { playback, spectrum, meters, route -> ListeningSignals(playback, spectrum, meters, route) }
     private val contentState = combine(
-        baseState,
+        contentBase,
         listeningSignals,
         musicRepository.observeSongs(),
         listeningControl,
         ioState,
-    ) { base, signals, songs, listening, io ->
+    ) { content, signals, songs, listening, io ->
+        val base = content.base
+        val editor = content.editor
         EqualizerUiState(
             loading = false,
             settings = base.settings,
-            activePreset = base.equalizer.activePreset,
+            activePreset = editor.workingPreset,
+            savedBaseline = editor.savedBaseline,
+            sourcePresetId = editor.sourcePresetId,
+            sourcePresetKind = editor.sourcePresetKind,
+            isDirty = editor.isDirty,
+            saveDialogVisible = editor.saveDialogVisible,
+            pendingSaveMode = editor.saveMode,
+            pendingNavigation = editor.pendingNavigation,
+            leaveReady = editor.leaveReady,
             presets = base.presets,
             assignments = base.assignments,
             playback = signals.playback,
@@ -162,7 +187,6 @@ class EqualizerViewModel @Inject constructor(
             meters = signals.meters,
             outputRoute = signals.outputRoute,
             listeningComparison = listening.comparison,
-            listeningPresetBId = listening.presetBId,
             temporarySongActive = listening.temporarySongActive,
             loopEnabled = listening.loopEnabled,
             loopStartMs = listening.loopStartMs,
@@ -187,6 +211,14 @@ class EqualizerViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            repository.state.collect { equalizer ->
+                val editor = editorState.value
+                if (!editor.initialized || (editor.sourcePresetId != equalizer.activePreset.id && !editor.isDirty)) {
+                    editorState.value = EqualizerEditorState.fromPreset(equalizer.activePreset)
+                }
+            }
+        }
+        viewModelScope.launch {
             combine(playerController.state, listeningControl) { playback, listening -> playback to listening }
                 .collect { (playback, listening) ->
                     val now = System.currentTimeMillis()
@@ -201,16 +233,125 @@ class EqualizerViewModel @Inject constructor(
         }
     }
 
-    fun setEnabled(enabled: Boolean) = launchAction { repository.setEnabled(enabled) }
+    fun setEnabled(enabled: Boolean) {
+        runtime.submit(editorState.value.workingPreset, enabled)
+        launchAction { repository.setEnabled(enabled) }
+    }
 
-    fun activatePreset(id: String) = launchAction {
-        repository.activatePreset(id)
-        if (listeningControl.value.active && listeningControl.value.comparison == ListeningComparison.A) {
-            uiState.value.presets.firstOrNull { it.id == id }?.let { runtime.setAuditionOverride(it, true) }
+    fun requestPresetSelection(id: String) {
+        val editor = editorState.value
+        if (id == editor.sourcePresetId) return
+        if (editor.isDirty) {
+            editorState.value = editor.copy(pendingNavigation = PendingEditorNavigation.SelectPreset(id))
+        } else {
+            launchAction { activatePresetNow(id) }
         }
     }
 
+    fun requestNavigateUp(): Boolean {
+        val editor = editorState.value
+        if (!editor.isDirty) return true
+        editorState.value = editor.copy(pendingNavigation = PendingEditorNavigation.Leave)
+        return false
+    }
+
+    fun cancelPendingNavigation() {
+        editorState.value = editorState.value.copy(pendingNavigation = null)
+    }
+
+    fun discardPendingNavigation() {
+        val editor = editorState.value
+        val pending = editor.pendingNavigation ?: return
+        val restored = EqualizerEditorState.fromPreset(editor.savedBaseline)
+        editorState.value = when (pending) {
+            PendingEditorNavigation.Leave -> restored.copy(leaveReady = true)
+            is PendingEditorNavigation.SelectPreset -> restored
+        }
+        applyListeningComparison()
+        if (pending is PendingEditorNavigation.SelectPreset) {
+            launchAction { activatePresetNow(pending.presetId) }
+        }
+    }
+
+    fun consumeLeaveReady() {
+        editorState.value = editorState.value.copy(leaveReady = false)
+    }
+
+    fun requestSave(mode: PresetSaveMode? = null) {
+        val editor = editorState.value
+        if (!editor.isDirty) return
+        val resolvedMode = mode ?: if (editor.sourcePresetKind == PresetKind.BUILT_IN) {
+            PresetSaveMode.SAVE_AS_NEW
+        } else {
+            PresetSaveMode.UPDATE_EXISTING
+        }
+        editorState.value = editor.copy(saveDialogVisible = true, saveMode = resolvedMode)
+    }
+
+    fun dismissSaveDialog() {
+        editorState.value = editorState.value.copy(saveDialogVisible = false, saveMode = null)
+    }
+
+    fun saveWorkingPreset(name: String, description: String?, mode: PresetSaveMode) = launchAction {
+        val editor = editorState.value
+        val safeName = name.trim().take(100)
+        require(safeName.isNotEmpty()) { "Preset name is required" }
+        val sourceId = editor.sourcePresetId
+        val conflict = repository.presets.first().any { preset ->
+            preset.name.equals(safeName, ignoreCase = true) &&
+                (mode != PresetSaveMode.UPDATE_EXISTING || preset.id != sourceId)
+        }
+        require(!conflict) { "A preset named '$safeName' already exists" }
+        val saved = when (mode) {
+            PresetSaveMode.UPDATE_EXISTING -> {
+                require(editor.sourcePresetKind == PresetKind.USER && sourceId != null) {
+                    "Built-in presets must be saved as new"
+                }
+                editor.workingPreset.copy(
+                    id = sourceId,
+                    name = safeName,
+                    description = description?.trim()?.take(500)?.takeIf { it.isNotBlank() },
+                ).also { repository.savePreset(it, EqualizerPresetSource.USER) }
+            }
+            PresetSaveMode.SAVE_AS_NEW -> {
+                editor.workingPreset.copy(
+                    id = "user:${UUID.randomUUID()}",
+                    name = safeName,
+                    description = description?.trim()?.take(500)?.takeIf { it.isNotBlank() },
+                ).also {
+                    repository.savePreset(
+                        it,
+                        if (editor.sourcePresetKind == PresetKind.BUILT_IN) {
+                            EqualizerPresetSource.FORKED_BUILTIN
+                        } else {
+                            EqualizerPresetSource.USER
+                        },
+                    )
+                }
+            }
+        }
+        repository.activatePreset(saved.id)
+        val pending = editor.pendingNavigation
+        editorState.value = EqualizerEditorState.fromPreset(saved)
+        when (pending) {
+            PendingEditorNavigation.Leave -> {
+                editorState.value = editorState.value.copy(leaveReady = true)
+            }
+            is PendingEditorNavigation.SelectPreset -> activatePresetNow(pending.presetId)
+            null -> applyListeningComparison()
+        }
+    }
+
+    fun revertChanges() {
+        val editor = editorState.value
+        if (!editor.isDirty) return
+        editorState.value = EqualizerEditorState.fromPreset(editor.savedBaseline)
+        applyListeningComparison()
+    }
+
     fun setUiMode(mode: EqualizerUiMode) = updateSettings { copy(uiMode = mode) }
+
+    fun setListeningLabSize(size: ListeningLabSize) = updateSettings { copy(listeningLabSize = size) }
 
     fun setAnalyzerEnabled(enabled: Boolean) {
         analyzer.configure(enabled, uiState.value.settings.analyzerPosition)
@@ -231,23 +372,12 @@ class EqualizerViewModel @Inject constructor(
         updateSettings { copy(assignmentAutomationEnabled = enabled) }
 
     fun updateBand(bandId: String, transform: (EqualizerBand) -> EqualizerBand) {
-        launchAction {
-            val current = uiState.value.activePreset
-            val edited = current.copy(
-                bands = current.bands.map { band -> if (band.id == bandId) transform(band) else band },
-            )
-            val saved = if (BuiltInEqualizerPresets.find(current.id) != null) {
-                edited.copy(id = "user:${UUID.randomUUID()}", name = "${current.name} custom").also { fork ->
-                    repository.savePreset(fork, EqualizerPresetSource.FORKED_BUILTIN)
-                    repository.activatePreset(fork.id)
-                }
-            } else {
-                edited.also { repository.savePreset(it) }
-            }
-            if (listeningControl.value.active && listeningControl.value.comparison == ListeningComparison.A) {
-                runtime.setAuditionOverride(saved, true)
-            }
-        }
+        val editor = editorState.value
+        val edited = editor.workingPreset.copy(
+            bands = editor.workingPreset.bands.map { band -> if (band.id == bandId) transform(band) else band },
+        )
+        editorState.value = editor.copy(workingPreset = edited)
+        applyListeningComparison()
     }
 
     fun startListeningLab() {
@@ -258,8 +388,7 @@ class EqualizerViewModel @Inject constructor(
     }
 
     fun finishListeningLab(returnPreviousSong: Boolean = true) {
-        if (returnPreviousSong) restorePlaybackSnapshot()
-        else playbackSnapshot = null
+        if (returnPreviousSong) restorePlaybackSnapshot() else playbackSnapshot = null
         listeningControl.value = ListeningControlState()
         analyzer.setAudition(false, false)
         runtime.clearAuditionOverride()
@@ -267,11 +396,6 @@ class EqualizerViewModel @Inject constructor(
 
     fun selectComparison(comparison: ListeningComparison) {
         listeningControl.value = listeningControl.value.copy(comparison = comparison)
-        applyListeningComparison()
-    }
-
-    fun setListeningPresetB(id: String) {
-        listeningControl.value = listeningControl.value.copy(presetBId = id, comparison = ListeningComparison.B)
         applyListeningComparison()
     }
 
@@ -328,8 +452,12 @@ class EqualizerViewModel @Inject constructor(
     fun saveImport() = launchAction {
         val preview = ioState.value.importPreview ?: return@launchAction
         val saved = importExportManager.saveImport(preview)
-        if (saved.isNotEmpty()) repository.activatePreset(saved.first())
-        ioState.value = EqualizerIoState(message = "Imported ${saved.size} preset${if (saved.size == 1) "" else "s"}.")
+        val draftKept = editorState.value.isDirty
+        if (saved.isNotEmpty() && !draftKept) repository.activatePreset(saved.first())
+        ioState.value = EqualizerIoState(
+            message = "Imported ${saved.size} preset${if (saved.size == 1) "" else "s"}." +
+                if (draftKept) " Current unsaved changes were kept." else "",
+        )
     }
 
     fun dismissImportPreview() {
@@ -337,9 +465,10 @@ class EqualizerViewModel @Inject constructor(
     }
 
     fun prepareExport(format: EqualizerExportFormat) = launchAction {
+        val editor = editorState.value
         ioState.value = ioState.value.copy(
-            pendingExport = importExportManager.exportPreset(uiState.value.activePreset, format),
-            message = null,
+            pendingExport = importExportManager.exportPreset(editor.workingPreset, format),
+            message = if (editor.isDirty) "Exporting current unsaved configuration" else null,
         )
     }
 
@@ -354,46 +483,41 @@ class EqualizerViewModel @Inject constructor(
         ioState.value = EqualizerIoState(message = "Exported ${document.displayName}.")
     }
 
-    fun assignPreset(targetType: EqualizerAssignmentTargetType, targetKey: String, presetId: String) =
-        launchAction { repository.assignPreset(targetType, targetKey.trim(), presetId) }
-
-    fun assignCurrentAlbum(presetId: String) {
-        val album = uiState.value.playback.currentSong?.album?.takeIf(String::isNotBlank) ?: return
-        assignPreset(EqualizerAssignmentTargetType.ALBUM, equalizerAlbumAssignmentKey(album), presetId)
-    }
-
-    fun assignCurrentArtist(presetId: String) {
-        val artist = uiState.value.playback.currentSong?.artist?.takeIf(String::isNotBlank) ?: return
-        assignPreset(EqualizerAssignmentTargetType.ARTIST, equalizerArtistAssignmentKey(artist), presetId)
-    }
-
-    fun assignCurrentOutput(presetId: String) {
-        val (type, key) = uiState.value.outputRoute.assignmentKeys.firstOrNull() ?: return
-        assignPreset(type, key, presetId)
-    }
-
-    fun setAssignmentEnabled(assignment: EqualizerAssignment, enabled: Boolean) = launchAction {
-        repository.assignPreset(
-            assignment.targetType,
-            assignment.targetKey,
-            assignment.presetId,
-            assignment.priority,
-            enabled,
+    fun copyCurrentConfigurationToAssignment(
+        targetType: EqualizerAssignmentTargetType,
+        targetKey: String,
+    ) = launchAction {
+        val editor = editorState.value
+        repository.assignConfiguration(
+            targetType = targetType,
+            targetKey = targetKey.trim(),
+            configuration = editor.workingPreset,
+            sourcePresetId = editor.sourcePresetId,
+            sourcePresetName = editor.savedBaseline.name,
         )
+        ioState.value = ioState.value.copy(message = "Configuration copied")
     }
+
+    fun setAssignmentEnabled(assignment: EqualizerAssignment, enabled: Boolean) =
+        launchAction { repository.setAssignmentEnabled(assignment.id, enabled) }
 
     fun removeAssignment(assignment: EqualizerAssignment) =
         launchAction { repository.removeAssignment(assignment.targetType, assignment.targetKey) }
 
+    private suspend fun activatePresetNow(id: String) {
+        val preset = repository.presets.first().firstOrNull { it.id == id }
+            ?: error("Unknown equalizer preset: $id")
+        repository.activatePreset(id)
+        editorState.value = EqualizerEditorState.fromPreset(preset)
+        applyListeningComparison()
+    }
+
     private fun applyListeningComparison() {
-        val state = uiState.value
+        val editor = editorState.value
         when (listeningControl.value.comparison) {
             ListeningComparison.ORIGINAL -> runtime.setAuditionOverride(BuiltInEqualizerPresets.flat, false)
-            ListeningComparison.A -> runtime.setAuditionOverride(state.activePreset, true)
-            ListeningComparison.B -> {
-                val preset = state.presets.firstOrNull { it.id == listeningControl.value.presetBId } ?: state.activePreset
-                runtime.setAuditionOverride(preset, true)
-            }
+            ListeningComparison.A -> runtime.setAuditionOverride(editor.workingPreset, true)
+            ListeningComparison.B -> runtime.setAuditionOverride(editor.savedBaseline, true)
         }
     }
 
