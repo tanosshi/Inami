@@ -1,5 +1,15 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -11,12 +21,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,15 +37,23 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -53,19 +74,40 @@ fun EqualizerRoute(
     viewModel: EqualizerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val requestNavigateUp = {
+        if (viewModel.requestNavigateUp()) onNavigateUp()
+    }
+    BackHandler(onBack = requestNavigateUp)
     DisposableEffect(viewModel) {
         viewModel.startListeningLab()
         onDispose { viewModel.finishListeningLab(returnPreviousSong = true) }
     }
+    LaunchedEffect(state.leaveReady) {
+        if (state.leaveReady) {
+            viewModel.consumeLeaveReady()
+            onNavigateUp()
+        }
+    }
     EqualizerScreen(
         state = state,
-        onNavigateUp = onNavigateUp,
+        onNavigateUp = requestNavigateUp,
         onEnabledChange = viewModel::setEnabled,
-        onPresetSelected = viewModel::activatePreset,
+        onPresetSelected = viewModel::requestPresetSelection,
         onUiModeChange = viewModel::setUiMode,
         onBandChange = viewModel::updateBand,
-        tools = { EqualizerTools(state, viewModel) },
+        onSave = { viewModel.requestSave() },
+        onRevert = viewModel::revertChanges,
+        listeningLab = { ListeningLabSection(state, viewModel) },
+        assignments = { AssignmentSection(state, viewModel) },
+        importExport = { ImportExportSection(state, viewModel) },
     )
+    if (state.saveDialogVisible) {
+        SavePresetDialog(state, viewModel)
+    } else {
+        state.pendingNavigation?.let {
+            UnsavedChangesDialog(state, viewModel)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,7 +119,11 @@ fun EqualizerScreen(
     onPresetSelected: (String) -> Unit,
     onUiModeChange: (EqualizerUiMode) -> Unit,
     onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
-    tools: @Composable () -> Unit,
+    onSave: () -> Unit,
+    onRevert: () -> Unit,
+    listeningLab: @Composable () -> Unit,
+    assignments: @Composable () -> Unit,
+    importExport: @Composable () -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -88,68 +134,50 @@ fun EqualizerScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
                     }
                 },
-                actions = {
-                    Switch(
-                        checked = state.settings.enabled,
-                        onCheckedChange = onEnabledChange,
-                    )
-                },
             )
         },
     ) { padding ->
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            val wide = maxWidth >= 840.dp
-            if (wide) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp),
-                ) {
-                    LazyColumn(
-                        modifier = Modifier.weight(1.15f),
-                        contentPadding = PaddingValues(bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        item {
-                            EqualizerOverview(
-                                state = state,
-                                onPresetSelected = onPresetSelected,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        item { tools() }
-                    }
+            val horizontalPadding = if (maxWidth >= 840.dp) 48.dp else 16.dp
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().widthIn(max = 1_100.dp),
+                contentPadding = PaddingValues(
+                    start = horizontalPadding,
+                    end = horizontalPadding,
+                    bottom = 32.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item {
+                    EqualizerOverview(
+                        state = state,
+                        onEnabledChange = onEnabledChange,
+                        onSave = onSave,
+                        onRevert = onRevert,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item { listeningLab() }
+                item {
+                    PresetCarousel(
+                        state = state,
+                        onPresetSelected = onPresetSelected,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
                     EqualizerControls(
                         state = state,
                         onUiModeChange = onUiModeChange,
                         onBandChange = onBandChange,
-                        modifier = Modifier.weight(0.85f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item {
-                        EqualizerOverview(
-                            state = state,
-                            onPresetSelected = onPresetSelected,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    item { tools() }
-                    item {
-                        EqualizerControls(
-                            state = state,
-                            onUiModeChange = onUiModeChange,
-                            onBandChange = onBandChange,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                item { assignments() }
+                item { importExport() }
             }
         }
     }
@@ -158,36 +186,98 @@ fun EqualizerScreen(
 @Composable
 private fun EqualizerOverview(
     state: EqualizerUiState,
-    onPresetSelected: (String) -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onSave: () -> Unit,
+    onRevert: () -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = if (state.settings.enabled) state.activePreset.name else "Equalizer off",
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            text = state.activePreset.description ?: "Custom sound profile",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnimatedContent(
+            targetState = state.activePreset.name,
+            transitionSpec = {
+                (fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 3 }) togetherWith
+                    (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+            },
+            label = "Preset name",
+        ) { name ->
+            Text(name, style = MaterialTheme.typography.headlineSmall)
+        }
+        AnimatedContent(
+            targetState = state.activePreset.description ?: "Custom equalizer preset",
+            transitionSpec = {
+                (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 4 }) togetherWith
+                    (fadeOut(tween(170)) + slideOutVertically(tween(170)) { -it / 4 })
+            },
+            modifier = Modifier.animateContentSize(tween(190, easing = FastOutSlowInEasing)),
+            label = "Preset description",
+        ) { description ->
+            Text(
+                description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (state.isDirty) "Unsaved changes" else "Saved",
+                color = if (state.isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRevert, enabled = state.isDirty) { Text("Revert") }
+            Button(onClick = onSave, enabled = state.isDirty) { Text("Save") }
+        }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Equalizer", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (state.settings.enabled) "Processing enabled" else "Dry playback",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = state.settings.enabled, onCheckedChange = onEnabledChange)
+            }
+        }
         EqualizerResponseGraph(
             preset = state.activePreset,
             spectrumLevelsDb = state.spectrum.levelsDb,
             modifier = Modifier.fillMaxWidth().height(240.dp),
         )
+        state.errorMessage?.let { message ->
+            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun PresetCarousel(
+    state: EqualizerUiState,
+    onPresetSelected: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Presets", style = MaterialTheme.typography.titleMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.presets, key = EqualizerPreset::id) { preset ->
+                val edited = state.isDirty && preset.id == state.sourcePresetId
                 FilterChip(
-                    selected = preset.id == state.activePreset.id,
+                    selected = preset.id == state.sourcePresetId,
                     onClick = { onPresetSelected(preset.id) },
-                    label = { Text(preset.name) },
+                    label = { Text(if (edited) "${preset.name} · Edited" else preset.name) },
                 )
             }
-        }
-        state.errorMessage?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -199,7 +289,10 @@ private fun EqualizerControls(
     onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
     modifier: Modifier,
 ) {
-    Column(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier.animateContentSize(tween(190, easing = FastOutSlowInEasing)),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EqualizerUiMode.entries.forEach { mode ->
                 FilterChip(
@@ -209,25 +302,120 @@ private fun EqualizerControls(
                 )
             }
         }
-        Text("Bands", style = MaterialTheme.typography.titleMedium)
-        if (state.activePreset.bands.isEmpty()) {
-            Text(
-                "Flat has no active filters. Choose a preset to start shaping sound.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        state.activePreset.bands.forEach { band ->
-            BandCard(
-                band = band,
-                advanced = state.settings.uiMode == EqualizerUiMode.ADVANCED,
-                onBandChange = onBandChange,
-            )
+        AnimatedContent(
+            targetState = state.settings.uiMode,
+            transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(100)) },
+            label = "Equalizer editor mode",
+        ) { mode ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Bands", style = MaterialTheme.typography.titleMedium)
+                if (state.activePreset.bands.isEmpty()) {
+                    Text(
+                        "Flat has no active filters. Choose a preset to start shaping sound.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.activePreset.bands.forEach { band ->
+                    BandCard(
+                        band = band,
+                        advanced = mode == EqualizerUiMode.ADVANCED,
+                        onBandChange = onBandChange,
+                    )
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    var name by rememberSaveable(state.sourcePresetId, state.saveDialogVisible) {
+        mutableStateOf(state.activePreset.name)
+    }
+    var description by rememberSaveable(state.sourcePresetId, state.saveDialogVisible) {
+        mutableStateOf(state.activePreset.description.orEmpty())
+    }
+    AlertDialog(
+        onDismissRequest = viewModel::dismissSaveDialog,
+        title = { Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save preset" else "Save changes") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Description") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.sourcePresetKind == PresetKind.USER) {
+                    TextButton(
+                        enabled = name.isNotBlank(),
+                        onClick = {
+                            viewModel.saveWorkingPreset(name, description, PresetSaveMode.SAVE_AS_NEW)
+                        },
+                    ) { Text("Save as new") }
+                }
+                Button(
+                    enabled = name.isNotBlank(),
+                    onClick = {
+                        viewModel.saveWorkingPreset(
+                            name,
+                            description,
+                            if (state.sourcePresetKind == PresetKind.BUILT_IN) {
+                                PresetSaveMode.SAVE_AS_NEW
+                            } else {
+                                PresetSaveMode.UPDATE_EXISTING
+                            },
+                        )
+                    },
+                ) {
+                    Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save" else "Save changes")
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = viewModel::dismissSaveDialog) { Text("Cancel") } },
+    )
+}
 
+@Composable
+private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    AlertDialog(
+        onDismissRequest = viewModel::cancelPendingNavigation,
+        title = { Text("Unsaved changes") },
+        text = {
+            Text(
+                if (state.sourcePresetKind == PresetKind.BUILT_IN) {
+                    "Save this edited built-in as a new preset, discard the draft, or stay here."
+                } else {
+                    "Save changes to this preset, discard the draft, or stay here."
+                },
+            )
+        },
+        confirmButton = {
+            Button(onClick = { viewModel.requestSave() }) {
+                Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new preset" else "Save changes")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = viewModel::discardPendingNavigation) { Text("Discard changes") }
+                TextButton(onClick = viewModel::cancelPendingNavigation) { Text("Cancel") }
+            }
+        },
+    )
+}
 @Composable
 private fun BandCard(
     band: EqualizerBand,
