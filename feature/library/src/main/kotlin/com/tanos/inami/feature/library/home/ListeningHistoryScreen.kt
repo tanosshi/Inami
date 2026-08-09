@@ -4,10 +4,8 @@ import android.app.DatePickerDialog
 import android.content.Context
 import android.content.DialogInterface
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,14 +25,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -43,9 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,9 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.browse.LibraryEntityType
+import com.tanos.inami.feature.library.browse.LibraryFilterOption
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSection
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.SongActionsSheet
@@ -90,6 +82,7 @@ fun ListeningHistoryRoute(
     mode: ListeningHistoryMode,
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
+    onPlayClick: (Long) -> Unit = onSongClick,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenArtist: (Long) -> Unit = {},
@@ -129,6 +122,7 @@ fun ListeningHistoryRoute(
         },
         onRandomClick = viewModel::chooseRandom,
         onSongClick = { onSongClick(it.songId) },
+        onPlayClick = { onPlayClick(it.songId) },
         onMoreClick = { entry ->
             scope.launch {
                 actionSong = viewModel.getSong(entry.songId)
@@ -187,13 +181,14 @@ fun ListeningHistoryScreen(
     onDateClick: () -> Unit,
     onRandomClick: () -> Unit,
     onSongClick: (HistoryEntryUi) -> Unit,
+    onPlayClick: (HistoryEntryUi) -> Unit,
     onMoreClick: (HistoryEntryUi) -> Unit,
     onRetry: () -> Unit,
     onHighlightFinished: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    val featured = remember(state.items, mode) { featuredHistoryEntry(mode, state.items) }
+    val featured = remember(state.items) { featuredHistoryEntry(state.items) }
     val renderedRows = remember(state.items, featured, state.selectedDate, state.activeSort, mode) {
         historyRenderedRows(mode, state, featured)
     }
@@ -210,16 +205,21 @@ fun ListeningHistoryScreen(
     }
 
     Scaffold(
-        modifier = modifier
-            .padding(contentPadding)
-            .consumeWindowInsets(contentPadding),
+        modifier = modifier,
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { innerPadding ->
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(contentPadding),
+            )
+        },
+    ) { _ ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = innerPadding,
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeWindowInsets(contentPadding),
+            contentPadding = contentPadding,
         ) {
             item(key = "history-header") {
                 InamiTopBar(
@@ -232,8 +232,9 @@ fun ListeningHistoryScreen(
                 )
             }
             item(key = "history-actions") {
-                HistoryActionRow(
-                    sortActive = state.activeSort != defaultHistorySort(mode),
+                ListeningHistoryToolbar(
+                    sortActive = state.activeSort.field != defaultHistorySort(mode).field ||
+                        state.activeSort.direction != defaultHistorySort(mode).direction,
                     filterActive = state.activeSort.filters.isNotEmpty(),
                     selectedDate = state.selectedDate,
                     randomEnabled = state.items.isNotEmpty(),
@@ -241,7 +242,29 @@ fun ListeningHistoryScreen(
                     onFilterClick = onFilterClick,
                     onDateClick = onDateClick,
                     onRandomClick = onRandomClick,
+                    dateDescription = ::formatHistoryDate,
+                    modifier = Modifier.padding(horizontal = 20.dp, top = 20.dp, bottom = 10.dp),
                 )
+            }
+            featured?.let { entry ->
+                item(key = "history-featured") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        FeaturedHistoryArtworkCard(
+                            mode = mode,
+                            activeSort = state.activeSort,
+                            entry = entry,
+                            animationSpeed = state.animationSpeed,
+                            highlighted = state.highlightedKey == entry.stableKey,
+                            onCardClick = { onSongClick(entry) },
+                            onPlayClick = { onPlayClick(entry) },
+                            onMoreClick = { onMoreClick(entry) },
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
+                }
             }
             state.selectedDate?.let { selectedDate ->
                 item(key = "active-date") {
@@ -249,17 +272,7 @@ fun ListeningHistoryScreen(
                         text = "Showing ${formatHistoryDate(selectedDate)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                    )
-                }
-            }
-            featured?.let { entry ->
-                item(key = "featured:${entry.stableKey}") {
-                    FeaturedHistoryItem(
-                        entry = entry,
-                        highlighted = state.highlightedKey == entry.stableKey,
-                        onClick = { onSongClick(entry) },
-                        onMoreClick = { onMoreClick(entry) },
+                        modifier = Modifier.padding(horizontal = 20.dp, top = 14.dp, bottom = 6.dp),
                     )
                 }
             }
@@ -293,146 +306,6 @@ fun ListeningHistoryScreen(
     }
 }
 
-@Composable
-private fun HistoryActionRow(
-    sortActive: Boolean,
-    filterActive: Boolean,
-    selectedDate: LocalDate?,
-    randomEnabled: Boolean,
-    onSortClick: () -> Unit,
-    onFilterClick: () -> Unit,
-    onDateClick: () -> Unit,
-    onRandomClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        HistoryActionButton(
-            icon = Icons.Filled.SwapVert,
-            description = if (sortActive) "Sort, active" else "Sort",
-            active = sortActive,
-            onClick = onSortClick,
-        )
-        HistoryActionButton(
-            icon = Icons.Filled.FilterList,
-            description = if (filterActive) "Filter, active" else "Filter",
-            active = filterActive,
-            onClick = onFilterClick,
-        )
-        HistoryActionButton(
-            icon = Icons.Filled.CalendarMonth,
-            description = selectedDate?.let { "Date filter, ${formatHistoryDate(it)}" } ?: "Choose date",
-            active = selectedDate != null,
-            onClick = onDateClick,
-        )
-        HistoryActionButton(
-            icon = Icons.Filled.Casino,
-            description = "Choose a random song",
-            enabled = randomEnabled,
-            onClick = onRandomClick,
-        )
-    }
-}
-
-@Composable
-private fun HistoryActionButton(
-    icon: ImageVector,
-    description: String,
-    active: Boolean = false,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(50.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = description)
-        }
-    }
-}
-
-@Composable
-private fun FeaturedHistoryItem(
-    entry: HistoryEntryUi,
-    highlighted: Boolean,
-    onClick: () -> Unit,
-    onMoreClick: () -> Unit,
-) {
-    val color by animateColorAsState(
-        targetValue = if (highlighted) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
-        label = "featured-history-highlight",
-    )
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = entry.accessibilityLabel() },
-        color = color,
-        shape = RoundedCornerShape(24.dp),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ArtworkImage(
-                model = entry.artwork,
-                contentDescription = null,
-                modifier = Modifier.size(112.dp),
-                shape = RoundedCornerShape(18.dp),
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (entry.isPlayingNow) "Playing now" else entry.trailingInfo,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = entry.artist,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                entry.album?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "More options")
-            }
-        }
-    }
-}
 
 @Composable
 private fun HistorySongRow(
@@ -578,20 +451,21 @@ internal sealed interface HistoryRenderedRow {
     }
 }
 
-internal fun featuredHistoryEntry(
-    mode: ListeningHistoryMode,
-    items: List<HistoryEntryUi>,
-): HistoryEntryUi? = when (mode) {
-    ListeningHistoryMode.RECENTLY_PLAYED -> items.firstOrNull(HistoryEntryUi::isPlayingNow) ?: items.firstOrNull()
-    ListeningHistoryMode.MOST_PLAYED -> items.firstOrNull()
-}
+internal fun featuredHistoryEntry(items: List<HistoryEntryUi>): HistoryEntryUi? = items.firstOrNull()
 
 internal fun historyRenderedRows(
     mode: ListeningHistoryMode,
     state: ListeningHistoryUiState,
     featured: HistoryEntryUi?,
 ): List<HistoryRenderedRow> {
-    val remaining = state.items.filterNot { it.stableKey == featured?.stableKey }
+    val featuredIndex = featured?.let { selected ->
+        state.items.indexOfFirst { it.stableKey == selected.stableKey }
+    } ?: -1
+    val remaining = if (featuredIndex < 0) {
+        state.items
+    } else {
+        state.items.filterIndexed { index, _ -> index != featuredIndex }
+    }
     val groupDates = mode == ListeningHistoryMode.RECENTLY_PLAYED &&
         state.selectedDate == null &&
         state.activeSort.field == com.tanos.inami.feature.library.browse.LibrarySortField.LAST_PLAYED
@@ -618,12 +492,12 @@ internal fun historyEntryLazyIndexes(
     rows: List<HistoryRenderedRow>,
 ): Map<String, Int> {
     var index = 2
-    if (state.selectedDate != null) index++
     val result = mutableMapOf<String, Int>()
     featured?.let {
         result[it.stableKey] = index
         index++
     }
+    if (state.selectedDate != null) index++
     if (state.isLoading || state.errorMessage != null || (!state.isLoading && state.items.isEmpty())) index++
     rows.forEach { row ->
         if (row is HistoryRenderedRow.Entry) result[row.entry.stableKey] = index
@@ -673,17 +547,66 @@ private fun formatHistoryDate(date: LocalDate): String = DateTimeFormatter
     .format(date)
 
 private val previewEntries = listOf(
-    HistoryEntryUi("event:3", 1, "Midnight City", "M83", "Hurry Up, We’re Dreaming", null, "21:42", playedAtMillis = 1_786_220_520_000),
-    HistoryEntryUi("event:2", 2, "An Ocean Between the Waves with a very long title", "The War on Drugs", "Lost in the Dream", null, "21:17", playedAtMillis = 1_786_219_020_000),
-    HistoryEntryUi("event:1", 1, "Midnight City", "M83", "Hurry Up, We’re Dreaming", null, "20:56", playedAtMillis = 1_786_217_760_000),
+    HistoryEntryUi(
+        stableKey = "event:3",
+        songId = 1,
+        title = "Midnight City",
+        artist = "M83",
+        album = "Hurry Up, We’re Dreaming",
+        artwork = null,
+        trailingInfo = "21:42",
+        albumColorArgb = 0xFFFFD600L,
+        durationMs = 250_000,
+        playedAtMillis = 1_786_220_520_000,
+    ),
+    HistoryEntryUi(
+        "event:2",
+        2,
+        "An Ocean Between the Waves with a very long title",
+        "The War on Drugs",
+        "Lost in the Dream",
+        null,
+        "21:17",
+        albumColorArgb = 0xFF071C42L,
+        durationMs = 430_000,
+        playedAtMillis = 1_786_219_020_000,
+    ),
+    HistoryEntryUi(
+        "event:1",
+        1,
+        "Midnight City",
+        "M83",
+        "Hurry Up, We’re Dreaming",
+        null,
+        "20:56",
+        playedAtMillis = 1_786_217_760_000,
+    ),
 )
 
 @Preview(name = "Recently played light", showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(name = "Narrow bright missing artwork", showBackground = true, widthDp = 300, heightDp = 720)
 @Composable
 private fun RecentlyPlayedHistoryPreview() {
     InamiTheme(darkTheme = false, dynamicColor = false) {
         ListeningHistoryScreenPreview(
             ListeningHistoryUiState(items = previewEntries, isLoading = false),
+        )
+    }
+}
+
+@Preview(name = "Selected date and active filter", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun FilteredDateHistoryPreview() {
+    InamiTheme(darkTheme = false, dynamicColor = false) {
+        ListeningHistoryScreenPreview(
+            ListeningHistoryUiState(
+                items = previewEntries,
+                selectedDate = LocalDate.of(2026, 8, 9),
+                isLoading = false,
+                activeSort = defaultHistorySort(ListeningHistoryMode.RECENTLY_PLAYED).copy(
+                    filters = setOf(LibraryFilterOption.LIKED),
+                ),
+            ),
         )
     }
 }
@@ -695,7 +618,7 @@ private fun MostPlayedHistoryPreview() {
         ListeningHistoryScreenPreview(
             ListeningHistoryUiState(
                 mode = ListeningHistoryMode.MOST_PLAYED,
-                items = previewEntries.mapIndexed { index, item ->
+                items = listOf(previewEntries[1], previewEntries[0]).mapIndexed { index, item ->
                     item.copy(
                         stableKey = "song:${item.songId}",
                         trailingInfo = "${42 - index * 9} plays",
@@ -706,6 +629,44 @@ private fun MostPlayedHistoryPreview() {
                 activeSort = defaultHistorySort(ListeningHistoryMode.MOST_PLAYED),
                 highlightedKey = "song:2",
             ),
+        )
+    }
+}
+
+@Preview(name = "Recently played dark", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun RecentlyPlayedDarkHistoryPreview() {
+    InamiTheme(darkTheme = true, dynamicColor = false) {
+        ListeningHistoryScreenPreview(
+            ListeningHistoryUiState(items = previewEntries, isLoading = false),
+        )
+    }
+}
+
+@Preview(name = "Missing album colour", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun MissingAlbumColourHistoryPreview() {
+    InamiTheme(darkTheme = false, dynamicColor = false) {
+        ListeningHistoryScreenPreview(
+            ListeningHistoryUiState(
+                items = listOf(previewEntries.first().copy(albumColorArgb = null)),
+                isLoading = false,
+            ),
+        )
+    }
+}
+
+@Preview(name = "Recently played AMOLED", showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun RecentlyPlayedAmoledHistoryPreview() {
+    InamiTheme(
+        preset = ThemePresets.default,
+        darkTheme = true,
+        useDynamicColor = false,
+        amoledDark = true,
+    ) {
+        ListeningHistoryScreenPreview(
+            ListeningHistoryUiState(items = previewEntries, isLoading = false),
         )
     }
 }
@@ -723,6 +684,7 @@ private fun ListeningHistoryScreenPreview(state: ListeningHistoryUiState) {
         onDateClick = {},
         onRandomClick = {},
         onSongClick = {},
+        onPlayClick = {},
         onMoreClick = {},
         onRetry = {},
         onHighlightFinished = {},

@@ -58,6 +58,8 @@ fun HomeDashboardScreen(
     onOpenRecentlyPlayed: () -> Unit,
     onOpenMostPlayed: () -> Unit,
     onOpenFavourites: () -> Unit,
+    onGenreClick: (Long, String) -> Unit,
+    onOpenGenres: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: HomeViewModel = hiltViewModel(),
@@ -163,6 +165,19 @@ fun HomeDashboardScreen(
                             HomeSongTile(song, onSongClick)
                         }
                     }
+                }
+            }
+            if (state.genreTags.size > 6) {
+                item(key = "home_genre_cloud") {
+                    HomeGenreTagCloudSection(
+                        tags = state.genreTags,
+                        onGenreClick = { tag -> onGenreClick(tag.genreId, tag.name) },
+                        onSeeAllClick = onOpenGenres,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 960.dp)
+                            .padding(horizontal = 16.dp),
+                    )
                 }
             }
         }

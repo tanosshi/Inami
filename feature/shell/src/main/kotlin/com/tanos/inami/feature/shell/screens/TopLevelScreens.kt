@@ -148,6 +148,8 @@ fun HomeScreen(
     onOpenMostPlayed: () -> Unit = {},
     onOpenTracks: () -> Unit = {},
     onOpenFavourites: () -> Unit = {},
+    onGenreClick: (Long, String) -> Unit = { _, _ -> },
+    onOpenGenres: () -> Unit = {},
     onOpenFolderPicker: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -164,6 +166,8 @@ fun HomeScreen(
         onOpenRecentlyPlayed = onOpenRecentlyPlayed,
         onOpenMostPlayed = onOpenMostPlayed,
         onOpenFavourites = onOpenFavourites,
+        onGenreClick = onGenreClick,
+        onOpenGenres = onOpenGenres,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
     )
@@ -279,6 +283,8 @@ fun TabPageContent(
             onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
             onOpenTracks = { backStack.openHomeDestination(Tracks) },
             onOpenFavourites = { backStack.openHomeDestination(Favourites) },
+            onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
+            onOpenGenres = { backStack.openHomeDestination(Genres) },
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenSettings = onOpenSettings,
             contentPadding = contentPadding,
@@ -455,6 +461,7 @@ fun RecentlyPlayedScreen(
     LibraryRecentlyPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = { songId -> handoff.playSong(songId) },
+        onPlayClick = { songId -> handoff.toggleSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,
@@ -476,6 +483,7 @@ fun MostPlayedScreen(
     LibraryMostPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = { songId -> handoff.playSong(songId) },
+        onPlayClick = { songId -> handoff.toggleSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,
@@ -588,6 +596,17 @@ fun AlbumDetailScreen(
     }
 }
 
+internal fun artistDetailSubtitle(
+    albumCount: Int,
+    localSongCount: Int,
+    onlineSongCount: Int,
+    showOnline: Boolean,
+): String = buildList {
+    add("$albumCount albums")
+    add("$localSongCount local")
+    if (showOnline) add("$onlineSongCount online")
+}.joinToString(" • ")
+
 @Composable
 fun ArtistDetailScreen(
     key: ArtistDetail,
@@ -636,7 +655,12 @@ fun ArtistDetailScreen(
             contentPadding = contentPadding,
             backdropUri = backdropUri,
             title = onlineState.displayName ?: artistName ?: "Artist",
-            subtitle = "${artist?.albumCount ?: 0} albums • ${songs.size} local • ${onlineState.songs.size} online",
+            subtitle = artistDetailSubtitle(
+                albumCount = artist?.albumCount ?: 0,
+                localSongCount = songs.size,
+                onlineSongCount = onlineState.songs.size,
+                showOnline = onlineState.settingsLoaded && !onlineState.offlineMode,
+            ),
             playEnabled = artistName != null && (songs.isNotEmpty() || onlineState.onlineSongsEnabled),
             onPlay = { artistDetailViewModel.playAll(songs) },
             onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },

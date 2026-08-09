@@ -31,6 +31,7 @@ class PlaybackTelemetry @Inject constructor(
         val song: Song,
         val startedAtSec: Long,
         var maxPositionMs: Long = 0L,
+        var durationMs: Long = song.durationMs.coerceAtLeast(0L),
         var nowPlayingSent: Boolean = false,
         var recorded: Boolean = false,
     )
@@ -91,6 +92,7 @@ class PlaybackTelemetry @Inject constructor(
 
         val active = tracking ?: Tracking(song = song, startedAtSec = nowSec()).also { tracking = it }
         active.maxPositionMs = max(active.maxPositionMs, snapshot.positionMs)
+        active.durationMs = max(active.durationMs, snapshot.durationMs)
 
         if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying) {
             active.nowPlayingSent = true
@@ -106,7 +108,7 @@ class PlaybackTelemetry @Inject constructor(
 
     private suspend fun flush(track: Tracking, playedMs: Long, lastFmEnabled: Boolean) {
         if (track.recorded) return
-        val duration = durationOf(track.song, 0L)
+        val duration = durationOf(track.song, track.durationMs)
         val completed = passedThreshold(playedMs, duration)
         if (playedMs <= 0L) return
         track.recorded = true

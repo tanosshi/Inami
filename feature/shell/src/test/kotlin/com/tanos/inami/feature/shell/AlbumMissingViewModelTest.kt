@@ -10,16 +10,20 @@ import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import io.mockk.Runs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -91,9 +95,59 @@ class AlbumMissingViewModelTest {
         assertFalse(fixture.catalog.title in fixture.viewModel.state.value.resolvingTrackKeys)
     }
 
+    @Test
+    fun `disabling setting clears cached missing tracks on reload`() = runTest {
+        val settings = MutableStateFlow(AppSettings(findMissingAlbumSongs = true))
+        val fixture = fixture(settingsFlow = settings)
+
+        fixture.viewModel.load("Catalog Artist", "Catalog Album", emptyList())
+        advanceUntilIdle()
+        assertTrue(fixture.viewModel.state.value.tracks.isNotEmpty())
+
+        settings.value = AppSettings(findMissingAlbumSongs = false)
+        fixture.viewModel.load("Catalog Artist", "Catalog Album", emptyList())
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { fixture.streaming.albumTracks(any(), any()) }
+        assertEquals(AlbumMissingUiState(), fixture.viewModel.state.value)
+    }
+
+    @Test
+    fun `disabled setting skips missing album lookup without visible state`() = runTest {
+        val fixture = fixture(appSettings = AppSettings(findMissingAlbumSongs = false))
+
+        fixture.viewModel.load("Catalog Artist", "Catalog Album", emptyList())
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { fixture.streaming.albumTracks(any(), any()) }
+        assertEquals(AlbumMissingUiState(), fixture.viewModel.state.value)
+    }
+
+    @Test
+    fun `offline mode skips missing album lookup without visible state`() = runTest {
+        val fixture = fixture(
+            appSettings = AppSettings(
+                findMissingAlbumSongs = true,
+                networking = NetworkingSettings(offlineMode = true),
+            ),
+        )
+
+        fixture.viewModel.load("Catalog Artist", "Catalog Album", emptyList())
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { fixture.streaming.albumTracks(any(), any()) }
+        assertEquals(AlbumMissingUiState(), fixture.viewModel.state.value)
+    }
+
     private fun fixture(
         player: PlayerController = mockk(relaxed = true),
         downloads: DownloadRepository = mockk(relaxed = true),
+        appSettings: AppSettings = AppSettings(
+            findMissingAlbumSongs = true,
+            downloadTreeUri = "content://downloads",
+            defaultDownloadFormat = DownloadFormat.FLAC,
+        ),
+        settingsFlow: Flow<AppSettings> = flowOf(appSettings),
     ): Fixture {
         val catalog = CatalogTrack(
             title = "Catalog Title",
@@ -116,13 +170,7 @@ class AlbumMissingViewModelTest {
             coEvery { resolveToSpec(any()) } returns InamiResult.Success(resolvedSpec())
         }
         val settings = mockk<SettingsRepository> {
-            every { observeSettings() } returns flowOf(
-                AppSettings(
-                    findMissingAlbumSongs = true,
-                    downloadTreeUri = "content://downloads",
-                    defaultDownloadFormat = DownloadFormat.FLAC,
-                ),
-            )
+            every { observeSettings() } returns settingsFlow
         }
         return Fixture(
             catalog = catalog,

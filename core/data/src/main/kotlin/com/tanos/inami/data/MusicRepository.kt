@@ -1,5 +1,7 @@
 package com.tanos.inami.data
 
+import androidx.paging.PagingData
+
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
@@ -11,12 +13,7 @@ import kotlinx.coroutines.flow.Flow
 interface MusicRepository {
     fun observeSongs(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Song>>
 
-    fun observeSongWindow(
-        sortOrder: SortOrder = SortOrder.TITLE_ASC,
-        limit: Int,
-    ): Flow<List<SongListItem>>
-
-    fun observeVisibleSongIds(): Flow<List<Long>>
+    fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>>
 
     fun observeAlbums(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Album>>
 

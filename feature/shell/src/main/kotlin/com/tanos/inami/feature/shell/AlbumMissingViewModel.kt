@@ -48,16 +48,18 @@ class AlbumMissingViewModel @Inject constructor(
 
     fun load(artist: String, album: String, ownedTitles: List<String>) {
         val key = listOf(artist, album, *ownedTitles.sorted().toTypedArray()).joinToString("\u0000")
-        if (key == loadedKey) return
+        if (key == loadedKey && loadJob?.isActive == true) return
         loadJob?.cancel()
-        loadedKey = key
         currentAlbum = album
         loadJob = viewModelScope.launch {
-            if (!settingsRepository.observeSettings().first().findMissingAlbumSongs) {
+            val settings = settingsRepository.observeSettings().first()
+            if (!settings.findMissingAlbumSongs || settings.networking.offlineMode) {
                 loadedKey = null
                 _state.value = AlbumMissingUiState()
                 return@launch
             }
+            if (key == loadedKey) return@launch
+            loadedKey = key
             _state.value = AlbumMissingUiState(isLoading = true)
             val owned = ownedTitles.mapTo(hashSetOf()) { it.catalogKey() }
             val catalogTracks = try {

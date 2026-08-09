@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,7 +27,7 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
 
-    val uiState: StateFlow<HomeUiState> = combine(
+    private val dashboardState = combine(
         musicRepository.observeSongs(SortOrder.DATE_ADDED_DESC),
         musicRepository.observeArtists(SortOrder.TITLE_ASC),
         playStatsRepository.observeTopSongs(HOME_ITEM_LIMIT),
@@ -58,6 +59,16 @@ class HomeViewModel @Inject constructor(
             topArtists = rankedArtists,
             isRefreshing = isRefreshing,
         )
+    }
+
+    private val genreTags = combine(
+        musicRepository.observeGenres().catch { emit(emptyList()) },
+        playStatsRepository.observeGenreHistogram().catch { emit(emptyList()) },
+        ::buildHomeGenreCloudTags,
+    )
+
+    val uiState: StateFlow<HomeUiState> = combine(dashboardState, genreTags) { dashboard, tags ->
+        dashboard.copy(genreTags = tags)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -86,6 +97,7 @@ data class HomeUiState(
     val recentSongs: List<Song> = emptyList(),
     val suggestions: List<Song> = emptyList(),
     val topArtists: List<HomeArtist> = emptyList(),
+    val genreTags: List<GenreCloudTag> = emptyList(),
     val isRefreshing: Boolean = false,
 )
 

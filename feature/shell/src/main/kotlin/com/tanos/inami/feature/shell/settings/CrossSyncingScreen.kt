@@ -52,6 +52,26 @@ fun CrossSyncingScreen(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    Scaffold(
+        modifier = modifier,
+        topBar = { InamiTopBar(title = "Cross-syncing", onNavigateUp = onNavigateUp) },
+    ) { innerPadding ->
+        CrossSyncingSettingsContent(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            viewModel = viewModel,
+        )
+    }
+}
+
+@Composable
+fun CrossSyncingSettingsContent(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val syncState by viewModel.crossSyncState.collectAsStateWithLifecycle()
@@ -71,18 +91,10 @@ fun CrossSyncingScreen(
         syncState = syncState,
     )
 
-    Scaffold(
+    Column(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Cross-syncing", onNavigateUp = onNavigateUp) },
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
             WorkflowStatusCard(
                 statusKey = workflow.key,
                 icon = workflow.icon,
@@ -274,7 +286,6 @@ fun CrossSyncingScreen(
                 }
             }
         }
-    }
 
     linkDraft?.let { draft ->
         val localName = localPlaylists.firstOrNull { it.id == draft.localPlaylistId }?.name

@@ -131,6 +131,8 @@ fun InamiNavDisplay(
                     onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
                     onOpenTracks = { backStack.openHomeDestination(Tracks) },
                     onOpenFavourites = { backStack.openHomeDestination(Favourites) },
+                    onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
+                    onOpenGenres = { backStack.openHomeDestination(Genres) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
@@ -379,7 +381,6 @@ fun InamiNavDisplay(
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenTrueSongs = { backStack.add(TrueSongs) },
-                    onOpenCrossSyncing = { backStack.add(CrossSyncing) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenCategory = { category, targetSettingId ->
@@ -434,7 +435,6 @@ fun InamiNavDisplay(
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenTrueSongs = { backStack.add(TrueSongs) },
-                    onOpenCrossSyncing = { backStack.add(CrossSyncing) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                 )

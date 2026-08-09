@@ -45,6 +45,26 @@ class PlaybackTelemetryTest {
         coVerify(exactly = 1) { fixture.lastFm.scrobble(any()) }
     }
 
+    @Test
+    fun `player duration marks persisted play as completed when song duration is unknown`() = runTest {
+        val fixture = fixture(false, UnconfinedTestDispatcher(testScheduler))
+        fixture.telemetry.attach(backgroundScope)
+        advanceUntilIdle()
+
+        fixture.playerState.value = playingState(positionMs = 31_000L)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            fixture.playStats.record(
+                match { event ->
+                    event.songId == 1L &&
+                        event.msPlayed == 31_000L &&
+                        event.completed
+                },
+            )
+        }
+    }
+
     private fun fixture(scrobblingEnabled: Boolean, dispatcher: TestDispatcher): Fixture {
         val playerState = MutableStateFlow(PlaybackState())
         val settings = MutableStateFlow(AppSettings(scrobblingEnabled = scrobblingEnabled))
@@ -52,9 +72,10 @@ class PlaybackTelemetryTest {
             every { state } returns playerState
         }
         val lastFm = mockk<LastFmRepository>(relaxed = true)
+        val playStats = mockk<PlayStatsRepository>(relaxed = true)
         val telemetry = PlaybackTelemetry(
             playerController = player,
-            playStatsRepository = dagger.Lazy { mockk(relaxed = true) },
+            playStatsRepository = dagger.Lazy { playStats },
             lastFmRepository = dagger.Lazy { lastFm },
             settingsRepository = mockk {
                 every { observeSettings() } returns settings
@@ -62,7 +83,7 @@ class PlaybackTelemetryTest {
             telemetryRepository = dagger.Lazy { mockk(relaxed = true) },
             ioDispatcher = dispatcher,
         )
-        return Fixture(telemetry, playerState, lastFm)
+        return Fixture(telemetry, playerState, lastFm, playStats)
     }
 
     private fun playingState(positionMs: Long) = PlaybackState(
@@ -71,7 +92,7 @@ class PlaybackTelemetryTest {
             title = "Track",
             artist = "Artist",
             album = "Album",
-            durationMs = 60_000L,
+            durationMs = 0L,
             sourceUri = "content://song/1",
         ),
         isPlaying = true,
@@ -83,5 +104,6 @@ class PlaybackTelemetryTest {
         val telemetry: PlaybackTelemetry,
         val playerState: MutableStateFlow<PlaybackState>,
         val lastFm: LastFmRepository,
+        val playStats: PlayStatsRepository,
     )
 }

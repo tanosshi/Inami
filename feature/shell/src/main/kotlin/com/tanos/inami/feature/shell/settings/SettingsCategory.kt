@@ -19,6 +19,10 @@ enum class SettingsCategory(
         title = "Playback",
         description = "Timers, transitions, volume and floating lyrics",
     ),
+    EXTERNAL_AUDIO(
+        title = "External Audio",
+        description = "USB DAC detection, access and compatibility",
+    ),
     PLAYER(
         title = "Player",
         description = "Now-playing layout, controls, lyrics and gestures",

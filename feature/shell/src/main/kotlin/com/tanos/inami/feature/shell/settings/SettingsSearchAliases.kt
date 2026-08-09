@@ -227,6 +227,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
     ),
     SettingsSearchId.FIND_MISSING_ALBUM_SONGS to listOf(
         "missing album tracks complete albums online songs",
+        "disable missing album checks",
         "show songs not in library on album page",
         "find absent tracks from releases",
         "discover incomplete albums",

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -163,10 +164,13 @@ fun SongRow(
     album: String,
     artworkUri: String?,
     modifier: Modifier = Modifier,
+    artworkRequestSizePx: Int? = null,
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
+    isCurrent: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
     val subtitle = remember(artist, album) {
@@ -176,26 +180,34 @@ fun SongRow(
             else -> "$artist • $album"
         }
     }
-    val clickModifier = if (onLongClick != null) {
-        Modifier.combinedClickable(
+    val clickModifier = when {
+        !enabled -> Modifier
+        onLongClick != null -> Modifier.combinedClickable(
             onClick = {
                 haptic.microDialPrecision()
                 onClick()
             },
-            onLongClick = onLongClick
+            onLongClick = onLongClick,
         )
-    } else {
-        Modifier.clickable {
+        else -> Modifier.clickable {
             haptic.microDialPrecision()
             onClick()
         }
     }
     val containerColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        label = "songSelectionColor",
+        targetValue = when {
+            selected -> MaterialTheme.colorScheme.secondaryContainer
+            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            else -> Color.Transparent
+        },
+        label = "songRowColor",
     )
     ListItem(
-        modifier = modifier.then(clickModifier),
+        modifier = modifier
+            .then(clickModifier)
+            .semantics {
+                if (isCurrent) stateDescription = "Currently playing"
+            },
         colors = ListItemDefaults.colors(containerColor = containerColor),
         headlineContent = {
             Text(text = title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -209,6 +221,7 @@ fun SongRow(
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(8.dp),
+                requestSizePx = artworkRequestSizePx,
                 crossfade = false,
             )
         },

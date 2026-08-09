@@ -25,6 +25,17 @@ class LibraryHandoffViewModel @Inject constructor(
         }
     }
 
+    fun toggleSong(songId: Long) {
+        val playback = playerController.state.value
+        if (playback.currentSong?.id != songId) {
+            playSong(songId)
+        } else if (playback.isPlaying) {
+            playerController.pause()
+        } else {
+            playerController.play()
+        }
+    }
+
     fun playAlbum(albumId: Long) {
         viewModelScope.launch { playFrom(musicRepository.observeAlbumTracks(albumId).first(), 0) }
     }
