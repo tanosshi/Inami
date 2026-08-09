@@ -39,6 +39,7 @@ include(":core:designsystem")
 include(":core:database")
 include(":core:data")
 include(":core:playback")
+include(":core:external-audio")
 include(":core:metadata")
 include(":core:network")
 

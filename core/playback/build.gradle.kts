@@ -11,6 +11,7 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:data"))
     implementation(project(":core:common"))
+    implementation(project(":core:external-audio"))
     implementation(project(":core:network"))
 
     implementation(libs.bundles.media3)
