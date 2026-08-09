@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
@@ -20,6 +21,8 @@ import com.tanos.inami.playback.audio.equalizer.EqualizerPlaybackBridge
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcessor
 import com.tanos.inami.playback.di.PlaybackHttpClient
+import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
+import com.tanos.inami.playback.external.InamiAudioOutputProvider
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
@@ -44,6 +47,8 @@ class InamiPlayerFactory @Inject constructor(
     private val equalizerRuntime: EqualizerRuntime,
     private val equalizerAnalyzer: EqualizerAnalyzer,
     @Suppress("unused") private val equalizerBridge: EqualizerPlaybackBridge,
+    private val externalAudioManager: ExternalAudioManager,
+    private val externalAudioOutputCoordinator: ExternalAudioOutputCoordinator,
 ) {
     private val mediaSourceFactory by lazy {
         InamiMediaSourceFactory(context, okHttpClient)
@@ -63,6 +68,14 @@ class InamiPlayerFactory @Inject constructor(
                 DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setAudioOutputProvider(
+                        InamiAudioOutputProvider(
+                            context = context,
+                            coordinator = externalAudioOutputCoordinator,
+                            externalAudioManager = externalAudioManager,
+                            allowDirectOutput = handleAudioFocus,
+                        ),
+                    )
                     // Order: ReplayGain/preamp, normalization, then user equalizer and safety limiter.
                     .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer, equalizerProcessor))
                     .build()

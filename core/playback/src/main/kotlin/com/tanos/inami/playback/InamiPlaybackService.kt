@@ -15,13 +15,20 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartShuffleRepository
+import com.tanos.inami.externalaudio.ExternalAudioManager
+import com.tanos.inami.externalaudio.ExternalAudioState
+import com.tanos.inami.externalaudio.UsbAudioSupportLevel
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.ExternalAudioMode
+import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
+import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
@@ -34,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -48,6 +56,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var sleepTimer: SleepTimerControllerImpl
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
+    @Inject lateinit var externalAudioManager: ExternalAudioManager
+    @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -64,6 +74,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var becomingNoisy: BecomingNoisyReceiver? = null
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
     private var resumeAfterGapJob: Job? = null
+    private var externalAudioSettings = ExternalAudioSettings()
+    private var pausedForUsbDetach = false
     private var smartShuffleController: SmartShuffleController? = null
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
@@ -122,6 +134,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         observeGaplessPlayback(exo)
         observeCrossfade()
         observeVolumeNormalization()
+        observeExternalAudioLifecycle(exo)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -136,6 +149,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     override fun onDestroy() {
+        externalAudioManager.closeActiveStream()
+        equalizerRuntime.setBitPerfectForcedBypass(false)
         smartShuffleController?.release()
         smartShuffleController = null
         serviceScope.cancel()
@@ -201,15 +216,24 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun observeSettings(player: ExoPlayer) {
-        settingsRepository.observeSettings()
-            .map { Triple(it.skipSilence, it.normalizationMode, it.preAmpDb) }
+        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+            val bypass = settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+            AudioProcessingConfig(
+                skipSilence = settings.skipSilence && !bypass,
+                normalizationMode = if (bypass) NormalizationMode.OFF else settings.normalizationMode,
+                preAmpDb = if (bypass) 0f else settings.preAmpDb,
+                bitPerfectBypass = bypass,
+            )
+        }
             .distinctUntilChanged()
-            .onEach { (skipSilence, mode, preAmp) ->
-                player.setSkipSilenceEnabled(skipSilence)
-                normalizationMode = mode
-                preAmpDb = preAmp
-                // Enable the hardware LoudnessEnhancer whenever normalization (or a pre-amp boost)
-                loudnessEnhancer.setEnabled(mode != NormalizationMode.OFF || preAmp != 0f)
+            .onEach { config ->
+                player.setSkipSilenceEnabled(config.skipSilence)
+                normalizationMode = config.normalizationMode
+                preAmpDb = config.preAmpDb
+                equalizerRuntime.setBitPerfectForcedBypass(config.bitPerfectBypass)
+                loudnessEnhancer.setEnabled(
+                    config.normalizationMode != NormalizationMode.OFF || config.preAmpDb != 0f,
+                )
                 applyGainFor(player.currentMediaItem)
             }
             .launchIn(serviceScope)
@@ -243,6 +267,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             crossfade?.onPrimaryPlayWhenReadyChanged(playWhenReady)
+            handleExternalAudioPlayWhenReady(playWhenReady)
             if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
                 if (reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                     resumeAfterGapJob?.cancel()
@@ -288,9 +313,99 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
     }
 
+    private fun observeExternalAudioLifecycle(player: ExoPlayer) {
+        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, state ->
+            ExternalAudioLifecycleSnapshot(settings.externalAudio, state)
+        }
+            .distinctUntilChanged()
+            .onEach { snapshot ->
+                externalAudioSettings = snapshot.settings
+                val preferredDeviceId = snapshot.settings.preferredDeviceId
+                if (snapshot.state.selectedDeviceId == null &&
+                    preferredDeviceId != null &&
+                    snapshot.state.devices.any { it.id == preferredDeviceId }
+                ) {
+                    externalAudioManager.selectDevice(preferredDeviceId)
+                    return@onEach
+                }
+
+                val selected = snapshot.state.devices.firstOrNull {
+                    it.id == snapshot.state.selectedDeviceId
+                }
+
+                if (snapshot.state.diagnostics.lastError == com.tanos.inami.externalaudio.ExternalAudioError.DeviceDetached &&
+                    snapshot.settings.pauseOnDisconnect &&
+                    player.playWhenReady
+                ) {
+                    pausedForUsbDetach = true
+                    player.pause()
+                }
+
+                val shouldPrepareDirectOutput = player.playWhenReady ||
+                    (pausedForUsbDetach && snapshot.settings.resumeAfterReconnect)
+                if (snapshot.settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE && shouldPrepareDirectOutput) {
+                    when {
+                        selected != null &&
+                            !selected.hasPermission &&
+                            snapshot.state.permissionPendingDeviceId == null &&
+                            snapshot.state.diagnostics.lastError !=
+                            com.tanos.inami.externalaudio.ExternalAudioError.PermissionDenied ->
+                            externalAudioManager.requestPermission(selected.id)
+                        selected?.hasPermission == true &&
+                            selected.supportLevel == UsbAudioSupportLevel.DESCRIPTORS_PARSED ->
+                            externalAudioManager.probe(selected.id)
+                    }
+                }
+
+                if (pausedForUsbDetach &&
+                    snapshot.settings.resumeAfterReconnect &&
+                    selected?.supportLevel.isDirectUsbReady() &&
+                    snapshot.state.connectionState == com.tanos.inami.externalaudio.ExternalAudioConnectionState.READY
+                ) {
+                    pausedForUsbDetach = false
+                    player.play()
+                }
+            }
+            .launchIn(serviceScope)
+    }
+
+    private fun handleExternalAudioPlayWhenReady(playWhenReady: Boolean) {
+        if (!playWhenReady) {
+            if (!externalAudioSettings.keepConnectionWhilePaused) {
+                externalAudioManager.closeActiveStream()
+            }
+            return
+        }
+        if (externalAudioSettings.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) return
+        val state = externalAudioManager.state.value
+        val selected = state.devices.firstOrNull { it.id == state.selectedDeviceId } ?: return
+        when {
+            !selected.hasPermission &&
+                state.permissionPendingDeviceId == null &&
+                state.diagnostics.lastError != com.tanos.inami.externalaudio.ExternalAudioError.PermissionDenied ->
+                externalAudioManager.requestPermission(selected.id)
+            selected.supportLevel == UsbAudioSupportLevel.DESCRIPTORS_PARSED ->
+                externalAudioManager.probe(selected.id)
+        }
+    }
+
+    private fun UsbAudioSupportLevel?.isDirectUsbReady(): Boolean = this in setOf(
+        UsbAudioSupportLevel.PROBE_WORKS,
+        UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
+        UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
+        UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
+    )
+
+    private data class ExternalAudioLifecycleSnapshot(
+        val settings: ExternalAudioSettings,
+        val state: ExternalAudioState,
+    )
+
     private fun observeVolumeNormalization() {
-        settingsRepository.observeSettings()
-            .map { it.volumeNormalizationEnabled to it.volumeNormalizationStrength }
+        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+            val bypass = settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+            (!bypass && settings.volumeNormalizationEnabled) to settings.volumeNormalizationStrength
+        }
             .distinctUntilChanged()
             .onEach { (enabled, strength) -> volumeNormalizer?.configure(enabled, strength) }
             .launchIn(serviceScope)
@@ -301,7 +416,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .map {
                 GaplessPlaybackConfig(
                     gaplessEnabled = it.gaplessPlaybackEnabled,
-                    crossfadeEnabled = it.crossfadeEnabled,
+                    crossfadeEnabled = it.crossfadeEnabled &&
+                        it.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE,
                 )
             }
             .distinctUntilChanged()
@@ -323,7 +439,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         settingsRepository.observeSettings()
             .map {
                 CrossfadeConfig(
-                    enabled = it.crossfadeEnabled,
+                    enabled = it.crossfadeEnabled &&
+                        it.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE,
                     durationMs = it.crossfadeDurationMs,
                     curve = it.crossfadeCurve,
                     customStrength = it.customCrossfadeCurveStrength,
@@ -339,6 +456,32 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 )
             }
             .launchIn(serviceScope)
+    }
+
+    private data class AudioProcessingConfig(
+        val skipSilence: Boolean,
+        val normalizationMode: NormalizationMode,
+        val preAmpDb: Float,
+        val bitPerfectBypass: Boolean,
+    )
+
+    private fun AppSettings.shouldBypassProcessingForDirectBitPerfect(
+        externalState: ExternalAudioState,
+    ): Boolean {
+        if (externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE ||
+            !externalAudio.bitPerfectEnabled ||
+            externalState.diagnostics.fallbackReason != null
+        ) {
+            return false
+        }
+        val selected = externalState.devices.firstOrNull { it.id == externalState.selectedDeviceId }
+            ?: return false
+        return selected.supportLevel in setOf(
+            UsbAudioSupportLevel.PROBE_WORKS,
+            UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
+            UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
+            UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
+        )
     }
 
     private data class CrossfadeConfig(
