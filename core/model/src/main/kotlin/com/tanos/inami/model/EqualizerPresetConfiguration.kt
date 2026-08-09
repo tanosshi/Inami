@@ -11,6 +11,7 @@ data class EqualizerBandConfiguration(
     val shelfSlope: Double,
     val order: Int,
     val channelTarget: EqualizerChannelTarget,
+    val qBehavior: BandQBehavior,
 )
 
 data class EqualizerPresetConfiguration(
@@ -18,6 +19,7 @@ data class EqualizerPresetConfiguration(
     val limiter: LimiterConfig,
     val width: StereoWidthConfig,
     val simpleLayer: SimpleToneConfig,
+    val bandLayout: EqualizerBandLayout?,
     val bands: List<EqualizerBandConfiguration>,
 )
 
@@ -26,6 +28,7 @@ fun EqualizerPreset.configuration(): EqualizerPresetConfiguration = EqualizerPre
     limiter = limiter,
     width = width,
     simpleLayer = simpleLayer,
+    bandLayout = bandLayout,
     bands = bands.map { band ->
         EqualizerBandConfiguration(
             enabled = band.enabled,
@@ -38,6 +41,7 @@ fun EqualizerPreset.configuration(): EqualizerPresetConfiguration = EqualizerPre
             shelfSlope = band.shelfSlope,
             order = band.order,
             channelTarget = band.channelTarget,
+            qBehavior = band.qBehavior,
         )
     },
 )

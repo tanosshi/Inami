@@ -47,6 +47,31 @@ enum class EqualizerChannelTarget { ALL, LEFT, RIGHT, MID, SIDE }
 enum class EqualizerBandwidthMode { Q, OCTAVES }
 
 @Serializable
+enum class BandQBehavior { AUTOMATIC_FROM_SPACING, MANUAL }
+
+@Serializable
+enum class EqualizerBandLayoutMode {
+    FIVE_BAND,
+    TEN_BAND,
+    FIFTEEN_BAND,
+    TWENTY_BAND,
+    THIRTY_ONE_BAND,
+    CUSTOM,
+}
+
+@Serializable
+enum class EqualizerBandSpacing { LOGARITHMIC, OCTAVE, THIRD_OCTAVE, CUSTOM }
+
+@Serializable
+data class EqualizerBandLayout(
+    val mode: EqualizerBandLayoutMode = EqualizerBandLayoutMode.CUSTOM,
+    val preferredBandCount: Int = 10,
+    val minimumFrequencyHz: Double = 20.0,
+    val maximumFrequencyHz: Double = 20_000.0,
+    val spacing: EqualizerBandSpacing = EqualizerBandSpacing.CUSTOM,
+)
+
+@Serializable
 enum class LimiterMode { SAMPLE_PEAK }
 
 @Serializable
@@ -62,6 +87,9 @@ data class EqualizerBand(
     val shelfSlope: Double = 1.0,
     val order: Int = 2,
     val channelTarget: EqualizerChannelTarget = EqualizerChannelTarget.ALL,
+    val qBehavior: BandQBehavior = BandQBehavior.MANUAL,
+    val generatedByLayout: Boolean = false,
+    val layoutPosition: Int? = null,
     val label: String? = null,
     val generatedBySimpleMode: Boolean = false,
 )
@@ -110,6 +138,7 @@ data class EqualizerPreset(
     val limiter: LimiterConfig = LimiterConfig(),
     val width: StereoWidthConfig = StereoWidthConfig(),
     val simpleLayer: SimpleToneConfig = SimpleToneConfig(),
+    val bandLayout: EqualizerBandLayout? = null,
     val bands: List<EqualizerBand> = emptyList(),
 )
 
@@ -151,7 +180,9 @@ data class EqualizerAssignment(
 )
 
 fun EqualizerPreset.validated(sampleRate: Int = 48_000): EqualizerPreset {
-    val nyquistLimit = (sampleRate.coerceAtLeast(1) * 0.49).coerceAtMost(40_000.0)
+    val modelFrequencyLimit = 40_000.0
+    @Suppress("UNUSED_VARIABLE")
+    val activeNyquist = sampleRate.coerceAtLeast(1) * 0.49
     return copy(
         formatVersion = formatVersion.coerceAtLeast(1),
         id = id.take(100).ifBlank { BUILTIN_FLAT_EQUALIZER_ID },
@@ -176,10 +207,15 @@ fun EqualizerPreset.validated(sampleRate: Int = 48_000): EqualizerPreset {
             vocalPresence = simpleLayer.vocalPresence.finiteOr(0.0).coerceIn(-1.0, 1.0),
             air = simpleLayer.air.finiteOr(0.0).coerceIn(-1.0, 1.0),
         ),
+        bandLayout = bandLayout?.copy(
+            preferredBandCount = bandLayout.preferredBandCount.coerceIn(1, MAX_EQUALIZER_BANDS),
+            minimumFrequencyHz = bandLayout.minimumFrequencyHz.finiteOr(20.0).coerceIn(10.0, modelFrequencyLimit),
+            maximumFrequencyHz = bandLayout.maximumFrequencyHz.finiteOr(modelFrequencyLimit).coerceIn(10.0, modelFrequencyLimit),
+        ),
         bands = bands.take(MAX_EQUALIZER_BANDS).mapIndexed { index, band ->
             band.copy(
                 id = band.id.take(100).ifBlank { "band-$index" },
-                frequencyHz = band.frequencyHz.finiteOr(1_000.0).coerceIn(10.0, nyquistLimit),
+                frequencyHz = band.frequencyHz.finiteOr(1_000.0).coerceIn(10.0, modelFrequencyLimit),
                 gainDb = band.gainDb.finiteOr(0.0).coerceIn(-24.0, 24.0),
                 q = band.q.finiteOr(1.0).coerceIn(0.05, 50.0),
                 bandwidthOctaves = band.bandwidthOctaves?.finiteOr(1.0)?.coerceIn(0.05, 10.0),

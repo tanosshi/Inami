@@ -1,7 +1,10 @@
 package com.tanos.inami.data.equalizer.io
 
+import com.tanos.inami.model.BandQBehavior
 import com.tanos.inami.model.CanonicalEqualizerBundle
+import com.tanos.inami.model.EqualizerAutomaticQ
 import com.tanos.inami.model.EqualizerBand
+import com.tanos.inami.model.EqualizerBandLayouts
 import com.tanos.inami.model.EqualizerBandwidthMode
 import com.tanos.inami.model.EqualizerChannelTarget
 import com.tanos.inami.model.EqualizerFilterType
@@ -117,7 +120,8 @@ internal object EqualizerApoAdapter : EqualizerFormatAdapter {
             name = input.fileName.substringBeforeLast('.').ifBlank { match.format.displayName() },
             description = "Imported from ${match.format.displayName()}",
             preamp = PreampConfig(userPreampDb = preampDb, autoHeadroomEnabled = false),
-            bands = limitedBands,
+            bandLayout = EqualizerBandLayouts.infer(limitedBands),
+            bands = if (isGraphic) EqualizerAutomaticQ.apply(limitedBands) else limitedBands,
         )
         val fidelity = when {
             isGraphic -> EqualizerImportFidelity.APPROXIMATED
@@ -192,6 +196,10 @@ internal object EqualizerApoAdapter : EqualizerFormatAdapter {
                 frequencyHz = frequency,
                 gainDb = gain,
                 q = 4.318,
+                qBehavior = BandQBehavior.AUTOMATIC_FROM_SPACING,
+                generatedByLayout = true,
+                layoutPosition = index,
+                generatedBySimpleMode = true,
                 label = "Graphic ${index + 1}",
             )
         }
