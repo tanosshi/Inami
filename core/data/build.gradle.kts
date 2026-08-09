@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:network"))
 
+    api(libs.paging.common)
     implementation(libs.coroutines.android)
     implementation(libs.work.runtime)
     implementation(libs.hilt.work)

@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":core:metadata"))
     implementation(libs.documentfile)
     implementation(libs.work.runtime)
+    implementation(libs.paging.compose)
 
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)

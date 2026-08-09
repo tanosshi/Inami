@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="refresh_suggestions">Refresh suggestions</string>
+    <string name="home_your_genres">Your genres</string>
+    <string name="home_your_genres_description">Based on your local listening</string>
+    <string name="see_all_genres">See all</string>
+    <string name="genre_tag_content_description">%1$s, genre</string>
 </resources>

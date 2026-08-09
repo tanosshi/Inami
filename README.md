@@ -61,7 +61,7 @@ _A music player that feels like home, which is entirely yours._
 | Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**     |
 | Search and stream music                                 | 🔴 **Important** | ✅ **Done**     |
 | Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**     |
-| Equalizer                                               | 🔴 **Important** | 🟡 **Function** |
+| Equalizer                                               | 🔴 **Important** | ✅ **Done**     |
 | Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**  |
 | Tag cloud feature (In home)                             | 🔴 **Important** | 🔄 **Planned**  |
 | Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**  |
@@ -71,8 +71,7 @@ _A music player that feels like home, which is entirely yours._
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
 | Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**  |
 | Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
-| Artist fan image board                                  | 🟡 **High**      | 🔄 **Planned**  |
-| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Planned**  |
+| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Scrap?**  |
 | Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
 | Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
 | Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |

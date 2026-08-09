@@ -16,6 +16,7 @@ material3Adaptive = "1.2.0-alpha04"
 adaptiveNav3 = "1.2.0-alpha04"        # unused (adaptive-navigation3 only ships >=1.3.0); kept for future
 nav3 = "1.0.0-alpha04"
 lifecycle = "2.9.4"
+paging = "3.5.0"
 lifecycleVmNav3 = "2.11.0-beta02"   # lifecycle-viewmodel-navigation3 only ships on the 2.11.0 train
 glance = "1.1.1"
 windowManager = "1.3.0"
@@ -136,6 +137,11 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+room-paging = { module = "androidx.room:room-paging", version.ref = "room" }
+
+# Paging
+paging-common = { module = "androidx.paging:paging-common", version.ref = "paging" }
+paging-compose = { module = "androidx.paging:paging-compose", version.ref = "paging" }
 
 # DataStore / security / SAF
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
