@@ -61,14 +61,15 @@ _A music player that feels like home, which is entirely yours._
 | Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**     |
 | Search and stream music                                 | 🔴 **Important** | ✅ **Done**     |
 | Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**     |
+| Equalizer                                               | 🔴 **Important** | 🟡 **Function** |
 | Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**  |
-| Tag cloud feature (In profile)                          | 🔴 **Important** | 🔄 **Planned**  |
-| Custom logo and app name                                | 🟡 **High**      | 🔄 **Planned**  |
+| Tag cloud feature (In home)                             | 🔴 **Important** | 🔄 **Planned**  |
+| Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**  |
 | Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**  |
-| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🔄 **Planned**  |
+| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🩶 **Waiting**  |
 | Gapless playback                                        | 🟡 **High**      | ✅ **Done**     |
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
-| Music energy score of the day / Mainstream score        | 🟡 **High**      | 🔄 **Planned**  |
+| Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**  |
 | Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
 | Artist fan image board                                  | 🟡 **High**      | 🔄 **Planned**  |
 | Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Planned**  |
@@ -76,7 +77,7 @@ _A music player that feels like home, which is entirely yours._
 | Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
 | Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |
 | Integration with Last.fm                                | 🟢 **Low**       | 🟡 **Almost**   |
-| View local most played artist/track                     | 🟢 **Low**       | 🔄 **Planned**  |
+| View local most played artist/track                     | 🟢 **Low**       | 🟡 **Function** |
 | Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**  |
 | Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**  |
 | Automatic sleep timer                                   | 🟢 **Low**       | 🟡 **Almost**   |

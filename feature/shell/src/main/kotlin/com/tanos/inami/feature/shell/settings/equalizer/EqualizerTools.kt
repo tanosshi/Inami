@@ -13,7 +13,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -31,6 +33,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -88,7 +92,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(if (size == ListeningLabSize.EXPANDED) 64.dp else 44.dp),
+                    modifier = Modifier.size(if (size == ListeningLabSize.COLLAPSED) 44.dp else 64.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("♪", style = MaterialTheme.typography.headlineMedium)
@@ -126,7 +130,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                         Text("${state.playback.positionMs.duration()} / ${state.playback.durationMs.duration()}")
                     }
                     AnimatedVisibility(
-                        visible = size == ListeningLabSize.EXPANDED,
+                        visible = size != ListeningLabSize.COLLAPSED,
                         enter = fadeIn(tween(190)) + expandVertically(tween(210)),
                         exit = fadeOut(tween(160)) + shrinkVertically(tween(180)),
                     ) {
@@ -235,24 +239,21 @@ private fun ListeningLabSizeControls(
     size: ListeningLabSize,
     onSize: (ListeningLabSize) -> Unit,
 ) {
-    Row(
+    val collapsed = size == ListeningLabSize.COLLAPSED
+    IconButton(
+        onClick = {
+            onSize(
+                if (collapsed) ListeningLabSize.EXPANDED else ListeningLabSize.COLLAPSED,
+            )
+        },
         modifier = Modifier.semantics {
-            contentDescription = "Listening Lab size"
-            stateDescription = size.name.lowercase().replaceFirstChar(Char::uppercase)
+            stateDescription = if (collapsed) "Collapsed" else "Expanded"
         },
     ) {
-        when (size) {
-            ListeningLabSize.COLLAPSED -> {
-                TextButton(onClick = { onSize(ListeningLabSize.COMPACT) }) { Text("Compact") }
-            }
-            ListeningLabSize.COMPACT -> {
-                TextButton(onClick = { onSize(ListeningLabSize.COLLAPSED) }) { Text("Collapse") }
-                TextButton(onClick = { onSize(ListeningLabSize.EXPANDED) }) { Text("Expand") }
-            }
-            ListeningLabSize.EXPANDED -> {
-                TextButton(onClick = { onSize(ListeningLabSize.COMPACT) }) { Text("Compact") }
-            }
-        }
+        Icon(
+            imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+            contentDescription = if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab",
+        )
     }
 }
 
@@ -506,36 +507,21 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 "Import compatible presets or export the current visible configuration.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                if (maxWidth < 420.dp) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Choose preset file") }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.cancelExport()
-                                exportSheetVisible = true
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Export") }
-                    }
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Choose preset file") }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.cancelExport()
-                                exportSheetVisible = true
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) { Text("Export") }
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Import preset") }
+                OutlinedButton(
+                    onClick = {
+                        viewModel.cancelExport()
+                        exportSheetVisible = true
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Export") }
             }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }

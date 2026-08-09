@@ -1,6 +1,7 @@
 package com.tanos.inami.data.internal
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ThemeMode
@@ -42,6 +43,17 @@ class SettingsDataStoreTest {
             preferences.setAutoEnrich(true)
             preferences.setAutoEnrichOnlineOnly(true)
             preferences.setSmartShuffleEnabled(true)
+            preferences.setNetworking(
+                NetworkingSettings(
+                    offlineMode = true,
+                    lastFmTrackingEnabled = false,
+                    automaticCommentFetchEnabled = false,
+                    commentProfilePicturesEnabled = false,
+                    translationsEnabled = false,
+                    singleTranslationEngine = true,
+                    onlineSongPreloadingEnabled = false,
+                ),
+            )
         }
 
         val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
@@ -53,6 +65,18 @@ class SettingsDataStoreTest {
         assertTrue(saved.autoEnrichEnabled)
         assertTrue(saved.autoEnrichOnlineOnly)
         assertTrue(saved.smartShuffleEnabled)
+        assertEquals(
+            NetworkingSettings(
+                offlineMode = true,
+                lastFmTrackingEnabled = false,
+                automaticCommentFetchEnabled = false,
+                commentProfilePicturesEnabled = false,
+                translationsEnabled = false,
+                singleTranslationEngine = true,
+                onlineSongPreloadingEnabled = false,
+            ),
+            saved.networking,
+        )
         assertEquals(
             ProgressBarStateStyles(
                 draggingEnabled = true,

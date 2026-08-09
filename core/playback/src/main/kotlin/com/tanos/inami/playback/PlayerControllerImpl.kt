@@ -107,6 +107,8 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var minimalQuickFilterEnabled: Boolean = false
     @Volatile private var autoEnrichMetadataEnabled: Boolean = false
     @Volatile private var smartShuffleEnabled: Boolean = false
+    @Volatile private var onlineSongPreloadingEnabled: Boolean = true
+    @Volatile private var offlineMode: Boolean = false
 
     private val scope = appScope + mainDispatcher
 
@@ -122,7 +124,10 @@ class PlayerControllerImpl @Inject constructor(
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
                 autoEnrichMetadataEnabled = settings.autoEnrichEnabled
                 smartShuffleEnabled = settings.smartShuffleEnabled
+                onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
+                offlineMode = settings.networking.offlineMode
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
+                if (!onlineSongPreloadingEnabled || offlineMode) resetStreamPreload()
                 if (!smartShuffleEnabled) resetSmartFallbackPreparation()
             }
             .launchIn(scope)
@@ -760,6 +765,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun maybePreloadUpcomingStreams(player: Player) {
+        if (!onlineSongPreloadingEnabled || offlineMode) return
         if (isSmartFallbackActive(player)) {
             maybePrepareSmartShuffleFallback(player)
             return

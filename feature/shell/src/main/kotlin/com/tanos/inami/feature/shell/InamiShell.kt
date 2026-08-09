@@ -558,6 +558,11 @@ fun InamiShell(
                     fluidProgressEnabled = settings.fluidProgressEnabled,
                     showLike = settings.playerShowLike,
                     showComments = settings.playerCommentButtonEnabled,
+                    autoLoadComments = settings.networking.automaticCommentFetchEnabled &&
+                        !settings.networking.offlineMode,
+                    allowManualCommentFetch = !settings.networking.offlineMode,
+                    showCommentProfilePictures = settings.networking.commentProfilePicturesEnabled &&
+                        !settings.networking.offlineMode,
                     showShare = settings.playerShowShare,
                     showDownload = settings.playerShowDownload,
                     showShuffle = settings.playerShowShuffle,
@@ -597,7 +602,12 @@ fun InamiShell(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 containerColor = MaterialTheme.colorScheme.surface,
             ) {
-                DefaultCommentsOverlay(onBack = closeComments)
+                DefaultCommentsOverlay(
+                    onBack = closeComments,
+                    allowNetworkFetch = !settings.networking.offlineMode,
+                    showProfilePictures = settings.networking.commentProfilePicturesEnabled &&
+                        !settings.networking.offlineMode,
+                )
             }
         }
     }

@@ -72,6 +72,32 @@ class TranslationProviderTest {
     }
 
     @Test
+    fun `active providers use only the first engine when requested`() {
+        val settings = AppSettings(
+            translationProvidersEnabled = TranslationProvider.entries.toSet(),
+            networking = NetworkingSettings(singleTranslationEngine = true),
+        )
+
+        assertEquals(
+            listOf(TranslationProvider.GOOGLE_GTX),
+            settings.activeTranslationProviders(),
+        )
+    }
+
+    @Test
+    fun `active providers are empty when translations or networking are disabled`() {
+        val translationsDisabled = AppSettings(
+            networking = NetworkingSettings(translationsEnabled = false),
+        )
+        val offline = AppSettings(
+            networking = NetworkingSettings(offlineMode = true),
+        )
+
+        assertEquals(emptyList<TranslationProvider>(), translationsDisabled.activeTranslationProviders())
+        assertEquals(emptyList<TranslationProvider>(), offline.activeTranslationProviders())
+    }
+
+    @Test
     fun `repair of full order is identity`() {
         assertEquals(
             TranslationProvider.DEFAULT_ORDER,

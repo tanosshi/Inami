@@ -27,7 +27,7 @@ import com.tanos.inami.data.TranslationItemState
 import com.tanos.inami.data.internal.resolveTargetLanguage
 import com.tanos.inami.data.pendingTranslationCandidates
 import com.tanos.inami.database.MetadataCacheDao
-import com.tanos.inami.model.effectiveTranslationProviders
+import com.tanos.inami.model.activeTranslationProviders
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -58,10 +58,7 @@ class TranslationBatchWorker @AssistedInject constructor(
         ensureNotificationChannel()
         setForeground(foregroundInfo("Preparing your library", completed = 0, total = 0))
         val settings = settingsRepository.observeSettings().first()
-        val providers = effectiveTranslationProviders(
-            settings.translationProviderOrder,
-            settings.translationProvidersEnabled,
-        )
+        val providers = settings.activeTranslationProviders()
         if (providers.isEmpty()) {
             controller.log("No translation providers enabled — nothing to do.", isError = true)
             controller.complete(translated = 0, skipped = 0, failed = 0)

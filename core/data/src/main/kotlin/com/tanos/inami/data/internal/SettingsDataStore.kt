@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
@@ -155,6 +156,9 @@ internal class SettingsDataStore(
         fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
         fun setEqualizer(settings: EqualizerAppSettings) {
             prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
+        }
+        fun setNetworking(settings: NetworkingSettings) {
+            prefs[Keys.NETWORKING_SETTINGS] = settingsJson.encodeToString(settings)
         }
         fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
         fun setPlaylistShowCovers(enabled: Boolean) { prefs[Keys.PLAYLIST_SHOW_COVERS] = enabled }
@@ -363,6 +367,7 @@ internal class SettingsDataStore(
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
         val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
+        val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
@@ -572,6 +577,9 @@ internal class SettingsDataStore(
             equalizer = this[Keys.EQUALIZER_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
                 ?: defaults.equalizer,
+            networking = this[Keys.NETWORKING_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<NetworkingSettings>(encoded) }.getOrNull() }
+                ?: defaults.networking,
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
             playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,

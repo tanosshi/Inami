@@ -15,7 +15,12 @@ import com.tanos.inami.model.BuiltInEqualizerPresets
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
+import com.tanos.inami.model.BandQBehavior
+import com.tanos.inami.model.EqualizerAutomaticQ
 import com.tanos.inami.model.EqualizerBand
+import com.tanos.inami.model.EqualizerBandLayoutRequest
+import com.tanos.inami.model.EqualizerCurveFitter
+import com.tanos.inami.model.EqualizerCurvePoint
 import com.tanos.inami.model.EqualizerExportDocument
 import com.tanos.inami.model.EqualizerExportFormat
 import com.tanos.inami.model.EqualizerImportPreview
@@ -28,6 +33,10 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SpectrumPosition
+import com.tanos.inami.model.hasSameConfigurationAs
+import com.tanos.inami.model.isSimpleCompatible
+import com.tanos.inami.model.supportsGainControl
+import com.tanos.inami.model.validated
 import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
 import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzerMeters
 import com.tanos.inami.playback.audio.equalizer.EqualizerOutputRoute
@@ -40,14 +49,21 @@ import java.io.ByteArrayOutputStream
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ListeningComparison { ORIGINAL, A, B }
+
+private const val MAX_EDITOR_UNDO = 30
+private const val RUNTIME_UPDATE_INTERVAL_MS = 20L
 
 private data class EqualizerBaseState(
     val equalizer: EqualizerState,
@@ -88,6 +104,15 @@ data class EqualizerUiState(
     val settings: EqualizerAppSettings = EqualizerAppSettings(),
     val activePreset: EqualizerPreset = BuiltInEqualizerPresets.flat,
     val savedBaseline: EqualizerPreset = BuiltInEqualizerPresets.flat,
+    val selectedBandId: String? = null,
+    val soloBandId: String? = null,
+    val gainRangeDb: Float = 12f,
+    val graphTool: EqualizerGraphTool = EqualizerGraphTool.SELECT,
+    val drawSmoothing: EqualizerDrawSmoothing = EqualizerDrawSmoothing.MEDIUM,
+    val canUndo: Boolean = false,
+    val curveFitRmsErrorDb: Double? = null,
+    val curveFitMaximumErrorDb: Double? = null,
+    val editorMessage: String? = null,
     val sourcePresetId: String? = BuiltInEqualizerPresets.flat.id,
     val sourcePresetKind: PresetKind = PresetKind.BUILT_IN,
     val isDirty: Boolean = false,
@@ -140,6 +165,9 @@ class EqualizerViewModel @Inject constructor(
     private val ioState = MutableStateFlow(EqualizerIoState())
     private var playbackSnapshot: PlaybackSnapshot? = null
     private var lastLoopSeekAt = 0L
+    private var runtimeUpdateJob: Job? = null
+    private var drawFitJob: Job? = null
+    private var lastRuntimeUpdateAt = 0L
 
     private val baseState = combine(
         repository.state,
@@ -172,6 +200,15 @@ class EqualizerViewModel @Inject constructor(
             settings = base.settings,
             activePreset = editor.workingPreset,
             savedBaseline = editor.savedBaseline,
+            selectedBandId = editor.selectedBandId,
+            soloBandId = editor.soloBandId,
+            gainRangeDb = editor.gainRangeDb,
+            graphTool = editor.graphTool,
+            drawSmoothing = editor.drawSmoothing,
+            canUndo = editor.undoStack.isNotEmpty(),
+            curveFitRmsErrorDb = editor.curveFitRmsErrorDb,
+            curveFitMaximumErrorDb = editor.curveFitMaximumErrorDb,
+            editorMessage = editor.editorMessage,
             sourcePresetId = editor.sourcePresetId,
             sourcePresetKind = editor.sourcePresetKind,
             isDirty = editor.isDirty,
@@ -349,7 +386,21 @@ class EqualizerViewModel @Inject constructor(
         applyListeningComparison()
     }
 
-    fun setUiMode(mode: EqualizerUiMode) = updateSettings { copy(uiMode = mode) }
+    fun setUiMode(mode: EqualizerUiMode) {
+        if (mode == EqualizerUiMode.SIMPLE) {
+            val editor = editorState.value
+            val selected = editor.workingPreset.bands.firstOrNull { it.id == editor.selectedBandId }
+            if (selected != null && !selected.isSimpleCompatible()) {
+                editorState.value = editor.copy(
+                    selectedBandId = editor.workingPreset.bands.firstOrNull(EqualizerBand::isSimpleCompatible)?.id,
+                    soloBandId = null,
+                    editorMessage = "Advanced filters remain active and locked in Simple mode.",
+                )
+                applyListeningComparison()
+            }
+        }
+        updateSettings { copy(uiMode = mode) }
+    }
 
     fun setListeningLabSize(size: ListeningLabSize) = updateSettings { copy(listeningLabSize = size) }
 
@@ -371,13 +422,278 @@ class EqualizerViewModel @Inject constructor(
     fun setAssignmentAutomationEnabled(enabled: Boolean) =
         updateSettings { copy(assignmentAutomationEnabled = enabled) }
 
+    fun selectBand(bandId: String?) {
+        val editor = editorState.value
+        val selected = bandId?.takeIf { id -> editor.workingPreset.bands.any { it.id == id } }
+        editorState.value = editor.copy(selectedBandId = selected)
+    }
+
+    fun setSoloBand(bandId: String?) {
+        val editor = editorState.value
+        editorState.value = editor.copy(soloBandId = bandId?.takeUnless { it == editor.soloBandId })
+        applyListeningComparison()
+    }
+
+    fun setGainRange(rangeDb: Float) {
+        editorState.value = editorState.value.copy(gainRangeDb = rangeDb.coerceIn(6f, 24f))
+    }
+
+    fun setGraphTool(tool: EqualizerGraphTool) {
+        val editor = editorState.value
+        editorState.value = editor.copy(
+            graphTool = tool,
+            drawStartPreset = if (tool == EqualizerGraphTool.DRAW) {
+                editor.drawStartPreset ?: editor.workingPreset
+            } else {
+                null
+            },
+            drawStartUndoSize = if (tool == EqualizerGraphTool.DRAW && editor.drawStartPreset == null) {
+                editor.undoStack.size
+            } else {
+                0
+            },
+        )
+    }
+
+    fun setDrawSmoothing(smoothing: EqualizerDrawSmoothing) {
+        editorState.value = editorState.value.copy(drawSmoothing = smoothing)
+    }
+
+    fun beginContinuousEdit() {
+        val editor = editorState.value
+        if (editor.continuousEditStart == null) {
+            editorState.value = editor.copy(continuousEditStart = editor.workingPreset)
+        }
+    }
+
+    fun endContinuousEdit() {
+        val editor = editorState.value
+        val start = editor.continuousEditStart ?: return
+        val changed = !editor.workingPreset.hasSameConfigurationAs(start)
+        editorState.value = editor.copy(
+            continuousEditStart = null,
+            undoStack = if (changed) (editor.undoStack + start).takeLast(MAX_EDITOR_UNDO) else editor.undoStack,
+        )
+        applyListeningComparison()
+    }
+
+    fun undoEdit() {
+        val editor = editorState.value
+        val previous = editor.undoStack.lastOrNull() ?: return
+        editorState.value = editor.copy(
+            workingPreset = previous,
+            selectedBandId = editor.selectedBandId?.takeIf { id -> previous.bands.any { it.id == id } }
+                ?: previous.bands.firstOrNull()?.id,
+            soloBandId = null,
+            undoStack = editor.undoStack.dropLast(1),
+            continuousEditStart = null,
+            editorMessage = "Edit undone",
+        )
+        applyListeningComparison()
+    }
+
+    fun cancelDraw() {
+        drawFitJob?.cancel()
+        drawFitJob = null
+        val editor = editorState.value
+        val start = editor.drawStartPreset
+        editorState.value = editor.copy(
+            workingPreset = start ?: editor.workingPreset,
+            graphTool = EqualizerGraphTool.SELECT,
+            drawStartPreset = null,
+            drawStartUndoSize = 0,
+            undoStack = editor.undoStack.take(editor.drawStartUndoSize),
+            continuousEditStart = null,
+            editorMessage = if (start != null) "Drawing cancelled" else editor.editorMessage,
+        )
+        applyListeningComparison()
+    }
+
+    fun finishDraw() {
+        editorState.value = editorState.value.copy(
+            graphTool = EqualizerGraphTool.SELECT,
+            drawStartPreset = null,
+            drawStartUndoSize = 0,
+        )
+    }
+
     fun updateBand(bandId: String, transform: (EqualizerBand) -> EqualizerBand) {
         val editor = editorState.value
+        if (editor.workingPreset.bands.none { it.id == bandId }) return
+        val transformedBand = transform(editor.workingPreset.bands.first { it.id == bandId }).copy(id = bandId)
+        val safeBand = if (transformedBand.isSimpleCompatible()) {
+            transformedBand.copy(
+                frequencyHz = separateSimpleFrequency(
+                    transformedBand.frequencyHz,
+                    editor.workingPreset.bands.filterNot { it.id == bandId },
+                ),
+            )
+        } else {
+            transformedBand
+        }
+        val transformed = editor.workingPreset.bands.map { band ->
+            if (band.id == bandId) safeBand else band
+        }.sortedBy(EqualizerBand::frequencyHz)
+        val oldFrequencies = editor.workingPreset.bands.sortedBy(EqualizerBand::frequencyHz).map(EqualizerBand::frequencyHz)
         val edited = editor.workingPreset.copy(
-            bands = editor.workingPreset.bands.map { band -> if (band.id == bandId) transform(band) else band },
+            bandLayout = editor.workingPreset.bandLayout?.copy(
+                mode = if (transformed.map(EqualizerBand::frequencyHz) != oldFrequencies) {
+                    com.tanos.inami.model.EqualizerBandLayoutMode.CUSTOM
+                } else {
+                    editor.workingPreset.bandLayout?.mode
+                        ?: com.tanos.inami.model.EqualizerBandLayoutMode.CUSTOM
+                },
+            ),
+            bands = EqualizerAutomaticQ.apply(transformed),
+        ).validated()
+        commitWorkingPreset(edited, selectedBandId = bandId)
+    }
+
+    fun addBand(frequencyHz: Double, gainDb: Double = 0.0, automaticWidth: Boolean = true) {
+        val editor = editorState.value
+        val simpleCount = editor.workingPreset.bands.count(EqualizerBand::isSimpleCompatible)
+        if (uiState.value.settings.uiMode == EqualizerUiMode.SIMPLE && simpleCount >= 31) {
+            editorState.value = editor.copy(editorMessage = "Simple mode supports up to 31 bands.")
+            return
+        }
+        if (editor.workingPreset.bands.size >= com.tanos.inami.model.MAX_EQUALIZER_BANDS) {
+            editorState.value = editor.copy(editorMessage = "This layout would exceed the DSP section limit.")
+            return
+        }
+        val id = "editor:${UUID.randomUUID()}"
+        val band = EqualizerBand(
+            id = id,
+            type = com.tanos.inami.model.EqualizerFilterType.PEAK,
+            frequencyHz = separateSimpleFrequency(frequencyHz, editor.workingPreset.bands),
+            gainDb = gainDb.coerceIn(-24.0, 24.0),
+            qBehavior = if (automaticWidth) BandQBehavior.AUTOMATIC_FROM_SPACING else BandQBehavior.MANUAL,
+            generatedByLayout = true,
+            generatedBySimpleMode = true,
         )
-        editorState.value = editor.copy(workingPreset = edited)
-        applyListeningComparison()
+        val edited = editor.workingPreset.copy(
+            bandLayout = (editor.workingPreset.bandLayout ?: com.tanos.inami.model.EqualizerBandLayouts.infer(editor.workingPreset.bands))
+                .copy(
+                    mode = com.tanos.inami.model.EqualizerBandLayoutMode.CUSTOM,
+                    preferredBandCount = simpleCount + 1,
+                    spacing = com.tanos.inami.model.EqualizerBandSpacing.CUSTOM,
+                ),
+            bands = EqualizerAutomaticQ.apply((editor.workingPreset.bands + band).sortedBy(EqualizerBand::frequencyHz)),
+        )
+        commitWorkingPreset(edited, selectedBandId = id, message = "Band added")
+    }
+
+    fun removeBand(bandId: String) {
+        val editor = editorState.value
+        val band = editor.workingPreset.bands.firstOrNull { it.id == bandId } ?: return
+        val compatibleCount = editor.workingPreset.bands.count(EqualizerBand::isSimpleCompatible)
+        if (uiState.value.settings.uiMode == EqualizerUiMode.SIMPLE && band.isSimpleCompatible() && compatibleCount <= 3) {
+            editorState.value = editor.copy(editorMessage = "Simple mode requires at least 3 bands.")
+            return
+        }
+        val remaining = editor.workingPreset.bands.filterNot { it.id == bandId }
+        val edited = editor.workingPreset.copy(
+            bandLayout = editor.workingPreset.bandLayout?.copy(
+                mode = com.tanos.inami.model.EqualizerBandLayoutMode.CUSTOM,
+                preferredBandCount = remaining.count(EqualizerBand::isSimpleCompatible).coerceAtLeast(1),
+                spacing = com.tanos.inami.model.EqualizerBandSpacing.CUSTOM,
+            ),
+            bands = EqualizerAutomaticQ.apply(remaining),
+        )
+        commitWorkingPreset(
+            edited,
+            selectedBandId = remaining.minByOrNull { kotlin.math.abs(kotlin.math.ln(it.frequencyHz / band.frequencyHz)) }?.id,
+            message = "Band removed",
+        )
+    }
+
+    fun duplicateBand(bandId: String) {
+        val editor = editorState.value
+        val source = editor.workingPreset.bands.firstOrNull { it.id == bandId } ?: return
+        val copy = source.copy(
+            id = "editor:${UUID.randomUUID()}",
+            frequencyHz = (source.frequencyHz * Math.pow(2.0, 1.0 / 24.0)).coerceAtMost(40_000.0),
+            label = source.label?.let { "$it copy" },
+            layoutPosition = null,
+        )
+        val edited = editor.workingPreset.copy(
+            bandLayout = editor.workingPreset.bandLayout?.copy(
+                mode = com.tanos.inami.model.EqualizerBandLayoutMode.CUSTOM,
+                preferredBandCount = editor.workingPreset.bands.count(EqualizerBand::isSimpleCompatible) +
+                    if (copy.isSimpleCompatible()) 1 else 0,
+                spacing = com.tanos.inami.model.EqualizerBandSpacing.CUSTOM,
+            ),
+            bands = EqualizerAutomaticQ.apply((editor.workingPreset.bands + copy).sortedBy(EqualizerBand::frequencyHz)),
+        )
+        commitWorkingPreset(edited, selectedBandId = copy.id, message = "Band duplicated")
+    }
+
+    fun resetBand(bandId: String) {
+        updateBand(bandId) { band ->
+            band.copy(
+                enabled = true,
+                gainDb = if (band.type.supportsGainControl()) 0.0 else band.gainDb,
+                q = if (band.qBehavior == BandQBehavior.MANUAL) 1.0 else band.q,
+            )
+        }
+    }
+
+    fun resetAllGains() {
+        val editor = editorState.value
+        val edited = editor.workingPreset.copy(
+            bands = editor.workingPreset.bands.map { band ->
+                if (band.type.supportsGainControl()) band.copy(gainDb = 0.0) else band
+            },
+        )
+        commitWorkingPreset(edited, message = "All gains reset")
+    }
+
+    fun applyBandLayout(request: EqualizerBandLayoutRequest) {
+        val base = editorState.value.workingPreset
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                EqualizerCurveFitter.applyLayout(base, request) { index -> "layout:${UUID.randomUUID()}:$index" }
+            }
+            if (!editorState.value.workingPreset.hasSameConfigurationAs(base)) {
+                editorState.value = editorState.value.copy(editorMessage = "Layout was not applied because the draft changed.")
+                return@launch
+            }
+            commitWorkingPreset(
+                result.preset.validated(),
+                selectedBandId = result.preset.bands.firstOrNull(EqualizerBand::isSimpleCompatible)?.id,
+                message = result.warnings.firstOrNull() ?: "Curve preserved",
+                rmsErrorDb = result.rmsErrorDb,
+                maximumErrorDb = result.maximumErrorDb,
+            )
+        }
+    }
+
+    fun applyDrawnCurve(points: List<EqualizerCurvePoint>, commitUndo: Boolean) {
+        if (points.size < 2) return
+        val base = editorState.value.workingPreset
+        val smoothed = smoothDrawnCurve(points, editorState.value.drawSmoothing)
+        drawFitJob?.cancel()
+        drawFitJob = viewModelScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                EqualizerCurveFitter.fitDrawnCurve(base, smoothed)
+            }
+            if (editorState.value.graphTool != EqualizerGraphTool.DRAW && !commitUndo) return@launch
+            val editor = editorState.value
+            val undoBase = editor.continuousEditStart ?: base
+            editorState.value = editor.copy(
+                workingPreset = result.preset.validated(),
+                undoStack = if (commitUndo) {
+                    (editor.undoStack + undoBase).takeLast(MAX_EDITOR_UNDO)
+                } else {
+                    editor.undoStack
+                },
+                continuousEditStart = if (commitUndo) null else editor.continuousEditStart,
+                curveFitRmsErrorDb = result.rmsErrorDb,
+                curveFitMaximumErrorDb = result.maximumErrorDb,
+                editorMessage = result.warnings.firstOrNull(),
+            )
+            applyListeningComparison(throttled = !commitUndo)
+            drawFitJob = null
+        }
     }
 
     fun startListeningLab() {
@@ -512,11 +828,121 @@ class EqualizerViewModel @Inject constructor(
         applyListeningComparison()
     }
 
-    private fun applyListeningComparison() {
+    private fun separateSimpleFrequency(
+        requestedHz: Double,
+        bands: List<EqualizerBand>,
+    ): Double {
+        val gapRatio = Math.pow(2.0, 1.0 / 48.0)
+        var frequency = requestedHz.coerceIn(10.0, 40_000.0)
+        repeat(3) {
+            val collision = bands
+                .filter(EqualizerBand::isSimpleCompatible)
+                .minByOrNull { band -> kotlin.math.abs(kotlin.math.ln(frequency / band.frequencyHz)) }
+                ?.takeIf { band -> kotlin.math.abs(kotlin.math.log2(frequency / band.frequencyHz)) < 1.0 / 48.0 }
+                ?: return@repeat
+            frequency = if (frequency >= collision.frequencyHz) {
+                collision.frequencyHz * gapRatio
+            } else {
+                collision.frequencyHz / gapRatio
+            }.coerceIn(10.0, 40_000.0)
+        }
+        return frequency
+    }
+
+    private fun commitWorkingPreset(
+        preset: EqualizerPreset,
+        selectedBandId: String? = editorState.value.selectedBandId,
+        message: String? = null,
+        rmsErrorDb: Double? = editorState.value.curveFitRmsErrorDb,
+        maximumErrorDb: Double? = editorState.value.curveFitMaximumErrorDb,
+    ) {
+        val editor = editorState.value
+        val changed = !preset.hasSameConfigurationAs(editor.workingPreset)
+        val undo = if (changed && editor.continuousEditStart == null) {
+            (editor.undoStack + editor.workingPreset).takeLast(MAX_EDITOR_UNDO)
+        } else {
+            editor.undoStack
+        }
+        editorState.value = editor.copy(
+            workingPreset = preset,
+            selectedBandId = selectedBandId?.takeIf { id -> preset.bands.any { it.id == id } }
+                ?: preset.bands.firstOrNull()?.id,
+            soloBandId = editor.soloBandId?.takeIf { id -> preset.bands.any { it.id == id } },
+            undoStack = undo,
+            curveFitRmsErrorDb = rmsErrorDb,
+            curveFitMaximumErrorDb = maximumErrorDb,
+            editorMessage = message,
+        )
+        applyListeningComparison(throttled = editor.continuousEditStart != null)
+    }
+
+    private fun smoothDrawnCurve(
+        points: List<EqualizerCurvePoint>,
+        smoothing: EqualizerDrawSmoothing,
+    ): List<EqualizerCurvePoint> {
+        val sorted = points
+            .filter { it.frequencyHz.isFinite() && it.gainDb.isFinite() && it.frequencyHz > 0.0 }
+            .sortedBy(EqualizerCurvePoint::frequencyHz)
+        if (sorted.size < 2) return sorted
+        val existing = EqualizerCurveFitter.samplePreset(editorState.value.workingPreset, pointCount = 192)
+        val first = sorted.first().frequencyHz
+        val last = sorted.last().frequencyHz
+        val resampled = existing.map { point ->
+            if (point.frequencyHz !in first..last) point else {
+                val upperIndex = sorted.indexOfFirst { it.frequencyHz >= point.frequencyHz }.coerceAtLeast(1)
+                val upper = sorted[upperIndex.coerceAtMost(sorted.lastIndex)]
+                val lower = sorted[(upperIndex - 1).coerceAtLeast(0)]
+                val denominator = kotlin.math.ln(upper.frequencyHz / lower.frequencyHz).takeUnless { kotlin.math.abs(it) < 1e-9 }
+                val fraction = denominator?.let {
+                    kotlin.math.ln(point.frequencyHz / lower.frequencyHz) / it
+                } ?: 0.0
+                point.copy(gainDb = lower.gainDb + (upper.gainDb - lower.gainDb) * fraction.coerceIn(0.0, 1.0))
+            }
+        }
+        val radius = when (smoothing) {
+            EqualizerDrawSmoothing.LOW -> 1
+            EqualizerDrawSmoothing.MEDIUM -> 3
+            EqualizerDrawSmoothing.HIGH -> 6
+        }
+        return resampled.mapIndexed { index, point ->
+            val window = resampled.subList((index - radius).coerceAtLeast(0), (index + radius + 1).coerceAtMost(resampled.size))
+            point.copy(gainDb = window.map(EqualizerCurvePoint::gainDb).average())
+        }
+    }
+
+    private fun applyListeningComparison(throttled: Boolean = false) {
+        if (!throttled) {
+            runtimeUpdateJob?.cancel()
+            runtimeUpdateJob = null
+            applyListeningComparisonNow()
+            return
+        }
+        val elapsed = System.currentTimeMillis() - lastRuntimeUpdateAt
+        if (elapsed >= RUNTIME_UPDATE_INTERVAL_MS) {
+            applyListeningComparisonNow()
+            return
+        }
+        if (runtimeUpdateJob?.isActive == true) return
+        runtimeUpdateJob = viewModelScope.launch {
+            delay(RUNTIME_UPDATE_INTERVAL_MS - elapsed)
+            applyListeningComparisonNow()
+            runtimeUpdateJob = null
+        }
+    }
+
+    private fun applyListeningComparisonNow() {
+        lastRuntimeUpdateAt = System.currentTimeMillis()
         val editor = editorState.value
         when (listeningControl.value.comparison) {
             ListeningComparison.ORIGINAL -> runtime.setAuditionOverride(BuiltInEqualizerPresets.flat, false)
-            ListeningComparison.A -> runtime.setAuditionOverride(editor.workingPreset, true)
+            ListeningComparison.A -> {
+                val audition = editor.soloBandId?.let { soloId ->
+                    editor.workingPreset.copy(
+                        bands = editor.workingPreset.bands.map { it.copy(enabled = it.id == soloId && it.enabled) },
+                    )
+                } ?: editor.workingPreset
+                runtime.setAuditionOverride(audition, true)
+            }
             ListeningComparison.B -> runtime.setAuditionOverride(editor.savedBaseline, true)
         }
     }

@@ -11,7 +11,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.PlaybackState
-import com.tanos.inami.model.effectiveTranslationProviders
+import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,10 +69,7 @@ class LyricsViewModel @Inject constructor(
                         lyricsRepository.observeTargetLanguage(),
                         settingsRepository.observeSettings(),
                     ) { lyrics, translation, targetLang, settings ->
-                        val providers = effectiveTranslationProviders(
-                            settings.translationProviderOrder,
-                            settings.translationProvidersEnabled,
-                        )
+                        val providers = settings.activeTranslationProviders()
                         val activeTranslation = translation?.takeIf { it.language == targetLang }
                         LyricsUiState(
                             lyrics = lyrics,

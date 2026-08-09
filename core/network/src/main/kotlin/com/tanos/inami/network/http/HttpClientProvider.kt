@@ -29,9 +29,9 @@ object HttpClientProvider {
             .followSslRedirects(true)
             .retryOnConnectionFailure(false)
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
-            .addInterceptor(BoundedRetryInterceptor(healthRegistry = providerHealthRegistry))
 
         extraInterceptors.forEach(builder::addInterceptor)
+        builder.addInterceptor(BoundedRetryInterceptor(healthRegistry = providerHealthRegistry))
 
         if (enableLogging) {
             builder.addInterceptor(

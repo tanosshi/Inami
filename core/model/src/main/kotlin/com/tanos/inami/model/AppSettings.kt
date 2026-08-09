@@ -12,6 +12,17 @@ enum class NormalizationMode {
 }
 
 @Serializable
+data class NetworkingSettings(
+    val offlineMode: Boolean = false,
+    val lastFmTrackingEnabled: Boolean = true,
+    val automaticCommentFetchEnabled: Boolean = true,
+    val commentProfilePicturesEnabled: Boolean = true,
+    val translationsEnabled: Boolean = true,
+    val singleTranslationEngine: Boolean = false,
+    val onlineSongPreloadingEnabled: Boolean = true,
+)
+
+@Serializable
 data class AppSettings(
     val navMode: NavMode = NavMode.TOP_AUXIO,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -131,6 +142,7 @@ data class AppSettings(
     val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
     val legalDisclaimerAccepted: Boolean = false,
 
+    val networking: NetworkingSettings = NetworkingSettings(),
     val soulseekSearchEnabled: Boolean = false,
     val soundCloudSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,

@@ -646,6 +646,27 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "quick access to profile from main screen",
         "restore settings button instead of profile",
     ),
+    SettingsSearchId.OFFLINE_MODE to listOf(
+        "disable all networking internet airplane mode local only no network",
+    ),
+    SettingsSearchId.LASTFM_TRACKING to listOf(
+        "disable lastfm startup fetching background refresh scrobbling",
+    ),
+    SettingsSearchId.AUTOMATIC_COMMENT_FETCH to listOf(
+        "stop delayed comment preload background comments",
+    ),
+    SettingsSearchId.COMMENT_PROFILE_PICTURES to listOf(
+        "hide comment avatars user pictures initials only",
+    ),
+    SettingsSearchId.ONLINE_TRANSLATIONS to listOf(
+        "disable every translation provider stop translating",
+    ),
+    SettingsSearchId.SINGLE_TRANSLATION_ENGINE to listOf(
+        "one translator provider sequential not parallel",
+    ),
+    SettingsSearchId.ONLINE_SONG_PRELOADING to listOf(
+        "disable stream prefetch upcoming remote tracks",
+    ),
     SettingsSearchId.TELEMETRY to listOf(
         "telemetry local analytics privacy tracking toggle",
         "listening statistics play history counters behavior logs",

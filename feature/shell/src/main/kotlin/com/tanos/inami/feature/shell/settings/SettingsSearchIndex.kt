@@ -41,6 +41,13 @@ internal enum class SettingsSearchId {
     LASTFM_RECOMMENDATIONS,
     LASTFM_SCROBBLING,
     REPLACE_SETTINGS_WITH_PROFILE,
+    OFFLINE_MODE,
+    LASTFM_TRACKING,
+    AUTOMATIC_COMMENT_FETCH,
+    COMMENT_PROFILE_PICTURES,
+    ONLINE_TRANSLATIONS,
+    SINGLE_TRANSLATION_ENGINE,
+    ONLINE_SONG_PRELOADING,
     TELEMETRY,
 }
 
@@ -291,6 +298,48 @@ internal val settingsSearchEntries = listOf(
         "Last.fm",
         "Replace settings with profile",
         "Show the Last.fm profile button instead of the top-bar settings button.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.OFFLINE_MODE,
+        "Networking",
+        "Offline mode",
+        "Block every outgoing network request while keeping local and downloaded content available.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LASTFM_TRACKING,
+        "Networking",
+        "Last.fm tracking",
+        "Control background profile refreshes, startup fetching and enabled scrobbles.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
+        "Networking",
+        "Automatic comment fetching",
+        "Load comments shortly after an online song begins playing.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.COMMENT_PROFILE_PICTURES,
+        "Networking",
+        "Comment profile pictures",
+        "Load remote profile pictures beside song comments.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ONLINE_TRANSLATIONS,
+        "Networking",
+        "Online translations",
+        "Allow manual and automatic lyric or comment translation requests.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
+        "Networking",
+        "Use one translation engine",
+        "Contact only the first enabled translation engine instead of all engines in parallel.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ONLINE_SONG_PRELOADING,
+        "Networking",
+        "Preload upcoming online songs",
+        "Resolve upcoming online queue items before playback reaches them.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.TELEMETRY,

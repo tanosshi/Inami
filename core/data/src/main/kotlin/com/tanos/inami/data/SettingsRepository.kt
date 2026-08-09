@@ -13,6 +13,7 @@ import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
@@ -78,6 +79,7 @@ interface SettingsRepository {
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
+    suspend fun setNetworking(settings: NetworkingSettings)
     suspend fun setRecycleBinRetentionDays(days: Int)
 
     suspend fun setPlaylistShowCovers(enabled: Boolean)

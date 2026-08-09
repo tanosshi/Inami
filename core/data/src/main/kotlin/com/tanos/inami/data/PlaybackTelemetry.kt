@@ -49,7 +49,9 @@ class PlaybackTelemetry @Inject constructor(
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     isBuffering = state.isBuffering,
-                    lastFmEnabled = settings.scrobblingEnabled,
+                    lastFmEnabled = settings.scrobblingEnabled &&
+                        settings.networking.lastFmTrackingEnabled &&
+                        !settings.networking.offlineMode,
                 )
             }
                 .distinctUntilChanged()

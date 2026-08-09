@@ -9,6 +9,7 @@ import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpPlaylistEntry
 import com.tanos.inami.network.YtDlpResult
+import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -34,6 +35,7 @@ class RealYtDlpEngine @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val requestOptionsProvider: YtDlpRequestOptionsProvider,
+    private val networkAccessPolicy: NetworkAccessPolicy,
 ) : YtDlpEngine {
 
     private val youtubeDlInitialized = AtomicBoolean(false)
@@ -52,6 +54,7 @@ class RealYtDlpEngine @Inject constructor(
     }
 
     override suspend fun selfUpdate(): YtDlpResult<String> = withContext(ioDispatcher) {
+        offlineError()?.let { return@withContext it }
         ensureYoutubeDl()?.let { return@withContext it }
         Log.i(TAG, "yt-dlp selfUpdate starting")
         val result = runCatchingEngine("selfUpdate") {
@@ -72,6 +75,7 @@ class RealYtDlpEngine @Inject constructor(
 
     override suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo> =
         withContext(ioDispatcher) {
+            offlineError()?.let { return@withContext it }
             val startedAt = SystemClock.elapsedRealtime()
             Log.i(TAG, "yt-dlp getInfo starting")
             ensureYoutubeDl()?.let { return@withContext it }
@@ -108,6 +112,7 @@ class RealYtDlpEngine @Inject constructor(
         sourceUrl: String,
         cookieHeader: String?,
     ): YtDlpResult<List<YtDlpPlaylistEntry>> = withContext(ioDispatcher) {
+        offlineError()?.let { return@withContext it }
         ensureYoutubeDl()?.let { return@withContext it }
         val requestOptions = currentRequestOptions()
         runCatchingEngine("getFlatPlaylist") {
@@ -146,6 +151,7 @@ class RealYtDlpEngine @Inject constructor(
         embedThumbnail: Boolean,
         onProgress: (progress: Float, etaSeconds: Long, line: String) -> Unit,
     ): YtDlpResult<String> = withContext(ioDispatcher) {
+        offlineError()?.let { return@withContext it }
         ensureInit()?.let { return@withContext it }
         val requestOptions = currentRequestOptions()
         try {
@@ -194,6 +200,12 @@ class RealYtDlpEngine @Inject constructor(
             Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
             YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
         }
+    }
+
+    private fun offlineError(): YtDlpResult.Err? = if (networkAccessPolicy.isOffline) {
+        YtDlpResult.Err(NetworkAccessPolicy.OFFLINE_MESSAGE)
+    } else {
+        null
     }
 
     override fun cancel(processId: String) {

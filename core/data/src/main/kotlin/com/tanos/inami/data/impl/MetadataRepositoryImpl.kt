@@ -51,7 +51,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.effectiveTranslationProviders
+import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
@@ -352,10 +352,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         settings: AppSettings,
     ): List<SongComment> {
         if (!settings.autoTranslateComments || comments.isEmpty()) return comments
-        val providers = effectiveTranslationProviders(
-            settings.translationProviderOrder,
-            settings.translationProvidersEnabled,
-        ).filterNot { it == TranslationProvider.MUSIXMATCH }
+        val providers = settings.activeTranslationProviders().filterNot { it == TranslationProvider.MUSIXMATCH }
         if (providers.isEmpty()) return comments
         val targetLanguage = resolveTargetLanguage(
             settings.translationTargetLanguage,
@@ -379,10 +376,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         result: MetadataResult,
         settings: AppSettings,
     ) {
-        val providers = effectiveTranslationProviders(
-            settings.translationProviderOrder,
-            settings.translationProvidersEnabled,
-        )
+        val providers = settings.activeTranslationProviders()
         if (settings.autoSaveTranslations && !result.lyrics.isNullOrBlank() && providers.isNotEmpty()) {
             lyricsRepository.translate(songId, input.title, input.artist)
         }

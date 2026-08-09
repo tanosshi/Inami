@@ -60,7 +60,7 @@ class SettingsSearchIndexTest {
             "remove normal youtube videos" to SettingsSearchId.ENSURE_MUSIC_RESULTS,
             "blackout interface for oled" to SettingsSearchId.AMOLED_DARK,
             "rare tracks from peer network" to SettingsSearchId.SOULSEEK,
-            "comments" to SettingsSearchId.PLAYER_LOOK,
+            "comments" to SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
             "hide comments button" to SettingsSearchId.PLAYER_LOOK,
             "shuffle and repeat controls" to SettingsSearchId.PLAYER_LOOK,
             "sleep timer button" to SettingsSearchId.PLAYER_LOOK,

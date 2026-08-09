@@ -16,7 +16,7 @@ import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
 import com.tanos.inami.data.metadata.translation.rebuildLrc
 import com.tanos.inami.model.TranslatedLyrics
 import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.effectiveTranslationProviders
+import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.model.LyricsSourceAttempt
 import com.tanos.inami.model.LyricsSourceReport
@@ -99,10 +99,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 ?: error("No lyrics to translate yet")
             val settings = settingsRepository.observeSettings().first()
             val target = resolveTargetLanguage(settings.translationTargetLanguage, deviceLanguageCode(context))
-            val providers = effectiveTranslationProviders(
-                settings.translationProviderOrder,
-                settings.translationProvidersEnabled,
-            )
+            val providers = settings.activeTranslationProviders()
             if (providers.isEmpty()) error("Enable a translation provider in Settings")
 
             // Cached hit for the same target language.
@@ -341,10 +338,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
      */
     private fun maybeAutoSaveTranslation(songId: Long, title: String, artist: String, settings: AppSettings) {
         if (!settings.autoSaveTranslations) return
-        val providers = effectiveTranslationProviders(
-            settings.translationProviderOrder,
-            settings.translationProvidersEnabled,
-        )
+        val providers = settings.activeTranslationProviders()
         if (providers.isEmpty()) return
         autoSaveScope.launch {
             val target = resolveTargetLanguage(settings.translationTargetLanguage, deviceLanguageCode(context))
