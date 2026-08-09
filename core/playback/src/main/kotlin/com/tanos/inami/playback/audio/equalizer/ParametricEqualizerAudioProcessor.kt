@@ -41,10 +41,12 @@ class ParametricEqualizerAudioProcessor(
         val bytesPerFrame = bytesPerSample * configuredChannels
         val frameCount = inputBuffer.remaining() / bytesPerFrame
         if (frameCount <= 0) return
+        val inputStartPosition = inputBuffer.position()
         val snapshot = runtime.latest()
         engine.submit(snapshot)
         val captureAnalysis = analyzer.shouldCapture
-        if (!snapshot.enabled && !engine.isTransitioning && !captureAnalysis) {
+        val exactDryPassThrough = !snapshot.enabled && !engine.isTransitioning
+        if (exactDryPassThrough && !captureAnalysis) {
             val output = replaceOutputBuffer(inputBuffer.remaining())
             output.put(inputBuffer)
             output.flip()
@@ -74,7 +76,18 @@ class ParametricEqualizerAudioProcessor(
         } else {
             1f
         }
-        val output = replaceOutputBuffer(frameCount * bytesPerFrame).order(ByteOrder.LITTLE_ENDIAN)
+        val outputSize = frameCount * bytesPerFrame
+        if (exactDryPassThrough) {
+            val originalLimit = inputBuffer.limit()
+            inputBuffer.position(inputStartPosition)
+            inputBuffer.limit(inputStartPosition + outputSize)
+            val output = replaceOutputBuffer(outputSize)
+            output.put(inputBuffer)
+            output.flip()
+            inputBuffer.limit(originalLimit)
+            return
+        }
+        val output = replaceOutputBuffer(outputSize).order(ByteOrder.LITTLE_ENDIAN)
         for (index in 0 until sampleCount) {
             encode(
                 output = output,

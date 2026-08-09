@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
+import com.tanos.inami.model.EqualizerPreset
 import java.util.Locale
 import javax.inject.Inject
 
@@ -22,6 +23,23 @@ data class EqualizerAssignmentContext(
 )
 
 class EqualizerAssignmentResolver @Inject constructor() {
+    fun resolvePreset(
+        assignments: List<EqualizerAssignment>,
+        presets: List<EqualizerPreset>,
+        context: EqualizerAssignmentContext,
+        globalPreset: EqualizerPreset,
+        automationEnabled: Boolean,
+    ): EqualizerPreset {
+        context.temporaryPresetId?.let { temporaryId ->
+            presets.firstOrNull { it.id == temporaryId }?.let { return it }
+        }
+        if (!automationEnabled) return globalPreset
+        val assignment = resolveAssignment(assignments, context) ?: return globalPreset
+        return assignment.configurationSnapshot
+            ?: presets.firstOrNull { it.id == assignment.presetId }
+            ?: globalPreset
+    }
+
     fun resolvePresetId(
         assignments: List<EqualizerAssignment>,
         context: EqualizerAssignmentContext,
@@ -30,13 +48,24 @@ class EqualizerAssignmentResolver @Inject constructor() {
     ): String {
         context.temporaryPresetId?.let { return it }
         if (!automationEnabled) return globalPresetId
+        return resolveAssignment(assignments, context)?.presetId ?: globalPresetId
+    }
+
+    private fun resolveAssignment(
+        assignments: List<EqualizerAssignment>,
+        context: EqualizerAssignmentContext,
+    ): EqualizerAssignment? {
         val enabled = assignments.filter(EqualizerAssignment::enabled)
         context.outputKeys.forEach { (type, key) ->
-            enabled.best(type, key)?.let { return it.presetId }
+            enabled.best(type, key)?.let { return it }
         }
-        context.albumKey?.let { enabled.best(EqualizerAssignmentTargetType.ALBUM, it)?.let { match -> return match.presetId } }
-        context.artistKey?.let { enabled.best(EqualizerAssignmentTargetType.ARTIST, it)?.let { match -> return match.presetId } }
-        return globalPresetId
+        context.albumKey?.let { key ->
+            enabled.best(EqualizerAssignmentTargetType.ALBUM, key)?.let { return it }
+        }
+        context.artistKey?.let { key ->
+            enabled.best(EqualizerAssignmentTargetType.ARTIST, key)?.let { return it }
+        }
+        return null
     }
 
     private fun List<EqualizerAssignment>.best(

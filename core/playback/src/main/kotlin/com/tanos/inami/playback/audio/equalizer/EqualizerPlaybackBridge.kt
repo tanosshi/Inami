@@ -59,13 +59,13 @@ class EqualizerPlaybackBridge @Inject constructor(
                 .collect { (current, context) ->
                     val equalizerSettings = current.settings.equalizer
                     analyzer.configure(equalizerSettings.analyzerEnabled, equalizerSettings.analyzerPosition)
-                    val presetId = assignmentResolver.resolvePresetId(
+                    val preset = assignmentResolver.resolvePreset(
                         assignments = current.assignments,
+                        presets = current.presets,
                         context = context,
-                        globalPresetId = current.state.activePreset.id,
+                        globalPreset = current.state.activePreset,
                         automationEnabled = equalizerSettings.assignmentAutomationEnabled,
                     )
-                    val preset = current.presets.firstOrNull { it.id == presetId } ?: current.state.activePreset
                     runtime.submit(preset, current.state.enabled)
                 }
         }

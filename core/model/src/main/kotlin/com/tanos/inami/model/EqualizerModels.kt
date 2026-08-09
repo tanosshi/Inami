@@ -9,6 +9,9 @@ const val MAX_EQUALIZER_BANDS = 64
 enum class EqualizerUiMode { SIMPLE, ADVANCED }
 
 @Serializable
+enum class ListeningLabSize { COLLAPSED, COMPACT, EXPANDED }
+
+@Serializable
 enum class SpectrumPosition { PRE_EQ, POST_EQ }
 
 @Serializable
@@ -20,6 +23,7 @@ data class EqualizerAppSettings(
     val analyzerPosition: SpectrumPosition = SpectrumPosition.POST_EQ,
     val levelMatchEnabled: Boolean = true,
     val assignmentAutomationEnabled: Boolean = true,
+    val listeningLabSize: ListeningLabSize = ListeningLabSize.COLLAPSED,
 )
 
 @Serializable
@@ -138,6 +142,10 @@ data class EqualizerAssignment(
     val targetType: EqualizerAssignmentTargetType,
     val targetKey: String,
     val presetId: String,
+    val configurationSnapshot: EqualizerPreset? = null,
+    val sourcePresetId: String? = null,
+    val sourcePresetNameAtCopyTime: String? = null,
+    val copiedAtEpochMs: Long = 0L,
     val enabled: Boolean = true,
     val priority: Int = 0,
 )

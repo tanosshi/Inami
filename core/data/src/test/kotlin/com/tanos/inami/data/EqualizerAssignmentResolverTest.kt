@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.EqualizerAssignment
 import com.tanos.inami.model.EqualizerAssignmentTargetType
+import com.tanos.inami.model.EqualizerPreset
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -29,6 +30,28 @@ class EqualizerAssignmentResolverTest {
         assertEquals("output-preset", resolved)
     }
 
+    @Test
+    fun assignmentSnapshotWinsOverLaterSourcePresetChanges() {
+        val copied = EqualizerPreset(id = "source", name = "Copied", bands = emptyList())
+        val changedSource = EqualizerPreset(id = "source", name = "Changed", bands = emptyList())
+        val assignment = assignment(
+            id = "album",
+            type = EqualizerAssignmentTargetType.ALBUM,
+            key = "album:album",
+            presetId = "source",
+        ).copy(configurationSnapshot = copied)
+
+        val resolved = EqualizerAssignmentResolver().resolvePreset(
+            assignments = listOf(assignment),
+            presets = listOf(changedSource),
+            context = EqualizerAssignmentContext(albumKey = "album:album"),
+            globalPreset = EqualizerPreset(id = "global", name = "Global"),
+            automationEnabled = true,
+        )
+
+        assertEquals(copied, resolved)
+    }
+
     private fun assignment(
         id: String,
         type: EqualizerAssignmentTargetType,
@@ -36,5 +59,12 @@ class EqualizerAssignmentResolverTest {
         presetId: String,
         enabled: Boolean = true,
         priority: Int = 0,
-    ) = EqualizerAssignment(id, type, key, presetId, enabled, priority)
+    ) = EqualizerAssignment(
+        id = id,
+        targetType = type,
+        targetKey = key,
+        presetId = presetId,
+        enabled = enabled,
+        priority = priority,
+    )
 }

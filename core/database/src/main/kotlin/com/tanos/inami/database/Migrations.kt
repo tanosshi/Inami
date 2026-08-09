@@ -543,6 +543,17 @@ val MIGRATION_23_24: Migration = object : Migration(23, 24) {
     }
 }
 
+val MIGRATION_24_25: Migration = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE equalizer_assignments ADD COLUMN configurationJson TEXT")
+        db.execSQL("ALTER TABLE equalizer_assignments ADD COLUMN sourcePresetId TEXT")
+        db.execSQL("ALTER TABLE equalizer_assignments ADD COLUMN sourcePresetNameAtCopyTime TEXT")
+        db.execSQL(
+            "ALTER TABLE equalizer_assignments ADD COLUMN copiedAtEpochMs INTEGER NOT NULL DEFAULT 0",
+        )
+    }
+}
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -573,6 +584,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_21_22,
     MIGRATION_22_23,
     MIGRATION_23_24,
+    MIGRATION_24_25,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

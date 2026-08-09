@@ -76,14 +76,27 @@ class EqualizerImportExportManager @Inject internal constructor(
             newId
         }
         preview.assignments.forEach { assignment ->
-            val presetId = remappedIds[assignment.presetId] ?: return@forEach
-            repository.assignPreset(
-                assignment.targetType,
-                assignment.targetKey,
-                presetId,
-                assignment.priority,
-                assignment.enabled,
-            )
+            val sourceId = remappedIds[assignment.sourcePresetId ?: assignment.presetId] ?: return@forEach
+            val snapshot = assignment.configurationSnapshot
+            if (snapshot == null) {
+                repository.assignPreset(
+                    assignment.targetType,
+                    assignment.targetKey,
+                    sourceId,
+                    assignment.priority,
+                    assignment.enabled,
+                )
+            } else {
+                repository.assignConfiguration(
+                    targetType = assignment.targetType,
+                    targetKey = assignment.targetKey,
+                    configuration = snapshot.copy(id = sourceId),
+                    sourcePresetId = sourceId,
+                    sourcePresetName = assignment.sourcePresetNameAtCopyTime,
+                    priority = assignment.priority,
+                    enabled = assignment.enabled,
+                )
+            }
         }
         return savedIds
     }
@@ -103,7 +116,7 @@ class EqualizerImportExportManager @Inject internal constructor(
                 )
                 EqualizerExportDocument(
                     format = format,
-                    displayName = "Inami EQ JSON",
+                    displayName = "JSON",
                     fileName = "$safeName.inami-eq.json",
                     mimeType = "application/json",
                     content = InamiEqualizerAdapter.export(bundle),

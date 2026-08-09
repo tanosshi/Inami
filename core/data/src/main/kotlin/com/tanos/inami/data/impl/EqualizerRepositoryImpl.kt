@@ -120,6 +120,55 @@ internal class EqualizerRepositoryImpl @Inject constructor(
     ) {
         require(targetKey.isNotBlank()) { "Assignment key is blank" }
         require(presets.first().any { it.id == presetId }) { "Unknown equalizer preset: $presetId" }
+        upsertAssignment(
+            targetType = targetType,
+            targetKey = targetKey,
+            presetId = presetId,
+            configuration = null,
+            sourcePresetId = presetId,
+            sourcePresetName = presets.first().firstOrNull { it.id == presetId }?.name,
+            copiedAtEpochMs = 0L,
+            priority = priority,
+            enabled = enabled,
+        )
+    }
+
+    override suspend fun assignConfiguration(
+        targetType: EqualizerAssignmentTargetType,
+        targetKey: String,
+        configuration: EqualizerPreset,
+        sourcePresetId: String?,
+        sourcePresetName: String?,
+        priority: Int,
+        enabled: Boolean,
+    ) {
+        require(targetKey.isNotBlank()) { "Assignment key is blank" }
+        val safe = configuration.validated()
+        val now = System.currentTimeMillis()
+        upsertAssignment(
+            targetType = targetType,
+            targetKey = targetKey,
+            presetId = sourcePresetId ?: safe.id,
+            configuration = safe,
+            sourcePresetId = sourcePresetId,
+            sourcePresetName = sourcePresetName,
+            copiedAtEpochMs = now,
+            priority = priority,
+            enabled = enabled,
+        )
+    }
+
+    private suspend fun upsertAssignment(
+        targetType: EqualizerAssignmentTargetType,
+        targetKey: String,
+        presetId: String,
+        configuration: EqualizerPreset?,
+        sourcePresetId: String?,
+        sourcePresetName: String?,
+        copiedAtEpochMs: Long,
+        priority: Int,
+        enabled: Boolean,
+    ) {
         val existing = dao.getAssignment(targetType.name, targetKey)
         val now = System.currentTimeMillis()
         dao.upsertAssignment(
@@ -128,12 +177,20 @@ internal class EqualizerRepositoryImpl @Inject constructor(
                 targetType = targetType.name,
                 targetKey = targetKey,
                 presetId = presetId,
+                configurationJson = configuration?.let { json.encodeToString(it) },
+                sourcePresetId = sourcePresetId,
+                sourcePresetNameAtCopyTime = sourcePresetName,
+                copiedAtEpochMs = copiedAtEpochMs,
                 enabled = enabled,
                 priority = priority,
                 createdAtEpochMs = existing?.createdAtEpochMs ?: now,
                 updatedAtEpochMs = now,
             ),
         )
+    }
+
+    override suspend fun setAssignmentEnabled(id: String, enabled: Boolean) {
+        dao.setAssignmentEnabled(id, enabled, System.currentTimeMillis())
     }
 
     override suspend fun removeAssignment(targetType: EqualizerAssignmentTargetType, targetKey: String) {
@@ -149,6 +206,12 @@ internal class EqualizerRepositoryImpl @Inject constructor(
             targetType = EqualizerAssignmentTargetType.valueOf(targetType),
             targetKey = targetKey,
             presetId = presetId,
+            configurationSnapshot = configurationJson?.let { payload ->
+                runCatching { json.decodeFromString<EqualizerPreset>(payload).validated() }.getOrNull()
+            },
+            sourcePresetId = sourcePresetId,
+            sourcePresetNameAtCopyTime = sourcePresetNameAtCopyTime,
+            copiedAtEpochMs = copiedAtEpochMs,
             enabled = enabled,
             priority = priority,
         )

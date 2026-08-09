@@ -38,7 +38,7 @@ import androidx.room.TypeConverters
         EqualizerPresetEntity::class,
         EqualizerAssignmentEntity::class,
     ],
-    version = 24,
+    version = 25,
     exportSchema = true,
 )
 @TypeConverters(InamiTypeConverters::class)
