@@ -1,6 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -47,6 +50,7 @@ fun AlbumsScreen(
     val rawState by viewModel.albums.collectAsStateWithLifecycle()
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
+    var selectedAlbum by remember { mutableStateOf<Album?>(null) }
     val state = rawState.mapContent { albums ->
         if (LibraryFilterOption.LIKED in sortFilter.filters) {
             albums.filter { it.id in favoriteIds }
@@ -58,9 +62,16 @@ fun AlbumsScreen(
         state = state,
         sortField = LibrarySortField.TITLE,
         onAlbumClick = onAlbumClick,
+        onAlbumLongClick = { selectedAlbum = it },
         modifier = modifier,
         contentPadding = contentPadding,
     )
+    selectedAlbum?.let { album ->
+        AlbumActionsSheet(
+            album = album,
+            onDismiss = { selectedAlbum = null },
+        )
+    }
 }
 
 @Composable
@@ -68,6 +79,7 @@ private fun AlbumsContent(
     state: UiState<List<Album>>,
     sortField: LibrarySortField,
     onAlbumClick: (Long) -> Unit,
+    onAlbumLongClick: (Album) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -105,6 +117,7 @@ private fun AlbumsContent(
                     AlbumTile(
                         album = album,
                         onClick = { onAlbumClick(album.id) },
+                        onLongClick = { onAlbumLongClick(album) },
                         modifier = Modifier.padding(4.dp),
                     )
                 }
@@ -118,6 +131,7 @@ private fun AlbumsContent(
 fun AlbumTile(
     album: Album,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     subtitle: String = album.artistName,
 ) {
@@ -128,10 +142,16 @@ fun AlbumTile(
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(shape)
-            .clickable {
-                haptic.microDialPrecision()
-                onClick()
-            },
+            .combinedClickable(
+                onClick = {
+                    haptic.microDialPrecision()
+                    onClick()
+                },
+                onLongClick = {
+                    haptic.screenTransition()
+                    onLongClick()
+                },
+            ),
     ) {
         ArtworkImage(
             model = album.artworkUri,
