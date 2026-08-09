@@ -1,10 +1,15 @@
 package com.tanos.inami.data.impl
 
-import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SongPagingRequest
+import com.tanos.inami.data.toSqlQuery
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.LyricsSearchUtils
@@ -23,6 +28,7 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.data.metadata.LrcParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -67,12 +73,22 @@ internal class MusicRepositoryImpl @Inject constructor(
             }
             .flowOn(defaultDispatcher)
 
-    override fun observeSongWindow(sortOrder: SortOrder, limit: Int): Flow<List<SongListItem>> =
-        songDao.observeVisibleWindow(songWindowQuery(sortOrder, limit))
-            .map { rows -> rows.map(SongListRow::toSongListItem) }
-            .flowOn(defaultDispatcher)
-
-    override fun observeVisibleSongIds(): Flow<List<Long>> = songDao.observeVisibleIds()
+    override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
+        Pager(
+            config = PagingConfig(
+                pageSize = SONG_PAGE_SIZE,
+                prefetchDistance = SONG_PREFETCH_DISTANCE,
+                enablePlaceholders = true,
+                initialLoadSize = SONG_PAGE_SIZE * 2,
+            ),
+            pagingSourceFactory = { songDao.pagingSource(request.toSqlQuery()) },
+        ).flow.map { pagingData ->
+            pagingData.map { row ->
+                row.toSongListItem().let { item ->
+                    item.applyMinimalQuickFilter(request.excludeUnknownArtist) ?: item
+                }
+            }
+        }
 
     override suspend fun getSongs(songIds: List<Long>): List<Song> = withContext(defaultDispatcher) {
         if (songIds.isEmpty()) return@withContext emptyList()
@@ -274,41 +290,6 @@ internal class MusicRepositoryImpl @Inject constructor(
     }
 }
 
-private fun songWindowQuery(sortOrder: SortOrder, limit: Int): SimpleSQLiteQuery =
-    SimpleSQLiteQuery(
-        """
-        SELECT id, title, artist, album, durationMs, artworkUri
-        FROM songs
-        WHERE isDeleted = 0 AND isUnavailable = 0
-        ORDER BY ${sortOrder.songWindowOrderBy()}
-        LIMIT ?
-        """.trimIndent(),
-        arrayOf(limit.coerceAtLeast(1)),
-    )
-
-private fun SortOrder.songWindowOrderBy(): String = when (this) {
-    SortOrder.TITLE_ASC -> "sortTitle ASC, id ASC"
-    SortOrder.TITLE_DESC -> "sortTitle DESC, id DESC"
-    SortOrder.ARTIST_ASC -> "artist COLLATE NOCASE ASC, sortTitle ASC, id ASC"
-    SortOrder.ARTIST_DESC -> "artist COLLATE NOCASE DESC, sortTitle DESC, id DESC"
-    SortOrder.ALBUM_ASC -> "album COLLATE NOCASE ASC, sortTitle ASC, id ASC"
-    SortOrder.ALBUM_DESC -> "album COLLATE NOCASE DESC, sortTitle DESC, id DESC"
-    SortOrder.DATE_ADDED_DESC -> "dateAddedSec DESC, id DESC"
-    SortOrder.DATE_ADDED_ASC -> "dateAddedSec ASC, id ASC"
-    SortOrder.YEAR_DESC -> "year DESC, sortTitle ASC, id ASC"
-    SortOrder.YEAR_ASC -> "year ASC, sortTitle ASC, id ASC"
-    SortOrder.DURATION_ASC -> "durationMs ASC, sortTitle ASC, id ASC"
-    SortOrder.DURATION_DESC -> "durationMs DESC, sortTitle ASC, id ASC"
-    SortOrder.TRACK_NUMBER_ASC -> "trackNumber ASC, sortTitle ASC, id ASC"
-    SortOrder.TRACK_NUMBER_DESC -> "trackNumber DESC, sortTitle ASC, id ASC"
-    SortOrder.FILE_SIZE_ASC -> "sizeBytes ASC, sortTitle ASC, id ASC"
-    SortOrder.FILE_SIZE_DESC -> "sizeBytes DESC, sortTitle ASC, id ASC"
-    SortOrder.PLAY_COUNT_ASC -> "(SELECT COUNT(*) FROM play_events WHERE play_events.songId = songs.id) ASC, sortTitle ASC"
-    SortOrder.PLAY_COUNT_DESC -> "(SELECT COUNT(*) FROM play_events WHERE play_events.songId = songs.id) DESC, sortTitle ASC"
-    SortOrder.LAST_PLAYED_ASC -> "(SELECT MAX(playedAtSec) FROM play_events WHERE play_events.songId = songs.id) ASC, sortTitle ASC"
-    SortOrder.LAST_PLAYED_DESC -> "(SELECT MAX(playedAtSec) FROM play_events WHERE play_events.songId = songs.id) DESC, sortTitle ASC"
-    SortOrder.SHUFFLED -> "RANDOM()"
-}
 
 private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
     id = id,
@@ -317,7 +298,16 @@ private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
     album = album,
     durationMs = durationMs,
     artworkUri = artworkUri,
+    year = year,
+    trackNumber = trackNumber,
+    sizeBytes = sizeBytes,
+    dateAddedSec = dateAddedSec,
+    playCount = playCount,
+    lastPlayedSec = lastPlayedSec,
 )
+
+private const val SONG_PAGE_SIZE = 80
+private const val SONG_PREFETCH_DISTANCE = 20
 
 private const val SQLITE_BIND_LIMIT = 900
 

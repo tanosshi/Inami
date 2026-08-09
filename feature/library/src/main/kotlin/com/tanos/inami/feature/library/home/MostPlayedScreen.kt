@@ -15,6 +15,7 @@ internal fun filterMostPlayedSongs(
 fun MostPlayedScreen(
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
+    onPlayClick: (Long) -> Unit = onSongClick,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenArtist: (Long) -> Unit = {},
@@ -26,6 +27,7 @@ fun MostPlayedScreen(
         mode = ListeningHistoryMode.MOST_PLAYED,
         onNavigateUp = onNavigateUp,
         onSongClick = onSongClick,
+        onPlayClick = onPlayClick,
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.tanos.inami.feature.library.browse.LibrarySortDirection
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
@@ -72,13 +74,68 @@ class ListeningHistoryTest {
         )
         val sorted = sortedHistoryEntries(listOf(older, newer), sort)
         val state = ListeningHistoryUiState(items = sorted, isLoading = false, activeSort = sort)
-        val featured = featuredHistoryEntry(ListeningHistoryMode.RECENTLY_PLAYED, sorted)
+        val featured = featuredHistoryEntry(sorted)
         val rows = historyRenderedRows(ListeningHistoryMode.RECENTLY_PLAYED, state, featured)
         val indexes = historyEntryLazyIndexes(state, featured, rows)
 
         assertEquals(listOf(newer, older), sorted)
         assertEquals(2, indexes[newer.stableKey])
         assertTrue(indexes.getValue(older.stableKey) > indexes.getValue(newer.stableKey))
+    }
+
+    @Test
+    fun `featured uses rendered first item and is omitted once`() {
+        val first = entry("event:1", 200)
+        val second = entry("event:2", 100).copy(isPlayingNow = true)
+        val featured = featuredHistoryEntry(listOf(first, second))
+        val state = ListeningHistoryUiState(
+            mode = ListeningHistoryMode.MOST_PLAYED,
+            items = listOf(first, first, second),
+            isLoading = false,
+            activeSort = defaultHistorySort(ListeningHistoryMode.MOST_PLAYED),
+        )
+        val rows = historyRenderedRows(ListeningHistoryMode.MOST_PLAYED, state, featured)
+
+        assertEquals(first, featured)
+        assertEquals(2, rows.filterIsInstance<HistoryRenderedRow.Entry>().size)
+    }
+
+    @Test
+    fun `featured labels follow mode and ranking sort`() {
+        val mostPlayed = defaultHistorySort(ListeningHistoryMode.MOST_PLAYED)
+        val alphabetical = LibrarySortFilterState(
+            field = LibrarySortField.TITLE,
+            direction = LibrarySortDirection.ASCENDING,
+        )
+
+        assertEquals(
+            "LATEST PLAY",
+            historyFeaturedLabel(ListeningHistoryMode.RECENTLY_PLAYED, mostPlayed, isPlayingNow = false),
+        )
+        assertEquals(
+            "PLAYING NOW",
+            historyFeaturedLabel(ListeningHistoryMode.RECENTLY_PLAYED, mostPlayed, isPlayingNow = true),
+        )
+        assertEquals(
+            "#1 MOST PLAYED",
+            historyFeaturedLabel(ListeningHistoryMode.MOST_PLAYED, mostPlayed, isPlayingNow = false),
+        )
+        assertEquals(
+            "FEATURED",
+            historyFeaturedLabel(ListeningHistoryMode.MOST_PLAYED, alphabetical, isPlayingNow = false),
+        )
+    }
+
+    @Test
+    fun `album color fallback and bright scrim stay safe`() {
+        val fallback = 0xFF224466L
+        assertEquals(fallback, resolveHistoryAlbumColorArgb(null, fallback))
+        assertEquals(fallback, resolveHistoryAlbumColorArgb(0x00FFFFFFL, fallback))
+
+        val scrim = readableAlbumScrimColor(Color.Yellow)
+        val whiteContrast = 1.05f / (scrim.luminance() + 0.05f)
+        assertTrue(whiteContrast >= 4.5f)
+        assertNotEquals(Color.Black, scrim)
     }
 
     private fun recent(eventId: Long, songId: Long) = RecentPlay(

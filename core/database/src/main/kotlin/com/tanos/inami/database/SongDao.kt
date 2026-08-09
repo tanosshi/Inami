@@ -1,5 +1,6 @@
 package com.tanos.inami.database
 
+import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -18,14 +19,8 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY sortTitle ASC, id ASC")
     fun observeAll(): Flow<List<SongEntity>>
 
-    @RawQuery(observedEntities = [SongEntity::class])
-    fun observeVisibleWindow(query: SupportSQLiteQuery): Flow<List<SongListRow>>
-
-    @Query(
-        "SELECT id FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
-            "ORDER BY sortTitle ASC, id ASC",
-    )
-    fun observeVisibleIds(): Flow<List<Long>>
+    @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
+    fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, SongListRow>
 
     @Query("SELECT * FROM songs WHERE isDeleted = 0")
     suspend fun getAllActive(): List<SongEntity>

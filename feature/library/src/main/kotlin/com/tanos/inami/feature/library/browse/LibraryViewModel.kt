@@ -7,16 +7,18 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.data.LibraryRepository
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.tanos.inami.data.FavoritesRepository
-import com.tanos.inami.data.PlayStatsRepository
+import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SongLibraryFilter
+import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.feature.library.model.FolderNode
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.songsInFolder
-import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.feature.library.model.toFolderNodes
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Album
@@ -25,7 +27,6 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
-import com.tanos.inami.model.SongPlayCount
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.applyMinimalQuickFilter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,7 +56,6 @@ class LibraryViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val playStatsRepository: PlayStatsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -65,17 +65,10 @@ class LibraryViewModel @Inject constructor(
     private val _sortFilterState = MutableStateFlow(LibrarySortFilterState())
     val sortFilterState: StateFlow<LibrarySortFilterState> = _sortFilterState.asStateFlow()
 
+    private val shuffleSeed = System.nanoTime()
+
     private val favoriteSongIds: StateFlow<Set<Long>> =
         favoritesRepository.observeFavorites()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
-
-    val songPlayStats: StateFlow<List<SongPlayCount>> =
-        playStatsRepository.observeTopSongs(Int.MAX_VALUE)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    private val playedSongIds: StateFlow<Set<Long>> =
-        songPlayStats
-            .map { songs -> songs.mapTo(mutableSetOf()) { it.songId } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val minimalQuickFilterEnabled: StateFlow<Boolean> =
@@ -90,49 +83,38 @@ class LibraryViewModel @Inject constructor(
     private val _searchActive = MutableStateFlow(false)
     val searchActive: StateFlow<Boolean> = _searchActive.asStateFlow()
 
-    private val _trackWindowLimit = MutableStateFlow(TRACK_PAGE_SIZE)
-
-    val visibleTrackIds: StateFlow<List<Long>> =
-        musicRepository.observeVisibleSongIds()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    private val rawTrackWindow: StateFlow<UiState<List<SongListItem>>> =
-        combine(_sortOrder, _trackWindowLimit) { order, limit -> order to limit }
-            .flatMapLatest { (order, limit) -> musicRepository.observeSongWindow(order, limit) }
-            .map { it.toUiState() }
-            .asUiStateFlow()
-
-    val trackWindow: StateFlow<UiState<List<SongListItem>>> =
-        combine(rawTrackWindow, minimalQuickFilterEnabled) { state, enabled ->
-            state.mapContent { items -> items.mapNotNull { it.applyMinimalQuickFilter(enabled) } }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
-
-    val trackWindowHasMore: StateFlow<Boolean> =
-        combine(rawTrackWindow, visibleTrackIds) { state, visibleIds ->
-            val loadedCount = (state as? UiState.Content)?.data?.size ?: 0
-            loadedCount < visibleIds.size
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    private val rawTracks = _sortOrder.flatMapLatest(musicRepository::observeSongs)
-
-    val tracks: StateFlow<UiState<List<Song>>> =
+    val pagedTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
         combine(
-            rawTracks,
-            minimalQuickFilterEnabled,
             _sortFilterState,
+            minimalQuickFilterEnabled,
             favoriteSongIds,
-            playedSongIds,
-        ) { songs, minimalEnabled, sortFilter, favoriteIds, playedIds ->
-            filterLibrarySongs(
-                songs = songs.mapNotNull { it.applyMinimalQuickFilter(minimalEnabled) },
-                state = sortFilter,
-                favoriteIds = favoriteIds,
-                playedIds = playedIds,
-                nowEpochSeconds = System.currentTimeMillis() / 1_000L,
+        ) { sortFilter, minimalEnabled, favoriteIds ->
+            SongPagingRequest(
+                sortOrder = sortFilter.toSortOrder(),
+                filters = sortFilter.filters.mapTo(mutableSetOf(), LibraryFilterOption::toSongLibraryFilter),
+                matchAllFilters = sortFilter.filterMode == LibraryFilterMode.AND,
+                favoriteSongIds = favoriteIds.takeIf {
+                    LibraryFilterOption.LIKED in sortFilter.filters
+                }.orEmpty(),
+                excludeUnknownArtist = minimalEnabled,
+                shuffleSeed = shuffleSeed,
             )
         }
-            .map { it.toUiState() }
-            .asUiStateFlow()
+            .distinctUntilChanged()
+            .flatMapLatest(musicRepository::pagedSongs)
+            .cachedIn(viewModelScope)
+
+    val favoriteTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
+        combine(favoriteSongIds, minimalQuickFilterEnabled) { favoriteIds, minimalEnabled ->
+            SongPagingRequest(
+                filters = setOf(SongLibraryFilter.LIKED),
+                favoriteSongIds = favoriteIds,
+                excludeUnknownArtist = minimalEnabled,
+            )
+        }
+            .distinctUntilChanged()
+            .flatMapLatest(musicRepository::pagedSongs)
+            .cachedIn(viewModelScope)
 
     val albums: StateFlow<UiState<List<Album>>> =
         combine(_sortOrder, minimalQuickFilterEnabled) { order, enabled -> order to enabled }
@@ -197,18 +179,11 @@ class LibraryViewModel @Inject constructor(
     fun setSortOrder(order: SortOrder) {
         if (_sortOrder.value == order) return
         _sortOrder.value = order
-        _trackWindowLimit.value = TRACK_PAGE_SIZE
     }
 
     fun applySortFilter(state: LibrarySortFilterState) {
         _sortFilterState.value = state
         setSortOrder(state.toSortOrder())
-    }
-
-    fun loadNextTrackWindow() {
-        _trackWindowLimit.update { current ->
-            minOf(current + TRACK_PAGE_SIZE, visibleTrackIds.value.size).coerceAtLeast(current)
-        }
     }
 
     suspend fun getSong(songId: Long): Song? = musicRepository.getSong(songId)
@@ -289,7 +264,14 @@ class LibraryViewModel @Inject constructor(
 }
 
 
-private const val TRACK_PAGE_SIZE = 100
+private fun LibraryFilterOption.toSongLibraryFilter(): SongLibraryFilter = when (this) {
+    LibraryFilterOption.LIKED -> SongLibraryFilter.LIKED
+    LibraryFilterOption.DOWNLOADED -> SongLibraryFilter.DOWNLOADED
+    LibraryFilterOption.NEVER_PLAYED -> SongLibraryFilter.NEVER_PLAYED
+    LibraryFilterOption.ADDED_TODAY -> SongLibraryFilter.ADDED_TODAY
+    LibraryFilterOption.ADDED_THIS_WEEK -> SongLibraryFilter.ADDED_THIS_WEEK
+    LibraryFilterOption.DUPLICATES -> SongLibraryFilter.DUPLICATES
+}
 
 /** SAF trees + the live scan progress, surfaced together to the scan/picker UI. */
 data class ScanUiState(

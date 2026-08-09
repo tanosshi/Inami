@@ -32,6 +32,7 @@ data class ArtistOnlineUiState(
     val settingsLoaded: Boolean = false,
     val artistScreensEnabled: Boolean = false,
     val onlineSongsEnabled: Boolean = false,
+    val offlineMode: Boolean = false,
     val displayName: String? = null,
     val imageUrl: String? = null,
     val isLoading: Boolean = false,
@@ -63,18 +64,33 @@ class ArtistDetailViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.observeSettings().collectLatest { settings ->
-                val onlineSongsEnabled = settings.streamingEnabled || settings.soulseekSearchEnabled
+                val networkEnabled = !settings.networking.offlineMode
+                val onlineSongsEnabled = networkEnabled &&
+                    (settings.streamingEnabled || settings.soulseekSearchEnabled)
+                val artistScreensEnabled = networkEnabled &&
+                    (onlineSongsEnabled || settings.deezerArtistSearchEnabled)
                 _state.update {
                     it.copy(
                         settingsLoaded = true,
-                        artistScreensEnabled = onlineSongsEnabled || settings.deezerArtistSearchEnabled,
+                        artistScreensEnabled = artistScreensEnabled,
                         onlineSongsEnabled = onlineSongsEnabled,
+                        offlineMode = !networkEnabled,
                         songs = if (onlineSongsEnabled) it.songs else emptyList(),
                         isLoading = if (onlineSongsEnabled) it.isLoading else false,
                         hasMoreSongs = onlineSongsEnabled && it.hasMoreSongs,
                     )
                 }
-                if (onlineSongsEnabled) loadedArtist?.let { load(it, requestedLimit) } else searchJob?.cancel()
+                if (onlineSongsEnabled) {
+                    loadedArtist?.let { load(it, requestedLimit) }
+                } else {
+                    searchJob?.cancel()
+                    metadataJob?.cancel()
+                    prefetchJob?.cancel()
+                }
+                if (!artistScreensEnabled) {
+                    canonicalNameJob?.cancel()
+                    artistImageJob?.cancel()
+                }
             }
         }
     }
@@ -279,7 +295,8 @@ class ArtistDetailViewModel @Inject constructor(
     /** Guards network lookups so a fully-local artist page never makes online requests. */
     private suspend fun anyOnlineProviderEnabled(): Boolean =
         settingsRepository.observeSettings().first().let {
-            it.streamingEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled
+            !it.networking.offlineMode &&
+                (it.streamingEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled)
         }
 
     private fun RemoteTrack.matchesArtist(name: String): Boolean {

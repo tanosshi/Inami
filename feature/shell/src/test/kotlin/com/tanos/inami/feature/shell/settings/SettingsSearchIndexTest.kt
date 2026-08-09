@@ -96,6 +96,14 @@ class SettingsSearchIndexTest {
     }
 
     @Test
+    fun `missing album check is listed under networking`() {
+        val result = searchSettings("disable checking for missing album songs").first()
+
+        assertEquals(SettingsSearchId.FIND_MISSING_ALBUM_SONGS, result.id)
+        assertEquals("Networking", result.section)
+    }
+
+    @Test
     fun `every searchable setting has aliases`() {
         assertEquals(
             SettingsSearchId.entries.toSet(),

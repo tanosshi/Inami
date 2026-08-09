@@ -84,6 +84,7 @@ import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
+import com.tanos.inami.feature.shell.settings.ExternalAudioRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
@@ -98,7 +99,6 @@ import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
-import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
@@ -209,7 +209,7 @@ fun InamiShell(
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
-    var showCrossSyncing by rememberSaveable { mutableStateOf(false) }
+    var showExternalAudio by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
 
@@ -236,7 +236,6 @@ fun InamiShell(
     LaunchedEffect(showLibrarySources) { if (showLibrarySources) haptic.screenTransition() }
     LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
     LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
-    LaunchedEffect(showCrossSyncing) { if (showCrossSyncing) haptic.screenTransition() }
     LaunchedEffect(showRecyclingBin) { if (showRecyclingBin) haptic.screenTransition() }
     LaunchedEffect(showTrueSongs) { if (showTrueSongs) haptic.screenTransition() }
 
@@ -665,6 +664,7 @@ fun InamiShell(
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEqualizer = { showEqualizer = true },
+                onOpenExternalAudio = { showExternalAudio = true },
                 onOpenHigherQualitySongs = {
                     showSettings = false
                     haptic.screenTransition()
@@ -685,7 +685,6 @@ fun InamiShell(
                 onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
                 onOpenTelemetry = { showTelemetry = true },
                 onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
-                onOpenCrossSyncing = { showCrossSyncing = true },
                 onOpenRecyclingBin = { showRecyclingBin = true },
                 onOpenTrueSongs = { showTrueSongs = true },
             )
@@ -703,13 +702,6 @@ fun InamiShell(
         BackHandler { showTrueSongs = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             TrueSongsScreen(onNavigateUp = { showTrueSongs = false })
-        }
-    }
-
-    AnimatedScreen(visible = showCrossSyncing) {
-        BackHandler { showCrossSyncing = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            CrossSyncingScreen(onNavigateUp = { showCrossSyncing = false })
         }
     }
 
@@ -740,6 +732,13 @@ fun InamiShell(
         BackHandler { showEqualizer = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             EqualizerRoute(onNavigateUp = { showEqualizer = false })
+        }
+    }
+
+    AnimatedScreen(visible = showExternalAudio) {
+        BackHandler { showExternalAudio = false }
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            ExternalAudioRoute(onNavigateUp = { showExternalAudio = false })
         }
     }
 

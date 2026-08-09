@@ -24,6 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -31,7 +36,7 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Playlist
-import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -50,17 +55,17 @@ fun FavouritesScreen(
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val songs = libraryViewModel.favoriteTracks.collectAsLazyPagingItems()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
-    val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
 
-    val songs = (tracksState as? UiState.Content)?.data.orEmpty().filter { it.id in favoriteSongIds }
     val albums = (albumsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoriteAlbumIds }
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoritePlaylistIds }
-    val loading = tracksState is UiState.Loading || albumsState is UiState.Loading || playlistsState is UiState.Loading
+    val loading = songs.loadState.refresh is LoadState.Loading ||
+        albumsState is UiState.Loading ||
+        playlistsState is UiState.Loading
 
     FavouritesContent(
         playlists = playlists,
@@ -79,7 +84,7 @@ fun FavouritesScreen(
 private fun FavouritesContent(
     playlists: List<Playlist>,
     albums: List<Album>,
-    songs: List<Song>,
+    songs: LazyPagingItems<SongListItem>,
     loading: Boolean,
     onSongClick: (Long) -> Unit,
     onAlbumClick: (Long) -> Unit,
@@ -88,16 +93,28 @@ private fun FavouritesContent(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     when {
-        loading && playlists.isEmpty() && albums.isEmpty() && songs.isEmpty() -> LoadingState(modifier)
-        playlists.isEmpty() && albums.isEmpty() && songs.isEmpty() -> EmptyState(
+        loading && playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> LoadingState(modifier)
+        songs.loadState.refresh is LoadState.Error &&
+            playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> EmptyState(
+            message = "Couldn't load favourite songs",
+            hint = "Your favourites are unchanged. Try loading them again.",
+            actionLabel = "Retry",
+            onAction = songs::retry,
+            modifier = modifier,
+        )
+        playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> EmptyState(
             message = "No favourites yet",
             hint = "Like a playlist, album, or song to collect it here.",
             modifier = modifier,
         )
         else -> LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
             if (playlists.isNotEmpty()) {
-                item(key = "playlist_header") { FavouriteSectionHeader("Playlists") }
-                items(playlists, key = { "playlist_${it.id}" }) { playlist ->
+                item(key = "playlist_header", contentType = "header") { FavouriteSectionHeader("Playlists") }
+                items(
+                    items = playlists,
+                    key = { "playlist_${it.id}" },
+                    contentType = { "playlist" },
+                ) { playlist ->
                     FavouriteEntityRow(
                         title = playlist.name,
                         subtitle = "${playlist.trackCount} songs",
@@ -107,8 +124,12 @@ private fun FavouritesContent(
                 }
             }
             if (albums.isNotEmpty()) {
-                item(key = "album_header") { FavouriteSectionHeader("Albums") }
-                items(albums, key = { "album_${it.id}" }) { album ->
+                item(key = "album_header", contentType = "header") { FavouriteSectionHeader("Albums") }
+                items(
+                    items = albums,
+                    key = { "album_${it.id}" },
+                    contentType = { "album" },
+                ) { album ->
                     FavouriteEntityRow(
                         title = album.name,
                         subtitle = album.artistName,
@@ -117,15 +138,21 @@ private fun FavouritesContent(
                     )
                 }
             }
-            if (songs.isNotEmpty()) {
-                item(key = "song_header") { FavouriteSectionHeader("Songs") }
-                items(songs, key = { "song_${it.id}" }) { song ->
+            if (songs.itemCount > 0) {
+                item(key = "song_header", contentType = "header") { FavouriteSectionHeader("Songs") }
+                items(
+                    count = songs.itemCount,
+                    key = songs.itemKey { "song_${it.id}" },
+                    contentType = songs.itemContentType { "song" },
+                ) { index ->
+                    val song = songs[index]
                     SongRow(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        artworkUri = song.artworkUri,
-                        onClick = { onSongClick(song.id) },
+                        title = song?.title.orEmpty(),
+                        artist = song?.artist.orEmpty(),
+                        album = song?.album.orEmpty(),
+                        artworkUri = song?.artworkUri,
+                        onClick = { song?.id?.let(onSongClick) },
+                        enabled = song != null,
                     )
                 }
             }

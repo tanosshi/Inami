@@ -228,6 +228,7 @@ fun SettingsRoute(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
+    onOpenExternalAudio: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
@@ -239,7 +240,6 @@ fun SettingsRoute(
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
     onOpenTrueSongs: () -> Unit = {},
-    onOpenCrossSyncing: () -> Unit = {},
     openYouTubeMusicLoginInitially: Boolean = false,
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
@@ -510,7 +510,6 @@ fun SettingsRoute(
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
             onOpenRecyclingBin = { haptic.quickClick(); onOpenRecyclingBin() },
             onOpenTrueSongs = { haptic.quickClick(); onOpenTrueSongs() },
-            onOpenCrossSyncing = { haptic.quickClick(); onOpenCrossSyncing() },
             onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
@@ -556,6 +555,7 @@ fun SettingsRoute(
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
             onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
+            onOpenExternalAudio = { haptic.quickClick(); onOpenExternalAudio() },
             onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
@@ -1384,7 +1384,6 @@ fun SettingsScreen(
     onFloatingLyricsChange: (Boolean) -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
-    onOpenCrossSyncing: () -> Unit = {},
     onRecycleBinRetentionChange: (Int) -> Unit = {},
     onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
@@ -1421,6 +1420,7 @@ fun SettingsScreen(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
+    onOpenExternalAudio: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
@@ -1893,6 +1893,30 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection(
+            visibleCategory = visibleCategory,
+            onOpenCategory = onOpenCategory,
+            title = "External Audio",
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("USB DAC", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Detect, inspect and safely probe connected USB audio devices.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenExternalAudio() }) {
+                    Text("Open")
+                }
+            }
+        }
+
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2324,12 +2348,6 @@ fun SettingsScreen(
                 onCheckedChange = onDeezerArtistSearchEnabledChange,
             )
             SwitchRow(
-                title = "Find missing album songs",
-                subtitle = "Show songs from an album that are not yet in your library on the album screen.",
-                checked = settings.findMissingAlbumSongs,
-                onCheckedChange = onFindMissingAlbumSongsChange,
-            )
-            SwitchRow(
                 title = "Enable SoundCloud",
                 subtitle = "Shows the SoundCloud search chip and streams tracks without an API key.",
                 checked = settings.soundCloudSearchEnabled,
@@ -2465,6 +2483,12 @@ fun SettingsScreen(
                 checked = networking.offlineMode,
                 onCheckedChange = onOfflineModeChange,
             )
+            SwitchRow(
+                title = "Disable checking for missing album songs",
+                subtitle = "Do not check for or show album tracks that are not in your library.",
+                checked = !settings.findMissingAlbumSongs,
+                onCheckedChange = { disabled -> onFindMissingAlbumSongsChange(!disabled) },
+            )
 
             Text("Background activity", style = MaterialTheme.typography.titleSmall)
             SwitchRow(
@@ -2518,14 +2542,7 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {
-            Text(
-                text = "Sync your library with your YouTube Music account playlists.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenCrossSyncing() }, modifier = Modifier.fillMaxWidth()) {
-                Text("Configure cross-syncing")
-            }
+            CrossSyncingSettingsContent(modifier = Modifier.fillMaxWidth())
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Downloads") {
@@ -2850,6 +2867,23 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("Recommendation analysis")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("External audio", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Inspect current backend, connected DAC, engine state, underruns and exported diagnostics.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(onClick = { haptic.quickClick(); onOpenExternalAudio() }) {
+                        Text("Open")
+                    }
                 }
                 DiagnosticsSplitButton(
                     onOpenLogs = onOpenLogs,

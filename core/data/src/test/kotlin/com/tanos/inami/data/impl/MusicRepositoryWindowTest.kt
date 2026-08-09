@@ -1,57 +1,44 @@
 package com.tanos.inami.data.impl
 
-import androidx.sqlite.db.SupportSQLiteQuery
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SongLibraryFilter
+import com.tanos.inami.data.SongPagingRequest
+import com.tanos.inami.data.toSqlQuery
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
-import com.tanos.inami.database.SongListRow
 import com.tanos.inami.model.SortOrder
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
-import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MusicRepositoryWindowTest {
+class MusicRepositoryPagingTest {
 
     @Test
-    fun `song window uses bounded database ordering and lightweight rows`() = runTest {
-        val query = slot<SupportSQLiteQuery>()
-        val songDao = mockk<SongDao> {
-            every { observeAll() } returns flowOf(emptyList())
-            every { observeVisibleWindow(capture(query)) } returns flowOf(
-                listOf(
-                    SongListRow(
-                        id = 7,
-                        title = "Track",
-                        artist = "Artist",
-                        album = "Album",
-                        durationMs = 180_000,
-                        artworkUri = null,
-                    ),
-                ),
-            )
-        }
-        val repository = repository(songDao)
+    fun `paging query keeps filtering and ordering inside SQLite`() {
+        val sql = SongPagingRequest(
+            sortOrder = SortOrder.PLAY_COUNT_DESC,
+            filters = setOf(SongLibraryFilter.LIKED, SongLibraryFilter.NEVER_PLAYED),
+            matchAllFilters = false,
+            favoriteSongIds = setOf(7L, 11L),
+            excludeUnknownArtist = true,
+            nowEpochSeconds = 1_725_000_000L,
+        ).toSqlQuery().sql
 
-        val result = repository.observeSongWindow(SortOrder.TITLE_DESC, 100).first()
-
-        assertEquals(listOf(7L), result.map { it.id })
-        assertTrue(query.captured.sql.contains("ORDER BY sortTitle DESC, id DESC"))
-        assertTrue(query.captured.sql.endsWith("LIMIT ?"))
-        assertEquals(1, query.captured.argCount)
-        verify(exactly = 1) { songDao.observeAll() }
+        assertTrue(sql.contains("songs.id IN (7, 11) OR NOT EXISTS"))
+        assertTrue(sql.contains("TRIM(songs.artist) COLLATE NOCASE <> '<unknown>'"))
+        assertTrue(sql.contains("ORDER BY playCount DESC, songs.sortTitle ASC, songs.id ASC"))
+        assertFalse(sql.contains("LIMIT"))
     }
 
     @Test

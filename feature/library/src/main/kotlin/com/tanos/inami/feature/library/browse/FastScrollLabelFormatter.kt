@@ -7,6 +7,7 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongPlayCount
+import com.tanos.inami.model.SongListItem
 import java.math.RoundingMode
 import java.text.BreakIterator
 import java.text.DateFormat
@@ -33,6 +34,29 @@ internal fun trackFastScrollLabel(
     LibrarySortField.ALBUM -> unicodeBucket(song.album, locale)
     LibrarySortField.DATE_ADDED -> localizedDate(song.dateAddedSec, locale)
     LibrarySortField.LAST_PLAYED -> playStats?.lastPlayedSec
+        ?.takeIf { it > 0L }
+        ?.let { localizedDate(it, locale) }
+        ?: "Never"
+}
+
+internal fun trackFastScrollLabel(
+    song: SongListItem,
+    field: LibrarySortField,
+    index: Int,
+    totalCount: Int,
+    locale: Locale,
+): String = when (field) {
+    LibrarySortField.MOST_PLAYED -> "${compactNumber(song.playCount.toLong(), locale)} plays"
+    LibrarySortField.YEAR -> song.year.takeIf { it > 0 }?.toString() ?: "?"
+    LibrarySortField.DURATION -> formatDuration(song.durationMs)
+    LibrarySortField.TRACK_NUMBER -> song.trackNumber.takeIf { it > 0 }?.toString() ?: "?"
+    LibrarySortField.FILE_SIZE -> formatFileSize(song.sizeBytes, locale)
+    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.TITLE -> unicodeBucket(song.title, locale)
+    LibrarySortField.ARTIST -> unicodeBucket(song.artist, locale)
+    LibrarySortField.ALBUM -> unicodeBucket(song.album, locale)
+    LibrarySortField.DATE_ADDED -> localizedDate(song.dateAddedSec, locale)
+    LibrarySortField.LAST_PLAYED -> song.lastPlayedSec
         ?.takeIf { it > 0L }
         ?.let { localizedDate(it, locale) }
         ?: "Never"

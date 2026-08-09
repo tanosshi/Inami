@@ -5,9 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.ArtworkColorRepository
 import com.tanos.inami.feature.library.browse.LibrarySortDirection
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.HistorySongPlayCount
 import com.tanos.inami.model.RecentPlay
 import com.tanos.inami.model.Song
@@ -45,8 +48,11 @@ data class HistoryEntryUi(
     val title: String,
     val artist: String,
     val album: String?,
-    val artwork: Any?,
+    val artwork: String?,
     val trailingInfo: String,
+    val albumColorArgb: Long? = null,
+    val durationMs: Long? = null,
+    val isCurrentItem: Boolean = false,
     val isPlayingNow: Boolean = false,
     val playCount: Int? = null,
     val playedAtMillis: Long? = null,
@@ -61,6 +67,7 @@ data class ListeningHistoryUiState(
     val activeSort: LibrarySortFilterState = defaultHistorySort(ListeningHistoryMode.RECENTLY_PLAYED),
     val highlightedKey: String? = null,
     val userMessage: String? = null,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
 )
 
 data class EpochRange(
@@ -127,7 +134,9 @@ private data class PlaybackMarker(val songId: Long?, val isPlaying: Boolean)
 class ListeningHistoryViewModel @Inject constructor(
     private val playStatsRepository: PlayStatsRepository,
     private val musicRepository: MusicRepository,
+    private val artworkColors: ArtworkColorRepository,
     playerController: PlayerController,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val mode = MutableStateFlow(ListeningHistoryMode.RECENTLY_PLAYED)
     private val selectedDate = MutableStateFlow<LocalDate?>(null)
@@ -145,17 +154,25 @@ class ListeningHistoryViewModel @Inject constructor(
     private val playback = playerController.state
         .map { PlaybackMarker(it.currentSong?.id, it.isPlaying) }
         .distinctUntilChanged()
+    private val animationSpeed = settingsRepository.observeSettings()
+        .map { it.animationSpeed }
+        .distinctUntilChanged()
 
     val state: StateFlow<ListeningHistoryUiState> = combine(
         loadResult,
         highlightedKey,
         userMessage,
         playback,
-    ) { loaded, highlighted, message, playback ->
+        animationSpeed,
+    ) { loaded, highlighted, message, playback, animationSpeed ->
         ListeningHistoryUiState(
             mode = loaded.query.mode,
             items = loaded.items.map { entry ->
-                entry.copy(isPlayingNow = playback.isPlaying && playback.songId == entry.songId)
+                val isCurrentItem = playback.songId == entry.songId
+                entry.copy(
+                    isCurrentItem = isCurrentItem,
+                    isPlayingNow = playback.isPlaying && isCurrentItem,
+                )
             },
             selectedDate = loaded.query.selectedDate,
             isLoading = loaded.isLoading,
@@ -163,6 +180,7 @@ class ListeningHistoryViewModel @Inject constructor(
             activeSort = loaded.query.sort,
             highlightedKey = highlighted,
             userMessage = message,
+            animationSpeed = animationSpeed,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -233,8 +251,23 @@ class ListeningHistoryViewModel @Inject constructor(
         }
         val results: Flow<HistoryLoadResult> = source.map { entries ->
             val sorted = sortedHistoryEntries(entries, query.sort)
-            cachedItems[query.mode] = sorted
-            HistoryLoadResult(query, sorted, isLoading = false, errorMessage = null)
+            val featured = sorted.firstOrNull()
+            val featuredSong = featured?.let { musicRepository.getSong(it.songId) }
+            val featuredArtwork = featured?.artwork ?: featuredSong?.artworkUri
+            val featuredColor = artworkColors.colorFor(featuredArtwork)
+            val enriched = if (featured == null) {
+                sorted
+            } else {
+                listOf(
+                    featured.copy(
+                        artwork = featuredArtwork,
+                        albumColorArgb = featuredColor,
+                        durationMs = featuredSong?.durationMs,
+                    ),
+                ) + sorted.drop(1)
+            }
+            cachedItems[query.mode] = enriched
+            HistoryLoadResult(query, enriched, isLoading = false, errorMessage = null)
         }
         return results
             .onStart {

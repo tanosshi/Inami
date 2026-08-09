@@ -11,6 +11,7 @@ internal enum class SettingsSearchId {
     UI_PRESETS,
     EXPRESSIVE_VIBRATIONS,
     EQUALIZER,
+    EXTERNAL_AUDIO,
     GAPLESS_PLAYBACK,
     SMART_SHUFFLE,
     CROSSFADE,
@@ -118,6 +119,12 @@ internal val settingsSearchEntries = listOf(
         "Playback",
         "Equalizer",
         "Shape your sound with parametric filters, presets and live testing.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXTERNAL_AUDIO,
+        "External Audio",
+        "USB DAC",
+        "Detect, inspect and safely probe connected USB audio devices.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.GAPLESS_PLAYBACK,
@@ -259,9 +266,9 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
-        "Providers",
-        "Find missing album songs",
-        "Show album tracks that are not yet in the local library.",
+        "Networking",
+        "Disable checking for missing album songs",
+        "Disable showing songs not in your library on the album page.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,

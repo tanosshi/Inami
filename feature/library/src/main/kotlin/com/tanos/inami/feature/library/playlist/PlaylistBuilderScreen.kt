@@ -113,6 +113,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemContentType
+import androidx.paging.compose.itemKey
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -125,8 +130,10 @@ import com.tanos.inami.feature.library.browse.unicodeBucket
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.model.RemoteTrack
+import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
 
 @Composable
@@ -154,7 +161,7 @@ fun PlaylistBuilderScreen(
     } else {
         PlaylistDetailState(playlistId = playlistId)
     }
-    val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val libraryTracks = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     val playlistsState by viewModel.playlists.collectAsStateWithLifecycle()
     val availablePlaylists = when (val state = playlistsState) {
         is UiState.Content -> state.data.filterNot { it.id == playlistId }
@@ -246,7 +253,7 @@ fun OnlinePlaylistScreen(
     LaunchedEffect(playlistId) {
         viewModel.openYouTubeMusicPlaylistById(playlistId, title, thumbnailUrl, null)
     }
-    val libraryTracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val libraryTracks = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     val playlistsState by viewModel.playlists.collectAsStateWithLifecycle()
     val availablePlaylists = when (val state = playlistsState) {
         is UiState.Content -> state.data
@@ -353,7 +360,7 @@ private fun PlaylistBuilderContent(
     songActions: SongSheetActions,
     onRenamePlaylist: (String) -> Unit,
     onSetCover: (String?) -> Unit,
-    libraryTracks: UiState<List<Song>>,
+    libraryTracks: LazyPagingItems<SongListItem>,
     availablePlaylists: List<Playlist>,
     onAddSongToPlaylist: (Long, Song) -> Unit,
     onAddOnlineTrackToPlaylist: (Long, RemoteTrack) -> Unit,
@@ -814,14 +821,18 @@ private fun PlaylistBuilderContent(
 
     if (showAddMusic) {
         val existingIds = detail.tracks.mapTo(mutableSetOf()) { it.id }
-        val available = (libraryTracks as? UiState.Content)?.data.orEmpty()
-            .filterNot { it.id in existingIds }
         AlertDialog(
             onDismissRequest = { showAddMusic = false },
             title = { Text("Add music") },
             text = {
                 LazyColumn {
-                    itemsIndexed(available, key = { _, song -> song.id }) { _, song ->
+                    items(
+                        count = libraryTracks.itemCount,
+                        key = libraryTracks.itemKey(SongListItem::id),
+                        contentType = libraryTracks.itemContentType { "library-song" },
+                    ) { index ->
+                        val song = libraryTracks[index]
+                        if (song == null || song.id in existingIds) return@items
                         ListItem(
                             headlineContent = { Text(song.title, maxLines = 1) },
                             supportingContent = { Text(song.artist, maxLines = 1) },
@@ -836,8 +847,10 @@ private fun PlaylistBuilderContent(
                             modifier = Modifier.clickable { onAddToPlaylist(listOf(song.id)) },
                         )
                     }
-                    if (available.isEmpty()) {
-                        item { Text("All library tracks are already in this playlist.") }
+                    if (libraryTracks.itemCount == 0) {
+                        item(key = "empty-library", contentType = "empty") {
+                            Text("All library tracks are already in this playlist.")
+                        }
                     }
                 }
             },
@@ -1847,6 +1860,20 @@ private fun PlaylistBuilderContentPreview() {
         Song(1, "Nightcall", "Kavinsky", "OutRun", 257_000, sourceUri = ""),
         Song(2, "Resonance", "Home", "Odyssey", 212_000, sourceUri = ""),
     )
+    val libraryTracks = flowOf(
+        PagingData.from(
+            sampleSongs.map { song ->
+                SongListItem(
+                    id = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    durationMs = song.durationMs,
+                    artworkUri = song.artworkUri,
+                )
+            },
+        ),
+    ).collectAsLazyPagingItems()
     InamiTheme {
         PlaylistBuilderContent(
             detail = PlaylistDetailState(
@@ -1854,7 +1881,7 @@ private fun PlaylistBuilderContentPreview() {
                 playlist = Playlist(1, "Synthwave Mix", 0),
                 tracks = sampleSongs,
             ),
-            libraryTracks = UiState.Content(sampleSongs),
+            libraryTracks = libraryTracks,
             availablePlaylists = emptyList(),
             onAddSongToPlaylist = { _, _ -> },
             onAddOnlineTrackToPlaylist = { _, _ -> },

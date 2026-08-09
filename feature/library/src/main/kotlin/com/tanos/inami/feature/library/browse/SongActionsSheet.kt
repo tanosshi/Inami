@@ -55,6 +55,8 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -70,6 +72,15 @@ class SongActionsViewModel @Inject constructor(
 
     val playlists = playlistRepository.observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val currentSongId = playerController.state
+        .map { it.currentSong?.id }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            playerController.state.value.currentSong?.id,
+        )
 
     fun play(song: Song) = playerController.setQueue(listOf(song.toSpec()), 0)
 
