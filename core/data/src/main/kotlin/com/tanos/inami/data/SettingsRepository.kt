@@ -6,6 +6,7 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
+import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -79,6 +80,7 @@ interface SettingsRepository {
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
+    suspend fun setExternalAudio(settings: ExternalAudioSettings)
     suspend fun setNetworking(settings: NetworkingSettings)
     suspend fun setRecycleBinRetentionDays(days: Int)
 

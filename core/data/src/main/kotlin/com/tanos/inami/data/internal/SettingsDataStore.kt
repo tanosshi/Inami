@@ -17,6 +17,7 @@ import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
+import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.SyncProvider
@@ -156,6 +157,9 @@ internal class SettingsDataStore(
         fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
         fun setEqualizer(settings: EqualizerAppSettings) {
             prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
+        }
+        fun setExternalAudio(settings: ExternalAudioSettings) {
+            prefs[Keys.EXTERNAL_AUDIO_SETTINGS] = settingsJson.encodeToString(settings)
         }
         fun setNetworking(settings: NetworkingSettings) {
             prefs[Keys.NETWORKING_SETTINGS] = settingsJson.encodeToString(settings)
@@ -367,6 +371,7 @@ internal class SettingsDataStore(
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
         val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
+        val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
@@ -577,6 +582,9 @@ internal class SettingsDataStore(
             equalizer = this[Keys.EQUALIZER_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
                 ?: defaults.equalizer,
+            externalAudio = this[Keys.EXTERNAL_AUDIO_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ExternalAudioSettings>(encoded) }.getOrNull() }
+                ?: defaults.externalAudio,
             networking = this[Keys.NETWORKING_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<NetworkingSettings>(encoded) }.getOrNull() }
                 ?: defaults.networking,

@@ -11,6 +11,7 @@ import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
+import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -148,6 +149,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setVolumeNormalizationStrength(strength) }
     override suspend fun setEqualizer(settings: EqualizerAppSettings) =
         store.edit { it.setEqualizer(settings) }
+    override suspend fun setExternalAudio(settings: ExternalAudioSettings) =
+        store.edit { it.setExternalAudio(settings) }
     override suspend fun setNetworking(settings: NetworkingSettings) =
         store.edit { it.setNetworking(settings) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =

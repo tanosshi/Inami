@@ -65,6 +65,7 @@ data class AppSettings(
     val volumeNormalizationEnabled: Boolean = false,
     val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
+    val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
 
     val autoEnrichEnabled: Boolean = false,
     val autoEnrichOnlineOnly: Boolean = false,
