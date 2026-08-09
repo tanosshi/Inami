@@ -467,7 +467,12 @@ class SearchViewModel @Inject constructor(
     fun playLocal(song: Song) {
         viewModelScope.launch {
             runCatching {
-                playerController.setQueue(listOf(song.toSpec()), startIndex = 0)
+                val queue = displayedLocalResults.value
+                    .takeIf { results -> results.any { it.id == song.id } }
+                    .orEmpty()
+                    .ifEmpty { listOf(song) }
+                val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                playerController.setQueue(queue.map { it.toSpec() }, startIndex = startIndex)
                 playerController.play()
             }.onFailure { error ->
                 message.value = "Couldn't play \"${song.title}\": ${error.shortReason()}"
