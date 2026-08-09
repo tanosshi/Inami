@@ -1,5 +1,6 @@
 package com.tanos.inami.database
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -37,6 +38,10 @@ data class EqualizerAssignmentEntity(
     val targetType: String,
     val targetKey: String,
     val presetId: String,
+    val configurationJson: String?,
+    val sourcePresetId: String?,
+    val sourcePresetNameAtCopyTime: String?,
+    @ColumnInfo(defaultValue = "0") val copiedAtEpochMs: Long,
     val enabled: Boolean,
     val priority: Int,
     val createdAtEpochMs: Long,
@@ -63,10 +68,13 @@ interface EqualizerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAssignment(entity: EqualizerAssignmentEntity)
 
+    @Query("UPDATE equalizer_assignments SET enabled = :enabled, updatedAtEpochMs = :updatedAtEpochMs WHERE id = :id")
+    suspend fun setAssignmentEnabled(id: String, enabled: Boolean, updatedAtEpochMs: Long)
+
     @Query("DELETE FROM equalizer_assignments WHERE id = :id")
     suspend fun deleteAssignment(id: String)
 
-    @Query("DELETE FROM equalizer_assignments WHERE presetId = :presetId")
+    @Query("DELETE FROM equalizer_assignments WHERE presetId = :presetId AND configurationJson IS NULL")
     suspend fun deleteAssignmentsForPreset(presetId: String)
 
     @Query("SELECT * FROM equalizer_assignments WHERE targetType = :targetType AND targetKey = :targetKey")

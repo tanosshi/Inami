@@ -15,9 +15,27 @@ data class RuntimeFilterSection(
     val coefficients: BiquadCoefficients,
 )
 
+enum class EqualizerComparisonMode { EQUALIZED, ORIGINAL }
+
+data class EffectiveEqualizerState(
+    val globallyEnabled: Boolean,
+    val temporarilyBypassed: Boolean = false,
+    val bitPerfectForcedBypass: Boolean = false,
+    val comparisonMode: EqualizerComparisonMode = EqualizerComparisonMode.EQUALIZED,
+)
+
+fun shouldProcessEqualizer(state: EffectiveEqualizerState): Boolean =
+    state.globallyEnabled &&
+        !state.temporarilyBypassed &&
+        !state.bitPerfectForcedBypass &&
+        state.comparisonMode != EqualizerComparisonMode.ORIGINAL
+
 data class EqualizerRuntimeSnapshot(
     val revision: Long,
-    val enabled: Boolean,
+    val globallyEnabled: Boolean,
+    val temporarilyBypassed: Boolean,
+    val bitPerfectForcedBypass: Boolean,
+    val comparisonMode: EqualizerComparisonMode,
     val presetId: String,
     val effectivePreampDb: Double,
     val limiterEnabled: Boolean,
@@ -26,10 +44,23 @@ data class EqualizerRuntimeSnapshot(
     val sideGainDb: Double,
     val sections: List<RuntimeFilterSection>,
 ) {
+    val enabled: Boolean
+        get() = shouldProcessEqualizer(
+            EffectiveEqualizerState(
+                globallyEnabled = globallyEnabled,
+                temporarilyBypassed = temporarilyBypassed,
+                bitPerfectForcedBypass = bitPerfectForcedBypass,
+                comparisonMode = comparisonMode,
+            ),
+        )
+
     companion object {
         val BYPASSED = EqualizerRuntimeSnapshot(
             revision = 0,
-            enabled = false,
+            globallyEnabled = false,
+            temporarilyBypassed = false,
+            bitPerfectForcedBypass = false,
+            comparisonMode = EqualizerComparisonMode.EQUALIZED,
             presetId = "builtin:flat",
             effectivePreampDb = 0.0,
             limiterEnabled = false,
@@ -43,38 +74,58 @@ data class EqualizerRuntimeSnapshot(
 
 @Singleton
 class EqualizerRuntime @Inject constructor() {
-    private data class Request(val preset: EqualizerPreset, val enabled: Boolean, val revision: Long)
+    private data class RequestState(
+        val basePreset: EqualizerPreset = com.tanos.inami.model.BuiltInEqualizerPresets.flat,
+        val globallyEnabled: Boolean = false,
+        val auditionPreset: EqualizerPreset? = null,
+        val temporarilyBypassed: Boolean = false,
+        val bitPerfectForcedBypass: Boolean = false,
+        val comparisonMode: EqualizerComparisonMode = EqualizerComparisonMode.EQUALIZED,
+    )
 
     private val revisions = AtomicLong(0)
-    private val baseRequest = AtomicReference(Request(com.tanos.inami.model.BuiltInEqualizerPresets.flat, false, 0))
-    private val auditionRequest = AtomicReference<Request?>(null)
+    private val requestState = AtomicReference(RequestState())
     private val requested = AtomicReference(EqualizerRuntimeSnapshot.BYPASSED)
     @Volatile private var sampleRate = 48_000
 
     fun submit(preset: EqualizerPreset, enabled: Boolean) {
-        val next = Request(preset, enabled, revisions.incrementAndGet())
-        baseRequest.set(next)
-        if (auditionRequest.get() == null) compile(next)
+        updateState { copy(basePreset = preset, globallyEnabled = enabled) }
     }
 
     fun setAuditionOverride(preset: EqualizerPreset, enabled: Boolean) {
-        val next = Request(preset, enabled, revisions.incrementAndGet())
-        auditionRequest.set(next)
-        compile(next)
+        updateState {
+            copy(
+                auditionPreset = preset,
+                comparisonMode = if (enabled) {
+                    EqualizerComparisonMode.EQUALIZED
+                } else {
+                    EqualizerComparisonMode.ORIGINAL
+                },
+            )
+        }
     }
 
     fun clearAuditionOverride() {
-        auditionRequest.set(null)
-        val base = baseRequest.get().copy(revision = revisions.incrementAndGet())
-        baseRequest.set(base)
-        compile(base)
+        updateState {
+            copy(
+                auditionPreset = null,
+                comparisonMode = EqualizerComparisonMode.EQUALIZED,
+            )
+        }
+    }
+
+    fun setTemporarilyBypassed(bypassed: Boolean) {
+        updateState { copy(temporarilyBypassed = bypassed) }
+    }
+
+    fun setBitPerfectForcedBypass(forced: Boolean) {
+        updateState { copy(bitPerfectForcedBypass = forced) }
     }
 
     fun configure(sampleRate: Int) {
         if (sampleRate <= 0 || sampleRate == this.sampleRate) return
         this.sampleRate = sampleRate
-        val current = auditionRequest.get() ?: baseRequest.get()
-        compile(current.copy(revision = revisions.incrementAndGet()))
+        compile(requestState.get(), revisions.incrementAndGet())
     }
 
     fun submit(snapshot: EqualizerRuntimeSnapshot) {
@@ -83,9 +134,31 @@ class EqualizerRuntime @Inject constructor() {
 
     fun latest(): EqualizerRuntimeSnapshot = requested.get()
 
-    private fun compile(request: Request) {
+    private inline fun updateState(transform: RequestState.() -> RequestState) {
+        while (true) {
+            val current = requestState.get()
+            val next = current.transform()
+            if (requestState.compareAndSet(current, next)) {
+                compile(next, revisions.incrementAndGet())
+                return
+            }
+        }
+    }
+
+    private fun compile(state: RequestState, revision: Long) {
+        val preset = state.auditionPreset ?: state.basePreset
         requested.set(
-            EqualizerRuntimeCompiler.compile(request.preset, request.enabled, sampleRate, request.revision),
+            EqualizerRuntimeCompiler.compile(
+                preset = preset,
+                state = EffectiveEqualizerState(
+                    globallyEnabled = state.globallyEnabled,
+                    temporarilyBypassed = state.temporarilyBypassed,
+                    bitPerfectForcedBypass = state.bitPerfectForcedBypass,
+                    comparisonMode = state.comparisonMode,
+                ),
+                sampleRate = sampleRate,
+                revision = revision,
+            ),
         )
     }
 }
@@ -94,6 +167,20 @@ object EqualizerRuntimeCompiler {
     fun compile(
         preset: EqualizerPreset,
         enabled: Boolean,
+        sampleRate: Int,
+        revision: Long,
+        upstreamGainDb: Double = 0.0,
+    ): EqualizerRuntimeSnapshot = compile(
+        preset = preset,
+        state = EffectiveEqualizerState(globallyEnabled = enabled),
+        sampleRate = sampleRate,
+        revision = revision,
+        upstreamGainDb = upstreamGainDb,
+    )
+
+    fun compile(
+        preset: EqualizerPreset,
+        state: EffectiveEqualizerState,
         sampleRate: Int,
         revision: Long,
         upstreamGainDb: Double = 0.0,
@@ -117,7 +204,10 @@ object EqualizerRuntimeCompiler {
         )
         return EqualizerRuntimeSnapshot(
             revision = revision,
-            enabled = enabled,
+            globallyEnabled = state.globallyEnabled,
+            temporarilyBypassed = state.temporarilyBypassed,
+            bitPerfectForcedBypass = state.bitPerfectForcedBypass,
+            comparisonMode = state.comparisonMode,
             presetId = safePreset.id,
             effectivePreampDb = effectivePreamp,
             limiterEnabled = safePreset.limiter.enabled,

@@ -29,5 +29,15 @@ interface EqualizerRepository {
         priority: Int = 0,
         enabled: Boolean = true,
     )
+    suspend fun assignConfiguration(
+        targetType: EqualizerAssignmentTargetType,
+        targetKey: String,
+        configuration: EqualizerPreset,
+        sourcePresetId: String?,
+        sourcePresetName: String?,
+        priority: Int = 0,
+        enabled: Boolean = true,
+    )
+    suspend fun setAssignmentEnabled(id: String, enabled: Boolean)
     suspend fun removeAssignment(targetType: EqualizerAssignmentTargetType, targetKey: String)
 }
