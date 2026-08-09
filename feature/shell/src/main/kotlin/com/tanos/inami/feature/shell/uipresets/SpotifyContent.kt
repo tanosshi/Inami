@@ -157,7 +157,7 @@ fun SpotifyLibraryScreen(
                     selected = filter == f,
                     onClick = { filter = f },
                     label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(32.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary,
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

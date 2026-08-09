@@ -20,6 +20,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -129,11 +130,13 @@ private fun SmartPlaylistEditorContent(
             ) {
                 Text("Match", modifier = Modifier.padding(top = 8.dp))
                 FilterChip(
+                    shape = RoundedCornerShape(32.dp),
                     selected = state.ruleSet.combine == RuleCombine.ALL,
                     onClick = { onSetCombine(RuleCombine.ALL) },
                     label = { Text("All") },
                 )
                 FilterChip(
+                    shape = RoundedCornerShape(32.dp),
                     selected = state.ruleSet.combine == RuleCombine.ANY,
                     onClick = { onSetCombine(RuleCombine.ANY) },
                     label = { Text("Any") },

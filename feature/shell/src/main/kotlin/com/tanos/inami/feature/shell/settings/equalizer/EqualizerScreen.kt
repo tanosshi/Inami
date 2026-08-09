@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.equalizer
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -198,6 +200,43 @@ private fun EqualizerOverview(
     onRevert: () -> Unit,
     modifier: Modifier,
 ) {
+    val statusColor by animateColorAsState(
+        targetValue = if (state.isDirty) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "Equalizer save status color",
+    )
+    val revertContentColor by animateColorAsState(
+        targetValue = if (state.isDirty) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "Equalizer revert color",
+    )
+    val saveContainerColor by animateColorAsState(
+        targetValue = if (state.isDirty) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+        },
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "Equalizer save container color",
+    )
+    val saveContentColor by animateColorAsState(
+        targetValue = if (state.isDirty) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "Equalizer save content color",
+    )
+
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AnimatedContent(
             targetState = state.activePreset.name,
@@ -229,13 +268,42 @@ private fun EqualizerOverview(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                if (state.isDirty) "Unsaved changes" else "Saved",
-                color = if (state.isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedContent(
+                targetState = state.isDirty,
+                transitionSpec = {
+                    (fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 2 }) togetherWith
+                        (fadeOut(tween(100)) + slideOutVertically(tween(100)) { -it / 2 })
+                },
                 modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onRevert, enabled = state.isDirty) { Text("Revert") }
-            Button(onClick = onSave, enabled = state.isDirty) { Text("Save") }
+                label = "Equalizer save status",
+            ) { isDirty ->
+                Text(
+                    if (isDirty) "Unsaved changes" else "Saved",
+                    color = statusColor,
+                )
+            }
+            TextButton(
+                onClick = onRevert,
+                enabled = state.isDirty,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = revertContentColor,
+                    disabledContentColor = revertContentColor,
+                ),
+            ) {
+                Text("Revert")
+            }
+            Button(
+                onClick = onSave,
+                enabled = state.isDirty,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = saveContainerColor,
+                    contentColor = saveContentColor,
+                    disabledContainerColor = saveContainerColor,
+                    disabledContentColor = saveContentColor,
+                ),
+            ) {
+                Text("Save")
+            }
         }
         state.errorMessage?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -255,9 +323,21 @@ private fun PresetCarousel(
             items(state.presets, key = EqualizerPreset::id) { preset ->
                 val edited = state.isDirty && preset.id == state.sourcePresetId
                 FilterChip(
+                    shape = RoundedCornerShape(32.dp),
                     selected = preset.id == state.sourcePresetId,
                     onClick = { onPresetSelected(preset.id) },
-                    label = { Text(if (edited) "${preset.name} · Edited" else preset.name) },
+                    label = {
+                        AnimatedContent(
+                            targetState = if (edited) "${preset.name} · Edited" else preset.name,
+                            transitionSpec = {
+                                (fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 2 }) togetherWith
+                                    (fadeOut(tween(100)) + slideOutVertically(tween(100)) { -it / 2 })
+                            },
+                            label = "Preset edited state",
+                        ) { label ->
+                            Text(label)
+                        }
+                    },
                 )
             }
         }
@@ -276,6 +356,7 @@ private fun EqualizerModeSelector(
     ) {
         EqualizerUiMode.entries.forEach { mode ->
             FilterChip(
+                shape = RoundedCornerShape(32.dp),
                 selected = state.settings.uiMode == mode,
                 onClick = { onUiModeChange(mode) },
                 label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },

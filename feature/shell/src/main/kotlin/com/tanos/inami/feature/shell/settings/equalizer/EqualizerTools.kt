@@ -149,6 +149,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
+                                        shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.ORIGINAL,
                                         onClick = { viewModel.selectComparison(ListeningComparison.ORIGINAL) },
                                         label = { Text("Original") },
@@ -156,6 +157,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
+                                        shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.A,
                                         onClick = { viewModel.selectComparison(ListeningComparison.A) },
                                         label = { Text("Current") },
@@ -163,6 +165,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
+                                        shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.B,
                                         onClick = { viewModel.selectComparison(ListeningComparison.B) },
                                         label = { Text("Saved") },
@@ -198,6 +201,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SpectrumPosition.entries.forEach { position ->
                                         FilterChip(
+                                            shape = RoundedCornerShape(32.dp),
                                             selected = state.settings.analyzerPosition == position,
                                             onClick = { viewModel.setSpectrumPosition(position) },
                                             label = {
@@ -365,6 +369,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EqualizerAssignmentTargetType.entries, key = { it.name }) { type ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = targetType == type,
                                 onClick = {
                                     targetTypeName = type.name

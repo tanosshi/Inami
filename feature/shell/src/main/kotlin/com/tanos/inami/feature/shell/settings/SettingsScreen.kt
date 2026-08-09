@@ -1768,6 +1768,7 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = settings.crossfadeCurve == option,
                                 onClick = { 
                                     haptic.quickClick()
@@ -1818,6 +1819,7 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         VolumeNormalizationStrength.entries.forEach { option ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = settings.volumeNormalizationStrength == option,
                                 onClick = { 
                                     haptic.quickClick()
@@ -1956,6 +1958,7 @@ fun SettingsScreen(
                 ) {
                     LyricsLook.entries.forEach { option ->
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = settings.lyricsLook == option,
                             onClick = { 
                                 haptic.quickClick()
@@ -3975,7 +3978,7 @@ private fun AnimatedSettingsChip(
     )
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(32.dp),
         color = containerColor,
         contentColor = contentColor,
     ) {

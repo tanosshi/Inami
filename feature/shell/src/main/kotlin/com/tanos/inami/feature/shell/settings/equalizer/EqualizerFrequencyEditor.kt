@@ -151,6 +151,7 @@ internal fun EqualizerInteractiveGraph(
             ) {
                 EqualizerGraphTool.entries.forEach { tool ->
                     FilterChip(
+                        shape = RoundedCornerShape(32.dp),
                         selected = state.graphTool == tool,
                         onClick = { viewModel.setGraphTool(tool) },
                         label = { Text(tool.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -164,6 +165,7 @@ internal fun EqualizerInteractiveGraph(
                     )
                 }
                 AssistChip(
+                    shape = RoundedCornerShape(32.dp),
                     onClick = {
                         val values = listOf(6f, 12f, 18f, 24f)
                         viewModel.setGainRange(values[(values.indexOf(state.gainRangeDb) + 1).mod(values.size)])
@@ -172,6 +174,7 @@ internal fun EqualizerInteractiveGraph(
                     leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
                 AssistChip(
+                    shape = RoundedCornerShape(32.dp),
                     onClick = viewModel::undoEdit,
                     enabled = state.canUndo,
                     label = { Text("Undo") },
@@ -187,6 +190,7 @@ internal fun EqualizerInteractiveGraph(
                     Text("Smoothness", style = MaterialTheme.typography.labelLarge)
                     EqualizerDrawSmoothing.entries.forEach { smoothing ->
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = state.drawSmoothing == smoothing,
                             onClick = { viewModel.setDrawSmoothing(smoothing) },
                             label = { Text(smoothing.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -406,16 +410,17 @@ internal fun EqualizerFrequencyEditor(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AssistChip(onClick = { showAddDialog = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { showAddDialog = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
                 AssistChip(
+                    shape = RoundedCornerShape(32.dp),
                     onClick = { selected?.let { pendingRemove = it } },
                     enabled = selected != null,
                     label = { Text("Remove") },
                     leadingIcon = { Icon(Icons.Default.Remove, null, Modifier.size(18.dp)) },
                 )
-                AssistChip(onClick = { showLayoutSheet = true }, label = { Text("Spread") }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
-                AssistChip(onClick = viewModel::resetAllGains, label = { Text("Reset gains") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
-                AssistChip(onClick = viewModel::undoEdit, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.Default.Undo, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { showLayoutSheet = true }, label = { Text("Spread") }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = viewModel::resetAllGains, label = { Text("Reset gains") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = viewModel::undoEdit, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.Default.Undo, null, Modifier.size(18.dp)) })
             }
             if (state.settings.uiMode == EqualizerUiMode.SIMPLE && lockedCount > 0) {
                 Card(
@@ -725,6 +730,7 @@ private fun SelectedBandEditor(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onFilterType) { Text(band.type.displayName()) }
                     FilterChip(
+                        shape = RoundedCornerShape(32.dp),
                         selected = state.soloBandId == band.id,
                         onClick = { viewModel.setSoloBand(band.id) },
                         label = { Text("Solo") },
@@ -776,11 +782,13 @@ private fun SelectedBandEditor(
                 if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = band.bandwidthMode == EqualizerBandwidthMode.Q,
                             onClick = { viewModel.updateBand(band.id) { it.copy(bandwidthMode = EqualizerBandwidthMode.Q) } },
                             label = { Text("Q") },
                         )
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = band.bandwidthMode == EqualizerBandwidthMode.OCTAVES,
                             onClick = {
                                 viewModel.updateBand(band.id) {
@@ -853,7 +861,7 @@ private fun SelectedBandEditor(
                     Text("Order", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(2, 4, 6, 8).forEach { order ->
-                            FilterChip(selected = band.order == order, onClick = { viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
+                            FilterChip(shape = RoundedCornerShape(32.dp), selected = band.order == order, onClick = { viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
                         }
                     }
                 }
@@ -861,6 +869,7 @@ private fun SelectedBandEditor(
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EqualizerChannelTarget.entries.forEach { channel ->
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = band.channelTarget == channel,
                             onClick = { viewModel.updateBand(band.id) { it.copy(channelTarget = channel) } },
                             label = { Text(channel.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -869,11 +878,11 @@ private fun SelectedBandEditor(
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = { viewModel.resetBand(band.id) }, label = { Text("Reset") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { viewModel.resetBand(band.id) }, label = { Text("Reset") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
                 if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
-                    AssistChip(onClick = { viewModel.duplicateBand(band.id) }, label = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
+                    AssistChip(shape = RoundedCornerShape(32.dp), onClick = { viewModel.duplicateBand(band.id) }, label = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
                 }
-                AssistChip(onClick = { onRemove(band) }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { onRemove(band) }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
             }
         }
     }
@@ -938,7 +947,7 @@ private fun EqualizerBandLayoutSheet(
                     EqualizerBandLayoutMode.THIRTY_ONE_BAND,
                     EqualizerBandLayoutMode.CUSTOM,
                 ).forEach { item ->
-                    FilterChip(selected = mode == item, onClick = { mode = item }, label = { Text(item.displayName()) })
+                    FilterChip(shape = RoundedCornerShape(32.dp), selected = mode == item, onClick = { mode = item }, label = { Text(item.displayName()) })
                 }
             }
             if (mode == EqualizerBandLayoutMode.CUSTOM) {
