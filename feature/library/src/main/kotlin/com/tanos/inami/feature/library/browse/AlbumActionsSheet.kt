@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,54 +50,111 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Song
 
-private data class AlbumAction(
+private data class CollectionAction(
     val label: String,
     val icon: ImageVector,
     val dismiss: Boolean = true,
     val run: () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumActionsSheet(
     album: Album,
     onDismiss: () -> Unit,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
+    LibraryCollectionActionsSheet(
+        collectionKey = album.id,
+        title = album.name,
+        subtitle = album.artistName,
+        artworkUri = album.artworkUri,
+        artworkShape = RoundedCornerShape(8.dp),
+        declaredTrackCount = album.trackCount,
+        emptyMessage = "No songs in this album",
+        deleteTitle = "Delete album?",
+        deleteMessage = { count -> "All $count songs will be moved to the recycle bin." },
+        onLoadSongs = { onLoaded -> viewModel.loadAlbumSongs(album.id, onLoaded) },
+        onDismiss = onDismiss,
+        viewModel = viewModel,
+    )
+}
+
+@Composable
+fun ArtistActionsSheet(
+    artist: Artist,
+    onDismiss: () -> Unit,
+    viewModel: SongActionsViewModel = hiltViewModel(),
+) {
+    LibraryCollectionActionsSheet(
+        collectionKey = artist.id,
+        title = artist.name,
+        subtitle = artist.country?.takeIf(String::isNotBlank)
+            ?: "${artist.albumCount} ${if (artist.albumCount == 1) "album" else "albums"}",
+        artworkUri = artist.imageUri,
+        artworkShape = CircleShape,
+        declaredTrackCount = artist.trackCount,
+        emptyMessage = "No songs by this artist",
+        deleteTitle = "Delete artist?",
+        deleteMessage = { count ->
+            "All $count songs by ${artist.name} will be moved to the recycle bin."
+        },
+        onLoadSongs = { onLoaded -> viewModel.loadArtistSongs(artist.id, onLoaded) },
+        onDismiss = onDismiss,
+        viewModel = viewModel,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryCollectionActionsSheet(
+    collectionKey: Long,
+    title: String,
+    subtitle: String,
+    artworkUri: String?,
+    artworkShape: Shape,
+    declaredTrackCount: Int,
+    emptyMessage: String,
+    deleteTitle: String,
+    deleteMessage: (Int) -> String,
+    onLoadSongs: ((List<Song>) -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+    viewModel: SongActionsViewModel,
+) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    var songs by remember(album.id) { mutableStateOf<List<Song>?>(null) }
-    var showPlaylistPicker by remember { mutableStateOf(false) }
-    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var songs by remember(collectionKey) { mutableStateOf<List<Song>?>(null) }
+    var showPlaylistPicker by remember(collectionKey) { mutableStateOf(false) }
+    var showDeleteConfirmation by remember(collectionKey) { mutableStateOf(false) }
 
-    LaunchedEffect(album.id) {
+    LaunchedEffect(collectionKey) {
         haptic.accordionUnfold()
-        viewModel.loadAlbumSongs(album.id) { songs = it }
+        onLoadSongs { songs = it }
     }
 
     val loadedSongs = songs.orEmpty()
     val actionsEnabled = loadedSongs.isNotEmpty()
     val actions = listOf(
-        AlbumAction("Play", Icons.Filled.PlayArrow) {
+        CollectionAction("Play", Icons.Filled.PlayArrow) {
             haptic.microDialPrecision()
             viewModel.play(loadedSongs)
         },
-        AlbumAction("Shuffle", Icons.Filled.Shuffle) {
+        CollectionAction("Shuffle", Icons.Filled.Shuffle) {
             haptic.screenTransition()
             viewModel.play(loadedSongs.shuffled())
         },
-        AlbumAction("Add to playlist", Icons.Filled.PlaylistAdd, dismiss = false) {
+        CollectionAction("Add to playlist", Icons.Filled.PlaylistAdd, dismiss = false) {
             haptic.screenTransition()
             showPlaylistPicker = true
         },
-        AlbumAction("Share", Icons.Filled.Share) {
+        CollectionAction("Share", Icons.Filled.Share) {
             haptic.screenTransition()
-            shareAlbum(context, album, loadedSongs)
+            shareSongs(context, title, loadedSongs)
         },
-        AlbumAction("Delete", Icons.Filled.DeleteOutline, dismiss = false) {
+        CollectionAction("Delete", Icons.Filled.DeleteOutline, dismiss = false) {
             haptic.screenTransition()
             showDeleteConfirmation = true
         },
@@ -117,27 +176,27 @@ fun AlbumActionsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ArtworkImage(
-                    model = album.artworkUri,
+                    model = artworkUri,
                     contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = artworkShape,
+                    modifier = Modifier.size(64.dp),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = album.name,
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = album.artistName,
+                        text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${album.trackCount} songs",
+                        text = "$declaredTrackCount ${if (declaredTrackCount == 1) "song" else "songs"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -153,7 +212,7 @@ fun AlbumActionsSheet(
                 }
             } else if (loadedSongs.isEmpty()) {
                 Text(
-                    text = "No songs in this album",
+                    text = emptyMessage,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                 )
@@ -205,8 +264,8 @@ fun AlbumActionsSheet(
     if (showDeleteConfirmation) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete album?") },
-            text = { Text("All ${loadedSongs.size} songs will be moved to the recycle bin.") },
+            title = { Text(deleteTitle) },
+            text = { Text(deleteMessage(loadedSongs.size)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -227,7 +286,7 @@ fun AlbumActionsSheet(
     }
 }
 
-private fun shareAlbum(context: Context, album: Album, songs: List<Song>) {
+private fun shareSongs(context: Context, chooserTitle: String, songs: List<Song>) {
     val uris = ArrayList(songs.mapNotNull { song ->
         song.sourceUri.takeIf(String::isNotBlank)?.let(Uri::parse)
     })
@@ -245,6 +304,6 @@ private fun shareAlbum(context: Context, album: Album, songs: List<Song>) {
             }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, album.name))
+        context.startActivity(Intent.createChooser(intent, chooserTitle))
     }
 }

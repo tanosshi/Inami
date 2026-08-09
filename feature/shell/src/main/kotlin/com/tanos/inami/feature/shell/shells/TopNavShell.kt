@@ -70,6 +70,8 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibraryViewModel
+import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
+import com.tanos.inami.feature.library.browse.withDateAddedSortPreset
 import com.tanos.inami.feature.library.browse.rememberTrackSelectionController
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.Albums
@@ -113,6 +115,7 @@ fun TopNavShell(
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
+    val showLibrarySortFilterIndicator = librarySortFilter.hasActiveSortOrFilter()
     val showLibrarySortFilter = remember { mutableStateOf(false) }
     val visibleTabs = topNavRoutesWithTransientSelection(tabs, backStack.topLevelRoute)
     val libraryEntityType = when (backStack.topLevelRoute) {
@@ -294,7 +297,24 @@ fun TopNavShell(
                                         ),
                                     ) {
                                         IconButton(onClick = { showLibrarySortFilter.value = true }) {
-                                            Icon(Icons.Filled.FilterList, contentDescription = "Sort and filter")
+                                            Box(modifier = Modifier.size(24.dp)) {
+                                                Icon(
+                                                    Icons.Filled.FilterList,
+                                                    contentDescription = "Sort and filter",
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                                if (showLibrarySortFilterIndicator) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .size(6.dp)
+                                                            .background(
+                                                                MaterialTheme.colorScheme.primary,
+                                                                CircleShape,
+                                                            ),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     if (showProfileAction) {
@@ -353,6 +373,18 @@ fun TopNavShell(
                     onOpenSettings = onOpenSettings,
                     miniPlayerActive = miniPlayerActive,
                     trackSelectionController = trackSelection,
+                    libraryViewModel = libraryViewModel,
+                    onOpenTracks = {
+                        libraryViewModel.applySortFilter(
+                            librarySortFilter.withDateAddedSortPreset(),
+                        )
+                        val tracksPage = visibleTabs.indexOf(Tracks)
+                        if (tracksPage >= 0) {
+                            goToPage(tracksPage)
+                        } else {
+                            backStack.switchTo(Tracks)
+                        }
+                    },
                 )
             }
             AnimatedVisibility(

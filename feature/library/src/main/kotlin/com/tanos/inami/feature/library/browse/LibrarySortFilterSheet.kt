@@ -325,15 +325,24 @@ private fun FilterChoices(
             )
             return@Column
         }
+        choices.forEach { option ->
+            FilterChip(
+                shape = RoundedCornerShape(32.dp),
+                selected = option in selected,
+                onClick = {
+                    haptics.toggleSwitch()
+                    onToggle(option)
+                },
+                label = { Text(option.label) },
+            )
+        }
         Text(
             text = "Match filters",
             style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(bottom = 4.dp),
+            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
         SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             LibraryFilterMode.entries.forEachIndexed { index, option ->
                 SegmentedButton(
@@ -350,17 +359,6 @@ private fun FilterChoices(
                     label = { Text(option.name) },
                 )
             }
-        }
-        choices.forEach { option ->
-            FilterChip(
-                shape = RoundedCornerShape(32.dp),
-                selected = option in selected,
-                onClick = {
-                    haptics.toggleSwitch()
-                    onToggle(option)
-                },
-                label = { Text(option.label) },
-            )
         }
     }
 }
