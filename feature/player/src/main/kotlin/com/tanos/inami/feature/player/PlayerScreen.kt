@@ -12,6 +12,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -68,6 +69,7 @@ fun PlayerScreen(
     showOneLineLyric: Boolean = true,
     lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     lyricsFontScale: Float = 1f,
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     viewModel: PlayerViewModel = hiltViewModel(),
@@ -122,6 +124,7 @@ fun PlayerScreen(
         showOneLineLyric = showOneLineLyric,
         lyricsLook = lyricsLook,
         lyricsFontScale = lyricsFontScale,
+        animationSpeed = animationSpeed,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
         onPlayPause = { haptic.successPulse(); viewModel.playPause() },
@@ -215,6 +218,7 @@ internal fun PlayerScreenContent(
     showOneLineLyric: Boolean = true,
     lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     lyricsFontScale: Float = 1f,
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
@@ -269,6 +273,7 @@ internal fun PlayerScreenContent(
         showOneLineLyric = showOneLineLyric,
         lyricsLook = lyricsLook,
         lyricsFontScale = lyricsFontScale,
+        animationSpeed = animationSpeed,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
         lyricsAvailable = lyricsAvailable,

@@ -11,8 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -31,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -82,8 +81,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -91,7 +94,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
@@ -105,6 +110,7 @@ import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.PlaybackState
@@ -120,6 +126,7 @@ import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.playback.analysis.WaveformData
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 @Composable
 fun NowPlayingRoute(
@@ -234,6 +241,7 @@ fun NowPlayingScreen(
     showOneLineLyric: Boolean = true,
     lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     lyricsFontScale: Float = 1f,
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     landscape: Boolean = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
@@ -242,6 +250,12 @@ fun NowPlayingScreen(
 
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
     val currentSongId = state.currentSong?.id
+    var metadataDensity by remember { mutableStateOf(PlayerMetadataDensity.NORMAL) }
+    var titleMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    var artworkBottomMeasurement by remember { mutableStateOf<Pair<Long, Float>?>(null) }
+    var lyricsTopMeasurement by remember { mutableStateOf<Pair<Long, Float>?>(null) }
+    var availableHeightMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    var hasCompletedFirstMeasurement by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable(
         defaultPlayerLayout,
         currentSongId,
@@ -538,9 +552,114 @@ fun NowPlayingScreen(
                 song,
                 false,
             ) { song, isPreview ->
+            val localDensity = LocalDensity.current
+            val measuredArtworkBottom = artworkBottomMeasurement
+                ?.takeIf { it.first == song.id }
+                ?.second
+            val measuredLyricsTop = lyricsTopMeasurement
+                ?.takeIf { it.first == song.id }
+                ?.second
+            val measuredGapDp = if (measuredArtworkBottom != null && measuredLyricsTop != null) {
+                with(localDensity) { (measuredLyricsTop - measuredArtworkBottom).toDp().value }
+            } else {
+                null
+            }
+            val baselineGapDp = measuredGapDp?.plus(
+                when (metadataDensity) {
+                    PlayerMetadataDensity.NORMAL -> 0f
+                    PlayerMetadataDensity.COMPACT -> -10f
+                    PlayerMetadataDensity.TIGHT -> -17f
+                },
+            )
+            val measuredTitleLines = titleMeasurement
+                ?.takeIf { it.first == song.id }
+                ?.second
+            val availableHeightDp = availableHeightMeasurement
+                ?.takeIf { it.first == song.id }
+                ?.second
+                ?.let { with(localDensity) { it.toDp().value } }
+                ?: LocalConfiguration.current.screenHeightDp.toFloat()
+            val adaptivePreviewVisible = showOneLineLyric && !showLyrics && lyricsAvailable
+            val resolvedDensity = if (isPreview) {
+                metadataDensity
+            } else if (!adaptivePreviewVisible) {
+                PlayerMetadataDensity.NORMAL
+            } else if (measuredTitleLines == null) {
+                metadataDensity
+            } else {
+                resolvePlayerMetadataDensity(
+                    currentDensity = metadataDensity,
+                    titleLineCount = measuredTitleLines,
+                    measuredGapDp = baselineGapDp,
+                    availableHeightDp = availableHeightDp,
+                    fontScale = localDensity.fontScale * lyricsFontScale,
+                    isLandscape = false,
+                )
+            }
+            LaunchedEffect(song.id, resolvedDensity, measuredTitleLines) {
+                if (!isPreview && measuredTitleLines != null) {
+                    metadataDensity = resolvedDensity
+                    if (!hasCompletedFirstMeasurement) {
+                        delay(32)
+                        hasCompletedFirstMeasurement = true
+                    }
+                }
+            }
+            val lyricTypography = MaterialTheme.typography.titleMedium
+            val baseLyricsFontSizeSp =
+                (lyricTypography.fontSize.value * lyricsFontScale).coerceAtLeast(14f)
+            val configuredLineHeightSp = if (lyricTypography.lineHeight == TextUnit.Unspecified) {
+                lyricTypography.fontSize.value + 8f
+            } else {
+                lyricTypography.lineHeight.value
+            }
+            val baseLyricsLineHeightSp = maxOf(
+                baseLyricsFontSizeSp + 2f,
+                configuredLineHeightSp * lyricsFontScale,
+            )
+            val adaptiveLayout = resolvePlayerAdaptiveLayout(
+                density = metadataDensity,
+                baseLyricsFontSizeSp = baseLyricsFontSizeSp,
+                baseLyricsLineHeightSp = baseLyricsLineHeightSp,
+                measuredGapDp = measuredGapDp,
+            )
+            val adaptiveDurationMillis = if (hasCompletedFirstMeasurement) {
+                animationSpeed.playerAdaptiveDurationMillis()
+            } else {
+                0
+            }
+            val artworkOffsetDp by animateFloatAsState(
+                targetValue = adaptiveLayout.artworkOffsetDp,
+                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                label = "playerArtworkAdaptiveOffset",
+            )
+            val artworkScale by animateFloatAsState(
+                targetValue = adaptiveLayout.artworkScale,
+                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                label = "playerArtworkAdaptiveScale",
+            )
+            val lyricsFontSizeSp by animateFloatAsState(
+                targetValue = adaptiveLayout.lyricsFontSizeSp,
+                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                label = "playerAdaptiveLyricsSize",
+            )
+            val lyricsLineHeightSp by animateFloatAsState(
+                targetValue = adaptiveLayout.lyricsLineHeightSp,
+                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                label = "playerAdaptiveLyricsLineHeight",
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onSizeChanged { size ->
+                        if (!isPreview) {
+                            val previous = availableHeightMeasurement
+                            if (previous == null || previous.first != song.id || previous.second != size.height) {
+                                availableHeightMeasurement = song.id to size.height
+                            }
+                        }
+                    }
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -581,6 +700,20 @@ fun NowPlayingScreen(
                                     .widthIn(max = 420.dp)
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
+                                    .offset(y = artworkOffsetDp.dp)
+                                    .graphicsLayer {
+                                        scaleX = artworkScale
+                                        scaleY = artworkScale
+                                    }
+                                    .onGloballyPositioned { coordinates ->
+                                        if (!isPreview && !artworkPreview) {
+                                            val bottom = coordinates.positionInRoot().y + coordinates.size.height
+                                            val previous = artworkBottomMeasurement
+                                            if (previous == null || previous.first != song.id || abs(previous.second - bottom) >= 1f) {
+                                                artworkBottomMeasurement = song.id to bottom
+                                            }
+                                        }
+                                    }
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                                 shape = RoundedCornerShape(24.dp),
                                 crossfade = false,
@@ -628,14 +761,32 @@ fun NowPlayingScreen(
                                     } else {
                                         1f
                                     },
-                                    animationSpec = tween(durationMillis = 220),
+                                    animationSpec = tween(durationMillis = adaptiveDurationMillis),
                                     label = "bottomPrefLyricScale",
                                 )
+                                val renderedFontSizeSp = maxOf(14f, lyricsFontSizeSp * lyricScale)
+                                val renderedLineHeightSp = maxOf(renderedFontSizeSp + 2f, lyricsLineHeightSp)
                                 Text(
                                     text = lyric,
+                                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                                        if (!isPreview) {
+                                            val top = coordinates.positionInRoot().y
+                                            val previous = lyricsTopMeasurement
+                                            if (previous == null || previous.first != song.id || abs(previous.second - top) >= 1f) {
+                                                lyricsTopMeasurement = song.id to top
+                                            }
+                                        }
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontSize = MaterialTheme.typography.titleMedium.fontSize * lyricScale,
+                                    fontSize = renderedFontSizeSp.sp,
+                                    lineHeight = renderedLineHeightSp.sp,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = adaptiveLayout.lyricsMaxLines,
+                                    overflow = if (adaptiveLayout.density == PlayerMetadataDensity.TIGHT) {
+                                        TextOverflow.Ellipsis
+                                    } else {
+                                        TextOverflow.Clip
+                                    },
                                 )
                             }
                         }
@@ -659,6 +810,11 @@ fun NowPlayingScreen(
                             Alignment.Start
                         },
                         textAlign = if (centerTrackInfo) TextAlign.Center else TextAlign.Start,
+                        onTitleLineCountChanged = { lineCount ->
+                            if (!isPreview && titleMeasurement != (song.id to lineCount)) {
+                                titleMeasurement = song.id to lineCount
+                            }
+                        },
                     )
                     configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
                         .forEach { actionButton(it.first) }
@@ -770,6 +926,7 @@ private fun TrackInfo(
     modifier: Modifier = Modifier,
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
+    onTitleLineCountChanged: (Int) -> Unit = {},
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -779,12 +936,13 @@ private fun TrackInfo(
             title = song.title,
             style = MaterialTheme.typography.headlineSmall,
             maxLines = 2,
+            onTextLayout = { onTitleLineCountChanged(it.lineCount) },
         )
         Text(
             text = song.artist,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
+            maxLines = 1,
             textAlign = textAlign,
             overflow = TextOverflow.Ellipsis,
         )
