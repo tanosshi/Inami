@@ -154,11 +154,14 @@ class StreamingViewModelsTest {
             every { search(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
             every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
         }
-        val localSong = Song(1, "Local", "Artist", "Album", 1, sourceUri = "content://local")
+        val localSong = Song(1, "Local One", "Artist", "Album", 1, sourceUri = "content://local-1")
+        val nextLocalSong = Song(2, "Local Two", "Artist", "Album", 1, sourceUri = "content://local-2")
+        val finalLocalSong = Song(3, "Local Three", "Artist", "Album", 1, sourceUri = "content://local-3")
+        val localResults = listOf(localSong, nextLocalSong, finalLocalSong)
         val music = mockk<MusicRepository> {
-            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(listOf(localSong))
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(localResults)
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
-            every { search(any()) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(localResults)
         }
         val player = mockk<PlayerController>(relaxed = true)
         every { player.state } returns MutableStateFlow(PlaybackState())
@@ -181,11 +184,25 @@ class StreamingViewModelsTest {
         viewModel.uiState.launchIn(backgroundScope)
 
         viewModel.acceptDisclaimer()
-        viewModel.playLocal(localSong)
+        viewModel.onQueryChange("local")
+        advanceTimeBy(351)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.phase is SearchPhase.Empty)
+
+        viewModel.playLocal(nextLocalSong)
         viewModel.enqueue(track().copy(backend = StreamSource.SOULSEEK))
         advanceUntilIdle()
         coVerify { settingsRepository.setLegalDisclaimerAccepted(true) }
-        verify { player.setQueue(match { it.single().uri == "content://local" }, 0) }
+        verify {
+            player.setQueue(
+                match { queue ->
+                    queue.map { it.uri } ==
+                        listOf("content://local-1", "content://local-2", "content://local-3")
+                },
+                1,
+            )
+        }
+        verify(exactly = 0) { player.appendRadioItems(any()) }
         verify { player.play() }
         assertTrue(viewModel.uiState.value.message.orEmpty().contains("download-only"))
 

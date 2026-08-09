@@ -155,7 +155,11 @@ fun StreamResultsList(
                     SearchPhase.Empty -> item {
                         InlineMessage(if (localResults.isEmpty()) "No results found" else "No online results")
                     }
-                    is SearchPhase.Error -> item { InlineMessage("Online search failed: ${phase.reason}") }
+                    is SearchPhase.Error -> {
+                        if (shouldShowOnlineSearchError(phase.reason)) {
+                            item { InlineMessage("Online search failed: ${phase.reason}") }
+                        }
+                    }
                     is SearchPhase.Results -> {
                         val showArtists = filter == SearchFilter.All || filter == SearchFilter.Artists
                         val showRemoteTracks = filter == SearchFilter.All ||
@@ -305,6 +309,9 @@ private fun SectionLabel(text: String) {
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
     )
 }
+
+internal fun shouldShowOnlineSearchError(reason: String): Boolean =
+    !reason.contains("offline mode", ignoreCase = true)
 
 @Composable
 private fun InlineMessage(text: String) {
