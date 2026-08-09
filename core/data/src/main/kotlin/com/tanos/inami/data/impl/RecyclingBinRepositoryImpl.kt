@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import com.tanos.inami.common.SharedHaptics
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.RecyclingBinRepository.ExpiredCleanupResult
 import com.tanos.inami.data.RecyclingBinRepository.SystemDeleteOutcome
@@ -37,6 +38,7 @@ import javax.inject.Singleton
 internal class RecyclingBinRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val songDao: SongDao,
+    private val playerController: Lazy<PlayerController>,
     private val workManager: Lazy<WorkManager>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RecyclingBinRepository {
@@ -47,6 +49,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     override suspend fun recycle(songIds: List<Long>): Unit = withContext(ioDispatcher) {
         if (songIds.isNotEmpty()) {
             songDao.recycle(songIds, nowSec())
+            playerController.get().removeRecycledSongs(songIds.toSet())
             SharedHaptics.playDeleteItem(context)
         }
     }
