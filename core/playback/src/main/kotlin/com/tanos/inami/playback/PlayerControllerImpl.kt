@@ -384,6 +384,65 @@ class PlayerControllerImpl @Inject constructor(
         if (index in 0 until it.mediaItemCount) it.removeMediaItem(index)
     }
 
+    override fun removeRecycledSongs(songIds: Set<Long>) {
+        if (songIds.isEmpty() || _state.value.queue.none { it.id in songIds }) return
+        ensureConnected { player ->
+            val queueLocalSongIds = (0 until player.mediaItemCount)
+                .map { index -> localSongId(player.getMediaItemAt(index)) }
+            val currentIndex = player.displayedMediaItemIndex(crossfadeTargetMediaId)
+            val forwardTraversal = buildList {
+                val timeline = player.currentTimeline
+                if (!timeline.isEmpty && currentIndex in 0 until timeline.windowCount) {
+                    var index = timeline.getNextWindowIndex(
+                        currentIndex,
+                        Player.REPEAT_MODE_OFF,
+                        player.shuffleModeEnabled,
+                    )
+                    while (index != C.INDEX_UNSET && index !in this) {
+                        add(index)
+                        index = timeline.getNextWindowIndex(
+                            index,
+                            Player.REPEAT_MODE_OFF,
+                            player.shuffleModeEnabled,
+                        )
+                    }
+                }
+            }
+            val transition = planRecycledQueueTransition(
+                queueLocalSongIds = queueLocalSongIds,
+                currentIndex = currentIndex,
+                forwardTraversal = forwardTraversal,
+                recycledSongIds = songIds,
+            )
+            if (transition.removalIndicesDescending.isEmpty()) return@ensureConnected
+
+            if (transition.clearPlayback) {
+                recommendationRepository.get().clearSongRadio()
+                radioRefillJob?.cancel()
+                radioRefillJob = null
+                resetStreamPreload()
+                resetSmartFallbackPreparation(resetSession = true)
+                pendingStreamMediaId = null
+                crossfadeTargetMediaId = null
+                player.playWhenReady = false
+                player.stop()
+                player.clearMediaItems()
+                pushState(player)
+                _state.value = _state.value.copy(
+                    playbackError = null,
+                    playbackNotice = null,
+                )
+                observeActiveSong(null)
+                return@ensureConnected
+            }
+
+            transition.nextIndex?.let(player::seekToDefaultPosition)
+            transition.removalIndicesDescending.forEach(player::removeMediaItem)
+            pushState(player)
+            observeActiveSong(player.currentMediaItem)
+        }
+    }
+
     override fun skipToNext() = ensureConnected {
         it.currentMediaItem?.mediaId?.let(recommendationRepository.get()::recordSongRadioSkip)
         it.seekToNextMediaItem()

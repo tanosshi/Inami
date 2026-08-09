@@ -22,6 +22,7 @@ interface PlayerController {
     fun seekToIndex(index: Int)
     fun moveQueueItem(from: Int, to: Int)
     fun removeQueueItem(index: Int)
+    fun removeRecycledSongs(songIds: Set<Long>) = Unit
     fun skipToNext()
     fun skipToPrevious()
 
