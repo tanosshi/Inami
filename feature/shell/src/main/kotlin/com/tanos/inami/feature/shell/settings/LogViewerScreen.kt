@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -142,6 +143,7 @@ fun LogViewerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
+                shape = RoundedCornerShape(32.dp),
                 selected = errorsOnly,
                 onClick = { errorsOnly = !errorsOnly },
                 label = { Text("Errors only") },
@@ -166,6 +168,7 @@ fun LogViewerScreen(
         ) {
             TimeWindow.entries.forEach { option ->
                 FilterChip(
+                    shape = RoundedCornerShape(32.dp),
                     selected = window == option,
                     onClick = { window = option },
                     label = { Text(option.label) },

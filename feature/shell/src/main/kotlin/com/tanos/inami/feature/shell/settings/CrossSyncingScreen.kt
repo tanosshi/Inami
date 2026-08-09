@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.size
@@ -126,6 +127,7 @@ fun CrossSyncingScreen(
                 if (settings.crossSyncEnabled) {
                     ChipRow {
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = providerSelected,
                             onClick = {
                                 viewModel.setCrossSyncProviders(
@@ -214,6 +216,7 @@ fun CrossSyncingScreen(
                     ChipRow {
                         availableLocal.forEach { playlist ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = selectedLocalId == playlist.id,
                                 onClick = { selectedLocalId = playlist.id },
                                 label = { Text(playlist.name) },
@@ -229,6 +232,7 @@ fun CrossSyncingScreen(
                     ChipRow {
                         availableRemote.forEach { playlist ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = selectedRemoteId == playlist.id,
                                 onClick = { selectedRemoteId = playlist.id },
                                 label = { Text(playlist.title) },
@@ -259,6 +263,7 @@ fun CrossSyncingScreen(
                 ChipRow {
                     CrossSyncTrigger.entries.forEach { option ->
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = settings.crossSyncTrigger == option,
                             enabled = option != CrossSyncTrigger.PERIODIC,
                             onClick = { viewModel.setCrossSyncTrigger(option) },
@@ -286,11 +291,13 @@ fun CrossSyncingScreen(
                     Text("Which playlist is primary?", style = MaterialTheme.typography.titleSmall)
                     ChipRow {
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = draft.primary == CrossSyncPrimary.YOUTUBE_MUSIC,
                             onClick = { linkDraft = draft.copy(primary = CrossSyncPrimary.YOUTUBE_MUSIC) },
                             label = { Text("YouTube Music") },
                         )
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = draft.primary == CrossSyncPrimary.LOCAL,
                             onClick = { linkDraft = draft.copy(primary = CrossSyncPrimary.LOCAL) },
                             label = { Text("Local playlist") },
@@ -308,6 +315,7 @@ fun CrossSyncingScreen(
                     Text("Missing online music", style = MaterialTheme.typography.titleSmall)
                     ChipRow {
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = draft.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                             onClick = {
                                 linkDraft = draft.copy(
@@ -317,6 +325,7 @@ fun CrossSyncingScreen(
                             label = { Text("Show online only") },
                         )
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = draft.missingTrackPolicy == CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
                             onClick = {
                                 linkDraft = draft.copy(

@@ -231,6 +231,7 @@ private fun AnimationPicker(
         ) {
             FloatingLyricAnimation.entries.forEach { option ->
                 FilterChip(
+                    shape = RoundedCornerShape(32.dp),
                     selected = selected == option,
                     onClick = { onSelect(option) },
                     label = { Text(animationLabel(option)) },

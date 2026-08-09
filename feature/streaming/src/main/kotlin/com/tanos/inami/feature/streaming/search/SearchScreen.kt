@@ -347,7 +347,7 @@ private fun SearchFilters(
                 selected = isSelected,
                 onClick = { onSelected(filter) },
                 label = { Text(filter.label) },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(32.dp),
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = containerColor,
                     labelColor = labelColor,

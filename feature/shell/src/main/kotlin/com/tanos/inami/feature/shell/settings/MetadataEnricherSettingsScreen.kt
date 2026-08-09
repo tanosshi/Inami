@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -170,6 +171,7 @@ internal fun SpecificEnrichmentSheet(
                     enabledGroups.forEach { group ->
                         val selected = group.customProviderCategory in selectedCategories
                         FilterChip(
+                            shape = RoundedCornerShape(32.dp),
                             selected = selected,
                             onClick = {
                                 haptic.quickClick()
@@ -499,6 +501,7 @@ fun MetadataEnricherSettingsScreen(
                                 ) {
                                     group.options.forEach { (option, label) ->
                                         FilterChip(
+                                            shape = RoundedCornerShape(32.dp),
                                             selected = option in selected,
                                             onClick = { toggle(option, option !in selected) },
                                             label = { Text(label) },
@@ -509,6 +512,7 @@ fun MetadataEnricherSettingsScreen(
                                     }
                                     groupCustomProviders.forEach { provider ->
                                         FilterChip(
+                                            shape = RoundedCornerShape(32.dp),
                                             selected = provider.enabled,
                                             onClick = {
                                                 onCustomProvidersChange(

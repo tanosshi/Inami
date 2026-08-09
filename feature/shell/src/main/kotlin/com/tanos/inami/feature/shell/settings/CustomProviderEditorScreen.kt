@@ -38,6 +38,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -368,6 +369,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderResponseFormat.entries.forEach { option ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = responseFormat == option,
                                 onClick = {
                                     responseFormatName = option.name
@@ -384,6 +386,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderCategory.entries.forEach { option ->
                             FilterChip(
+                                shape = RoundedCornerShape(32.dp),
                                 selected = category == option,
                                 onClick = {
                                     categoryName = option.name
@@ -484,6 +487,7 @@ fun CustomProviderEditorScreen(
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomProviderHttpMethod.entries.forEach { option ->
                                     FilterChip(
+                                        shape = RoundedCornerShape(32.dp),
                                         selected = method == option,
                                         onClick = { methodName = option.name; onResetTest() },
                                         label = { Text(option.name) },

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -352,6 +353,7 @@ private fun FilterChoices(
         }
         choices.forEach { option ->
             FilterChip(
+                shape = RoundedCornerShape(32.dp),
                 selected = option in selected,
                 onClick = {
                     haptics.toggleSwitch()
