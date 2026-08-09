@@ -2,6 +2,8 @@ package com.tanos.inami.feature.library.browse
 
 import com.tanos.inami.model.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibrarySortFilterTest {
@@ -93,6 +95,33 @@ class LibrarySortFilterTest {
 
         assertEquals(choices, sortChoicesPage(choices, showingMore = false))
         assertEquals(choices, sortChoicesPage(choices, showingMore = true))
+    }
+
+    @Test
+    fun `date added preset is descending and keeps filters`() {
+        val current = LibrarySortFilterState(
+            field = LibrarySortField.TITLE,
+            filters = setOf(LibraryFilterOption.LIKED),
+        )
+
+        val preset = current.withDateAddedSortPreset()
+
+        assertEquals(LibrarySortField.DATE_ADDED, preset.field)
+        assertEquals(LibrarySortDirection.DESCENDING, preset.direction)
+        assertEquals(current.filters, preset.filters)
+    }
+
+    @Test
+    fun `indicator ignores basic sorts and marks advanced sort or filters`() {
+        assertFalse(LibrarySortFilterState(field = LibrarySortField.TITLE).hasActiveSortOrFilter())
+        assertFalse(LibrarySortFilterState(field = LibrarySortField.ARTIST).hasActiveSortOrFilter())
+        assertFalse(LibrarySortFilterState(field = LibrarySortField.ALBUM).hasActiveSortOrFilter())
+        assertTrue(LibrarySortFilterState(field = LibrarySortField.DATE_ADDED).hasActiveSortOrFilter())
+        assertTrue(
+            LibrarySortFilterState(
+                filters = setOf(LibraryFilterOption.LIKED),
+            ).hasActiveSortOrFilter(),
+        )
     }
 
     private fun song(id: Long, title: String, added: Long) = Song(

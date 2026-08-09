@@ -58,6 +58,17 @@ data class LibrarySortFilterState(
     }
 }
 
+fun LibrarySortFilterState.withDateAddedSortPreset(): LibrarySortFilterState = copy(
+    field = LibrarySortField.DATE_ADDED,
+    direction = LibrarySortDirection.DESCENDING,
+)
+
+fun LibrarySortFilterState.hasActiveSortOrFilter(): Boolean =
+    filters.isNotEmpty() ||
+        field != LibrarySortField.TITLE &&
+        field != LibrarySortField.ARTIST &&
+        field != LibrarySortField.ALBUM
+
 private fun LibrarySortDirection.choose(ascending: SortOrder, descending: SortOrder): SortOrder =
     if (this == LibrarySortDirection.ASCENDING) ascending else descending
 

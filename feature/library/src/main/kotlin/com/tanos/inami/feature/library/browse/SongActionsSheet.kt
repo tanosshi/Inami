@@ -105,6 +105,10 @@ class SongActionsViewModel @Inject constructor(
         viewModelScope.launch { onLoaded(musicRepository.observeAlbumTracks(albumId).first()) }
     }
 
+    fun loadArtistSongs(artistId: Long, onLoaded: (List<Song>) -> Unit) {
+        viewModelScope.launch { onLoaded(musicRepository.observeArtistTracks(artistId).first()) }
+    }
+
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
     fun recycle(song: Song) {

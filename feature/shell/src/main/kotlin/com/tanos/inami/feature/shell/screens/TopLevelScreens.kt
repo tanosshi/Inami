@@ -184,6 +184,7 @@ fun TracksScreen(
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
     selectionController: TrackSelectionController? = null,
+    viewModel: LibraryViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     LibraryTracksScreen(
@@ -197,6 +198,7 @@ fun TracksScreen(
         onOpenAlbum = onOpenAlbum,
         onOpenProperties = onOpenProperties,
         selectionController = selectionController,
+        viewModel = viewModel,
     )
 }
 
@@ -272,6 +274,8 @@ fun TabPageContent(
     onOpenSettings: () -> Unit = {},
     miniPlayerActive: Boolean = false,
     trackSelectionController: TrackSelectionController? = null,
+    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    onOpenTracks: (() -> Unit)? = null,
 ) {
     when (route) {
         Home -> HomeScreen(
@@ -281,7 +285,7 @@ fun TabPageContent(
             onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
             onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
             onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
-            onOpenTracks = { backStack.openHomeDestination(Tracks) },
+            onOpenTracks = onOpenTracks ?: { backStack.openHomeDestination(Tracks) },
             onOpenFavourites = { backStack.openHomeDestination(Favourites) },
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
             onOpenGenres = { backStack.openHomeDestination(Genres) },
@@ -297,6 +301,7 @@ fun TabPageContent(
             onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
             onOpenProperties = { id -> backStack.add(SongProperties(id)) },
             selectionController = trackSelectionController,
+            viewModel = libraryViewModel,
         )
         Albums -> AlbumsScreen(onOpen = backStack::add, contentPadding = contentPadding)
         Artists -> ArtistsScreen(onOpen = backStack::add, contentPadding = contentPadding)
