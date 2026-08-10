@@ -85,15 +85,38 @@ class TranslateIconVisibilityTest {
     }
 
     @Test
-    fun `visible when a cached translation can still be toggled back`() {
+    fun `visible for a usable cached translation when providers are disabled`() {
         assertTrue(
             translateIconVisible(
                 showIconSetting = true,
-                hasProviders = true,
+                hasProviders = false,
                 lyrics = synced,
                 detectedLang = "en",
                 targetLang = "en",
                 hasTranslation = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `faulty cached translations stay hidden without providers`() {
+        val faultyTranslations = listOf(
+            Lyrics.None,
+            Lyrics.Instrumental,
+            Lyrics.Plain("   "),
+            Lyrics.Synced(emptyList()),
+            Lyrics.Synced(listOf(LyricLine(0L, "   "))),
+        )
+
+        faultyTranslations.forEach { assertFalse(cachedTranslationUsable(it)) }
+        assertFalse(
+            translateIconVisible(
+                showIconSetting = true,
+                hasProviders = false,
+                lyrics = synced,
+                detectedLang = "ja",
+                targetLang = "en",
+                hasTranslation = cachedTranslationUsable(Lyrics.None),
             ),
         )
     }

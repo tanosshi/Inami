@@ -68,6 +68,7 @@ import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
 import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistRow
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.PresetHomeViewModel
 
 @Composable
 fun YtmHomeContent(
@@ -75,19 +76,13 @@ fun YtmHomeContent(
     onOpenArtist: (String) -> Unit,
     onOpenPlaylist: (Long) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
-    libraryViewModel: LibraryViewModel = hiltViewModel(),
-    playlistViewModel: PlaylistViewModel = hiltViewModel(),
+    homeViewModel: PresetHomeViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
-    val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
-    val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
-
-    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val albums = (albumsState as? UiState.Content)?.data.orEmpty()
-    val artists = (artistsState as? UiState.Content)?.data.orEmpty()
-    val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
+    val tracks by homeViewModel.tracks.collectAsStateWithLifecycle()
+    val albums by homeViewModel.albums.collectAsStateWithLifecycle()
+    val artists by homeViewModel.artists.collectAsStateWithLifecycle()
+    val playlists by homeViewModel.playlists.collectAsStateWithLifecycle()
     val quickPickColumns = remember(tracks) { tracks.take(16).chunked(4) }
     val listenAgain = remember(tracks) { tracks.drop(6).take(10) }
     val recommendedAlbums = remember(albums) { albums.take(10) }

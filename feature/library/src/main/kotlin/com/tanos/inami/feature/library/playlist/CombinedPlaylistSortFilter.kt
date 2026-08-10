@@ -72,13 +72,27 @@ internal fun combinedPlaylistItems(
         LibrarySortField.SHUFFLED -> shuffle(filtered)
         else -> filtered.sortedWith(byTitle)
     }
-    return if (
+    val ordered = if (
         state.direction == LibrarySortDirection.DESCENDING &&
         state.field != LibrarySortField.SHUFFLED
     ) {
         sorted.asReversed()
     } else {
         sorted
+    }
+    return ordered.withLikedSongsFirst()
+}
+
+private fun List<PlaylistListItem>.withLikedSongsFirst(): List<PlaylistListItem> {
+    val likedSongsIndex = indexOfFirst { item ->
+        item is PlaylistListItem.Online && item.playlist.isLikedSongs
+    }
+    if (likedSongsIndex <= 0) return this
+    return buildList(size) {
+        add(this@withLikedSongsFirst[likedSongsIndex])
+        this@withLikedSongsFirst.forEachIndexed { index, item ->
+            if (index != likedSongsIndex) add(item)
+        }
     }
 }
 

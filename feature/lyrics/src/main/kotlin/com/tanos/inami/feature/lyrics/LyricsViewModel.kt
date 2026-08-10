@@ -70,7 +70,10 @@ class LyricsViewModel @Inject constructor(
                         settingsRepository.observeSettings(),
                     ) { lyrics, translation, targetLang, settings ->
                         val providers = settings.activeTranslationProviders()
-                        val activeTranslation = translation?.takeIf { it.language == targetLang }
+                        val activeTranslation = translation?.takeIf {
+                            it.language.equals(targetLang, ignoreCase = true) &&
+                                cachedTranslationUsable(it.lyrics)
+                        }
                         LyricsUiState(
                             lyrics = lyrics,
                             songId = song.id,
@@ -254,6 +257,12 @@ internal fun lyricsLanguageOf(lyrics: Lyrics): String? = when (lyrics) {
     else -> null
 }
 
+internal fun cachedTranslationUsable(lyrics: Lyrics): Boolean = when (lyrics) {
+    is Lyrics.Synced -> lyrics.lines.any { it.text.isNotBlank() }
+    is Lyrics.Plain -> lyrics.text.isNotBlank()
+    Lyrics.Instrumental, Lyrics.None -> false
+}
+
 /** Whether the floating translate icon should render on the lyrics container. */
 internal fun translateIconVisible(
     showIconSetting: Boolean,
@@ -263,7 +272,10 @@ internal fun translateIconVisible(
     targetLang: String,
     hasTranslation: Boolean,
 ): Boolean {
-    return showIconSetting && canAutoTranslate(hasProviders, lyrics, detectedLang, targetLang, hasTranslation)
+    if (!showIconSetting) return false
+    if (lyrics !is Lyrics.Synced && lyrics !is Lyrics.Plain) return false
+    if (hasTranslation) return true
+    return canAutoTranslate(hasProviders, lyrics, detectedLang, targetLang, hasTranslation = false)
 }
 
 /** Whether a translation is possible and appropriate for these lyrics. */

@@ -111,6 +111,42 @@ class CombinedPlaylistSortFilterTest {
     }
 
     @Test
+    fun `liked songs stays first for every sorting method`() {
+        val entries = PlaylistListEntries(
+            local = listOf(playlist(1, "Zulu", 20)),
+            online = listOf(
+                YouTubeMusicPlaylist("alpha", "Alpha"),
+                YouTubeMusicPlaylist("liked", "Liked songs", isLikedSongs = true),
+            ),
+        )
+        val links = listOf(
+            CrossSyncPlaylistLink(localPlaylistId = 2, remotePlaylistId = "alpha", createdAtSec = 30),
+            CrossSyncPlaylistLink(localPlaylistId = 3, remotePlaylistId = "liked", createdAtSec = 5),
+        )
+        fun sorted(
+            field: LibrarySortField,
+            direction: LibrarySortDirection = LibrarySortDirection.ASCENDING,
+        ) = combinedPlaylistItems(
+            entries = entries,
+            links = links,
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = field, direction = direction),
+            shuffle = { it },
+        ).map(PlaylistListItem::title)
+
+        assertEquals(listOf("Liked songs", "Alpha", "Zulu"), sorted(LibrarySortField.TITLE))
+        assertEquals(
+            listOf("Liked songs", "Zulu", "Alpha"),
+            sorted(LibrarySortField.TITLE, LibrarySortDirection.DESCENDING),
+        )
+        assertEquals(
+            listOf("Liked songs", "Alpha", "Zulu"),
+            sorted(LibrarySortField.DATE_ADDED, LibrarySortDirection.DESCENDING),
+        )
+        assertEquals(listOf("Liked songs", "Zulu", "Alpha"), sorted(LibrarySortField.SHUFFLED))
+    }
+
+    @Test
     fun `shuffle receives both playlist sources`() {
         val result = combinedPlaylistItems(
             entries = PlaylistListEntries(

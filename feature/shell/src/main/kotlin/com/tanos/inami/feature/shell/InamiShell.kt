@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,8 +77,6 @@ import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.nav.topNavRoutes
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
-import com.tanos.inami.feature.shell.profile.MusicMercyCard
-import com.tanos.inami.feature.shell.profile.MusicMercyViewModel
 import com.tanos.inami.feature.shell.profile.lastFmProfileUrl
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.SettingsCategory
@@ -144,14 +143,24 @@ fun InamiShell(
     onNotificationActionConsumed: () -> Unit = {},
     onAudioPermissionGranted: () -> Unit = {},
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
-    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
     libraryHandoffViewModel: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
-    val startRoute = tabs.firstOrNull() ?: Tracks
+    val startRoute = remember(tabs, settings.uiPreset) {
+        when (settings.uiPreset) {
+            UiPreset.DEFAULT -> tabs.firstOrNull() ?: Tracks
+            UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> Home
+            UiPreset.SAMSUNG_MUSIC -> Tracks
+        }
+    }
     val backStack = rememberTopLevelBackStack(startRoute)
     val haptic = LocalHapticController.current
     val uriHandler = LocalUriHandler.current
+    var postFrameWorkReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        postFrameWorkReady = true
+    }
 
     // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
     LaunchedEffect(tabs, settings.uiPreset) {
@@ -170,14 +179,13 @@ fun InamiShell(
     } else {
         ProfileUiState()
     }
-    val musicMercyViewModel: MusicMercyViewModel = hiltViewModel()
-    val musicMercyState by musicMercyViewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(profileState.username, profileState.isLoggedIn) {
-        musicMercyViewModel.load(profileState.username, profileState.isLoggedIn)
-    }
-
     val miniPlayerActive by playerBarViewModel.hasCurrentSong.collectAsStateWithLifecycle()
-    val activeDownloadIds by downloadsViewModel.activeDownloadIds.collectAsStateWithLifecycle()
+    val downloadsViewModel = if (postFrameWorkReady) hiltViewModel<DownloadsViewModel>() else null
+    val activeDownloadIds = if (downloadsViewModel != null) {
+        downloadsViewModel.activeDownloadIds.collectAsStateWithLifecycle().value
+    } else {
+        emptySet()
+    }
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
@@ -271,45 +279,52 @@ fun InamiShell(
 
     val showProfileAction = settings.replaceSettingsWithProfile
 
-    // Local telemetry: page opens, tab residency and overlay screens. All counters stay on-device.
-    val telemetryViewModel: TelemetryViewModel = hiltViewModel()
-    LaunchedEffect(Unit) {
-        var lastTab: String? = null
-        var lastAt = SystemClock.elapsedRealtime()
-        snapshotFlow { backStack.topLevelRoute }.collect { route ->
-            val now = SystemClock.elapsedRealtime()
-            lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
-            lastTab = route::class.simpleName ?: "Tab"
-            lastAt = now
-        }
-    }
-    LaunchedEffect(Unit) {
-        snapshotFlow { backStack.currentTop }.collect { top ->
-            when {
-                top == null || top == backStack.topLevelRoute -> Unit // tab roots aren't pages
-                top is ArtistDetail -> {
-                    telemetryViewModel.pageOpened("ArtistDetail")
-                    telemetryViewModel.artistViewed(top.artistName ?: top.artistId)
-                }
-                top is PlaylistDetail -> {
-                    telemetryViewModel.pageOpened("PlaylistDetail")
-                    telemetryViewModel.playlistOpened(top.id.toString())
-                }
-                else -> telemetryViewModel.pageOpened(top::class.simpleName ?: "Screen")
+    // Telemetry does not affect the rendered shell; construct it only after the first frame.
+    if (postFrameWorkReady) {
+        val telemetryViewModel: TelemetryViewModel = hiltViewModel()
+        LaunchedEffect(telemetryViewModel) {
+            var lastTab: String? = null
+            var lastAt = SystemClock.elapsedRealtime()
+            snapshotFlow { backStack.topLevelRoute }.collect { route ->
+                val now = SystemClock.elapsedRealtime()
+                lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
+                lastTab = route::class.simpleName ?: "Tab"
+                lastAt = now
             }
+        }
+        LaunchedEffect(telemetryViewModel) {
+            snapshotFlow { backStack.currentTop }.collect { top ->
+                when {
+                    top == null || top == backStack.topLevelRoute -> Unit
+                    top is ArtistDetail -> {
+                        telemetryViewModel.pageOpened("ArtistDetail")
+                        telemetryViewModel.artistViewed(top.artistName ?: top.artistId)
+                    }
+                    top is PlaylistDetail -> {
+                        telemetryViewModel.pageOpened("PlaylistDetail")
+                        telemetryViewModel.playlistOpened(top.id.toString())
+                    }
+                    else -> telemetryViewModel.pageOpened(top::class.simpleName ?: "Screen")
+                }
+            }
+        }
+        LaunchedEffect(showSettings, telemetryViewModel) {
+            if (showSettings) telemetryViewModel.pageOpened("Settings")
+        }
+        LaunchedEffect(showSearch, telemetryViewModel) {
+            if (showSearch) telemetryViewModel.pageOpened("Search")
+        }
+        LaunchedEffect(showFullPlayer, telemetryViewModel) {
+            if (showFullPlayer) telemetryViewModel.pageOpened("Player")
         }
     }
     LaunchedEffect(showSettings) {
-        if (showSettings) {
-            telemetryViewModel.pageOpened("Settings")
-        } else {
+        if (!showSettings) {
             settingsSearchActive = false
             selectedSettingsCategory = null
             selectedSettingsTargetId = null
         }
     }
-    LaunchedEffect(showSearch) { if (showSearch) telemetryViewModel.pageOpened("Search") }
-    LaunchedEffect(showFullPlayer) { if (showFullPlayer) telemetryViewModel.pageOpened("Player") }
     val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
     val openFullPlayer = {
         haptic.playerOpen()
@@ -825,7 +840,7 @@ fun InamiShell(
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             DownloadsScreen(
                 onNavigateUp = { showDownloads = false },
-                viewModel = downloadsViewModel,
+                viewModel = downloadsViewModel ?: hiltViewModel(),
             )
         }
     }

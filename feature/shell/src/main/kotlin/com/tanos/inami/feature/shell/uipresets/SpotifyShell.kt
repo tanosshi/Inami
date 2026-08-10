@@ -57,9 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.feature.library.browse.LibraryViewModel
-import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.feature.library.playlist.PlaylistViewModel
+import com.tanos.inami.feature.shell.PresetHomeViewModel
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.Home
@@ -251,13 +249,12 @@ private fun SpotifyHomeScreen(
     onOpenSmartPlaylist: (Long) -> Unit,
     onOpenArtist: (String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
-    libraryViewModel: LibraryViewModel = hiltViewModel(),
-    playlistViewModel: PlaylistViewModel = hiltViewModel(),
+    homeViewModel: PresetHomeViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
-    val artists by libraryViewModel.artists.collectAsStateWithLifecycle()
-    val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val playlists by homeViewModel.playlists.collectAsStateWithLifecycle()
+    val artists by homeViewModel.artists.collectAsStateWithLifecycle()
+    val tracks by homeViewModel.tracks.collectAsStateWithLifecycle()
 
     val haptic = LocalHapticController.current
     Column(
@@ -333,7 +330,7 @@ private fun SpotifyHomeScreen(
             )
         }
 
-        val playlistData = (playlists as? UiState.Content)?.data.orEmpty().take(8)
+        val playlistData = playlists.take(8)
         if (playlistData.size > 1) {
             playlistData.chunked(2).forEach { rowItems ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -400,7 +397,7 @@ private fun SpotifyHomeScreen(
             }
         }
 
-        val artistData = (artists as? UiState.Content)?.data.orEmpty().take(12)
+        val artistData = artists.take(12)
         if (artistData.isNotEmpty()) {
             Text(
                 text = "It's New Music Friday!",
@@ -436,7 +433,7 @@ private fun SpotifyHomeScreen(
             }
         }
 
-        val trackData = (tracks as? UiState.Content)?.data.orEmpty().take(12)
+        val trackData = tracks.take(12)
         if (trackData.isNotEmpty()) {
             Text(
                 text = "Friday drops picked for you",

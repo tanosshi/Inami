@@ -30,6 +30,7 @@ fun InamiAppContent(
     modifier: Modifier = Modifier,
     notificationAction: String? = null,
     onNotificationActionConsumed: () -> Unit = {},
+    onFirstFrameRendered: () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
     albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
 ) {
@@ -45,8 +46,9 @@ fun InamiAppContent(
     val effectiveSeed: Long? =
         if (applyAlbumColor) albumSeed else settings.customSeedColor
 
-    LaunchedEffect(appViewModel) {
+    LaunchedEffect(appViewModel, onFirstFrameRendered) {
         withFrameNanos { }
+        onFirstFrameRendered()
         appViewModel.onFirstFrameRendered()
     }
 
