@@ -1452,6 +1452,19 @@ fun SettingsScreen(
     LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
     LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
 
+    if (showManageTabs) {
+        ModalBottomSheet(
+            onDismissRequest = { showManageTabs = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ManageTabs(
+                enabled = settings.enabledTabs,
+                onChange = onEnabledTabsChange,
+                onDismiss = { showManageTabs = false },
+            )
+        }
+    }
+
     if (showStreamingDialog) {
         AlertDialog(
             onDismissRequest = { showStreamingDialog = false },
@@ -1658,23 +1671,11 @@ fun SettingsScreen(
             OutlinedButton(
                 onClick = {
                     haptic.quickClick()
-                    showManageTabs = !showManageTabs
+                    showManageTabs = true
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Manage tabs")
-            }
-            AnimatedVisibility(
-                visible = showManageTabs,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
-            ) {
-                ManageTabs(
-                    enabled = settings.enabledTabs,
-                    onChange = onEnabledTabsChange,
-                )
             }
         }
 
@@ -3894,28 +3895,59 @@ private fun relativeTime(epochMs: Long): String {
 }
 
 @Composable
-private fun ManageTabs(enabled: List<LibraryTab>, onChange: (List<LibraryTab>) -> Unit) {
+private fun ManageTabs(
+    enabled: List<LibraryTab>,
+    onChange: (List<LibraryTab>) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val haptic = LocalHapticController.current
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        LibraryTab.entries.forEach { tab ->
-            val isOn = tab in enabled
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = isOn,
-                    onCheckedChange = { on ->
-                        haptic.microDialPrecision()
-                        val next = if (on) enabled + tab else enabled - tab
-                        if (next.isNotEmpty()) onChange(next)
-                    },
-                )
-                Text(
-                    text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Manage tabs",
+            style = MaterialTheme.typography.headlineSmall,
+        )
+        Text(
+            text = "Choose which tabs appear in your library.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            LibraryTab.entries.forEach { tab ->
+                val isOn = tab in enabled
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = isOn,
+                        enabled = !isOn || enabled.size > 1,
+                        onCheckedChange = { on ->
+                            haptic.microDialPrecision()
+                            val next = if (on) enabled + tab else enabled - tab
+                            if (next.isNotEmpty()) onChange(next)
+                        },
+                    )
+                    Text(
+                        text = tab.name.lowercase().replaceFirstChar(Char::uppercase),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
+        }
+        OutlinedButton(
+            onClick = {
+                haptic.quickClick()
+                onDismiss()
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Done")
         }
     }
 }

@@ -27,7 +27,10 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.mapContent
+import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
+import java.util.Locale
 
 @Composable
 fun ArtistsScreen(
@@ -36,7 +39,15 @@ fun ArtistsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.artists.collectAsStateWithLifecycle()
+    val artistState by viewModel.artists.collectAsStateWithLifecycle()
+    val albumState by viewModel.albums.collectAsStateWithLifecycle()
+    val albums = when (val current = albumState) {
+        is UiState.Content -> current.data
+        else -> emptyList()
+    }
+    val state = remember(artistState, albums) {
+        artistState.mapContent { artists -> applyArtistAlbumArtworkFallbacks(artists, albums) }
+    }
     var selectedArtist by remember { mutableStateOf<Artist?>(null) }
     ArtistsContent(
         state = state,
@@ -120,6 +131,40 @@ private fun ArtistsContent(
                     )
                 }
             }
+            }
+        }
+    }
+}
+
+internal fun applyArtistAlbumArtworkFallbacks(
+    artists: List<Artist>,
+    albums: List<Album>,
+): List<Artist> {
+    val usableAlbums = albums.filter { !it.artworkUri.isNullOrBlank() }
+    val artworkByArtistId = usableAlbums
+        .filter { it.artistId != null }
+        .groupBy { it.artistId }
+    val artworkByArtistName = usableAlbums
+        .filter { it.artistId == null }
+        .groupBy { it.artistName.trim().lowercase(Locale.ROOT) }
+
+    return artists.map { artist ->
+        if (!artist.imageUri.isNullOrBlank()) {
+            artist
+        } else {
+            val candidates = (
+                artworkByArtistId[artist.id].orEmpty() +
+                    artworkByArtistName[artist.name.trim().lowercase(Locale.ROOT)].orEmpty()
+            )
+                .distinctBy { it.artworkUri }
+                .sortedBy(Album::id)
+            if (candidates.isEmpty()) {
+                artist.copy(imageUri = null)
+            } else {
+                val seed = artist.id.hashCode() xor artist.name.hashCode()
+                artist.copy(
+                    imageUri = candidates[Math.floorMod(seed, candidates.size)].artworkUri,
+                )
             }
         }
     }

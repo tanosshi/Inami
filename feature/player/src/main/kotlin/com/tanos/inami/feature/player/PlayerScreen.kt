@@ -84,7 +84,7 @@ fun PlayerScreen(
         haptic.fadeIn()
     }
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
-    LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.elasticBounce() }
+    LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.screenTransition() }
 
     PlayerScreenContent(
         uiState = uiState,

@@ -18,7 +18,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
@@ -62,14 +61,7 @@ class AppViewModel @Inject constructor(
                     }
                 }
                 launch {
-                    val current = try {
-                        settingsRepository.observeSettings().first()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        Log.w(TAG, "Startup settings snapshot failed", error)
-                        return@launch
-                    }
+                    val current = settings.value ?: return@launch
                     launch {
                         if (
                             current.crossSyncEnabled &&
@@ -98,10 +90,13 @@ class AppViewModel @Inject constructor(
         viewModelScope.launch {
             while (true) {
                 delay(STREAMING_CACHE_CHECK_INTERVAL_MS)
-                runCatching {
-                    val current = settingsRepository.observeSettings().first()
-                    youtubeMusicRepository.get().onStreamingEngineState(current.streamingEnabled)
-                }.onFailure { error ->
+                try {
+                    settings.value?.let { current ->
+                        youtubeMusicRepository.get().onStreamingEngineState(current.streamingEnabled)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
                     Log.w(TAG, "Streaming engine cache check failed", error)
                 }
             }

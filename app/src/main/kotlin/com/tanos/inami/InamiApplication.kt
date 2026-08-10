@@ -11,8 +11,11 @@ import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -42,18 +45,52 @@ class InamiApplication : Application(), Configuration.Provider {
             .setWorkerFactory(workerFactory)
             .build()
 
+    private val postFrameMaintenanceStarted = AtomicBoolean(false)
+
     override fun onCreate() {
         super.onCreate()
 
         applicationScope.launch {
-            runCatching { playbackTelemetry.get().attach(applicationScope) }
-                .onFailure { Log.w(TAG, "Playback telemetry startup failed", it) }
-            runCatching { floatingLyricsController.get().attach(applicationScope) }
-                .onFailure { Log.w(TAG, "Floating lyrics startup failed", it) }
-            runCatching { recyclingBin.get().scheduleCleanup() }
-                .onFailure { Log.w(TAG, "Recycling bin cleanup startup failed", it) }
-            runCatching { lyricsIndexController.get().scheduleIfEnabled(this@InamiApplication) }
-                .onFailure { Log.w(TAG, "Lyrics index startup failed", it) }
+            supervisorScope {
+                launch {
+                    runStartupTask("Playback telemetry") {
+                        playbackTelemetry.get().attach(applicationScope)
+                    }
+                }
+                launch {
+                    runStartupTask("Floating lyrics") {
+                        floatingLyricsController.get().attach(applicationScope)
+                    }
+                }
+            }
+        }
+    }
+
+    fun onFirstFrameRendered() {
+        if (!postFrameMaintenanceStarted.compareAndSet(false, true)) return
+        applicationScope.launch {
+            supervisorScope {
+                launch {
+                    runStartupTask("Recycling bin cleanup") {
+                        recyclingBin.get().scheduleCleanup()
+                    }
+                }
+                launch {
+                    runStartupTask("Lyrics index") {
+                        lyricsIndexController.get().scheduleIfEnabled(this@InamiApplication)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun runStartupTask(name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "$name startup failed", error)
         }
     }
 

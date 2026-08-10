@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
             InamiAppContent(
                 notificationAction = notificationAction.value,
                 onNotificationActionConsumed = { notificationAction.value = null },
+                onFirstFrameRendered = (application as InamiApplication)::onFirstFrameRendered,
             )
         }
     }
