@@ -24,6 +24,62 @@ interface ArtistDao {
     )
     fun observeAll(): Flow<List<ArtistWithCountsRow>>
 
+    @Query(
+        """
+        SELECT a.id AS id, a.name AS name, a.mbid AS mbid, a.country AS country,
+               COALESCE(
+                   NULLIF(trim(a.imageUri), ''),
+                   (
+                       SELECT NULLIF(trim(m.artistImageUrl), '')
+                       FROM metadata_cache m
+                       INNER JOIN songs ms ON ms.id = m.songId
+                       WHERE lower(trim(ms.artist)) = lower(trim(a.name))
+                         AND m.artistImageUrl IS NOT NULL
+                         AND trim(m.artistImageUrl) != ''
+                       ORDER BY m.fetchedAtEpochMs DESC
+                       LIMIT 1
+                   ),
+                   MAX(CASE WHEN s.artworkUri IS NOT NULL AND trim(s.artworkUri) != '' THEN s.artworkUri END)
+               ) AS imageUri,
+               COUNT(DISTINCT s.albumId) AS albumCount,
+               COUNT(s.id) AS trackCount
+        FROM artists a
+        LEFT JOIN songs s ON s.artistId = a.id AND s.isDeleted = 0 AND s.isUnavailable = 0
+        WHERE a.id IN (:artistIds)
+        GROUP BY a.id
+        ORDER BY a.name COLLATE NOCASE ASC
+        """,
+    )
+    fun observeByIds(artistIds: List<Long>): Flow<List<ArtistWithCountsRow>>
+
+    @Query(
+        """
+        SELECT a.id AS id, a.name AS name, a.mbid AS mbid, a.country AS country,
+               COALESCE(
+                   NULLIF(trim(a.imageUri), ''),
+                   (
+                       SELECT NULLIF(trim(m.artistImageUrl), '')
+                       FROM metadata_cache m
+                       INNER JOIN songs ms ON ms.id = m.songId
+                       WHERE lower(trim(ms.artist)) = lower(trim(a.name))
+                         AND m.artistImageUrl IS NOT NULL
+                         AND trim(m.artistImageUrl) != ''
+                       ORDER BY m.fetchedAtEpochMs DESC
+                       LIMIT 1
+                   ),
+                   MAX(CASE WHEN s.artworkUri IS NOT NULL AND trim(s.artworkUri) != '' THEN s.artworkUri END)
+               ) AS imageUri,
+               COUNT(DISTINCT s.albumId) AS albumCount,
+               COUNT(s.id) AS trackCount
+        FROM artists a
+        LEFT JOIN songs s ON s.artistId = a.id AND s.isDeleted = 0 AND s.isUnavailable = 0
+        GROUP BY a.id
+        ORDER BY trackCount DESC, a.name COLLATE NOCASE ASC
+        LIMIT :limit
+        """,
+    )
+    fun observeMostPopulated(limit: Int): Flow<List<ArtistWithCountsRow>>
+
     @Query("SELECT * FROM artists WHERE id = :artistId")
     fun observeById(artistId: Long): Flow<ArtistEntity?>
 
@@ -63,6 +119,26 @@ interface AlbumDao {
         """,
     )
     fun observeAll(): Flow<List<AlbumWithCountsRow>>
+
+    @Query(
+        """
+        SELECT al.id AS id, al.name AS name, al.artistId AS artistId,
+               COALESCE(ar.name, '') AS artistName, al.year AS year,
+               COALESCE(
+                   NULLIF(trim(al.artworkUri), ''),
+                   MAX(CASE WHEN s.artworkUri IS NOT NULL AND trim(s.artworkUri) != '' THEN s.artworkUri END)
+               ) AS artworkUri,
+               COUNT(s.id) AS trackCount
+        FROM albums al
+        LEFT JOIN artists ar ON ar.id = al.artistId
+        LEFT JOIN songs s ON s.albumId = al.id AND s.isDeleted = 0 AND s.isUnavailable = 0
+        GROUP BY al.id
+        HAVING COUNT(s.id) > 0
+        ORDER BY MAX(s.dateAddedSec) DESC, al.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeRecentlyAdded(limit: Int): Flow<List<AlbumWithCountsRow>>
 
     @Query("SELECT * FROM albums WHERE id = :albumId")
     fun observeById(albumId: Long): Flow<AlbumEntity?>

@@ -24,7 +24,8 @@ import kotlin.math.pow
 class CrossfadeController(
     private val primary: ExoPlayer,
     private val scope: CoroutineScope,
-    private val secondaryFactory: () -> ExoPlayer,
+    private val secondaryFactory: () -> InamiPlayer,
+    private val onSecondaryPrepared: (InamiPlayer, MediaItem) -> Unit = { _, _ -> },
     private val onTargetChanged: (String?) -> Unit = {},
     /** When true the crossfade must stand down (e.g. sleep timer armed for end of track). */
     private val isSuppressed: () -> Boolean = { false },
@@ -35,7 +36,11 @@ class CrossfadeController(
     @Volatile private var customCurveStrength = 1.5f
 
     private var tickerJob: Job? = null
-    private var secondary: ExoPlayer? = null
+    private var secondaryCleanupJob: Job? = null
+    private var secondaryOwner: InamiPlayer? = null
+    private val secondary: ExoPlayer?
+        get() = secondaryOwner?.exoPlayer
+    private var handoffGeneration = 0L
     private var primedIndex = C.INDEX_UNSET
     private var primedMediaId: String? = null
 
@@ -51,6 +56,13 @@ class CrossfadeController(
     private var handoffSeekAtMs = 0L
     private var handoffSeekAttempts = 0
     private var handoffRampStartedAtMs = 0L
+    private var handoffRampMode = CrossfadeHandoffRampMode.NONE
+    private var handoffStableTicks = 0
+    private var handoffPrimaryAdvanceTicks = 0
+    private var lastHandoffPrimaryPositionMs = C.TIME_UNSET
+    private var lastHandoffTraceAtMs = 0L
+    private var expectedPrimarySeekIndex = C.INDEX_UNSET
+    private var expectedPrimarySeekPositionMs = C.TIME_UNSET
     private var lastTrace: String? = null
 
     fun configure(enabled: Boolean, durationMs: Int, curve: CrossfadeCurve, customCurveStrength: Float = 1.5f) {
@@ -86,10 +98,28 @@ class CrossfadeController(
         }
     }
 
-    fun onPrimaryPlaybackStateChanged(playbackState: Int) {
-        if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-            stopOverlap(restorePrimaryVolume = true)
+    fun onPrimaryPositionDiscontinuity(newIndex: Int, newPositionMs: Long, reason: Int) {
+        if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+        val expectedSeek =
+            newIndex == expectedPrimarySeekIndex &&
+                expectedPrimarySeekPositionMs != C.TIME_UNSET &&
+                abs(newPositionMs - expectedPrimarySeekPositionMs) <= INTERNAL_SEEK_TOLERANCE_MS
+        clearExpectedPrimarySeek()
+        if (!expectedSeek && (fading || handoff || handoffTransitionRequested || primedIndex != C.INDEX_UNSET)) {
+            trace("external seek invalidated overlap index=$newIndex positionMs=$newPositionMs")
+            stopOverlap(restorePrimaryVolume = fading || handoff || handoffTransitionRequested)
         }
+    }
+
+    fun onPrimaryPlaybackStateChanged(playbackState: Int) {
+        if (playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED) return
+        val overlapStillAudible = secondary?.isPlaying == true &&
+            (fading || handoff || handoffTransitionRequested)
+        if (overlapStillAudible) {
+            trace("primary state=$playbackState ignored while overlap remains audible generation=$handoffGeneration")
+            return
+        }
+        stopOverlap(restorePrimaryVolume = true)
     }
 
     fun onPrimaryPlayWhenReadyChanged(playWhenReady: Boolean) {
@@ -103,8 +133,8 @@ class CrossfadeController(
     fun release() {
         stopTicker()
         stopOverlap(restorePrimaryVolume = true)
-        runCatching { secondary?.release() }
-        secondary = null
+        runCatching { secondaryOwner?.exoPlayer?.release() }
+        secondaryOwner = null
     }
 
     private fun startTicker() {
@@ -117,7 +147,13 @@ class CrossfadeController(
                 } catch (error: Throwable) {
                     Log.e(TRACE_TAG, "ticker failed", error)
                 }
-                delay(if (fading || handoff) ACTIVE_TICK_MS else IDLE_TICK_MS)
+                delay(
+                    when {
+                        handoff -> HANDOFF_TICK_MS
+                        fading -> FADE_TICK_MS
+                        else -> IDLE_TICK_MS
+                    },
+                )
             }
         }
     }
@@ -144,6 +180,11 @@ class CrossfadeController(
         if (!primary.playWhenReady) {
             stopOverlap(restorePrimaryVolume = fading || handoff)
             return
+        }
+
+        if (primedIndex != C.INDEX_UNSET && !isPrimedTargetValid()) {
+            trace("primed target invalidated index=$primedIndex mediaId=$primedMediaId")
+            stopOverlap(restorePrimaryVolume = fading || handoff || handoffTransitionRequested)
         }
 
         if (handoff) {
@@ -195,6 +236,7 @@ class CrossfadeController(
             return
         }
         val prepareResult = runCatching {
+            secondaryOwner?.let { onSecondaryPrepared(it, item) }
             overlap.volume = 0f
             overlap.setMediaItem(item)
             overlap.prepare()
@@ -238,6 +280,11 @@ class CrossfadeController(
     }
 
     private fun updateFade() {
+        if (!isPrimedTargetValid()) {
+            trace("primed target invalidated during fade index=$primedIndex mediaId=$primedMediaId")
+            stopOverlap(restorePrimaryVolume = true)
+            return
+        }
         val overlap = secondary ?: run {
             stopOverlap(restorePrimaryVolume = true)
             return
@@ -264,8 +311,7 @@ class CrossfadeController(
             handoffTransitionRequested = true
             primary.volume = 0f
             overlap.volume = primaryBaseVolume
-            primary.setSeekParameters(SeekParameters.EXACT)
-            primary.seekTo(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
+            seekPrimaryForHandoff(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
             trace("fade complete; advancing index=$targetIndex positionMs=${overlap.currentPosition}")
         }
     }
@@ -284,8 +330,7 @@ class CrossfadeController(
         overlap.playWhenReady = false
         handoffTransitionRequested = true
         primary.volume = 0f
-        primary.setSeekParameters(SeekParameters.EXACT)
-        primary.seekTo(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
+        seekPrimaryForHandoff(targetIndex, overlap.currentPosition.coerceAtLeast(0L))
         trace("paused fade promoted index=$targetIndex positionMs=${overlap.currentPosition}")
     }
 
@@ -299,8 +344,14 @@ class CrossfadeController(
         handoffSeekAtMs = handoffStartedAtMs
         handoffSeekAttempts = 1
         handoffRampStartedAtMs = 0L
+        handoffRampMode = CrossfadeHandoffRampMode.NONE
+        handoffStableTicks = 0
+        handoffPrimaryAdvanceTicks = 0
+        lastHandoffPrimaryPositionMs = C.TIME_UNSET
+        lastHandoffTraceAtMs = 0L
         primary.volume = 0f
         overlap.volume = primaryBaseVolume
+        trace("handoff started generation=$handoffGeneration seekAttempts=$handoffSeekAttempts")
         updateHandoff()
     }
 
@@ -310,64 +361,207 @@ class CrossfadeController(
             return
         }
         val nowMs = SystemClock.elapsedRealtime()
-        if (overlap.playbackState == Player.STATE_IDLE ||
-            overlap.playbackState == Player.STATE_ENDED ||
-            nowMs - handoffStartedAtMs >= HANDOFF_TIMEOUT_MS
-        ) {
-            completeHandoff()
+        if (overlap.playbackState == Player.STATE_IDLE || overlap.playbackState == Player.STATE_ENDED) {
+            trace("overlap ended during handoff generation=$handoffGeneration")
+            stopOverlap(restorePrimaryVolume = true)
             return
         }
 
+        val primaryPositionMs = primary.currentPosition.coerceAtLeast(0L)
         val secondaryPositionMs = overlap.currentPosition.coerceAtLeast(0L)
-        val driftMs = primary.currentPosition - secondaryPositionMs
-        if (handoffRampStartedAtMs == 0L) {
+        val driftMs = primaryPositionMs - secondaryPositionMs
+        val primaryReady = primary.playbackState == Player.STATE_READY
+        val primaryPlaying = primary.isPlaying
+        val primaryAdvanced = lastHandoffPrimaryPositionMs != C.TIME_UNSET &&
+            primaryPositionMs > lastHandoffPrimaryPositionMs
+        handoffPrimaryAdvanceTicks = if (primaryReady && primaryPlaying && primaryAdvanced) {
+            handoffPrimaryAdvanceTicks + 1
+        } else {
+            0
+        }
+        lastHandoffPrimaryPositionMs = primaryPositionMs
+        handoffStableTicks = if (
+            primaryReady && primaryPlaying && abs(driftMs) <= CrossfadeHandoffPolicy.RAMP_START_DRIFT_MS
+        ) {
+            handoffStableTicks + 1
+        } else {
+            0
+        }
+        val primaryAdvancing = handoffPrimaryAdvanceTicks >= PRIMARY_ADVANCE_TICKS_REQUIRED
+        val timedOut = nowMs - handoffStartedAtMs >= HANDOFF_TIMEOUT_MS
+        traceHandoffSample(
+            nowMs = nowMs,
+            overlap = overlap,
+            primaryPositionMs = primaryPositionMs,
+            secondaryPositionMs = secondaryPositionMs,
+            driftMs = driftMs,
+        )
+
+        if (handoffRampMode == CrossfadeHandoffRampMode.NONE) {
             when (
                 CrossfadeHandoffPolicy.nextAction(
-                    primaryReady = primary.playbackState == Player.STATE_READY,
-                    primaryPlaying = primary.isPlaying,
+                    primaryReady = primaryReady,
+                    primaryPlaying = primaryPlaying,
+                    primaryAdvancing = primaryAdvancing,
                     driftMs = driftMs,
+                    stableTicks = handoffStableTicks,
                     seekAttempts = handoffSeekAttempts,
                     millisSinceLastSeek = (nowMs - handoffSeekAtMs).coerceAtLeast(0L),
+                    timedOut = timedOut,
                 )
             ) {
                 CrossfadeHandoffAction.WAIT -> {
                     primary.volume = 0f
                     overlap.volume = primaryBaseVolume
+                    if (timedOut && (!primaryReady || !primaryPlaying || !primaryAdvancing)) {
+                        trace("handoff timeout waiting for usable primary generation=$handoffGeneration")
+                    }
                     return
                 }
 
                 CrossfadeHandoffAction.RETRY_EXACT_SEEK -> {
-                    primary.setSeekParameters(SeekParameters.EXACT)
-                    primary.seekTo(secondaryPositionMs)
+                    seekPrimaryForHandoff(primary.currentMediaItemIndex, secondaryPositionMs)
                     handoffSeekAtMs = nowMs
                     handoffSeekAttempts += 1
-                    handoffRampStartedAtMs = 0L
+                    handoffStableTicks = 0
+                    handoffPrimaryAdvanceTicks = 0
+                    lastHandoffPrimaryPositionMs = C.TIME_UNSET
                     primary.volume = 0f
                     overlap.volume = primaryBaseVolume
-                    trace("handoff exact-seek retry=$handoffSeekAttempts positionMs=$secondaryPositionMs")
+                    trace(
+                        "handoff exact-seek retry=$handoffSeekAttempts positionMs=$secondaryPositionMs " +
+                            "generation=$handoffGeneration",
+                    )
                     return
                 }
 
-                CrossfadeHandoffAction.FALLBACK -> {
-                    trace("handoff sync unavailable; completing without another seek driftMs=$driftMs")
-                    completeHandoff()
-                    return
-                }
+                CrossfadeHandoffAction.START_RAMP -> startHandoffRamp(
+                    mode = CrossfadeHandoffRampMode.NORMAL,
+                    nowMs = nowMs,
+                    driftMs = driftMs,
+                )
 
-                CrossfadeHandoffAction.START_RAMP -> Unit
+                CrossfadeHandoffAction.START_SAFE_RAMP -> startHandoffRamp(
+                    mode = CrossfadeHandoffRampMode.SAFE,
+                    nowMs = nowMs,
+                    driftMs = driftMs,
+                )
             }
         }
 
-        if (handoffRampStartedAtMs == 0L) handoffRampStartedAtMs = nowMs
-        val fraction =
-            ((nowMs - handoffRampStartedAtMs).toFloat() / HANDOFF_RAMP_MS).coerceIn(0f, 1f)
-        primary.volume = (primaryBaseVolume * fraction).coerceIn(0f, 1f)
-        overlap.volume = (primaryBaseVolume * (1f - fraction)).coerceIn(0f, 1f)
-        if (fraction >= 1f) completeHandoff()
+        if (!primaryReady || !primaryPlaying || !primaryAdvancing) {
+            handoffRampMode = CrossfadeHandoffRampMode.NONE
+            handoffRampStartedAtMs = 0L
+            handoffStableTicks = 0
+            primary.volume = 0f
+            overlap.volume = primaryBaseVolume
+            trace("handoff ramp cancelled; primary no longer usable generation=$handoffGeneration")
+            return
+        }
+        updateHandoffRamp(overlap, nowMs)
     }
 
-    private fun completeHandoff() {
-        stopOverlap(restorePrimaryVolume = true)
+    private fun startHandoffRamp(
+        mode: CrossfadeHandoffRampMode,
+        nowMs: Long,
+        driftMs: Long,
+    ) {
+        handoffRampMode = mode
+        handoffRampStartedAtMs = nowMs
+        trace(
+            "handoff ${mode.name.lowercase()} ramp started driftMs=$driftMs stableTicks=$handoffStableTicks " +
+                "generation=$handoffGeneration",
+        )
+    }
+
+    private fun updateHandoffRamp(overlap: ExoPlayer, nowMs: Long) {
+        val durationMs = when (handoffRampMode) {
+            CrossfadeHandoffRampMode.NORMAL -> HANDOFF_RAMP_MS
+            CrossfadeHandoffRampMode.SAFE -> HANDOFF_SAFE_RAMP_MS
+            CrossfadeHandoffRampMode.NONE -> return
+        }
+        val fraction = ((nowMs - handoffRampStartedAtMs).toFloat() / durationMs).coerceIn(0f, 1f)
+        primary.volume = handoffPrimaryVolume(primaryBaseVolume, fraction)
+        overlap.volume = handoffSecondaryVolume(primaryBaseVolume, fraction)
+        if (fraction >= 1f) finishAudibleHandoff(overlap)
+    }
+
+    private fun finishAudibleHandoff(overlap: ExoPlayer) {
+        primary.volume = primaryBaseVolume
+        overlap.volume = 0f
+        primary.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+        clearExpectedPrimarySeek()
+        fading = false
+        handoff = false
+        handoffTransitionRequested = false
+        fadeStartedAtMs = 0L
+        activeFadeDurationMs = 0L
+        handoffStartedAtMs = 0L
+        handoffSeekAtMs = 0L
+        handoffSeekAttempts = 0
+        handoffRampStartedAtMs = 0L
+        handoffRampMode = CrossfadeHandoffRampMode.NONE
+        handoffStableTicks = 0
+        handoffPrimaryAdvanceTicks = 0
+        lastHandoffPrimaryPositionMs = C.TIME_UNSET
+        primedIndex = C.INDEX_UNSET
+        primedMediaId = null
+        if (announcedMediaId != null) {
+            announcedMediaId = null
+            onTargetChanged(null)
+        }
+        trace("handoff audible ramp complete; cleanup scheduled generation=$handoffGeneration")
+        scheduleSecondaryCleanup()
+    }
+
+    private fun traceHandoffSample(
+        nowMs: Long,
+        overlap: ExoPlayer,
+        primaryPositionMs: Long,
+        secondaryPositionMs: Long,
+        driftMs: Long,
+    ) {
+        if (nowMs - lastHandoffTraceAtMs < HANDOFF_TRACE_INTERVAL_MS) return
+        lastHandoffTraceAtMs = nowMs
+        Log.d(
+            TRACE_TAG,
+            "event=handoffSample generation=$handoffGeneration primaryState=${primary.playbackState} " +
+                "secondaryState=${overlap.playbackState} primaryPlaying=${primary.isPlaying} " +
+                "secondaryPlaying=${overlap.isPlaying} primaryPosition=$primaryPositionMs " +
+                "secondaryPosition=$secondaryPositionMs driftMs=$driftMs primaryVolume=${primary.volume} " +
+                "secondaryVolume=${overlap.volume} seekAttempts=$handoffSeekAttempts " +
+                "stableTicks=$handoffStableTicks advanceTicks=$handoffPrimaryAdvanceTicks " +
+                "rampMode=$handoffRampMode",
+        )
+    }
+
+    private fun scheduleSecondaryCleanup() {
+        secondaryCleanupJob?.cancel()
+        val generation = handoffGeneration
+        secondaryCleanupJob = scope.launch {
+            delay(SECONDARY_RELEASE_GRACE_MS)
+            if (
+                !CrossfadeCleanupPolicy.canRun(
+                    scheduledGeneration = generation,
+                    currentGeneration = handoffGeneration,
+                    fading = fading,
+                    handoff = handoff,
+                    secondaryPrimed = primedIndex != C.INDEX_UNSET,
+                )
+            ) {
+                return@launch
+            }
+            secondary?.let { overlap ->
+                runCatching {
+                    overlap.volume = 0f
+                    overlap.playWhenReady = false
+                    overlap.stop()
+                    overlap.clearMediaItems()
+                }
+            }
+            trace("secondary cleanup executed generation=$generation")
+            secondaryCleanupJob = null
+        }
     }
 
     private fun unprime() {
@@ -376,7 +570,27 @@ class CrossfadeController(
         }
     }
 
+    private fun isPrimedTargetValid(): Boolean =
+        primedIndex in 0 until primary.mediaItemCount &&
+            primary.getMediaItemAt(primedIndex).mediaId == primedMediaId
+
+    private fun seekPrimaryForHandoff(index: Int, positionMs: Long) {
+        expectedPrimarySeekIndex = index
+        expectedPrimarySeekPositionMs = positionMs
+        primary.setSeekParameters(SeekParameters.EXACT)
+        primary.seekTo(index, positionMs)
+    }
+
+    private fun clearExpectedPrimarySeek() {
+        expectedPrimarySeekIndex = C.INDEX_UNSET
+        expectedPrimarySeekPositionMs = C.TIME_UNSET
+    }
+
     private fun stopOverlap(restorePrimaryVolume: Boolean) {
+        secondaryCleanupJob?.cancel()
+        secondaryCleanupJob = null
+        handoffGeneration += 1
+        clearExpectedPrimarySeek()
         val wasActive = fading || handoff
         val restoreSeekParameters = handoffTransitionRequested || handoffSeekAttempts > 0
         secondary?.let { overlap ->
@@ -397,6 +611,11 @@ class CrossfadeController(
         handoffSeekAtMs = 0L
         handoffSeekAttempts = 0
         handoffRampStartedAtMs = 0L
+        handoffRampMode = CrossfadeHandoffRampMode.NONE
+        handoffStableTicks = 0
+        handoffPrimaryAdvanceTicks = 0
+        lastHandoffPrimaryPositionMs = C.TIME_UNSET
+        lastHandoffTraceAtMs = 0L
         primedIndex = C.INDEX_UNSET
         primedMediaId = null
 
@@ -409,8 +628,10 @@ class CrossfadeController(
         if (restorePrimaryVolume && wasActive) primary.volume = primaryBaseVolume
     }
 
-    private fun ensureSecondary(): ExoPlayer =
-        secondary ?: secondaryFactory().also { secondary = it }
+    private fun ensureSecondary(): ExoPlayer {
+        val owner = secondaryOwner ?: secondaryFactory().also { secondaryOwner = it }
+        return owner.exoPlayer
+    }
 
     private fun trace(message: String) {
         if (message == lastTrace) return
@@ -423,9 +644,15 @@ class CrossfadeController(
         const val MIN_DURATION_MS = 500L
         const val MAX_DURATION_MS = 20_000L
         const val IDLE_TICK_MS = 100L
-        const val ACTIVE_TICK_MS = 40L
-        const val HANDOFF_RAMP_MS = ACTIVE_TICK_MS
+        const val FADE_TICK_MS = 32L
+        const val HANDOFF_TICK_MS = 8L
+        const val HANDOFF_RAMP_MS = 96L
+        const val HANDOFF_SAFE_RAMP_MS = 160L
+        const val SECONDARY_RELEASE_GRACE_MS = 80L
+        const val HANDOFF_TRACE_INTERVAL_MS = 80L
         const val HANDOFF_TIMEOUT_MS = 5_000L
+        const val PRIMARY_ADVANCE_TICKS_REQUIRED = 2
+        const val INTERNAL_SEEK_TOLERANCE_MS = 250L
         const val TRACE_TAG = "InamiCrossfade"
     }
 }
@@ -471,32 +698,69 @@ internal object CrossfadePausePolicy {
     }
 }
 
+internal enum class CrossfadeHandoffRampMode {
+    NONE,
+    NORMAL,
+    SAFE,
+}
+
 internal enum class CrossfadeHandoffAction {
     WAIT,
     RETRY_EXACT_SEEK,
     START_RAMP,
-    FALLBACK,
+    START_SAFE_RAMP,
 }
 
 internal object CrossfadeHandoffPolicy {
-    private const val RAMP_START_DRIFT_MS = 40L
-    private const val RETRY_SETTLE_MS = 350L
+    const val RAMP_START_DRIFT_MS = 10L
+    const val REQUIRED_STABLE_TICKS = 3
+    private const val RETRY_SETTLE_MS = 150L
     private const val MAX_SEEK_ATTEMPTS = 2
 
     fun nextAction(
         primaryReady: Boolean,
         primaryPlaying: Boolean,
+        primaryAdvancing: Boolean,
         driftMs: Long,
+        stableTicks: Int,
         seekAttempts: Int,
         millisSinceLastSeek: Long,
+        timedOut: Boolean,
     ): CrossfadeHandoffAction {
-        if (!primaryReady || !primaryPlaying) return CrossfadeHandoffAction.WAIT
-        if (abs(driftMs) <= RAMP_START_DRIFT_MS) return CrossfadeHandoffAction.START_RAMP
-        if (seekAttempts >= MAX_SEEK_ATTEMPTS) return CrossfadeHandoffAction.FALLBACK
+        if (!primaryReady || !primaryPlaying || !primaryAdvancing) return CrossfadeHandoffAction.WAIT
+        if (abs(driftMs) <= RAMP_START_DRIFT_MS) {
+            return if (stableTicks >= REQUIRED_STABLE_TICKS) {
+                CrossfadeHandoffAction.START_RAMP
+            } else {
+                CrossfadeHandoffAction.WAIT
+            }
+        }
+        if (timedOut || seekAttempts >= MAX_SEEK_ATTEMPTS) {
+            return CrossfadeHandoffAction.START_SAFE_RAMP
+        }
         if (millisSinceLastSeek < RETRY_SETTLE_MS) return CrossfadeHandoffAction.WAIT
         return CrossfadeHandoffAction.RETRY_EXACT_SEEK
     }
 }
+
+internal object CrossfadeCleanupPolicy {
+    fun canRun(
+        scheduledGeneration: Long,
+        currentGeneration: Long,
+        fading: Boolean,
+        handoff: Boolean,
+        secondaryPrimed: Boolean,
+    ): Boolean = scheduledGeneration == currentGeneration &&
+        !fading &&
+        !handoff &&
+        !secondaryPrimed
+}
+
+internal fun handoffPrimaryVolume(baseVolume: Float, fraction: Float): Float =
+    (baseVolume.coerceIn(0f, 1f) * fraction.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+
+internal fun handoffSecondaryVolume(baseVolume: Float, fraction: Float): Float =
+    (baseVolume.coerceIn(0f, 1f) * (1f - fraction.coerceIn(0f, 1f))).coerceIn(0f, 1f)
 
 internal fun fadeOutVolume(curve: CrossfadeCurve, fraction: Float, customStrength: Float = 1.5f): Float = when (curve) {
     CrossfadeCurve.LINEAR -> 1f - fraction

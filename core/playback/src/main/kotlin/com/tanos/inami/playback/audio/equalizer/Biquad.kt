@@ -4,6 +4,7 @@ import com.tanos.inami.model.EqualizerBand
 import com.tanos.inami.model.EqualizerBandwidthMode
 import com.tanos.inami.model.EqualizerFilterType
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.cosh
 import kotlin.math.ln
@@ -22,6 +23,11 @@ data class BiquadCoefficients(
 ) {
     val isFinite: Boolean
         get() = b0.isFinite() && b1.isFinite() && b2.isFinite() && a1.isFinite() && a2.isFinite()
+
+    val isIdentity: Boolean
+        get() = abs(b0 - 1.0) <= IDENTITY_EPSILON &&
+            abs(b1 - a1) <= IDENTITY_EPSILON &&
+            abs(b2 - a2) <= IDENTITY_EPSILON
 
     fun magnitudeDb(frequencyHz: Double, sampleRate: Int): Double {
         if (!isFinite || sampleRate <= 0 || frequencyHz <= 0.0) return MIN_RESPONSE_DB
@@ -50,6 +56,7 @@ data class BiquadCoefficients(
 
     companion object {
         const val MIN_RESPONSE_DB = -240.0
+        private const val IDENTITY_EPSILON = 1e-12
         val UNITY = BiquadCoefficients(1.0, 0.0, 0.0, 0.0, 0.0)
     }
 }

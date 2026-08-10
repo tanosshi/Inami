@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -79,8 +80,6 @@ private data class EqualizerContentBase(
 
 private data class ListeningSignals(
     val playback: PlaybackState,
-    val spectrum: EqualizerSpectrumSnapshot,
-    val meters: EqualizerAnalyzerMeters,
     val outputRoute: EqualizerOutputRoute,
 )
 
@@ -168,6 +167,9 @@ class EqualizerViewModel @Inject constructor(
     private var runtimeUpdateJob: Job? = null
     private var drawFitJob: Job? = null
     private var lastRuntimeUpdateAt = 0L
+    private val useLowPowerAnalyzer =
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true ||
+            Runtime.getRuntime().availableProcessors() <= 4
 
     private val baseState = combine(
         repository.state,
@@ -182,10 +184,8 @@ class EqualizerViewModel @Inject constructor(
     }
     private val listeningSignals = combine(
         playerController.state,
-        analyzer.spectrum,
-        analyzer.meters,
         outputRouteMonitor.route,
-    ) { playback, spectrum, meters, route -> ListeningSignals(playback, spectrum, meters, route) }
+    ) { playback, route -> ListeningSignals(playback, route) }
     private val contentState = combine(
         contentBase,
         listeningSignals,
@@ -220,8 +220,6 @@ class EqualizerViewModel @Inject constructor(
             assignments = base.assignments,
             playback = signals.playback,
             librarySongs = songs,
-            spectrum = signals.spectrum,
-            meters = signals.meters,
             outputRoute = signals.outputRoute,
             listeningComparison = listening.comparison,
             temporarySongActive = listening.temporarySongActive,
@@ -238,6 +236,9 @@ class EqualizerViewModel @Inject constructor(
             },
         )
     }
+    val spectrum = analyzer.spectrum
+    val meters = analyzer.meters
+
     val uiState = combine(contentState, actionError) { state, error ->
         state.copy(errorMessage = error ?: state.errorMessage)
     }.stateIn(
@@ -403,6 +404,11 @@ class EqualizerViewModel @Inject constructor(
     }
 
     fun setListeningLabSize(size: ListeningLabSize) = updateSettings { copy(listeningLabSize = size) }
+
+    fun setScreenVisible(visible: Boolean) {
+        analyzer.setLowPowerMode(useLowPowerAnalyzer)
+        analyzer.setVisible(visible)
+    }
 
     fun setAnalyzerEnabled(enabled: Boolean) {
         analyzer.configure(enabled, uiState.value.settings.analyzerPosition)

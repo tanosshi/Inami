@@ -3,6 +3,8 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LyricsSearchUtils
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
@@ -75,6 +77,8 @@ class MusicSearchTest {
 
         val repository = MusicRepositoryImpl(
             songDao = songDao,
+            albumDao = mockk<AlbumDao>(relaxed = true),
+            artistDao = mockk<ArtistDao>(relaxed = true),
             metadataCacheDao = metadataCacheDao,
             genreDao = genreDao,
             settingsRepository = settingsRepository,

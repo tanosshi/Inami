@@ -81,8 +81,12 @@ fun EqualizerRoute(
     }
     BackHandler(onBack = requestNavigateUp)
     DisposableEffect(viewModel) {
+        viewModel.setScreenVisible(true)
         viewModel.startListeningLab()
-        onDispose { viewModel.finishListeningLab(returnPreviousSong = true) }
+        onDispose {
+            viewModel.setScreenVisible(false)
+            viewModel.finishListeningLab(returnPreviousSong = true)
+        }
     }
     LaunchedEffect(state.leaveReady) {
         if (state.leaveReady) {
@@ -98,9 +102,18 @@ fun EqualizerRoute(
         onUiModeChange = viewModel::setUiMode,
         onSave = { viewModel.requestSave() },
         onRevert = viewModel::revertChanges,
-        graphEditor = { EqualizerInteractiveGraph(state, viewModel, Modifier.fillMaxWidth()) },
-        listeningLab = { ListeningLabSection(state, viewModel) },
-        frequencyEditor = { EqualizerFrequencyEditor(state, viewModel, Modifier.fillMaxWidth()) },
+        graphEditor = {
+            val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
+            EqualizerInteractiveGraph(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
+        },
+        listeningLab = {
+            val meters by viewModel.meters.collectAsStateWithLifecycle()
+            ListeningLabSection(state.copy(meters = meters), viewModel)
+        },
+        frequencyEditor = {
+            val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
+            EqualizerFrequencyEditor(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
+        },
         assignments = { AssignmentSection(state, viewModel) },
         importExport = { ImportExportSection(state, viewModel) },
     )
@@ -496,7 +509,7 @@ private fun BandCard(
 @Composable
 private fun EqualizerResponseGraph(
     preset: EqualizerPreset,
-    spectrumLevelsDb: List<Float>,
+    spectrumLevelsDb: FloatArray,
     modifier: Modifier = Modifier,
 ) {
     val response = remember(preset) {

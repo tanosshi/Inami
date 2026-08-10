@@ -138,6 +138,9 @@ internal fun EqualizerInteractiveGraph(
     val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
     val surface = MaterialTheme.colorScheme.surfaceContainerHigh
     val spectrumColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.34f)
+    val spectrumPath = remember { Path() }
+    val responsePath = remember { Path() }
+    val drawnPath = remember { Path() }
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = surface),
@@ -320,7 +323,7 @@ internal fun EqualizerInteractiveGraph(
                         drawLine(grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
                     }
                     if (state.spectrum.levelsDb.isNotEmpty()) {
-                        val spectrumPath = Path()
+                        spectrumPath.reset()
                         state.spectrum.levelsDb.forEachIndexed { index, level ->
                             val x = size.width * index / state.spectrum.levelsDb.lastIndex.coerceAtLeast(1)
                             val y = size.height * (1f - ((level + 100f) / 100f).coerceIn(0f, 1f))
@@ -328,7 +331,7 @@ internal fun EqualizerInteractiveGraph(
                         }
                         drawPath(spectrumPath, spectrumColor, style = Stroke(2f))
                     }
-                    val responsePath = Path()
+                    responsePath.reset()
                     response.forEachIndexed { index, point ->
                         val x = frequencyToX(point.frequencyHz, size.width)
                         val y = gainToY(point.gainDb.coerceIn(-gainRange, gainRange), size.height, gainRange)
@@ -344,11 +347,14 @@ internal fun EqualizerInteractiveGraph(
                         if (!editable) drawCircle(surface, radius = 3.dp.toPx(), center = position)
                     }
                     if (drawnOffsets.size > 1) {
-                        val drawPath = Path().apply {
-                            moveTo(drawnOffsets.first().x, drawnOffsets.first().y)
-                            drawnOffsets.drop(1).forEach { lineTo(it.x, it.y) }
+                        drawnPath.reset()
+                        drawnPath.moveTo(drawnOffsets.first().x, drawnOffsets.first().y)
+                        var index = 1
+                        while (index < drawnOffsets.size) {
+                            drawnPath.lineTo(drawnOffsets[index].x, drawnOffsets[index].y)
+                            index++
                         }
-                        drawPath(drawPath, accent.copy(alpha = 0.75f), style = Stroke(3f, cap = StrokeCap.Round))
+                        drawPath(drawnPath, accent.copy(alpha = 0.75f), style = Stroke(3f, cap = StrokeCap.Round))
                     }
                 }
             }

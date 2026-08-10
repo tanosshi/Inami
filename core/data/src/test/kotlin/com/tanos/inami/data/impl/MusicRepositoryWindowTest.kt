@@ -4,6 +4,8 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongLibraryFilter
 import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.data.toSqlQuery
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
@@ -60,6 +62,8 @@ class MusicRepositoryPagingTest {
 
     private fun kotlinx.coroutines.test.TestScope.repository(songDao: SongDao) = MusicRepositoryImpl(
         songDao = songDao,
+        albumDao = mockk<AlbumDao>(relaxed = true),
+        artistDao = mockk<ArtistDao>(relaxed = true),
         metadataCacheDao = mockk<MetadataCacheDao>(relaxed = true),
         genreDao = mockk<GenreDao>(relaxed = true),
         settingsRepository = mockk<SettingsRepository>(relaxed = true),
