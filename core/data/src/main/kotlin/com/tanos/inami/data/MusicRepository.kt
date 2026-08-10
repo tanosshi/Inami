@@ -13,11 +13,21 @@ import kotlinx.coroutines.flow.Flow
 interface MusicRepository {
     fun observeSongs(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Song>>
 
+    fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>>
+
+    fun observeSongs(songIds: List<Long>): Flow<List<Song>>
+
     fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>>
 
     fun observeAlbums(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Album>>
 
+    fun observeRecentlyAddedAlbums(limit: Int): Flow<List<Album>>
+
     fun observeArtists(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Artist>>
+
+    fun observeArtists(artistIds: List<Long>): Flow<List<Artist>>
+
+    fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>>
 
     fun observeGenres(): Flow<List<Genre>>
 

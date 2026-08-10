@@ -114,7 +114,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         crossfade = CrossfadeController(
             primary = exo,
             scope = serviceScope,
-            secondaryFactory = { playerFactory.create(handleAudioFocus = false).exoPlayer },
+            secondaryFactory = { playerFactory.create(handleAudioFocus = false) },
+            onSecondaryPrepared = { secondary, item ->
+                volumeNormalizer?.let(secondary.volumeNormalizer::copyConfigurationFrom)
+                secondary.volumeNormalizer.onNewSong()
+                applyGainFor(item, secondary.gainProcessor, updateLoudnessEnhancer = false)
+            },
             onTargetChanged = { mediaId -> session?.setCrossfadeTarget(mediaId) },
             // "End of current track" must pause at the natural track boundary — the next song
             // may not start playing early on the overlap player.
@@ -263,6 +268,18 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             crossfade?.onPrimaryTransition(mediaItem, reason)
             volumeNormalizer?.onNewSong()
             applyGainFor(mediaItem)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            crossfade?.onPrimaryPositionDiscontinuity(
+                newIndex = newPosition.mediaItemIndex,
+                newPositionMs = newPosition.positionMs,
+                reason = reason,
+            )
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -493,9 +510,17 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun applyGainFor(item: MediaItem?) {
         val processor = gainProcessor ?: return
+        applyGainFor(item, processor, updateLoudnessEnhancer = true)
+    }
+
+    private fun applyGainFor(
+        item: MediaItem?,
+        processor: GainAudioProcessor,
+        updateLoudnessEnhancer: Boolean,
+    ) {
         if (item == null || normalizationMode == NormalizationMode.OFF) {
             processor.setGain(dbGain = null, peak = null, preAmpDb = preAmpDb)
-            loudnessEnhancer.setTargetGainDb(preAmpDb)
+            if (updateLoudnessEnhancer) loudnessEnhancer.setTargetGainDb(preAmpDb)
             return
         }
         val extras = item.mediaMetadata.extras
@@ -511,7 +536,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val peak: Float? = extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_PEAK) }
             ?.getFloat(MediaItemMapper.EXTRA_TRACK_PEAK)
         processor.setGain(dbGain = gainDb, peak = peak, preAmpDb = preAmpDb)
-        loudnessEnhancer.setTargetGainDb((gainDb ?: 0f) + preAmpDb)
+        if (updateLoudnessEnhancer) loudnessEnhancer.setTargetGainDb((gainDb ?: 0f) + preAmpDb)
     }
 
     private fun buildSessionActivityIntent(): PendingIntent {

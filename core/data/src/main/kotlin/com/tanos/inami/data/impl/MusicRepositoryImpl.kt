@@ -17,6 +17,10 @@ import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.matchesSearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.AlbumWithCountsRow
+import com.tanos.inami.database.ArtistDao
+import com.tanos.inami.database.ArtistWithCountsRow
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
@@ -35,8 +39,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
@@ -49,6 +51,8 @@ import javax.inject.Singleton
 @Singleton
 internal class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
+    private val albumDao: AlbumDao,
+    private val artistDao: ArtistDao,
     private val metadataCacheDao: MetadataCacheDao,
     private val genreDao: GenreDao,
     private val settingsRepository: SettingsRepository,
@@ -72,6 +76,22 @@ internal class MusicRepositoryImpl @Inject constructor(
                 }
             }
             .flowOn(defaultDispatcher)
+
+    override fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>> =
+        songDao.observeRecentlyAdded(limit.coerceAtLeast(0))
+            .map { rows -> rows.map { it.toSong() } }
+            .flowOn(defaultDispatcher)
+
+    override fun observeSongs(songIds: List<Long>): Flow<List<Song>> {
+        if (songIds.isEmpty()) return flowOf(emptyList())
+        val orderedIds = songIds.distinct()
+        return songDao.observeByIds(orderedIds)
+            .map { rows ->
+                val rowsById = rows.associateBy(SongEntity::id)
+                orderedIds.mapNotNull { id -> rowsById[id]?.toSong() }
+            }
+            .flowOn(defaultDispatcher)
+    }
 
     override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
         Pager(
@@ -117,6 +137,11 @@ internal class MusicRepositoryImpl @Inject constructor(
                 .sortedBy { it.name.lowercase() }
         }.flowOn(defaultDispatcher)
 
+    override fun observeRecentlyAddedAlbums(limit: Int): Flow<List<Album>> =
+        albumDao.observeRecentlyAdded(limit.coerceAtLeast(0))
+            .map { rows -> rows.map(AlbumWithCountsRow::toAlbum) }
+            .flowOn(defaultDispatcher)
+
     override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
         combine(allSongs, metadataCacheDao.observeArtistImages()) { rows, enrichedImages ->
             val enrichedImageByArtist = enrichedImages
@@ -144,17 +169,28 @@ internal class MusicRepositoryImpl @Inject constructor(
                 .sortedBy { it.name.lowercase() }
         }.flowOn(defaultDispatcher)
 
-    override fun observeGenres(): Flow<List<Genre>> =
-        flow {
-            metadataCacheDao.allGenres().forEach { cached ->
-                genreDao.tagAll(cached.songId, cached.genres.split(','))
+    override fun observeArtists(artistIds: List<Long>): Flow<List<Artist>> {
+        if (artistIds.isEmpty()) return flowOf(emptyList())
+        val orderedIds = artistIds.distinct()
+        return artistDao.observeByIds(orderedIds)
+            .map { rows ->
+                val rowsById = rows.associateBy(ArtistWithCountsRow::id)
+                orderedIds.mapNotNull { id -> rowsById[id]?.toArtist() }
             }
-            emitAll(
-                genreDao.observeAll().map { rows ->
-                    rows.map { Genre(id = it.id, name = it.name, trackCount = it.trackCount) }
-                },
-            )
-        }.flowOn(defaultDispatcher)
+            .flowOn(defaultDispatcher)
+    }
+
+    override fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>> =
+        artistDao.observeMostPopulated(limit.coerceAtLeast(0))
+            .map { rows -> rows.map(ArtistWithCountsRow::toArtist) }
+            .flowOn(defaultDispatcher)
+
+    override fun observeGenres(): Flow<List<Genre>> =
+        genreDao.observeAll()
+            .map { rows ->
+                rows.map { Genre(id = it.id, name = it.name, trackCount = it.trackCount) }
+            }
+            .flowOn(defaultDispatcher)
 
     override fun observeSong(songId: Long): Flow<Song?> =
         songDao.observeById(songId)
@@ -290,6 +326,24 @@ internal class MusicRepositoryImpl @Inject constructor(
     }
 }
 
+
+private fun AlbumWithCountsRow.toAlbum(): Album = Album(
+    id = id,
+    name = name,
+    artistId = artistId,
+    artistName = artistName,
+    year = year,
+    artworkUri = artworkUri,
+    trackCount = trackCount,
+)
+
+private fun ArtistWithCountsRow.toArtist(): Artist = Artist(
+    id = id,
+    name = name,
+    albumCount = albumCount,
+    trackCount = trackCount,
+    imageUri = imageUri,
+)
 
 private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
     id = id,

@@ -53,6 +53,23 @@ class EqualizerDspTest {
     }
 
     @Test
+    fun compilerRemovesIdentitySections() {
+        val preset = EqualizerPreset(
+            id = "identity",
+            name = "Identity",
+            bands = listOf(
+                EqualizerBand(id = "peak", type = EqualizerFilterType.PEAK, gainDb = 0.0),
+                EqualizerBand(id = "low", type = EqualizerFilterType.LOW_SHELF, gainDb = 0.0),
+                EqualizerBand(id = "high", type = EqualizerFilterType.HIGH_SHELF, gainDb = 0.0),
+            ),
+        )
+
+        val snapshot = EqualizerRuntimeCompiler.compile(preset, true, 48_000, 1)
+
+        assertTrue(snapshot.sections.isEmpty())
+    }
+
+    @Test
     fun channelTargetAndLimiterRemainFinite() {
         val preset = EqualizerPreset(
             id = "test",

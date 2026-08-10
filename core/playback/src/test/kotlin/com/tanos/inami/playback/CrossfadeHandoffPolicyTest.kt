@@ -4,52 +4,103 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CrossfadeHandoffPolicyTest {
-
     @Test
-    fun `buffering primary never triggers another seek`() {
+    fun `buffering primary remains muted`() {
         assertEquals(
             CrossfadeHandoffAction.WAIT,
-            action(ready = false, playing = false, driftMs = 4_000, attempts = 1, elapsedMs = 2_000),
+            action(ready = false, playing = false, advancing = false, driftMs = 4_000),
         )
     }
 
     @Test
-    fun `tightly synchronized primary starts handoff ramp`() {
+    fun `ready primary must advance before ramp`() {
+        assertEquals(
+            CrossfadeHandoffAction.WAIT,
+            action(ready = true, playing = true, advancing = false, driftMs = 0, stableTicks = 3),
+        )
+    }
+
+    @Test
+    fun `one aligned sample does not start normal ramp`() {
+        assertEquals(
+            CrossfadeHandoffAction.WAIT,
+            action(ready = true, playing = true, advancing = true, driftMs = 4, stableTicks = 2),
+        )
+    }
+
+    @Test
+    fun `three tightly aligned samples start normal ramp`() {
         assertEquals(
             CrossfadeHandoffAction.START_RAMP,
-            action(ready = true, playing = true, driftMs = 30, attempts = 1, elapsedMs = 50),
+            action(ready = true, playing = true, advancing = true, driftMs = 10, stableTicks = 3),
         )
     }
 
     @Test
-    fun `audible drift does not start handoff ramp`() {
+    fun `drift above ten milliseconds does not start normal ramp`() {
         assertEquals(
             CrossfadeHandoffAction.WAIT,
-            action(ready = true, playing = true, driftMs = 100, attempts = 1, elapsedMs = 50),
+            action(
+                ready = true,
+                playing = true,
+                advancing = true,
+                driftMs = 11,
+                stableTicks = 0,
+                elapsedMs = 149,
+            ),
         )
     }
 
     @Test
-    fun `large drift waits for initial exact seek to settle`() {
-        assertEquals(
-            CrossfadeHandoffAction.WAIT,
-            action(ready = true, playing = true, driftMs = 4_000, attempts = 1, elapsedMs = 349),
-        )
-    }
-
-    @Test
-    fun `large settled drift allows one exact correction`() {
+    fun `settled drift allows one exact correction`() {
         assertEquals(
             CrossfadeHandoffAction.RETRY_EXACT_SEEK,
-            action(ready = true, playing = true, driftMs = 4_000, attempts = 1, elapsedMs = 350),
+            action(
+                ready = true,
+                playing = true,
+                advancing = true,
+                driftMs = 100,
+                attempts = 1,
+                elapsedMs = 150,
+            ),
         )
     }
 
     @Test
-    fun `adjusted seek falls back instead of looping`() {
+    fun `exhausted seeks use safe ramp only when primary advances`() {
         assertEquals(
-            CrossfadeHandoffAction.FALLBACK,
-            action(ready = true, playing = true, driftMs = 4_000, attempts = 2, elapsedMs = 350),
+            CrossfadeHandoffAction.START_SAFE_RAMP,
+            action(
+                ready = true,
+                playing = true,
+                advancing = true,
+                driftMs = 100,
+                attempts = 2,
+            ),
+        )
+        assertEquals(
+            CrossfadeHandoffAction.WAIT,
+            action(
+                ready = true,
+                playing = true,
+                advancing = false,
+                driftMs = 100,
+                attempts = 2,
+            ),
+        )
+    }
+
+    @Test
+    fun `timeout uses safe ramp instead of hard completion`() {
+        assertEquals(
+            CrossfadeHandoffAction.START_SAFE_RAMP,
+            action(
+                ready = true,
+                playing = true,
+                advancing = true,
+                driftMs = 100,
+                timedOut = true,
+            ),
         )
     }
 
@@ -77,17 +128,51 @@ class CrossfadeHandoffPolicyTest {
         )
     }
 
+    @Test
+    fun `delayed cleanup rejects a reused secondary generation`() {
+        assertEquals(
+            false,
+            CrossfadeCleanupPolicy.canRun(
+                scheduledGeneration = 4,
+                currentGeneration = 5,
+                fading = false,
+                handoff = false,
+                secondaryPrimed = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `delayed cleanup runs only for an idle matching generation`() {
+        assertEquals(
+            true,
+            CrossfadeCleanupPolicy.canRun(
+                scheduledGeneration = 5,
+                currentGeneration = 5,
+                fading = false,
+                handoff = false,
+                secondaryPrimed = false,
+            ),
+        )
+    }
+
     private fun action(
         ready: Boolean,
         playing: Boolean,
+        advancing: Boolean,
         driftMs: Long,
-        attempts: Int,
-        elapsedMs: Long,
+        stableTicks: Int = 0,
+        attempts: Int = 1,
+        elapsedMs: Long = 0,
+        timedOut: Boolean = false,
     ): CrossfadeHandoffAction = CrossfadeHandoffPolicy.nextAction(
         primaryReady = ready,
         primaryPlaying = playing,
+        primaryAdvancing = advancing,
         driftMs = driftMs,
+        stableTicks = stableTicks,
         seekAttempts = attempts,
         millisSinceLastSeek = elapsedMs,
+        timedOut = timedOut,
     )
 }

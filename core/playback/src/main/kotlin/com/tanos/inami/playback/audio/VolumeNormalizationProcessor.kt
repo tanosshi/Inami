@@ -33,6 +33,10 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
         resetRequested = true
     }
 
+    fun copyConfigurationFrom(source: VolumeNormalizationProcessor) {
+        configure(source.enabled, source.strength)
+    }
+
     fun onNewSong() {
         resetRequested = true
     }

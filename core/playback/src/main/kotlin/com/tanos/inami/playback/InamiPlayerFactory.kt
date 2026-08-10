@@ -57,7 +57,11 @@ class InamiPlayerFactory @Inject constructor(
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
         val volumeNormalizer = VolumeNormalizationProcessor()
-        val equalizerProcessor = ParametricEqualizerAudioProcessor(equalizerRuntime, equalizerAnalyzer)
+        val equalizerProcessor = ParametricEqualizerAudioProcessor(
+            runtime = equalizerRuntime,
+            analyzer = equalizerAnalyzer,
+            captureAnalyzer = handleAudioFocus,
+        )
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(

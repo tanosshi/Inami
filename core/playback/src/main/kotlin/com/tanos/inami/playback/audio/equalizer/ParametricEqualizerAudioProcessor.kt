@@ -9,10 +9,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
+private const val INITIAL_SAMPLE_CAPACITY = 2_048
+
 @UnstableApi
 class ParametricEqualizerAudioProcessor(
     private val runtime: EqualizerRuntime,
     private val analyzer: EqualizerAnalyzer,
+    private val captureAnalyzer: Boolean = true,
 ) : BaseAudioProcessor() {
     private val engine = EqualizerDspEngine()
     private var reusableSamples = FloatArray(0)
@@ -44,7 +47,7 @@ class ParametricEqualizerAudioProcessor(
         val inputStartPosition = inputBuffer.position()
         val snapshot = runtime.latest()
         engine.submit(snapshot)
-        val captureAnalysis = analyzer.shouldCapture
+        val captureAnalysis = captureAnalyzer && analyzer.shouldCapture
         val exactDryPassThrough = !snapshot.enabled && !engine.isTransitioning
         if (exactDryPassThrough && !captureAnalysis) {
             val output = replaceOutputBuffer(inputBuffer.remaining())
@@ -53,13 +56,14 @@ class ParametricEqualizerAudioProcessor(
             return
         }
         val sampleCount = frameCount * configuredChannels
-        if (reusableSamples.size < sampleCount) reusableSamples = FloatArray(sampleCount)
+        ensureSampleCapacity(sampleCount, captureAnalysis)
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-        for (index in 0 until sampleCount) {
+        var index = 0
+        while (index < sampleCount) {
             reusableSamples[index] = decode(inputBuffer, configuredEncoding)
+            index++
         }
         if (captureAnalysis) {
-            if (reusableInputSamples.size < sampleCount) reusableInputSamples = FloatArray(sampleCount)
             reusableSamples.copyInto(reusableInputSamples, endIndex = sampleCount)
         }
         engine.processInterleaved(reusableSamples, frameCount)
@@ -88,20 +92,25 @@ class ParametricEqualizerAudioProcessor(
             return
         }
         val output = replaceOutputBuffer(outputSize).order(ByteOrder.LITTLE_ENDIAN)
-        for (index in 0 until sampleCount) {
+        var index = 0
+        var channel = 0
+        while (index < sampleCount) {
             encode(
                 output = output,
                 value = reusableSamples[index] * comparisonGain,
                 encoding = configuredEncoding,
-                channel = index % configuredChannels,
+                channel = channel,
             )
+            index++
+            channel++
+            if (channel == configuredChannels) channel = 0
         }
         output.flip()
     }
 
     override fun onFlush() {
         engine.flush()
-        analyzer.flush()
+        if (captureAnalyzer) analyzer.flush()
     }
 
     override fun onReset() {
@@ -111,8 +120,23 @@ class ParametricEqualizerAudioProcessor(
         reusableSamples = FloatArray(0)
         reusableInputSamples = FloatArray(0)
         ditherStates = IntArray(0)
-        analyzer.flush()
+        if (captureAnalyzer) analyzer.flush()
         engine.reset()
+    }
+
+    private fun ensureSampleCapacity(required: Int, captureInput: Boolean) {
+        if (reusableSamples.size < required) {
+            reusableSamples = FloatArray(nextBufferCapacity(reusableSamples.size, required))
+        }
+        if (captureInput && reusableInputSamples.size < required) {
+            reusableInputSamples = FloatArray(nextBufferCapacity(reusableInputSamples.size, required))
+        }
+    }
+
+    private fun nextBufferCapacity(current: Int, required: Int): Int {
+        var capacity = current.coerceAtLeast(INITIAL_SAMPLE_CAPACITY)
+        while (capacity < required) capacity = capacity shl 1
+        return capacity
     }
 
     private fun requireSupportedEncoding(format: AudioFormat) {

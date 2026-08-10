@@ -27,8 +27,8 @@ import kotlinx.coroutines.launch
 
 data class EqualizerSpectrumSnapshot(
     val sampleRate: Int = 48_000,
-    val frequenciesHz: List<Float> = emptyList(),
-    val levelsDb: List<Float> = emptyList(),
+    val frequenciesHz: FloatArray = FloatArray(0),
+    val levelsDb: FloatArray = FloatArray(0),
 )
 
 data class EqualizerAnalyzerMeters(
@@ -46,6 +46,8 @@ class EqualizerAnalyzer @Inject constructor(
     @ApplicationScope scope: CoroutineScope,
 ) {
     private val enabled = AtomicBoolean(false)
+    private val visible = AtomicBoolean(false)
+    private val lowPowerMode = AtomicBoolean(false)
     private val auditionActive = AtomicBoolean(false)
     private val volumeMatchEnabled = AtomicBoolean(false)
     private val position = AtomicReference(SpectrumPosition.POST_EQ)
@@ -59,23 +61,27 @@ class EqualizerAnalyzer @Inject constructor(
     private var smoothedPostPower = 0.0
     @Volatile
     private var comparisonGain = 1.0
-    private val latestMeters = AtomicReference(EqualizerAnalyzerMeters())
+    private val latestMeters = MutableAnalyzerMeters()
     private val _spectrum = MutableStateFlow(EqualizerSpectrumSnapshot())
     private val _meters = MutableStateFlow(EqualizerAnalyzerMeters())
 
     val spectrum: StateFlow<EqualizerSpectrumSnapshot> = _spectrum.asStateFlow()
     val meters: StateFlow<EqualizerAnalyzerMeters> = _meters.asStateFlow()
-    val shouldCapture: Boolean get() = enabled.get() || (auditionActive.get() && volumeMatchEnabled.get())
+    val shouldCapture: Boolean
+        get() = (enabled.get() && visible.get()) || (auditionActive.get() && volumeMatchEnabled.get())
 
     init {
         scope.launch(Dispatchers.Default) {
-            val real = DoubleArray(FFT_SIZE)
-            val imaginary = DoubleArray(FFT_SIZE)
-            val smoothed = FloatArray(DISPLAY_BUCKETS) { MIN_DB }
+            val normalWorkspace = AnalyzerWorkspace(NORMAL_FFT_SIZE, NORMAL_DISPLAY_BUCKETS)
+            val lowPowerWorkspace = AnalyzerWorkspace(LOW_POWER_FFT_SIZE, LOW_POWER_DISPLAY_BUCKETS)
             while (isActive) {
-                delay(FRAME_INTERVAL_MS)
-                _meters.value = latestMeters.get()
-                if (enabled.get()) analyze(real, imaginary, smoothed)
+                val lowPower = lowPowerMode.get()
+                delay(if (lowPower) LOW_POWER_FRAME_INTERVAL_MS else NORMAL_FRAME_INTERVAL_MS)
+                if (!shouldCapture) continue
+                _meters.value = latestMeters.snapshot()
+                if (enabled.get() && visible.get()) {
+                    analyze(if (lowPower) lowPowerWorkspace else normalWorkspace)
+                }
             }
         }
     }
@@ -84,6 +90,18 @@ class EqualizerAnalyzer @Inject constructor(
         this.enabled.set(enabled)
         this.position.set(position)
         if (!enabled) _spectrum.value = EqualizerSpectrumSnapshot(sampleRate = sampleRate)
+    }
+
+    fun setVisible(visible: Boolean) {
+        this.visible.set(visible)
+        if (!visible) {
+            _spectrum.value = EqualizerSpectrumSnapshot(sampleRate = sampleRate)
+            _meters.value = EqualizerAnalyzerMeters()
+        }
+    }
+
+    fun setLowPowerMode(enabled: Boolean) {
+        lowPowerMode.set(enabled)
     }
 
     fun setAudition(active: Boolean, volumeMatch: Boolean) {
@@ -147,16 +165,14 @@ class EqualizerAnalyzer @Inject constructor(
         val targetGain = 10.0.pow(targetGainDb / 20.0)
         val gainAlpha = exp(-frameCount.toDouble() / (sampleRate.coerceAtLeast(1) * GAIN_SMOOTH_SECONDS))
         comparisonGain = gainAlpha * comparisonGain + (1.0 - gainAlpha) * targetGain
-        latestMeters.set(
-            EqualizerAnalyzerMeters(
-                inputPeak = meters.inputPeak,
-                outputPeak = meters.outputPeak,
-                limiterGainReductionDb = meters.limiterGainReductionDb,
-                clipCount = meters.clipCount,
-                preRmsDb = preDb.toFloat(),
-                postRmsDb = postDb.toFloat(),
-                comparisonGainDb = (20.0 * log10(comparisonGain.coerceAtLeast(1e-9))).toFloat(),
-            ),
+        latestMeters.update(
+            inputPeak = meters.inputPeak,
+            outputPeak = meters.outputPeak,
+            limiterGainReductionDb = meters.limiterGainReductionDb,
+            clipCount = meters.clipCount,
+            preRmsDb = preDb.toFloat(),
+            postRmsDb = postDb.toFloat(),
+            comparisonGainDb = (20.0 * log10(comparisonGain.coerceAtLeast(1e-9))).toFloat(),
         )
         return if (equalized && auditionActive.get() && volumeMatchEnabled.get()) comparisonGain.toFloat() else 1f
     }
@@ -174,48 +190,124 @@ class EqualizerAnalyzer @Inject constructor(
         smoothedPrePower = 0.0
         smoothedPostPower = 0.0
         comparisonGain = 1.0
-        latestMeters.set(EqualizerAnalyzerMeters())
+        latestMeters.reset()
     }
 
-    private fun analyze(real: DoubleArray, imaginary: DoubleArray, smoothed: FloatArray) {
+    private fun analyze(workspace: AnalyzerWorkspace) {
+        val fftSize = workspace.fftSize
         if (!lock.tryLock()) return
         try {
-            if (storedSamples < FFT_SIZE) return
-            val start = (writeIndex - FFT_SIZE + ring.size) % ring.size
-            for (index in 0 until FFT_SIZE) {
-                val sample = ring[(start + index) % ring.size]
-                real[index] = sample * (0.5 - 0.5 * cos(2.0 * PI * index / (FFT_SIZE - 1)))
-                imaginary[index] = 0.0
+            if (storedSamples < fftSize) return
+            val start = (writeIndex - fftSize + ring.size) % ring.size
+            var index = 0
+            while (index < fftSize) {
+                workspace.real[index] = ring[(start + index) % ring.size] * workspace.window[index]
+                workspace.imaginary[index] = 0.0
+                index++
             }
         } finally {
             lock.unlock()
         }
-        Radix2Fft.transform(real, imaginary)
-        val nyquist = sampleRate / 2.0
-        val maxFrequency = min(20_000.0, nyquist)
-        val frequencies = ArrayList<Float>(DISPLAY_BUCKETS)
-        val levels = ArrayList<Float>(DISPLAY_BUCKETS)
-        repeat(DISPLAY_BUCKETS) { bucket ->
-            val fraction = bucket.toDouble() / (DISPLAY_BUCKETS - 1)
-            val frequency = MIN_FREQUENCY_HZ * (maxFrequency / MIN_FREQUENCY_HZ).pow(fraction)
-            val bin = ((frequency / sampleRate) * FFT_SIZE).toInt().coerceIn(1, FFT_SIZE / 2 - 1)
-            val magnitude = sqrt(real[bin] * real[bin] + imaginary[bin] * imaginary[bin]) / (FFT_SIZE / 2.0)
+        Radix2Fft.transform(workspace.real, workspace.imaginary)
+        val currentSampleRate = sampleRate
+        workspace.updateFrequencies(currentSampleRate)
+        var bucket = 0
+        while (bucket < workspace.bucketCount) {
+            val frequency = workspace.frequencies[bucket]
+            val bin = ((frequency / currentSampleRate) * fftSize).toInt().coerceIn(1, fftSize / 2 - 1)
+            val magnitude = sqrt(
+                workspace.real[bin] * workspace.real[bin] +
+                    workspace.imaginary[bin] * workspace.imaginary[bin],
+            ) / (fftSize / 2.0)
             val db = (20.0 * log10(max(magnitude, 1e-9))).coerceIn(MIN_DB.toDouble(), 0.0).toFloat()
-            val smoothing = if (db > smoothed[bucket]) ATTACK else RELEASE
-            smoothed[bucket] += (db - smoothed[bucket]) * smoothing
-            frequencies += frequency.toFloat()
-            levels += smoothed[bucket]
+            val smoothing = if (db > workspace.smoothed[bucket]) ATTACK else RELEASE
+            workspace.smoothed[bucket] += (db - workspace.smoothed[bucket]) * smoothing
+            bucket++
         }
-        _spectrum.value = EqualizerSpectrumSnapshot(sampleRate, frequencies, levels)
+        _spectrum.value = EqualizerSpectrumSnapshot(
+            sampleRate = currentSampleRate,
+            frequenciesHz = workspace.frequencies,
+            levelsDb = workspace.smoothed.copyOf(),
+        )
+    }
+
+    private class AnalyzerWorkspace(
+        val fftSize: Int,
+        val bucketCount: Int,
+    ) {
+        val real = DoubleArray(fftSize)
+        val imaginary = DoubleArray(fftSize)
+        val window = DoubleArray(fftSize) { index ->
+            0.5 - 0.5 * cos(2.0 * PI * index / (fftSize - 1))
+        }
+        val smoothed = FloatArray(bucketCount) { MIN_DB }
+        var frequencies = FloatArray(bucketCount)
+            private set
+        private var frequencySampleRate = 0
+
+        fun updateFrequencies(sampleRate: Int) {
+            if (frequencySampleRate == sampleRate) return
+            val maxFrequency = min(20_000.0, sampleRate / 2.0)
+            frequencies = FloatArray(bucketCount) { bucket ->
+                val fraction = bucket.toDouble() / (bucketCount - 1)
+                (MIN_FREQUENCY_HZ * (maxFrequency / MIN_FREQUENCY_HZ).pow(fraction)).toFloat()
+            }
+            frequencySampleRate = sampleRate
+        }
+    }
+
+    private class MutableAnalyzerMeters {
+        @Volatile private var inputPeak = 0f
+        @Volatile private var outputPeak = 0f
+        @Volatile private var limiterGainReductionDb = 0f
+        @Volatile private var clipCount = 0L
+        @Volatile private var preRmsDb = MIN_DB
+        @Volatile private var postRmsDb = MIN_DB
+        @Volatile private var comparisonGainDb = 0f
+
+        fun update(
+            inputPeak: Float,
+            outputPeak: Float,
+            limiterGainReductionDb: Float,
+            clipCount: Long,
+            preRmsDb: Float,
+            postRmsDb: Float,
+            comparisonGainDb: Float,
+        ) {
+            this.inputPeak = inputPeak
+            this.outputPeak = outputPeak
+            this.limiterGainReductionDb = limiterGainReductionDb
+            this.clipCount = clipCount
+            this.preRmsDb = preRmsDb
+            this.postRmsDb = postRmsDb
+            this.comparisonGainDb = comparisonGainDb
+        }
+
+        fun snapshot() = EqualizerAnalyzerMeters(
+            inputPeak = inputPeak,
+            outputPeak = outputPeak,
+            limiterGainReductionDb = limiterGainReductionDb,
+            clipCount = clipCount,
+            preRmsDb = preRmsDb,
+            postRmsDb = postRmsDb,
+            comparisonGainDb = comparisonGainDb,
+        )
+
+        fun reset() {
+            update(0f, 0f, 0f, 0L, MIN_DB, MIN_DB, 0f)
+        }
     }
 
     private fun powerToDb(power: Double): Double = 10.0 * log10(power.coerceAtLeast(1e-12))
 
     private companion object {
-        const val FFT_SIZE = 2_048
+        const val NORMAL_FFT_SIZE = 2_048
+        const val LOW_POWER_FFT_SIZE = 1_024
         const val RING_SIZE = 8_192
-        const val DISPLAY_BUCKETS = 64
-        const val FRAME_INTERVAL_MS = 33L
+        const val NORMAL_DISPLAY_BUCKETS = 64
+        const val LOW_POWER_DISPLAY_BUCKETS = 48
+        const val NORMAL_FRAME_INTERVAL_MS = 33L
+        const val LOW_POWER_FRAME_INTERVAL_MS = 66L
         const val MIN_DB = -90f
         const val MIN_FREQUENCY_HZ = 20.0
         const val ATTACK = 0.65f

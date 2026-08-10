@@ -190,9 +190,12 @@ object EqualizerRuntimeCompiler {
             .asSequence()
             .filter { it.enabled }
             .flatMap { band ->
-                FilterCoefficientFactory.create(band, sampleRate).asSequence().map { coefficients ->
-                    RuntimeFilterSection(band.id, band.channelTarget, coefficients)
-                }
+                FilterCoefficientFactory.create(band, sampleRate)
+                    .asSequence()
+                    .filterNot { it.isIdentity }
+                    .map { coefficients ->
+                        RuntimeFilterSection(band.id, band.channelTarget, coefficients)
+                    }
             }
             .take(MAX_RUNTIME_SECTIONS)
             .toList()

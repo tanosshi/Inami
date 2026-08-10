@@ -6,12 +6,16 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-data class EqualizerMeterSnapshot(
-    val inputPeak: Float = 0f,
-    val outputPeak: Float = 0f,
-    val limiterGainReductionDb: Float = 0f,
-    val clipCount: Long = 0,
-)
+class EqualizerMeterSnapshot {
+    var inputPeak: Float = 0f
+        internal set
+    var outputPeak: Float = 0f
+        internal set
+    var limiterGainReductionDb: Float = 0f
+        internal set
+    var clipCount: Long = 0L
+        internal set
+}
 
 class EqualizerDspEngine(
     private val maxChannels: Int = 8,
@@ -19,7 +23,9 @@ class EqualizerDspEngine(
 ) {
     private var sampleRate = 48_000
     private var channelCount = 2
-    private var activeBank = FilterBank(EqualizerRuntimeSnapshot.BYPASSED, maxChannels, maxSections)
+    private val bankA = FilterBank(maxChannels, maxSections)
+    private val bankB = FilterBank(maxChannels, maxSections)
+    private var activeBank = bankA.apply { configure(EqualizerRuntimeSnapshot.BYPASSED) }
     private var previousBank: FilterBank? = null
     private var transitionFramesRemaining = 0
     private var transitionFramesTotal = 1
@@ -28,6 +34,7 @@ class EqualizerDspEngine(
     private var inputPeak = 0f
     private var outputPeak = 0f
     private var clipCount = 0L
+    private val reusableMeterSnapshot = EqualizerMeterSnapshot()
     private val activeFrame = DoubleArray(maxChannels)
     private val previousFrame = DoubleArray(maxChannels)
 
@@ -43,7 +50,8 @@ class EqualizerDspEngine(
 
     fun submit(snapshot: EqualizerRuntimeSnapshot) {
         if (snapshot.revision == activeRevision) return
-        val next = FilterBank(snapshot, maxChannels, maxSections)
+        val next = if (activeBank === bankA) bankB else bankA
+        next.configure(snapshot)
         val firstConfiguration = activeRevision == Long.MIN_VALUE
         previousBank = if (firstConfiguration) null else activeBank
         activeBank = next
@@ -89,17 +97,15 @@ class EqualizerDspEngine(
     }
 
     fun meterSnapshot(resetPeaks: Boolean = true): EqualizerMeterSnapshot {
-        val snapshot = EqualizerMeterSnapshot(
-            inputPeak = inputPeak,
-            outputPeak = outputPeak,
-            limiterGainReductionDb = limiter.gainReductionDb.toFloat(),
-            clipCount = clipCount,
-        )
+        reusableMeterSnapshot.inputPeak = inputPeak
+        reusableMeterSnapshot.outputPeak = outputPeak
+        reusableMeterSnapshot.limiterGainReductionDb = limiter.gainReductionDb.toFloat()
+        reusableMeterSnapshot.clipCount = clipCount
         if (resetPeaks) {
             inputPeak = 0f
             outputPeak = 0f
         }
-        return snapshot
+        return reusableMeterSnapshot
     }
 
     fun flush() {
@@ -114,50 +120,79 @@ class EqualizerDspEngine(
 
     fun reset() {
         activeRevision = Long.MIN_VALUE
-        activeBank = FilterBank(EqualizerRuntimeSnapshot.BYPASSED, maxChannels, maxSections)
+        bankA.configure(EqualizerRuntimeSnapshot.BYPASSED)
+        bankB.configure(EqualizerRuntimeSnapshot.BYPASSED)
+        activeBank = bankA
         flush()
     }
 
     private class FilterBank(
-        val snapshot: EqualizerRuntimeSnapshot,
-        maxChannels: Int,
+        private val maxChannels: Int,
         maxSections: Int,
     ) {
-        private val sections = snapshot.sections.take(maxSections)
-        private val states = Array(sections.size) { Array(maxChannels) { BiquadState() } }
-        private val preamp = 10.0.pow(snapshot.effectivePreampDb / 20.0)
-        private val sideGain = 10.0.pow(snapshot.sideGainDb / 20.0)
+        var snapshot: EqualizerRuntimeSnapshot = EqualizerRuntimeSnapshot.BYPASSED
+            private set
+        private var sections: List<RuntimeFilterSection> = emptyList()
+        private var sectionCount = 0
+        private val states = Array(maxSections) { Array(maxChannels) { BiquadState() } }
+        private var preamp = 1.0
+        private var sideGain = 1.0
+
+        fun configure(snapshot: EqualizerRuntimeSnapshot) {
+            this.snapshot = snapshot
+            sections = snapshot.sections
+            sectionCount = sections.size.coerceAtMost(states.size)
+            preamp = 10.0.pow(snapshot.effectivePreampDb / 20.0)
+            sideGain = 10.0.pow(snapshot.sideGainDb / 20.0)
+            reset()
+        }
 
         fun process(frame: DoubleArray, channelCount: Int) {
             if (!snapshot.enabled) return
-            for (channel in 0 until channelCount) frame[channel] *= preamp
-            sections.forEachIndexed { sectionIndex, section ->
+            if (preamp != 1.0) {
+                var channel = 0
+                while (channel < channelCount) {
+                    frame[channel] *= preamp
+                    channel++
+                }
+            }
+            var sectionIndex = 0
+            while (sectionIndex < sectionCount) {
+                val section = sections[sectionIndex]
+                val sectionStates = states[sectionIndex]
                 when (section.target) {
-                    EqualizerChannelTarget.ALL -> for (channel in 0 until channelCount) {
-                        frame[channel] = states[sectionIndex][channel]
-                            .process(frame[channel], section.coefficients)
+                    EqualizerChannelTarget.ALL -> if (channelCount == 2) {
+                        frame[0] = sectionStates[0].process(frame[0], section.coefficients)
+                        frame[1] = sectionStates[1].process(frame[1], section.coefficients)
+                    } else {
+                        var channel = 0
+                        while (channel < channelCount) {
+                            frame[channel] = sectionStates[channel].process(frame[channel], section.coefficients)
+                            channel++
+                        }
                     }
                     EqualizerChannelTarget.LEFT -> if (channelCount >= 1) {
-                        frame[0] = states[sectionIndex][0].process(frame[0], section.coefficients)
+                        frame[0] = sectionStates[0].process(frame[0], section.coefficients)
                     }
                     EqualizerChannelTarget.RIGHT -> if (channelCount >= 2) {
-                        frame[1] = states[sectionIndex][1].process(frame[1], section.coefficients)
+                        frame[1] = sectionStates[1].process(frame[1], section.coefficients)
                     }
                     EqualizerChannelTarget.MID -> if (channelCount == 2) {
                         val mid = (frame[0] + frame[1]) * INVERSE_SQRT_TWO
                         val side = (frame[0] - frame[1]) * INVERSE_SQRT_TWO
-                        val processed = states[sectionIndex][0].process(mid, section.coefficients)
+                        val processed = sectionStates[0].process(mid, section.coefficients)
                         frame[0] = (processed + side) * INVERSE_SQRT_TWO
                         frame[1] = (processed - side) * INVERSE_SQRT_TWO
                     }
                     EqualizerChannelTarget.SIDE -> if (channelCount == 2) {
                         val mid = (frame[0] + frame[1]) * INVERSE_SQRT_TWO
                         val side = (frame[0] - frame[1]) * INVERSE_SQRT_TWO
-                        val processed = states[sectionIndex][1].process(side, section.coefficients)
+                        val processed = sectionStates[1].process(side, section.coefficients)
                         frame[0] = (mid + processed) * INVERSE_SQRT_TWO
                         frame[1] = (mid - processed) * INVERSE_SQRT_TWO
                     }
                 }
+                sectionIndex++
             }
             if (channelCount == 2 && sideGain != 1.0) {
                 val mid = (frame[0] + frame[1]) * INVERSE_SQRT_TWO
@@ -167,7 +202,17 @@ class EqualizerDspEngine(
             }
         }
 
-        fun reset() = states.forEach { channels -> channels.forEach(BiquadState::reset) }
+        fun reset() {
+            var sectionIndex = 0
+            while (sectionIndex < sectionCount) {
+                var channel = 0
+                while (channel < maxChannels) {
+                    states[sectionIndex][channel].reset()
+                    channel++
+                }
+                sectionIndex++
+            }
+        }
     }
 
     private class SamplePeakLimiter {
