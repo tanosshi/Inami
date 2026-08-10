@@ -2,29 +2,15 @@
 
 # Inami
 
-🚧 **Work in Progress**, in early stage right now; everything is prone to change.
+🚧 **Work in Progress**, in early stage right now.
 
-_A music player that feels like home, which is entirely yours._
+_A music player that feels just like home, your new home._
 
 <div align="center">
 
 [📖 Documentation](#) • [💡 Request Feature](https://github.com/tanosshi/Inami/issues)
 
 </div>
-
-[//]: <todo: need to make this an image>
-
-## How Inami will stand out from others
-
-- Everything is customizable, from every aspect of the app including the app logo. If you do not want something, toggle it off.
-- Run fully offline, hybrid synced or fully online. It all depends on your likings.
-- Offline music recommendation, based off of your listening habits.
-- yt-dlp fully integrated, with fallback support.
-- Last.fm integration, your stats are always yours.
-- Locally track listening habits, only for you, fully private.
-- Automatically fetch album covers and lyrics if toggled.
-- All your data is yours, stored locally on your device or optionally synced.
-- Free and open source and always will be.
 
 ---
 
@@ -63,7 +49,7 @@ _A music player that feels like home, which is entirely yours._
 | Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**     |
 | Equalizer                                               | 🔴 **Important** | ✅ **Done**     |
 | Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**  |
-| Tag cloud feature (In home)                             | 🔴 **Important** | 🔄 **Planned**  |
+| Tag cloud feature (In home)                             | 🔴 **Important** | 🟡 **Function** |
 | Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**  |
 | Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**  |
 | Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🩶 **Waiting**  |
@@ -71,7 +57,7 @@ _A music player that feels like home, which is entirely yours._
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
 | Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**  |
 | Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
-| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Scrap?**  |
+| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Scrap?**   |
 | Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
 | Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
 | Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |
@@ -85,7 +71,6 @@ _A music player that feels like home, which is entirely yours._
 | Copy music link; even when offline.                     | 🟢 **Low**       | 🔄 **Planned**  |
 | Squiggly line in notification                           | 🟢 **Low**       | 🔄 **Planned**  |
 | Airbuds™ (app) support (Challenging)                    | 🟢 **Low**       | 🔄 **Planned**  |
-| In-app equalizer                                        | 🟢 **Low**       | 🔄 **Planned**  |
 | Directly output to DAC                                  | 🟢 **Low**       | 🔄 **Planned**  |
 | Discord Rich Presence (Battery consuming)               | 🟢 **Lowest**    | 🔄 **Deciding** |
 
@@ -117,15 +102,6 @@ Extremely heavy credits to the following people, as I've referenced their work a
 ![Prettier](https://img.shields.io/badge/Prettier-F7B93E?style=for-the-badge&logo=prettier&logoColor=black)
 
 </div>
-
-## Last.fm configuration needed (for now.)
-
-Provide credentials through user-level Gradle properties (.gradle/gradle.properties)
-
-```properties
-lastfm.apiKey=YOUR_API_KEY
-lastfm.sharedSecret=YOUR_SHARED_SECRET
-```
 
 ## 🗂️ License
 
