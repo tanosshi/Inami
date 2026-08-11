@@ -42,6 +42,7 @@ include(":core:playback")
 include(":core:external-audio")
 include(":core:metadata")
 include(":core:network")
+include(":core:remote")
 
 include(":feature:shell")
 include(":feature:player")
