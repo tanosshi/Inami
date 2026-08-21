@@ -1,0 +1,114 @@
+package com.tanos.inami.feature.library.browse
+
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SortOrder
+
+enum class LibrarySortField(val label: String) {
+    TITLE("Title"),
+    ARTIST("Artist"),
+    ALBUM("Album"),
+    DATE_ADDED("Date added"),
+    LAST_PLAYED("Last played"),
+    MOST_PLAYED("Most played"),
+    YEAR("Year"),
+    DURATION("Duration"),
+    TRACK_NUMBER("Track number"),
+    FILE_SIZE("File size"),
+    SHUFFLED("Shuffled"),
+}
+
+enum class LibrarySortDirection {
+    ASCENDING,
+    DESCENDING,
+}
+
+enum class LibraryFilterMode {
+    OR,
+    AND,
+}
+
+enum class LibraryFilterOption(val label: String) {
+    LIKED("Liked"),
+    DOWNLOADED("Downloaded"),
+    NEVER_PLAYED("Never played"),
+    ADDED_TODAY("Added today"),
+    ADDED_THIS_WEEK("Added this week"),
+    DUPLICATES("Duplicates"),
+}
+
+data class LibrarySortFilterState(
+    val field: LibrarySortField = LibrarySortField.TITLE,
+    val direction: LibrarySortDirection = LibrarySortDirection.ASCENDING,
+    val filters: Set<LibraryFilterOption> = emptySet(),
+    val filterMode: LibraryFilterMode = LibraryFilterMode.AND,
+) {
+    fun toSortOrder(): SortOrder = when (field) {
+        LibrarySortField.TITLE -> direction.choose(SortOrder.TITLE_ASC, SortOrder.TITLE_DESC)
+        LibrarySortField.ARTIST -> direction.choose(SortOrder.ARTIST_ASC, SortOrder.ARTIST_DESC)
+        LibrarySortField.ALBUM -> direction.choose(SortOrder.ALBUM_ASC, SortOrder.ALBUM_DESC)
+        LibrarySortField.DATE_ADDED -> direction.choose(SortOrder.DATE_ADDED_ASC, SortOrder.DATE_ADDED_DESC)
+        LibrarySortField.LAST_PLAYED -> direction.choose(SortOrder.LAST_PLAYED_ASC, SortOrder.LAST_PLAYED_DESC)
+        LibrarySortField.MOST_PLAYED -> direction.choose(SortOrder.PLAY_COUNT_ASC, SortOrder.PLAY_COUNT_DESC)
+        LibrarySortField.YEAR -> direction.choose(SortOrder.YEAR_ASC, SortOrder.YEAR_DESC)
+        LibrarySortField.DURATION -> direction.choose(SortOrder.DURATION_ASC, SortOrder.DURATION_DESC)
+        LibrarySortField.TRACK_NUMBER -> direction.choose(SortOrder.TRACK_NUMBER_ASC, SortOrder.TRACK_NUMBER_DESC)
+        LibrarySortField.FILE_SIZE -> direction.choose(SortOrder.FILE_SIZE_ASC, SortOrder.FILE_SIZE_DESC)
+        LibrarySortField.SHUFFLED -> SortOrder.SHUFFLED
+    }
+}
+
+fun LibrarySortFilterState.withDateAddedSortPreset(): LibrarySortFilterState = copy(
+    field = LibrarySortField.DATE_ADDED,
+    direction = LibrarySortDirection.DESCENDING,
+)
+
+fun LibrarySortFilterState.hasActiveSortOrFilter(): Boolean =
+    filters.isNotEmpty() ||
+        field != LibrarySortField.TITLE &&
+        field != LibrarySortField.ARTIST &&
+        field != LibrarySortField.ALBUM
+
+private fun LibrarySortDirection.choose(ascending: SortOrder, descending: SortOrder): SortOrder =
+    if (this == LibrarySortDirection.ASCENDING) ascending else descending
+
+fun filterLibrarySongs(
+    songs: List<Song>,
+    state: LibrarySortFilterState,
+    favoriteIds: Set<Long>,
+    playedIds: Set<Long>,
+    nowEpochSeconds: Long,
+): List<Song> {
+    if (state.filters.isEmpty()) return songs
+    val duplicateKeys = if (LibraryFilterOption.DUPLICATES in state.filters) {
+        songs.groupingBy(Song::duplicateKey).eachCount().filterValues { it > 1 }.keys
+    } else {
+        emptySet()
+    }
+    val startOfToday = nowEpochSeconds - nowEpochSeconds.mod(86_400L)
+    val startOfWeek = startOfToday - 6 * 86_400L
+
+    return songs.filter { song ->
+        state.filters.matches(state.filterMode) { filter ->
+            when (filter) {
+                LibraryFilterOption.LIKED -> song.id in favoriteIds
+                LibraryFilterOption.DOWNLOADED -> song.sourceUri.isNotBlank()
+                LibraryFilterOption.NEVER_PLAYED -> song.id !in playedIds
+                LibraryFilterOption.ADDED_TODAY -> song.dateAddedSec >= startOfToday
+                LibraryFilterOption.ADDED_THIS_WEEK -> song.dateAddedSec >= startOfWeek
+                LibraryFilterOption.DUPLICATES -> song.duplicateKey() in duplicateKeys
+            }
+        }
+    }
+}
+
+private inline fun <T> Iterable<T>.matches(
+    mode: LibraryFilterMode,
+    predicate: (T) -> Boolean,
+): Boolean = when (mode) {
+    LibraryFilterMode.OR -> any(predicate)
+    LibraryFilterMode.AND -> all(predicate)
+}
+
+private fun Song.duplicateKey(): String =
+    listOf(title, artist, album)
+        .joinToString("\u0000") { it.trim().lowercase() }

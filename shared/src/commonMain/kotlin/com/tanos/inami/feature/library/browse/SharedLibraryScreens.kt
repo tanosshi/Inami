@@ -1,0 +1,605 @@
+package com.tanos.inami.feature.library.browse
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.data.LibraryManagementState
+import com.tanos.inami.data.LibraryScanPhase
+import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
+import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.Song
+import com.tanos.inami.platform.PathRef
+
+@Composable
+fun InamiTracksContent(
+    state: UiState<List<Song>>,
+    favoriteIds: Set<Long>,
+    onSongClick: (Long) -> Unit,
+    onFavoriteChange: (Long, Boolean) -> Unit,
+    onSongLongClick: ((Song) -> Unit)? = null,
+    onSongRangeSelect: ((Song, List<Song>) -> Unit)? = null,
+    onSongOptions: ((Song) -> Unit)? = null,
+    selectedSongIds: Set<Long> = emptySet(),
+    management: LibraryManagementState? = null,
+    showManagementBar: Boolean = true,
+    onAddFolder: () -> Unit = {},
+    onRemoveFolder: (PathRef) -> Unit = {},
+    onRescan: () -> Unit = {},
+    onShuffle: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    Column(modifier) {
+        if (management != null && showManagementBar) {
+            LibraryManagementBar(management, onAddFolder, onRemoveFolder, onRescan)
+        }
+        LibraryStateHost(
+            state = state,
+            emptyMessage = "No tracks yet",
+            emptyHint = management?.message ?: "Choose a music folder to add local songs.",
+            emptyActionLabel = if (management != null) "Add music folder" else null,
+            onEmptyAction = onAddFolder,
+            modifier = Modifier.weight(1f),
+        ) { songs ->
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = contentPadding,
+                ) {
+                    items(songs, key = Song::id) { song ->
+                        val favorite = song.id in favoriteIds
+                        SongRow(
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.album,
+                            artworkUri = song.artworkUri,
+                            onClick = { onSongClick(song.id) },
+                            onLongClick = onSongLongClick?.let { callback -> { callback(song) } },
+                            onSecondaryClick = onSongOptions?.let { callback -> { callback(song) } },
+                            onShiftClick = onSongRangeSelect?.let { callback -> { callback(song, songs) } },
+                            selected = song.id in selectedSongIds,
+                            trailing = {
+                                if (onSongOptions == null) {
+                                    TrackActions(
+                                        favorite = favorite,
+                                        onFavoriteChange = { onFavoriteChange(song.id, !favorite) },
+                                    )
+                                } else {
+                                    IconButton(onClick = { onSongOptions(song) }) {
+                                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+                if (onShuffle != null) {
+                    FloatingActionButton(
+                        onClick = onShuffle,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
+                    ) {
+                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackActions(
+    favorite: Boolean,
+    onFavoriteChange: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(if (favorite) "Remove from favourites" else "Add to favourites") },
+                leadingIcon = {
+                    Icon(
+                        if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onFavoriteChange()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryManagementBar(
+    state: LibraryManagementState,
+    onAddFolder: () -> Unit,
+    onRemoveFolder: (PathRef) -> Unit,
+    onRescan: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                when (state.phase) {
+                    LibraryScanPhase.SCANNING -> "Indexing ${state.indexedFileCount} / ${state.discoveredFileCount}"
+                    LibraryScanPhase.COMPLETE -> "${state.indexedFileCount} tracks indexed"
+                    LibraryScanPhase.ERROR -> state.message ?: "Library scan failed"
+                    LibraryScanPhase.IDLE -> "${state.roots.size} music folders"
+                },
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            FilledTonalButton(onClick = onAddFolder) {
+                Icon(Icons.Filled.CreateNewFolder, contentDescription = null)
+                Text(" Add folder")
+            }
+            IconButton(onClick = onRescan, enabled = state.phase != LibraryScanPhase.SCANNING) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Rescan library")
+            }
+        }
+        if (state.phase == LibraryScanPhase.SCANNING) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (state.roots.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.roots.forEach { root ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemoveFolder(root) },
+                        label = { Text(root.value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            Icon(Icons.Filled.Close, contentDescription = "Remove folder", modifier = Modifier.size(18.dp))
+                        },
+                        modifier = Modifier.widthIn(max = 320.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InamiAlbumsContent(
+    state: UiState<List<Album>>,
+    onAlbumClick: (Long) -> Unit,
+    onAlbumLongClick: (Album) -> Unit = {},
+    sortField: LibrarySortField = LibrarySortField.TITLE,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryStateHost(state, "No albums yet", modifier) { albums ->
+        val gridState = rememberLazyGridState()
+        val gridPadding = PaddingValues(
+            start = 12.dp,
+            end = 12.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 12.dp,
+        )
+        InamiFastGridScrollbar(
+            gridState = gridState,
+            items = albums,
+            itemKey = Album::id,
+            labelForItem = { album, index, totalCount ->
+                albumScrollLabel(album, sortField, index, totalCount)
+            },
+            contentPadding = gridPadding,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 168.dp),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = gridPadding,
+            ) {
+                items(albums, key = Album::id) { album ->
+                    AlbumTile(
+                        album = album,
+                        onClick = { onAlbumClick(album.id) },
+                        onLongClick = { onAlbumLongClick(album) },
+                        modifier = Modifier.padding(4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AlbumTile(
+    album: Album,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    subtitle: String = album.artistName,
+) {
+    val haptic = LocalHapticController.current
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier = modifier.fillMaxWidth().aspectRatio(1f).clip(shape).combinedClickable(
+            onClick = {
+                haptic.microDialPrecision()
+                onClick()
+            },
+            onLongClick = {
+                haptic.screenTransition()
+                onLongClick()
+            },
+        ),
+    ) {
+        ArtworkImage(
+            model = album.artworkUri,
+            contentDescription = album.name,
+            contentScale = ContentScale.Crop,
+            shape = shape,
+            modifier = Modifier.fillMaxSize(),
+            crossfade = false,
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))),
+            ).padding(horizontal = 10.dp, vertical = 9.dp),
+        ) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.72f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                album.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun InamiArtistsContent(
+    state: UiState<List<Artist>>,
+    onArtistClick: (Long) -> Unit,
+    onArtistLongClick: (Artist) -> Unit = {},
+    sortField: LibrarySortField = LibrarySortField.TITLE,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    LibraryStateHost(state, "No artists yet", modifier) { artists ->
+        val listState = rememberLazyListState()
+        InamiFastScrollbar(
+            listState = listState,
+            items = artists,
+            itemKey = Artist::id,
+            labelForItem = { artist, index, totalCount ->
+                artistScrollLabel(artist, sortField, index, totalCount)
+            },
+            contentPadding = contentPadding,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+                items(artists, key = Artist::id) { artist ->
+                    val haptic = LocalHapticController.current
+                    IconRow(
+                        title = artist.name,
+                        subtitle = artistSubtitle(artist),
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                haptic.microDialPrecision()
+                                onArtistClick(artist.id)
+                            },
+                            onLongClick = {
+                                haptic.screenTransition()
+                                onArtistLongClick(artist)
+                            },
+                        ),
+                        leadingIcon = {
+                            ArtworkImage(
+                                model = artist.imageUri,
+                                contentDescription = null,
+                                shape = CircleShape,
+                                modifier = Modifier.size(48.dp),
+                                crossfade = false,
+                                fallbackIcon = {
+                                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(48.dp))
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InamiPlaylistsContent(
+    state: UiState<List<Playlist>>,
+    onPlaylistClick: (Long) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    Scaffold(
+        modifier = modifier,
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onCreatePlaylist,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("New playlist") },
+                modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+            )
+        },
+    ) { innerPadding ->
+        LibraryStateHost(
+            state = state,
+            emptyMessage = "No playlists yet",
+            emptyHint = "Collect songs into playlists to find them faster.",
+            emptyActionLabel = "Create new playlist",
+            onEmptyAction = onCreatePlaylist,
+            modifier = Modifier.padding(innerPadding),
+        ) { playlists ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding(),
+                ),
+            ) {
+                items(playlists, key = Playlist::id) { playlist ->
+                    SharedPlaylistRow(playlist, onClick = { onPlaylistClick(playlist.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InamiFavouritesContent(
+    songs: List<Song>,
+    albums: List<Album>,
+    playlists: List<Playlist>,
+    onSongClick: (Long) -> Unit,
+    onSongLongClick: ((Song) -> Unit)? = null,
+    onSongRangeSelect: ((Song, List<Song>) -> Unit)? = null,
+    onSongOptions: ((Song) -> Unit)? = null,
+    selectedSongIds: Set<Long> = emptySet(),
+    onAlbumClick: (Long) -> Unit,
+    onPlaylistClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    if (songs.isEmpty() && albums.isEmpty() && playlists.isEmpty()) {
+        EmptyState(
+            message = "No favourites yet",
+            hint = "Like a playlist, album, or song to collect it here.",
+            modifier = modifier,
+        )
+        return
+    }
+    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+        if (playlists.isNotEmpty()) {
+            item("playlist_header") { FavouriteSectionHeader("Playlists") }
+            items(playlists, key = { "playlist_${it.id}" }) {
+                SharedPlaylistRow(it, onClick = { onPlaylistClick(it.id) })
+            }
+        }
+        if (albums.isNotEmpty()) {
+            item("album_header") { FavouriteSectionHeader("Albums") }
+            items(albums, key = { "album_${it.id}" }) { album ->
+                FavouriteEntityRow(album.name, album.artistName, album.artworkUri) {
+                    onAlbumClick(album.id)
+                }
+            }
+        }
+        if (songs.isNotEmpty()) {
+            item("song_header") { FavouriteSectionHeader("Songs") }
+            items(songs, key = { "song_${it.id}" }) { song ->
+                SongRow(
+                    song.title,
+                    song.artist,
+                    song.album,
+                    song.artworkUri,
+                    onClick = { onSongClick(song.id) },
+                    onLongClick = onSongLongClick?.let { callback -> { callback(song) } },
+                    onShiftClick = onSongRangeSelect?.let { callback -> { callback(song, songs) } },
+                    onSecondaryClick = onSongOptions?.let { callback -> { callback(song) } },
+                    selected = song.id in selectedSongIds,
+                    trailing = onSongOptions?.let { callback ->
+                        { IconButton(onClick = { callback(song) }) { Icon(Icons.Filled.MoreHoriz, "Track actions") } }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SharedPlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = {}),
+        headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}")
+        },
+        leadingContent = {
+            val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
+            if (artwork != null) {
+                ArtworkImage(
+                    model = artwork,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    crossfade = false,
+                )
+            } else {
+                Icon(
+                    if (playlist.isSmart) Icons.Filled.AutoMode else Icons.AutoMirrored.Filled.PlaylistPlay,
+                    contentDescription = null,
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+        },
+        trailingContent = if (playlist.isSmart) {
+            { Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist") }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun FavouriteSectionHeader(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun FavouriteEntityRow(
+    title: String,
+    subtitle: String,
+    artwork: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = {}).padding(
+            horizontal = 16.dp,
+            vertical = 8.dp,
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtworkImage(artwork, null, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+private fun artistSubtitle(artist: Artist): String {
+    val albums = "${artist.albumCount} ${if (artist.albumCount == 1) "album" else "albums"}"
+    val tracks = "${artist.trackCount} ${if (artist.trackCount == 1) "track" else "tracks"}"
+    return "$albums • $tracks"
+}
+
+private fun albumScrollLabel(
+    album: Album,
+    field: LibrarySortField,
+    index: Int,
+    totalCount: Int,
+): String = when (field) {
+    LibrarySortField.ARTIST -> bucket(album.artistName)
+    LibrarySortField.YEAR -> album.year?.takeIf { it > 0 }?.toString() ?: "?"
+    LibrarySortField.TRACK_NUMBER -> "${album.trackCount} tracks"
+    LibrarySortField.SHUFFLED -> "${index + 1} / $totalCount"
+    else -> bucket(album.name)
+}
+
+private fun artistScrollLabel(
+    artist: Artist,
+    field: LibrarySortField,
+    index: Int,
+    totalCount: Int,
+): String = when (field) {
+    LibrarySortField.ALBUM -> "${artist.albumCount} albums"
+    LibrarySortField.TRACK_NUMBER -> "${artist.trackCount} tracks"
+    LibrarySortField.SHUFFLED -> "${index + 1} / $totalCount"
+    else -> bucket(artist.name)
+}
+
+private fun bucket(value: String): String = value.trim().firstOrNull()?.uppercase() ?: "#"

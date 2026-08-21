@@ -116,6 +116,12 @@ class LibraryViewModel @Inject constructor(
             .flatMapLatest(musicRepository::pagedSongs)
             .cachedIn(viewModelScope)
 
+    /** Small, SQL-bounded song sample for preset home/discovery surfaces. */
+    val previewTracks: StateFlow<UiState<List<Song>>> =
+        musicRepository.observeRecentlyAddedSongs(PRESET_PREVIEW_LIMIT)
+            .map { it.toUiState() }
+            .asUiStateFlow()
+
     val albums: StateFlow<UiState<List<Album>>> =
         combine(_sortOrder, minimalQuickFilterEnabled) { order, enabled -> order to enabled }
             .flatMapLatest { (order, enabled) ->
@@ -187,6 +193,18 @@ class LibraryViewModel @Inject constructor(
     }
 
     suspend fun getSong(songId: Long): Song? = musicRepository.getSong(songId)
+
+    suspend fun titlePosition(letter: Char): Int = musicRepository.titlePosition(letter)
+
+    fun observeAlbumTracks(albumId: Long): kotlinx.coroutines.flow.Flow<UiState<List<Song>>> =
+        musicRepository.observeAlbumTracks(albumId)
+            .map { it.toUiState() }
+            .catch { emit(UiState.Error(it.userMessage ?: "Failed to load album tracks")) }
+
+    fun observeArtistTracks(artistId: Long): kotlinx.coroutines.flow.Flow<UiState<List<Song>>> =
+        musicRepository.observeArtistTracks(artistId)
+            .map { it.toUiState() }
+            .catch { emit(UiState.Error(it.userMessage ?: "Failed to load artist tracks")) }
 
     fun onSearchQueryChange(query: String) = _searchQuery.update { query }
 
@@ -261,6 +279,10 @@ class LibraryViewModel @Inject constructor(
     private fun <T> kotlinx.coroutines.flow.Flow<UiState<T>>.asUiStateFlow(): StateFlow<UiState<T>> =
         catch { emit(UiState.Error(it.userMessage ?: "Failed to load")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+
+    private companion object {
+        const val PRESET_PREVIEW_LIMIT = 16
+    }
 }
 
 

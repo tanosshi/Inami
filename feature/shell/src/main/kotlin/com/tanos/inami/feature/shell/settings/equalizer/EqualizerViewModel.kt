@@ -184,8 +184,9 @@ class EqualizerViewModel @Inject constructor(
     }
     private val listeningSignals = combine(
         playerController.state,
+        playerController.positionState,
         outputRouteMonitor.route,
-    ) { playback, route -> ListeningSignals(playback, route) }
+    ) { playback, position, route -> ListeningSignals(playback.copy(positionMs = position.positionMs), route) }
     private val contentState = combine(
         contentBase,
         listeningSignals,
@@ -257,12 +258,12 @@ class EqualizerViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(playerController.state, listeningControl) { playback, listening -> playback to listening }
-                .collect { (playback, listening) ->
+            combine(playerController.positionState, listeningControl) { position, listening -> position to listening }
+                .collect { (position, listening) ->
                     val now = System.currentTimeMillis()
                     if (
                         listening.loopEnabled && listening.loopEndMs - listening.loopStartMs >= 1_000L &&
-                        playback.positionMs >= listening.loopEndMs && now - lastLoopSeekAt >= 500L
+                        position.positionMs >= listening.loopEndMs && now - lastLoopSeekAt >= 500L
                     ) {
                         lastLoopSeekAt = now
                         playerController.seekTo(listening.loopStartMs)
@@ -746,7 +747,7 @@ class EqualizerViewModel @Inject constructor(
 
     fun setLoopEnabled(enabled: Boolean) {
         val playback = playerController.state.value
-        val start = playback.positionMs.coerceAtLeast(0L)
+        val start = playerController.positionState.value.positionMs.coerceAtLeast(0L)
         val end = (start + 15_000L).coerceAtMost(playback.durationMs).coerceAtLeast(start + 1_000L)
         listeningControl.value = listeningControl.value.copy(
             loopEnabled = enabled,

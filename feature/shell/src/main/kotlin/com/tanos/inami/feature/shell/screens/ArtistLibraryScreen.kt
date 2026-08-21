@@ -335,6 +335,7 @@ fun ArtistLibraryScreen(
             }
             ArtistActionRow("Add all to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
                 showActions = false
+                viewModel.showPlaylistPicker()
                 showPlaylistPicker = true
             }
             ArtistActionRow("Remove all from library", Icons.Filled.DeleteOutline) {
@@ -344,7 +345,10 @@ fun ArtistLibraryScreen(
         }
     }
     if (showPlaylistPicker) {
-        ModalBottomSheet(onDismissRequest = { showPlaylistPicker = false }) {
+        ModalBottomSheet(onDismissRequest = {
+            showPlaylistPicker = false
+            viewModel.hidePlaylistPicker()
+        }) {
             Text(
                 text = "Add all to playlist",
                 style = MaterialTheme.typography.headlineSmall,
@@ -369,6 +373,7 @@ fun ArtistLibraryScreen(
                         modifier = Modifier.combinedClickable(
                             onClick = {
                                 showPlaylistPicker = false
+                                viewModel.hidePlaylistPicker()
                                 viewModel.addAllToPlaylist(playlist.id)
                             },
                         ),

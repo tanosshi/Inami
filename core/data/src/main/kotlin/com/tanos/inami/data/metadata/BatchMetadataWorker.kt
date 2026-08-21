@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
 
 @HiltWorker
 class BatchMetadataWorker @AssistedInject constructor(
-    @Assisted appContext: Context,
+    @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
     private val repository: MetadataRepository,
     private val settings: EnrichmentSettings,
@@ -77,32 +77,38 @@ class BatchMetadataWorker @AssistedInject constructor(
             customProviders.map { it.category.name.lowercase() }).toSet()
         val candidateTotal = repository.observeCountNeedingEnrichment().first()
         val onlineOnly = settings.observeAutoEnrichOnlineOnly().first()
-        val pending = runCatching {
-            songSource.songsNeedingEnrichment(
-                limit = candidateTotal.coerceAtLeast(PAGE_SIZE),
-                onlineOnly = onlineOnly,
-            )
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            repository.startEnrichmentRun(runId, requestedCategories, 0)
-            return handleQueueFailure(error, runId)
-        }
-        val total = pending.size
+        val total = candidateTotal
         repository.startEnrichmentRun(runId, requestedCategories, total)
         if (options.isEmpty() && customProviders.isEmpty()) {
             repository.updateEnrichmentStatus(
                 EnrichmentStatus.Failed("Choose at least one metadata provider first", runId = runId),
             )
             repository.finishEnrichmentRun(runId, EnrichmentRunState.FAILED, 0, 0)
+            clearCursor(runId)
             return Result.success()
         }
 
         ensureChannels()
         setForeground(foregroundInfo("Preparing your library", "Metadata enrichment is starting", 0, 0))
-        var completed = 0
-        var failed = 0
+        var completed = cursorPreferences.getInt(completedKey(runId), 0)
+        var failed = cursorPreferences.getInt(failedKey(runId), 0)
         var consecutiveFailures = 0
-        for (item in pending) {
+        var cursor = cursorPreferences.getLong(cursorKey(runId), 0L)
+        while (true) {
+            val pending = runCatching {
+                songSource.songsNeedingEnrichmentAfter(
+                    afterSongId = cursor,
+                    limit = PAGE_SIZE,
+                    onlineOnly = onlineOnly,
+                )
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
+                return handleQueueFailure(error, runId)
+            }
+            if (pending.isEmpty()) break
+            val pageLastSongId = pending.maxOf(PendingEnrichment::songId)
+            if (pageLastSongId <= cursor) break
+            for (item in pending) {
             updateCategories(
                 runId = runId,
                 item = item,
@@ -156,6 +162,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                         }
                         completed++
                         completedBeforeStop = completed
+                        cursorPreferences.edit().putInt(completedKey(runId), completed).apply()
                         consecutiveFailures = 0
                         processed = true
                     } catch (error: SkipEnrichmentException) {
@@ -165,6 +172,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                         updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.CANCELLED)
                         repository.finishEnrichmentRun(runId, EnrichmentRunState.CANCELLED, completed, failed)
                         activeRunId = null
+                        clearCursor(runId)
                         throw error
                     } catch (error: Throwable) {
                         Log.e(TAG, "Failed to enrich ${item.input.artist} - ${item.input.title}", error)
@@ -209,6 +217,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                             FailureKind.OTHER -> {
                                 failed++
                                 failedBeforeStop = failed
+                                cursorPreferences.edit().putInt(failedKey(runId), failed).apply()
                                 updateCategories(
                                     runId,
                                     item,
@@ -235,12 +244,17 @@ class BatchMetadataWorker @AssistedInject constructor(
                                         failed,
                                     )
                                     showAlert("Metadata enrichment paused", "$message. Tap to view debug logs.", true)
+                                    clearCursor(runId)
                                     return Result.failure()
                                 }
                             }
                         }
                     }
                 }
+            }
+            cursor = pageLastSongId
+            cursorPreferences.edit().putLong(cursorKey(runId), cursor).apply()
+            setProgress(workDataOf(KEY_CURSOR to cursor, KEY_COMPLETED to completed))
         }
 
         val stillMissing = repository.observeEnrichmentRetries().first().size
@@ -256,6 +270,7 @@ class BatchMetadataWorker @AssistedInject constructor(
             failedSongs = failed,
         )
         activeRunId = null
+        clearCursor(runId)
         notificationManager.notify(
             NOTIFICATION_ID,
             statusNotification(
@@ -266,6 +281,22 @@ class BatchMetadataWorker @AssistedInject constructor(
         return Result.success()
     }
 
+    private val cursorPreferences by lazy {
+        appContext.getSharedPreferences(CURSOR_PREFERENCES, Context.MODE_PRIVATE)
+    }
+
+    private fun clearCursor(runId: String) {
+        cursorPreferences.edit()
+            .remove(cursorKey(runId))
+            .remove(completedKey(runId))
+            .remove(failedKey(runId))
+            .apply()
+    }
+
+    private fun cursorKey(runId: String) = "$runId:cursor"
+    private fun completedKey(runId: String) = "$runId:completed"
+    private fun failedKey(runId: String) = "$runId:failed"
+
     private fun finishStoppedRun() {
         activeRunId?.let { runId ->
             repository.finishEnrichmentRun(
@@ -274,6 +305,7 @@ class BatchMetadataWorker @AssistedInject constructor(
                 completedSongs = completedBeforeStop,
                 failedSongs = failedBeforeStop,
             )
+            clearCursor(runId)
         }
         activeRunId = null
     }
@@ -340,6 +372,7 @@ class BatchMetadataWorker @AssistedInject constructor(
         }
         FailureKind.OTHER -> {
             repository.finishEnrichmentRun(runId, EnrichmentRunState.FAILED, 0, 1)
+            clearCursor(runId)
             showAlert("Metadata enrichment failed", "Tap to view debug logs.", openLogs = true)
             Result.failure()
         }
@@ -437,7 +470,7 @@ class BatchMetadataWorker @AssistedInject constructor(
     companion object {
         const val ACTION_OPEN_ENRICHMENT = "com.tanos.inami.action.OPEN_ENRICHMENT"
         const val ACTION_OPEN_LOGS = "com.tanos.inami.action.OPEN_LOGS"
-        private const val PAGE_SIZE = 50
+        private const val PAGE_SIZE = 250
         private const val TAG = "MetadataEnrichment"
         private const val MAX_CONSECUTIVE_FAILURES = 3
         private const val OVERLOAD_COOLDOWN_MS = 60_000L
@@ -449,6 +482,9 @@ class BatchMetadataWorker @AssistedInject constructor(
         private const val KEY_MANUAL_RUN = "manual_run"
         private const val KEY_CATEGORIES = "categories"
         private const val KEY_RUN_ID = "run_id"
+        private const val KEY_CURSOR = "cursor_song_id"
+        private const val KEY_COMPLETED = "completed"
+        private const val CURSOR_PREFERENCES = "metadata_enrichment_cursors"
 
         fun enqueue(
             context: Context,

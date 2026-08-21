@@ -110,6 +110,9 @@ internal class MusicRepositoryImpl @Inject constructor(
             }
         }
 
+    override suspend fun titlePosition(letter: Char): Int =
+        songDao.titlePosition(letter.uppercaseChar().toString())
+
     override suspend fun getSongs(songIds: List<Long>): List<Song> = withContext(defaultDispatcher) {
         if (songIds.isEmpty()) return@withContext emptyList()
         val rowsById = songIds.distinct()

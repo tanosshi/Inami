@@ -9,6 +9,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.tanos.inami.feature.shell.InamiAppContent
+import com.tanos.inami.shared.SharedScaffoldCheckpoint
 import androidx.compose.runtime.mutableStateOf
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -28,6 +29,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         notificationAction.value = intent?.action
         setContent {
+            SharedScaffoldCheckpoint(visible = false)
             InamiAppContent(
                 notificationAction = notificationAction.value,
                 onNotificationActionConsumed = { notificationAction.value = null },

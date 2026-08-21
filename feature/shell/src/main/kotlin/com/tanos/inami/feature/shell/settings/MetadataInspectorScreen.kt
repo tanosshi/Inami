@@ -1,16 +1,18 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,19 +28,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.tanos.inami.data.MetadataInspectorSummary
+import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.toJson
 
 @Composable
@@ -47,12 +50,15 @@ fun MetadataInspectorScreen(
     viewModel: MetadataInspectorViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val rows = viewModel.summaries.collectAsLazyPagingItems()
+
+    state.selection?.let { selected ->
+        JsonDialog(result = selected.result, onDismiss = viewModel::closeDetails)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onNavigateUp) {
@@ -64,29 +70,43 @@ fun MetadataInspectorScreen(
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             OutlinedButton(
-                onClick = { viewModel.refreshAll() },
+                onClick = viewModel::refreshAll,
                 enabled = !state.isRefreshingAll,
             ) {
-                Text(if (state.isRefreshingAll) "Refreshing..." else "Refresh all")
+                Text(if (state.isRefreshingAll) "Starting..." else "Refresh all")
             }
         }
 
         StatusPanel(
             currentlyProcessing = state.currentlyProcessing,
             verboseLog = state.verboseLog,
-            onClearLog = { viewModel.clearLog() },
+            onClearLog = viewModel::clearLog,
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+            contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(state.rows, key = { it.song.id }) { row ->
-                MetadataRow(
-                    row = row,
-                    onRefresh = { viewModel.refresh(row.song.id) },
-                )
+            items(
+                count = rows.itemCount,
+                key = { index -> rows.peek(index)?.songId ?: "metadata-placeholder-$index" },
+            ) { index ->
+                rows[index]?.let { row ->
+                    MetadataRow(
+                        row = row,
+                        isRefreshing = row.songId in state.refreshingIds,
+                        onViewDetails = { viewModel.openDetails(row.songId) },
+                        onRefresh = { viewModel.refresh(row.songId) },
+                    )
+                }
+            }
+            if (rows.loadState.append is LoadState.Loading) {
+                item(key = "metadata-append-progress") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
             }
         }
     }
@@ -100,9 +120,7 @@ private fun StatusPanel(
 ) {
     Surface(
         tonalElevation = 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -124,11 +142,7 @@ private fun StatusPanel(
                         .padding(top = 8.dp),
                 ) {
                     verboseLog.takeLast(60).forEach { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                        )
+                        Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
@@ -138,29 +152,24 @@ private fun StatusPanel(
 
 @Composable
 private fun MetadataRow(
-    row: MetadataInspectorRow,
+    row: MetadataInspectorSummary,
+    isRefreshing: Boolean,
+    onViewDetails: () -> Unit,
     onRefresh: () -> Unit,
 ) {
-    var showJson by remember { mutableStateOf(false) }
-    if (showJson) {
-        JsonDialog(result = row.result, onDismiss = { showJson = false })
-    }
-    Surface(
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
+    Surface(tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(row.song.title, style = MaterialTheme.typography.titleMedium)
+                    Text(row.title, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = row.song.artist,
+                        text = row.artist,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { showJson = true }) { Text("View JSON") }
-                if (row.isRefreshing) {
+                TextButton(onClick = onViewDetails) { Text("View JSON") }
+                if (isRefreshing) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
                     IconButton(onClick = onRefresh) {
@@ -168,75 +177,36 @@ private fun MetadataRow(
                     }
                 }
             }
-
-            val statuses = row.result.fieldStatuses()
-            if (statuses.isEmpty()) {
-                Text(
-                    text = "Not enriched yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            } else {
-                Row(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    statuses.forEach { status ->
-                        val statusColor = if (status.present) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = statusColor.copy(alpha = 0.12f),
-                        ) {
-                            Text(
-                                text = status.label,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                color = statusColor,
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                        }
-                    }
-                }
-            }
-
-            val result = row.result
-            if (result != null) {
-                if (result.sources.isNotEmpty()) {
-                    Text(
-                        text = "Sources: ${result.sources.joinToString(", ")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                if (result.notes.isNotEmpty()) {
-                    Text(
-                        text = "Notes: ${result.notes.joinToString(" | ")}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+            Row(
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MetadataStatus("Metadata", row.hasMetadata)
+                MetadataStatus("Enriched", row.enriched)
+                MetadataStatus("Artwork", row.hasArtwork)
+                MetadataStatus("Lyrics", row.hasLyrics)
             }
         }
     }
 }
 
 @Composable
-private fun JsonDialog(
-    result: com.tanos.inami.data.metadata.MetadataResult?,
-    onDismiss: () -> Unit,
-) {
-    val clipboard = LocalClipboardManager.current
-    val json = remember(result) {
-        result?.toJson(pretty = true) ?: "No cached metadata — refresh first"
+private fun MetadataStatus(label: String, present: Boolean) {
+    val color = if (present) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(shape = MaterialTheme.shapes.small, color = color.copy(alpha = 0.12f)) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            color = color,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
+}
+
+@Composable
+private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val json = remember(result) { result?.toJson(pretty = true) ?: "No cached metadata — refresh first" }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Metadata JSON") },
@@ -249,22 +219,14 @@ private fun JsonDialog(
                         .verticalScroll(rememberScrollState())
                         .horizontalScroll(rememberScrollState()),
                 ) {
-                    Text(
-                        text = json,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                    )
+                    Text(text = json, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         dismissButton = {
             if (result != null) {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }) {
-                    Text("Copy")
-                }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }) { Text("Copy") }
             }
         },
     )

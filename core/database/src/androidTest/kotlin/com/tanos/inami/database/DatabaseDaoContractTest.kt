@@ -1,7 +1,7 @@
 package com.tanos.inami.database
 
+import androidx.paging.PagingSource
 import androidx.room.Room
-import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tanos.inami.model.RuleCombine
@@ -77,18 +77,25 @@ class DatabaseDaoContractTest {
             },
         )
 
-        val rows = db.songDao().observeVisibleWindow(
-            SimpleSQLiteQuery(
+        val loadResult = db.songDao().pagingSource(
+            roomRawQuery(
                 """
-                SELECT id, title, artist, album, durationMs, artworkUri
+                SELECT songs.id, songs.title, songs.artist, songs.album, songs.durationMs,
+                       songs.artworkUri, songs.year, songs.trackNumber, songs.sizeBytes,
+                       songs.dateAddedSec, 0 AS playCount, NULL AS lastPlayedSec
                 FROM songs
-                WHERE isDeleted = 0 AND isUnavailable = 0
-                ORDER BY sortTitle ASC, id ASC
-                LIMIT ?
+                WHERE songs.isDeleted = 0 AND songs.isUnavailable = 0
+                ORDER BY songs.sortTitle ASC, songs.id ASC
                 """.trimIndent(),
-                arrayOf(100),
             ),
-        ).first()
+        ).load(
+            PagingSource.LoadParams.Refresh(
+                key = null,
+                loadSize = 100,
+                placeholdersEnabled = false,
+            ),
+        )
+        val rows = (loadResult as PagingSource.LoadResult.Page<Int, SongListRow>).data
 
         assertEquals(100, rows.size)
         assertEquals("Song 001", rows.first().title)

@@ -74,10 +74,12 @@ class BpmPredictorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            playerController.state.collect {
-                anchor = Triple(it.positionMs, SystemClock.elapsedRealtime(), it.isPlaying)
+            combine(playerController.state, playerController.positionState) { playback, position ->
+                playback to position
+            }.collect { (playback, position) ->
+                anchor = Triple(position.positionMs, position.sampledAtElapsedRealtimeMs, playback.isPlaying)
                 val ready = _state.value as? BpmUiState.Ready ?: return@collect
-                val index = ready.result.windows.indexOfLast { window -> it.positionMs >= window.startMs }
+                val index = ready.result.windows.indexOfLast { window -> position.positionMs >= window.startMs }
                 if (index != ready.activeWindowIndex && index >= 0) {
                     _state.value = ready.copy(activeWindowIndex = index)
                 }

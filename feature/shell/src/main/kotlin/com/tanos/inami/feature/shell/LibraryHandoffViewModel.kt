@@ -83,6 +83,12 @@ class LibraryHandoffViewModel @Inject constructor(
         }
     }
 
+    fun playAll() {
+        viewModelScope.launch {
+            playFrom(musicRepository.observeSongs(SortOrder.TITLE_ASC).first(), 0)
+        }
+    }
+
     private fun playFrom(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
         val specs = songs.map { it.toSpec() }

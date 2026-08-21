@@ -1164,13 +1164,6 @@ private fun LyricsIndexSnapshot.toIndexState(): IndexState = when (status) {
     LyricsIndexStatus.ERROR -> IndexState.Error(error ?: "Lyrics indexing failed")
 }
 
-sealed interface LyricsExportUiState {
-    data object Idle : LyricsExportUiState
-    data object Exporting : LyricsExportUiState
-    data class Success(val message: String) : LyricsExportUiState
-    data class Failed(val message: String) : LyricsExportUiState
-}
-
 sealed interface BackupUiState {
     data object Idle : BackupUiState
     data object LoadingExport : BackupUiState
@@ -1186,8 +1179,3 @@ sealed interface CrossSyncUiState {
     data class Error(val message: String) : CrossSyncUiState
 }
 
-data class SoulseekSettingsUiState(
-    val connectedUsername: String? = null,
-    val isLoggingIn: Boolean = false,
-    val status: String? = null,
-)

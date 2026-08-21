@@ -1,7 +1,7 @@
 package com.tanos.inami.data.internal
 
-import androidx.sqlite.db.SupportSQLiteProgram
-import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.RoomRawQuery
+import androidx.sqlite.SQLiteStatement
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
 import com.tanos.inami.model.RuleOp
@@ -58,20 +58,32 @@ class SmartQueryCompilerTest {
     private fun rule(field: RuleField, op: RuleOp, vararg values: String) =
         SmartPlaylistRule(field, op, values.toList())
 
-    private fun capture(query: SupportSQLiteQuery): Pair<String, List<Any?>> {
-        val program = CapturingProgram()
-        query.bindTo(program)
-        return query.sql to program.values.toSortedMap().values.toList()
+    private fun capture(query: RoomRawQuery): Pair<String, List<Any?>> {
+        val statement = CapturingStatement()
+        query.getBindingFunction()(statement)
+        return query.sql to statement.values.toSortedMap().values.toList()
     }
 
-    private class CapturingProgram : SupportSQLiteProgram {
+    private class CapturingStatement : SQLiteStatement {
         val values = mutableMapOf<Int, Any?>()
         override fun bindNull(index: Int) { values[index] = null }
         override fun bindLong(index: Int, value: Long) { values[index] = value }
         override fun bindDouble(index: Int, value: Double) { values[index] = value }
-        override fun bindString(index: Int, value: String) { values[index] = value }
+        override fun bindText(index: Int, value: String) { values[index] = value }
         override fun bindBlob(index: Int, value: ByteArray) { values[index] = value }
+        override fun getBlob(index: Int): ByteArray = unavailable()
+        override fun getDouble(index: Int): Double = unavailable()
+        override fun getLong(index: Int): Long = unavailable()
+        override fun getText(index: Int): String = unavailable()
+        override fun isNull(index: Int): Boolean = unavailable()
+        override fun getColumnCount(): Int = unavailable()
+        override fun getColumnName(index: Int): String = unavailable()
+        override fun getColumnType(index: Int): Int = unavailable()
+        override fun step(): Boolean = unavailable()
+        override fun reset() = Unit
         override fun clearBindings() = values.clear()
         override fun close() = Unit
+
+        private fun unavailable(): Nothing = error("Read operation is unavailable in a binding test")
     }
 }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.weight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -152,7 +151,8 @@ private fun AdaptiveGenreTagCloud(
         } else {
             packGenreRows(width, sizes, gapPx, edgePx)
         }
-        val layoutHeight = constraints.constrainHeight(max(requestedHeight, result.height))
+        val layoutHeight = max(requestedHeight, result.height)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
 
         layout(width, layoutHeight) {
             placeables.forEachIndexed { index, placeable ->

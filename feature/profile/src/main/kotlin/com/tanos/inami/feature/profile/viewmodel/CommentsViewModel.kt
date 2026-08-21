@@ -47,11 +47,12 @@ class CommentsViewModel @Inject constructor(
             )
 
     val uiState: StateFlow<CommentsUiState> =
-        combine(comments, playerController.state, effectiveTrackId) { list, playback, id ->
+        combine(comments, playerController.state, playerController.positionState, effectiveTrackId) {
+                list, playback, position, id ->
             CommentsUiState(
                 trackId = id,
                 comments = list,
-                positionMs = playback.positionMs,
+                positionMs = position.positionMs,
                 durationMs = playback.durationMs.coerceAtLeast(1L),
             )
         }.stateIn(
@@ -68,7 +69,7 @@ class CommentsViewModel @Inject constructor(
     fun addCommentAtCurrentPosition(body: String, author: String = LOCAL_AUTHOR) {
         val id = effectiveTrackId.value ?: return
         if (body.isBlank()) return
-        val position = playerController.state.value.positionMs
+        val position = playerController.positionState.value.positionMs
         viewModelScope.launch {
             commentsRepository.addComment(
                 trackId = id,

@@ -9,6 +9,7 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,12 +20,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ArtistLibraryUiState(
     val artistId: Long? = null,
+    val artist: Artist? = null,
     val songs: List<Song> = emptyList(),
     val albums: List<Album> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -44,28 +48,28 @@ class ArtistLibraryViewModel @Inject constructor(
 ) : ViewModel() {
     private val artistId = MutableStateFlow<Long?>(null)
     private val message = MutableStateFlow<String?>(null)
+    private val playlistsRequested = MutableStateFlow(false)
 
     val uiState: StateFlow<ArtistLibraryUiState> = artistId
         .filterNotNull()
         .flatMapLatest { id ->
             combine(
                 musicRepository.observeArtistTracks(id),
-                musicRepository.observeAlbums(),
-                playlistRepository.observePlaylists(),
+                musicRepository.observeArtists(listOf(id)).map { it.firstOrNull() },
+                playlistsRequested.flatMapLatest { requested ->
+                    if (requested) playlistRepository.observePlaylists() else flowOf(emptyList())
+                },
                 favoritesRepository.observeFavorites(),
                 message,
-            ) { songs, albums, playlists, favoriteIds, currentMessage ->
-                val albumNames = songs.mapTo(mutableSetOf()) { it.album.trim().lowercase() }
+            ) { songs, artist, playlists, favoriteIds, currentMessage ->
+                val songIds = songs.mapTo(mutableSetOf(), Song::id)
                 ArtistLibraryUiState(
                     artistId = id,
+                    artist = artist,
                     songs = songs,
-                    albums = albums.filter { album ->
-                        album.artistId == id ||
-                            album.name.trim().lowercase() in albumNames &&
-                            songs.any { it.artist.equals(album.artistName, ignoreCase = true) }
-                    },
+                    albums = songs.toArtistAlbums(id),
                     playlists = playlists.filterNot(Playlist::isSmart),
-                    favoriteSongIds = favoriteIds,
+                    favoriteSongIds = favoriteIds.intersect(songIds),
                     message = currentMessage,
                 )
             }
@@ -107,6 +111,14 @@ class ArtistLibraryViewModel @Inject constructor(
         }
     }
 
+    fun showPlaylistPicker() {
+        playlistsRequested.value = true
+    }
+
+    fun hidePlaylistPicker() {
+        playlistsRequested.value = false
+    }
+
     fun removeAllFromLibrary() {
         val songIds = uiState.value.songs.map(Song::id)
         if (songIds.isEmpty()) return
@@ -121,3 +133,19 @@ class ArtistLibraryViewModel @Inject constructor(
         message.update { null }
     }
 }
+
+private fun List<Song>.toArtistAlbums(artistId: Long): List<Album> =
+    groupBy { it.album.trim().lowercase().ifBlank { "<unknown>" } }
+        .map { (key, songs) ->
+            val first = songs.first()
+            Album(
+                id = key.hashCode().toLong(),
+                name = first.album.ifBlank { "<unknown>" },
+                artistId = artistId,
+                artistName = first.artist,
+                year = songs.firstOrNull { it.year > 0 }?.year,
+                artworkUri = songs.firstNotNullOfOrNull(Song::artworkUri),
+                trackCount = songs.size,
+            )
+        }
+        .sortedBy { it.name.lowercase() }

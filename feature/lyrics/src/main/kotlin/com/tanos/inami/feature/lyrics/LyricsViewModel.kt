@@ -48,7 +48,7 @@ class LyricsViewModel @Inject constructor(
     private val autoTranslateAttempts = mutableSetOf<Long>()
 
     val positionMs: StateFlow<Long> =
-        playerController.state
+        playerController.positionState
             .map { it.positionMs }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)

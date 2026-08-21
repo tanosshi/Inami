@@ -80,12 +80,12 @@ fun FloatingPlayerCard(
         val screenH = maxHeight
 
         val cardWidth by animateDpAsState(
-            targetValue = if (mode == FloatingMode.EXPANDED) screenW * 0.94f else 300.dp,
+            targetValue = if (mode == FloatingMode.EXPANDED) screenW * 0.98f else 300.dp,
             animationSpec = tween(280),
             label = "floatingCardWidth",
         )
         val cardHeight by animateDpAsState(
-            targetValue = if (mode == FloatingMode.EXPANDED) screenH * 0.82f else 84.dp,
+            targetValue = if (mode == FloatingMode.EXPANDED) screenH * 0.95f else 84.dp,
             animationSpec = tween(280),
             label = "floatingCardHeight",
         )

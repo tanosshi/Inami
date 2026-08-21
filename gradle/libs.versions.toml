@@ -1,7 +1,7 @@
 [versions]
 # --- Toolchain (grounded: agp-9-upgrade SKILL.md + agp-9-0-0-release-notes compat table) ---
 agp = "9.2.1"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
-kotlin = "2.2.10"              # matches AGP 9.0.1 built-in KGP (compose-compiler plugin tracks this)
+kotlin = "2.4.10"              # required for KMP on Gradle 9.4; compose-compiler plugin tracks this
 ksp = "2.3.6"                  # KSP new single-version scheme; >= 2.3.6 required by + compatible with AGP 9 built-in Kotlin
 jvmTarget = "21"               # JDK 21 (project toolchain baseline)
 compileSdk = "36"
@@ -10,6 +10,7 @@ targetSdk = "36"
 
 # --- Compose / UI ---
 composeBom = "2026.04.01"
+composeMultiplatform = "1.11.1"
 activityCompose = "1.10.1"
 # Pinned to the 1.2.0-alpha line: 1.3.0-beta02 requires compileSdk 37 + AGP 9.1.0 (only 36 installed).
 material3Adaptive = "1.2.0-alpha04"
@@ -20,16 +21,18 @@ paging = "3.5.0"
 lifecycleVmNav3 = "2.11.0-beta02"   # lifecycle-viewmodel-navigation3 only ships on the 2.11.0 train
 glance = "1.1.1"
 windowManager = "1.3.0"
-coil = "3.1.0"
+coil = "3.5.0"
 palette = "1.0.0"
-materialKolor = "2.1.1"
+materialKolor = "4.1.1"
 oneuiIcons = "1.1.0"
+vlcj = "4.11.0"
+jna = "5.14.0"
 
 # --- Media3 (single value across all clusters) ---
 media3 = "1.9.0"
 
 # --- DI / async / work ---
-hilt = "2.59.2"                # >= 2.59.2 required by AGP 9 (SKILL.md Step 1)
+hilt = "2.60.1"                # required to read Kotlin 2.4 metadata; stable Dagger/Hilt release
 hiltExt = "1.2.0"              # hilt-navigation-compose, hilt-work, androidx hilt-compiler
 javaxInject = "1"
 coroutines = "1.10.2"
@@ -39,6 +42,7 @@ profileInstaller = "1.4.1"
 
 # --- Persistence ---
 room = "2.7.2"
+sqlite = "2.5.2"
 datastore = "1.1.1"
 securityCrypto = "1.1.0"
 documentFile = "1.0.1"
@@ -96,6 +100,7 @@ lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewm
 
 # Lifecycle
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
 
@@ -123,6 +128,7 @@ javax-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInjec
 # Coroutines
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutines" }
 coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
@@ -138,6 +144,7 @@ room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 room-paging = { module = "androidx.room:room-paging", version.ref = "room" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 
 # Paging
 paging-common = { module = "androidx.paging:paging-common", version.ref = "paging" }
@@ -155,6 +162,8 @@ coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 oneui-icons = { module = "io.github.oneuiproject:icons", version.ref = "oneuiIcons" }
+vlcj = { module = "uk.co.caprica:vlcj", version.ref = "vlcj" }
+jna-platform = { module = "net.java.dev.jna:jna-platform-jpms", version.ref = "jna" }
 
 # Glance widgets
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
@@ -214,10 +223,13 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMultiplatform" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room", version.ref = "room" }

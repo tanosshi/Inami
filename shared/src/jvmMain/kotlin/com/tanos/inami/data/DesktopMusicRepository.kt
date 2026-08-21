@@ -1,0 +1,159 @@
+package com.tanos.inami.data
+
+import androidx.paging.PagingData
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.AlbumWithCountsRow
+import com.tanos.inami.database.ArtistDao
+import com.tanos.inami.database.ArtistWithCountsRow
+import com.tanos.inami.database.GenreDao
+import com.tanos.inami.database.GenreWithCountRow
+import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.Album
+import com.tanos.inami.model.Artist
+import com.tanos.inami.model.Genre
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongListItem
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.SortOrder
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
+
+class DesktopMusicRepository(
+    private val songDao: SongDao,
+    private val albumDao: AlbumDao,
+    private val artistDao: ArtistDao,
+    private val genreDao: GenreDao,
+) : MusicRepository {
+
+    override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
+        songDao.observeAll().map { rows -> rows.map(SongEntity::toSong).sortedSongs(sortOrder) }
+
+    override fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>> =
+        songDao.observeRecentlyAdded(limit).map { rows -> rows.map(SongEntity::toSong) }
+
+    override fun observeSongs(songIds: List<Long>): Flow<List<Song>> =
+        if (songIds.isEmpty()) flowOf(emptyList()) else songDao.observeByIds(songIds).map { it.map(SongEntity::toSong) }
+
+    override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
+        observeSongs(request.sortOrder).map { songs -> PagingData.from(songs.map(Song::toListItem)) }
+
+    override suspend fun titlePosition(letter: Char): Int = songDao.titlePosition(letter.uppercaseChar().toString())
+
+    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
+        albumDao.observeAll().map { rows -> rows.map(AlbumWithCountsRow::toAlbum).sortedAlbums(sortOrder) }
+
+    override fun observeRecentlyAddedAlbums(limit: Int): Flow<List<Album>> =
+        albumDao.observeRecentlyAdded(limit).map { rows -> rows.map(AlbumWithCountsRow::toAlbum) }
+
+    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
+        artistDao.observeAll().map { rows -> rows.map(ArtistWithCountsRow::toArtist).sortedArtists(sortOrder) }
+
+    override fun observeArtists(artistIds: List<Long>): Flow<List<Artist>> =
+        if (artistIds.isEmpty()) flowOf(emptyList()) else artistDao.observeByIds(artistIds).map { it.map(ArtistWithCountsRow::toArtist) }
+
+    override fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>> =
+        artistDao.observeMostPopulated(limit).map { rows -> rows.map(ArtistWithCountsRow::toArtist) }
+
+    override fun observeGenres(): Flow<List<Genre>> =
+        genreDao.observeAll().map { rows -> rows.map(GenreWithCountRow::toGenre) }
+
+    override fun observeSong(songId: Long): Flow<Song?> = songDao.observeById(songId).map { it?.toSong() }
+
+    override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
+        songDao.observeByAlbum(albumId).map { rows -> rows.map(SongEntity::toSong) }
+
+    override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
+        songDao.observeByArtist(artistId).map { rows -> rows.map(SongEntity::toSong) }
+
+    override fun observeGenreTracks(genreId: Long): Flow<List<Song>> =
+        songDao.observeByGenre(genreId).map { rows -> rows.map(SongEntity::toSong) }
+
+    override fun search(query: String): Flow<List<Song>> {
+        val match = query.trim().split(Regex("\\s+")).filter(String::isNotBlank).joinToString(" ") { "$it*" }
+        return if (match.isBlank()) flowOf(emptyList()) else songDao.search(match).map { it.map(SongEntity::toSong) }
+    }
+
+    override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = emptyList()
+
+    override suspend fun getSong(songId: Long): Song? = songDao.getById(songId)?.toSong()
+
+    override suspend fun getSongs(songIds: List<Long>): List<Song> =
+        if (songIds.isEmpty()) emptyList() else songDao.getByIds(songIds).map(SongEntity::toSong)
+
+    override suspend fun recycleSongs(songIds: List<Long>): Boolean {
+        if (songIds.isEmpty()) return false
+        songDao.recycle(songIds, Clock.System.now().epochSeconds)
+        return true
+    }
+}
+
+private fun SongEntity.toSong() = Song(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber ?: 0,
+    year = year ?: 0,
+    artworkUri = artworkUri,
+    sourceUri = mediaUri,
+    source = SongSource.LOCAL,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+    mimeType = mimeType.takeIf(String::isNotBlank),
+    sizeBytes = sizeBytes,
+    bitrate = bitrate,
+    sampleRate = sampleRate,
+    discNumber = discNumber ?: 0,
+    dateAddedSec = dateAddedSec,
+)
+
+private fun Song.toListItem() = SongListItem(
+    id, title, artist, album, durationMs, artworkUri, year, trackNumber, sizeBytes, dateAddedSec,
+)
+
+private fun AlbumWithCountsRow.toAlbum() = Album(id, name, artistId, artistName, year, artworkUri, trackCount)
+
+private fun ArtistWithCountsRow.toArtist() = Artist(id, name, mbid, country, albumCount, trackCount, imageUri)
+
+private fun GenreWithCountRow.toGenre() = Genre(id, name, trackCount)
+
+private fun List<Song>.sortedSongs(order: SortOrder): List<Song> = when (order) {
+    SortOrder.TITLE_ASC -> sortedBy { it.title.lowercase() }
+    SortOrder.TITLE_DESC -> sortedByDescending { it.title.lowercase() }
+    SortOrder.ARTIST_ASC -> sortedBy { it.artist.lowercase() }
+    SortOrder.ARTIST_DESC -> sortedByDescending { it.artist.lowercase() }
+    SortOrder.ALBUM_ASC -> sortedBy { it.album.lowercase() }
+    SortOrder.ALBUM_DESC -> sortedByDescending { it.album.lowercase() }
+    SortOrder.YEAR_ASC -> sortedBy(Song::year)
+    SortOrder.YEAR_DESC -> sortedByDescending(Song::year)
+    SortOrder.DURATION_ASC -> sortedBy(Song::durationMs)
+    SortOrder.DURATION_DESC -> sortedByDescending(Song::durationMs)
+    SortOrder.TRACK_NUMBER_ASC -> sortedBy(Song::trackNumber)
+    SortOrder.TRACK_NUMBER_DESC -> sortedByDescending(Song::trackNumber)
+    SortOrder.FILE_SIZE_ASC -> sortedBy(Song::sizeBytes)
+    SortOrder.FILE_SIZE_DESC -> sortedByDescending(Song::sizeBytes)
+    SortOrder.DATE_ADDED_ASC -> sortedBy(Song::dateAddedSec)
+    SortOrder.DATE_ADDED_DESC -> sortedByDescending(Song::dateAddedSec)
+    SortOrder.SHUFFLED -> shuffled()
+    else -> this
+}
+
+private fun List<Album>.sortedAlbums(order: SortOrder): List<Album> = when (order) {
+    SortOrder.TITLE_DESC, SortOrder.ALBUM_DESC -> sortedByDescending { it.name.lowercase() }
+    SortOrder.ARTIST_ASC -> sortedBy { it.artistName.lowercase() }
+    SortOrder.ARTIST_DESC -> sortedByDescending { it.artistName.lowercase() }
+    SortOrder.YEAR_ASC -> sortedBy { it.year ?: 0 }
+    SortOrder.YEAR_DESC -> sortedByDescending { it.year ?: 0 }
+    SortOrder.SHUFFLED -> shuffled()
+    else -> sortedBy { it.name.lowercase() }
+}
+
+private fun List<Artist>.sortedArtists(order: SortOrder): List<Artist> = when (order) {
+    SortOrder.TITLE_DESC, SortOrder.ARTIST_DESC -> sortedByDescending { it.name.lowercase() }
+    SortOrder.SHUFFLED -> shuffled()
+    else -> sortedBy { it.name.lowercase() }
+}

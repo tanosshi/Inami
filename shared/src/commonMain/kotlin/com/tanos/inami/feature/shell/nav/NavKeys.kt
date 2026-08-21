@@ -1,0 +1,189 @@
+package com.tanos.inami.feature.shell.nav
+
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.model.LibraryTab
+import com.tanos.inami.feature.shell.settings.SettingsCategory
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object Home : NavKey
+
+@Serializable
+data object Tracks : NavKey
+
+@Serializable
+data object Albums : NavKey
+
+@Serializable
+data object Artists : NavKey
+
+@Serializable
+data object Playlists : NavKey
+
+@Serializable
+data object Folders : NavKey
+
+@Serializable
+data object Genres : NavKey
+
+@Serializable
+data object Favourites : NavKey
+
+@Serializable
+data object Settings : NavKey
+
+@Serializable
+data class SettingsCategoryDetail(
+    val category: SettingsCategory,
+    val targetSettingId: String? = null,
+) : NavKey
+
+@Serializable
+data object PlayerPresets : NavKey
+
+@Serializable
+data object PlayerLook : NavKey
+
+@Serializable
+data object NotificationStyle : NavKey
+
+@Serializable
+data object ProgressBarStyles : NavKey
+
+@Serializable
+data object Downloads : NavKey
+
+@Serializable
+data object Search : NavKey
+
+@Serializable
+data object Help : NavKey
+
+@Serializable
+data class AlbumDetail(val albumId: String) : NavKey
+
+@Serializable
+data class ArtistDetail(
+    val artistId: String,
+    val artistName: String? = null,
+    val imageUrl: String? = null,
+) : NavKey
+
+@Serializable
+data class ArtistOnlineSongs(
+    val artistName: String,
+    val imageUrl: String? = null,
+) : NavKey
+
+@Serializable
+data class ArtistLocalSongs(
+    val artistId: Long,
+    val artistName: String,
+) : NavKey
+
+@Serializable
+data class PlaylistDetail(val id: Long) : NavKey
+
+@Serializable
+data class PlaylistCrossSync(val id: Long) : NavKey
+
+@Serializable
+data object BulkPlaylistImport : NavKey
+
+@Serializable
+data object YouTubeLogin : NavKey
+
+@Serializable
+data class OnlinePlaylistDetail(
+    val playlistId: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val trackCount: Int? = null,
+) : NavKey
+
+@Serializable
+data class GenreDetail(val genreId: Long, val genreName: String) : NavKey
+
+@Serializable
+data class TagEditor(val songId: Long) : NavKey
+
+@Serializable
+data object MetadataInspector : NavKey
+
+@Serializable
+data object MetadataEnricherSettings : NavKey
+
+@Serializable
+data object EqualizerSettings : NavKey
+
+@Serializable
+data object RecyclingBin : NavKey
+
+@Serializable
+data object TrueSongs : NavKey
+
+@Serializable
+data object CrossSyncing : NavKey
+
+@Serializable
+data class SmartPlaylistEditor(val id: Long? = null) : NavKey
+
+@Serializable
+data class SongProperties(val songId: Long) : NavKey
+
+@Serializable
+data class OnlineSongProperties(
+    val title: String,
+    val artist: String? = null,
+    val artworkUrl: String? = null,
+    val sourceUrl: String,
+    val durationMs: Long = 0L,
+) : NavKey
+
+@Serializable
+data object MostPlayed : NavKey
+
+@Serializable
+data object RecentlyPlayed : NavKey
+
+@Serializable
+data object FolderPicker : NavKey
+
+@Serializable
+data object Lyrics : NavKey
+
+@Serializable
+data object Streaming : NavKey
+
+@Serializable
+data class Comments(val trackId: Long? = null) : NavKey
+
+@Serializable
+data object EnrichmentProgress : NavKey
+
+@Serializable
+data object HigherQualitySongs : NavKey
+
+@Serializable
+data object ResolveProgress : NavKey
+
+@Serializable
+data object TranslationProgress : NavKey
+
+fun LibraryTab.toNavKey(): NavKey = when (this) {
+    LibraryTab.HOME -> Home
+    LibraryTab.TRACKS -> Tracks
+    LibraryTab.ALBUMS -> Albums
+    LibraryTab.ARTISTS -> Artists
+    LibraryTab.PLAYLISTS -> Playlists
+    LibraryTab.FOLDERS -> Folders
+    LibraryTab.GENRES -> Genres
+    LibraryTab.FAVOURITES -> Favourites
+}
+
+fun topNavRoutes(tabs: List<LibraryTab>): List<NavKey> =
+    tabs.map(LibraryTab::toNavKey)
+
+val TOP_NAV_ROUTES: List<NavKey> = listOf(Tracks, Albums, Artists, Playlists)
+
+val BOTTOM_NAV_ROUTES: List<NavKey> = listOf(Home, Tracks, Playlists)

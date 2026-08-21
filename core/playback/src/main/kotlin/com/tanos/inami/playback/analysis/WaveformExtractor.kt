@@ -2,14 +2,7 @@ package com.tanos.inami.playback.analysis
 
 import android.net.Uri
 import javax.inject.Inject
-import kotlin.math.abs
 import kotlin.math.sqrt
-
-data class WaveformData(
-    val amplitudes: FloatArray,
-    val loadedFraction: Float = 1f,
-    val complete: Boolean = true,
-)
 
 /** Extracts a coarse per-song amplitude envelope for the waveform seekbar. */
 class WaveformExtractor @Inject constructor(private val decoder: PcmDecoder) {
@@ -97,11 +90,5 @@ fun normalizeWaveform(rms: FloatArray): FloatArray {
         ?: return FloatArray(rms.size)
     return FloatArray(rms.size) { index -> (rms[index] / reference).coerceIn(0f, 1f) }
 }
-
-/** Deterministic stand-in drawn while the real waveform computes (and for streams/previews). */
-fun placeholderWaveform(buckets: Int = WAVEFORM_BUCKETS): FloatArray =
-    FloatArray(buckets) { index ->
-        0.25f + 0.5f * abs(kotlin.math.sin(index * 0.37f))
-    }
 
 const val WAVEFORM_BUCKETS = 96

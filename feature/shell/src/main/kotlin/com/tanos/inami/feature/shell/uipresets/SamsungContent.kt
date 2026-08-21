@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
@@ -71,6 +72,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
+import com.tanos.inami.feature.shell.PresetLibraryDetailViewModel
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.R
@@ -86,8 +88,7 @@ fun SamsungTracksContent(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val songs = (tracks as? UiState.Content)?.data.orEmpty()
+    val songs = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -95,28 +96,32 @@ fun SamsungTracksContent(
         SamsungSortRow(
             trailing = {
                 SamsungShufflePlayCluster(
-                    onShuffle = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
-                    onPlay = { songs.firstOrNull()?.let { handoff.playSong(it.id) } },
+                    onShuffle = handoff::shuffleAll,
+                    onPlay = handoff::playAll,
                 )
             },
         )
         Row(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                items(songs, key = { it.id }) { song ->
-                    SamsungListRow(
-                        title = song.title,
-                        subtitle = song.artist,
-                        artworkUri = song.artworkUri,
-                        onClick = { handoff.playSong(song.id) },
-                    )
+                items(
+                    count = songs.itemCount,
+                    key = { index -> songs.peek(index)?.id ?: "song-placeholder-$index" },
+                ) { index ->
+                    songs[index]?.let { song ->
+                        SamsungListRow(
+                            title = song.title,
+                            subtitle = song.artist,
+                            artworkUri = song.artworkUri,
+                            onClick = { handoff.playSong(song.id) },
+                        )
+                    }
                 }
             }
             AlphabetIndexStrip(
                 onLetter = { letter ->
-                    val index = songs.indexOfFirst {
-                        it.title.firstOrNull()?.uppercaseChar() == letter
+                    scope.launch {
+                        listState.scrollToItem(libraryViewModel.titlePosition(letter))
                     }
-                    if (index >= 0) scope.launch { listState.scrollToItem(index) }
                 },
             )
         }
@@ -184,10 +189,11 @@ fun SamsungPlaylistsContent(
     }
     val youtubeMusicPlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val trackPreviewState by libraryViewModel.previewTracks.collectAsStateWithLifecycle()
+    val pagedTracks = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     val playlists = (playlistsState as? UiState.Content)?.data.orEmpty()
-    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val trackCount = tracks.size
+    val tracks = (trackPreviewState as? UiState.Content)?.data.orEmpty()
+    val trackCount = pagedTracks.itemCount
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -425,18 +431,14 @@ fun SamsungAlbumDetailContent(
     key: AlbumDetail,
     onNavigateUp: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
-    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    detailViewModel: PresetLibraryDetailViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     missingViewModel: AlbumMissingViewModel = hiltViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
-    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
-    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, album?.name) {
-        tracks.filter { album != null && it.album == album.name }
-    }
+    LaunchedEffect(albumId) { albumId?.let(detailViewModel::loadAlbum) }
+    val album by detailViewModel.album.collectAsStateWithLifecycle(null)
+    val songs by detailViewModel.albumTracks.collectAsStateWithLifecycle()
     val missingState by missingViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(album?.artistName, album?.name, songs) {
         val current = album ?: return@LaunchedEffect
@@ -505,7 +507,7 @@ fun SamsungAlbumDetailContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilledIconButton(
-                        onClick = { songs.randomOrNull()?.let { handoff.playSong(it.id) } },
+                        onClick = { albumId?.let(handoff::shuffleAlbum) },
                         modifier = Modifier.size(44.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Color(0xFF2A2A2D),
@@ -787,25 +789,17 @@ fun SamsungArtistDetailContent(
     onNavigateUp: () -> Unit,
     onOpenAlbum: (Long) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
-    libraryViewModel: LibraryViewModel = hiltViewModel(),
+    detailViewModel: PresetLibraryDetailViewModel = hiltViewModel(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
 ) {
     val artistId = key.artistId.toLongOrNull()
-    val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+    LaunchedEffect(artistId) { artistId?.let(detailViewModel::loadArtist) }
+    val artist by detailViewModel.artist.collectAsStateWithLifecycle()
+    val songs by detailViewModel.artistTracks.collectAsStateWithLifecycle()
+    val albums by detailViewModel.artistAlbums.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
-    val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
     val artistName = artist?.name ?: key.artistName
-    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, artistName) {
-        tracks.filter { artistName != null && it.artist.equals(artistName, ignoreCase = true) }
-    }
-    val allAlbums = (albumsState as? UiState.Content)?.data.orEmpty()
-    val albums = remember(allAlbums, artistId, artist?.name) {
-        allAlbums.filter { artist != null && (it.artistId == artistId || it.artistName == artist.name) }
-    }
 
     var selectedTab by remember { mutableStateOf(0) }
 

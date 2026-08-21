@@ -32,6 +32,8 @@ rootProject.name = "Inami"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
+include(":shared")
+include(":desktopApp")
 
 include(":core:model")
 include(":core:common")

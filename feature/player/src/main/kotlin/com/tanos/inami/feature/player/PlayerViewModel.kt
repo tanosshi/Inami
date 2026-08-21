@@ -51,7 +51,7 @@ class PlayerViewModel @Inject constructor(
     /** Amplitude envelope for any enabled WAVEFORM progress-bar state. */
     val waveform: StateFlow<WaveformData?> =
         combine(
-            playerController.state.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id },
+            playerController.state.map { it.currentSong to it.isBuffering }.distinctUntilChanged(),
             settingsRepository.observeSettings().map { settings ->
                 settings.progressBarStyle == ProgressBarStyle.WAVEFORM ||
                     (settings.progressBarStateStyles.draggingEnabled &&
@@ -59,9 +59,9 @@ class PlayerViewModel @Inject constructor(
                     (settings.progressBarStateStyles.pausedEnabled &&
                         settings.progressBarStateStyles.pausedStyle == ProgressBarStyle.WAVEFORM)
             }.distinctUntilChanged(),
-        ) { song, needsWaveform -> song to needsWaveform }
-            .flatMapLatest { (song, needsWaveform) ->
-                if (needsWaveform && song != null) {
+        ) { playback, needsWaveform -> Triple(playback.first, playback.second, needsWaveform) }
+            .flatMapLatest { (song, buffering, needsWaveform) ->
+                if (needsWaveform && !buffering && song != null) {
                     waveformRepository.waveformFor(song)
                 } else {
                     flowOf(null)
@@ -72,8 +72,10 @@ class PlayerViewModel @Inject constructor(
     val uiState: StateFlow<PlayerUiState> =
         combine(
             playerController.state,
+            playerController.positionState,
             sleepTimerController.state,
-        ) { playback, sleepTimer ->
+        ) { structural, position, sleepTimer ->
+            val playback = structural.copy(positionMs = position.positionMs)
             PlayerUiState(
                 playback = playback,
                 sleepTimer = sleepTimer,

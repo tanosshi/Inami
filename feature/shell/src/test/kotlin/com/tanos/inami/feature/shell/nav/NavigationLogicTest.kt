@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.model.LibraryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +13,7 @@ class NavigationLogicTest {
     @Test
     fun `tab mapping and route serialization cover all supported keys`() {
         assertEquals(LibraryTab.entries.size, LibraryTab.entries.map { it.toNavKey() }.distinct().size)
-        assertEquals(TOP_NAV_ROUTES, topNavRoutes(emptyList()))
+        assertEquals(emptyList<NavKey>(), topNavRoutes(emptyList()))
 
         val keys = listOf(
             Home,

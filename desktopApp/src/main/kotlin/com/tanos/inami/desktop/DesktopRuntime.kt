@@ -1,0 +1,154 @@
+package com.tanos.inami.desktop
+
+import com.tanos.inami.app.AppDependencies
+import com.tanos.inami.data.DesktopFavoritesRepository
+import com.tanos.inami.data.DesktopAppearanceSettingsStore
+import com.tanos.inami.data.DesktopLibraryManager
+import com.tanos.inami.data.DesktopLibraryScanner
+import com.tanos.inami.data.DesktopLyricsRepository
+import com.tanos.inami.data.DesktopMusicRepository
+import com.tanos.inami.data.DesktopPlaybackController
+import com.tanos.inami.data.DesktopSettingsRuntime
+import com.tanos.inami.data.DesktopLyricsExportService
+import com.tanos.inami.data.DesktopPlaylistRepository
+import com.tanos.inami.data.DesktopStreamingService
+import com.tanos.inami.data.DesktopLyricsIndexService
+import com.tanos.inami.data.DesktopMetadataService
+import com.tanos.inami.data.DesktopTranslationBatchService
+import com.tanos.inami.data.DesktopSettingsActionsImpl
+import com.tanos.inami.data.DesktopHomeStatsRepository
+import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.createDesktopInamiDatabase
+import com.tanos.inami.platform.DesktopPlatformPaths
+import com.tanos.inami.platform.JvmArtworkColorExtractor
+import java.util.prefs.Preferences
+
+class DesktopRuntime private constructor(
+    val dependencies: AppDependencies,
+    private val database: InamiDatabase,
+    private val playerController: DesktopPlaybackController,
+    private val settingsRuntime: DesktopSettingsRuntime,
+    private val lyricsExportService: DesktopLyricsExportService,
+    private val streamingService: DesktopStreamingService,
+    private val lyricsIndexService: DesktopLyricsIndexService,
+    private val metadataService: DesktopMetadataService,
+    private val translationBatchService: DesktopTranslationBatchService,
+    private val desktopSettingsActions: DesktopSettingsActionsImpl,
+    private val homeStatsRepository: DesktopHomeStatsRepository,
+    private val log: DesktopLog,
+) : AutoCloseable {
+    override fun close() {
+        settingsRuntime.close()
+        lyricsExportService.close()
+        desktopSettingsActions.close()
+        homeStatsRepository.close()
+        streamingService.close()
+        lyricsIndexService.close()
+        metadataService.close()
+        translationBatchService.close()
+        playerController.release()
+        database.close()
+        log.close()
+    }
+
+    companion object {
+        fun create(): DesktopRuntime {
+            val paths = DesktopPlatformPaths()
+            val log = DesktopLog(paths)
+            val database = createDesktopInamiDatabase(paths.databasePath.value)
+            val preferences = Preferences.userRoot().node("com/tanos/inami")
+            val playerController = DesktopPlaybackController()
+            val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
+            val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
+            log.write("VLC engine available=${playerController.engineAvailable}")
+            val musicRepository = DesktopMusicRepository(
+                songDao = database.songDao(),
+                albumDao = database.albumDao(),
+                artistDao = database.artistDao(),
+                genreDao = database.genreDao(),
+            )
+            val libraryManager = DesktopLibraryManager(
+                scanner = DesktopLibraryScanner(),
+                filePicker = DesktopFilePicker,
+                paths = paths,
+                preferences = preferences.node("library"),
+                songDao = database.songDao(),
+                artistDao = database.artistDao(),
+                albumDao = database.albumDao(),
+                genreDao = database.genreDao(),
+                metadataCacheDao = database.metadataCacheDao(),
+            )
+            val lyricsExportService = DesktopLyricsExportService(database.metadataCacheDao(), DesktopFilePicker)
+            val streamingService = DesktopStreamingService(
+                dataDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("engines"),
+                preferences = preferences.node("providers"),
+                settings = appearanceSettings.observeSettings(),
+            )
+            val lyricsIndexService = DesktopLyricsIndexService(database.metadataCacheDao())
+            val metadataService = DesktopMetadataService(
+                songDao = database.songDao(),
+                metadataCacheDao = database.metadataCacheDao(),
+                settings = appearanceSettings.observeSettings(),
+                libraryState = libraryManager.state,
+                backupDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("metadata-backups"),
+            )
+            val lyricsRepository = DesktopLyricsRepository(database.metadataCacheDao(), appearanceSettings.observeSettings())
+            val translationBatchService = DesktopTranslationBatchService(
+                dao = database.metadataCacheDao(),
+                repository = lyricsRepository,
+                settings = appearanceSettings.observeSettings(),
+            )
+            val playlistRepository = DesktopPlaylistRepository(database.playlistDao(), database.songDao())
+            val homeStatsRepository = DesktopHomeStatsRepository(
+                database = database,
+                player = playerController,
+                settings = appearanceSettings.observeSettings(),
+                preferences = preferences,
+            )
+            val desktopSettingsActions = DesktopSettingsActionsImpl(
+                database = database,
+                settingsStore = appearanceSettings,
+                settingsFlow = appearanceSettings.observeSettings(),
+                playlistRepository = playlistRepository,
+                streaming = streamingService,
+                libraryManager = libraryManager,
+                filePicker = DesktopFilePicker,
+                preferences = preferences,
+                logPath = log.path,
+            )
+            return DesktopRuntime(
+                dependencies = AppDependencies(
+                    appearanceSettingsStore = appearanceSettings,
+                    musicRepository = musicRepository,
+                    playlistRepository = playlistRepository,
+                    favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites")),
+                    lyricsRepository = lyricsRepository,
+                    playerController = playerController,
+                    libraryManager = libraryManager,
+                    shareService = DesktopShareService,
+                    artworkColorExtractor = JvmArtworkColorExtractor(),
+                    settingsRuntime = settingsRuntime,
+                    lyricsExportService = lyricsExportService,
+                    streamingService = streamingService,
+                    lyricsIndexService = lyricsIndexService,
+                    metadataService = metadataService,
+                    translationBatchService = translationBatchService,
+                    desktopSettingsActions = desktopSettingsActions,
+                    homeStatsRepository = homeStatsRepository,
+                    commentsRepository = metadataService,
+                ),
+                database = database,
+                playerController = playerController,
+                settingsRuntime = settingsRuntime,
+                lyricsExportService = lyricsExportService,
+                streamingService = streamingService,
+                lyricsIndexService = lyricsIndexService,
+                metadataService = metadataService,
+                translationBatchService = translationBatchService,
+                desktopSettingsActions = desktopSettingsActions,
+                homeStatsRepository = homeStatsRepository,
+                log = log,
+            )
+        }
+    }
+}

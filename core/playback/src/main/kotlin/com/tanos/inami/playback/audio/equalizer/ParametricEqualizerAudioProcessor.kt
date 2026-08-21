@@ -92,16 +92,16 @@ class ParametricEqualizerAudioProcessor(
             return
         }
         val output = replaceOutputBuffer(outputSize).order(ByteOrder.LITTLE_ENDIAN)
-        var index = 0
+        var outputIndex = 0
         var channel = 0
-        while (index < sampleCount) {
+        while (outputIndex < sampleCount) {
             encode(
                 output = output,
-                value = reusableSamples[index] * comparisonGain,
+                value = reusableSamples[outputIndex] * comparisonGain,
                 encoding = configuredEncoding,
                 channel = channel,
             )
-            index++
+            outputIndex++
             channel++
             if (channel == configuredChannels) channel = 0
         }

@@ -42,11 +42,12 @@ class PlaybackTelemetry @Inject constructor(
         scope.launch(ioDispatcher) {
             combine(
                 playerController.state,
+                playerController.positionState,
                 settingsRepository.observeSettings(),
-            ) { state, settings ->
+            ) { state, position, settings ->
                 Snapshot(
                     song = state.currentSong,
-                    positionMs = state.positionMs,
+                    positionMs = position.positionMs,
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     isBuffering = state.isBuffering,

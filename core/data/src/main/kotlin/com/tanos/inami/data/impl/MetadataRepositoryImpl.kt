@@ -3,6 +3,10 @@ package com.tanos.inami.data.impl
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
 import coil3.ImageLoader
 import coil3.request.ImageRequest
 import com.tanos.inami.common.Dispatcher
@@ -19,6 +23,7 @@ import com.tanos.inami.data.LyricsExportSummary
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.applyCommentTranslations
@@ -42,6 +47,7 @@ import com.tanos.inami.data.metadata.encodeComments
 import com.tanos.inami.data.metadata.toEntity
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.MetadataInspectorSummaryEntity
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.ProviderCommentsEntity
@@ -93,6 +99,20 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {
+
+    override fun metadataInspectorSummaries(): Flow<PagingData<MetadataInspectorSummary>> =
+        Pager(
+            config = PagingConfig(
+                pageSize = INSPECTOR_PAGE_SIZE,
+                initialLoadSize = INSPECTOR_PAGE_SIZE * 2,
+                prefetchDistance = INSPECTOR_PREFETCH_DISTANCE,
+                enablePlaceholders = true,
+            ),
+            pagingSourceFactory = dao::inspectorPagingSource,
+        ).flow.map { paging -> paging.map(MetadataInspectorSummaryEntity::toInspectorSummary) }
+
+    override suspend fun cachedMetadata(songId: Long): MetadataResult? =
+        withContext(ioDispatcher) { dao.get(songId)?.toResult() }
 
     private val _enrichmentStatus = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
     private val _enrichmentRun = MutableStateFlow<EnrichmentRunSnapshot?>(null)
@@ -762,6 +782,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val INSPECTOR_PAGE_SIZE = 50
+        const val INSPECTOR_PREFETCH_DISTANCE = 15
         const val COMMENT_TRANSLATION_BATCH_SIZE = 20
         const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
         const val MAX_ENRICHMENT_LOGS = 100
@@ -772,3 +794,15 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
 }
+
+private fun MetadataInspectorSummaryEntity.toInspectorSummary() = MetadataInspectorSummary(
+    songId = songId,
+    title = title,
+    artist = artist,
+    album = album,
+    hasMetadata = hasMetadata,
+    enriched = enriched,
+    refreshedAtEpochMs = refreshedAtEpochMs,
+    hasArtwork = hasArtwork,
+    hasLyrics = hasLyrics,
+)
