@@ -101,7 +101,7 @@ class FloatingLyricsService :
     private fun combineWindow(lyricsFlow: Flow<Lyrics>) =
         combine(
             lyricsFlow,
-            playerController.state.map { it.positionMs }.distinctUntilChanged(),
+            playerController.positionState.map { it.positionMs }.distinctUntilChanged(),
             playerController.state.map { it.isPlaying }.distinctUntilChanged(),
         ) { lyrics, positionMs, isPlaying ->
             when {

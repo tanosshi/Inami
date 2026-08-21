@@ -1,29 +1,10 @@
 package com.tanos.inami.data
 
-import androidx.sqlite.db.SimpleSQLiteQuery
-import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.RoomRawQuery
+import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.SortOrder
 
-enum class SongLibraryFilter {
-    LIKED,
-    DOWNLOADED,
-    NEVER_PLAYED,
-    ADDED_TODAY,
-    ADDED_THIS_WEEK,
-    DUPLICATES,
-}
-
-data class SongPagingRequest(
-    val sortOrder: SortOrder = SortOrder.TITLE_ASC,
-    val filters: Set<SongLibraryFilter> = emptySet(),
-    val matchAllFilters: Boolean = true,
-    val favoriteSongIds: Set<Long> = emptySet(),
-    val excludeUnknownArtist: Boolean = false,
-    val nowEpochSeconds: Long = System.currentTimeMillis() / 1_000L,
-    val shuffleSeed: Long = nowEpochSeconds,
-)
-
-internal fun SongPagingRequest.toSqlQuery(): SupportSQLiteQuery {
+internal fun SongPagingRequest.toSqlQuery(): RoomRawQuery {
     val conditions = buildList {
         add("songs.isDeleted = 0")
         add("songs.isUnavailable = 0")
@@ -59,7 +40,7 @@ internal fun SongPagingRequest.toSqlQuery(): SupportSQLiteQuery {
         }
     }
 
-    return SimpleSQLiteQuery(
+    return roomRawQuery(
         """
         SELECT songs.id, songs.title, songs.artist, songs.album, songs.durationMs, songs.artworkUri,
                songs.year, songs.trackNumber, songs.sizeBytes, songs.dateAddedSec,

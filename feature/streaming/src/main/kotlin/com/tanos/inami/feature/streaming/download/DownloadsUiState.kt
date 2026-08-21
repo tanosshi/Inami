@@ -2,7 +2,6 @@ package com.tanos.inami.feature.streaming.download
 
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.DownloadState
 
 data class DownloadsUiState(
     val items: List<DownloadItem> = emptyList(),
@@ -14,12 +13,6 @@ data class DownloadsUiState(
     val ytDlp: YtDlpStatus = YtDlpStatus.Unknown,
     val message: String? = null,
     val activityStatus: String? = null,
-)
-
-data class DownloadItem(
-    val id: String,
-    val title: String,
-    val state: DownloadState,
 )
 
 sealed interface YtDlpStatus {

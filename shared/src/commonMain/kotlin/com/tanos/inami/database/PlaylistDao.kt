@@ -1,0 +1,441 @@
+package com.tanos.inami.database
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlaylistDao {
+    @Query("SELECT * FROM playlists WHERE isSmart = 0 ORDER BY name COLLATE NOCASE ASC")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists WHERE id = :playlistId")
+    fun observePlaylist(playlistId: Long): Flow<PlaylistEntity?>
+
+    @Query(
+        """
+        SELECT s.* FROM songs s
+        JOIN playlist_songs ps ON ps.songId = s.id
+        WHERE ps.playlistId = :playlistId
+        ORDER BY ps.position ASC
+        """,
+    )
+    fun observePlaylistTracks(playlistId: Long): Flow<List<SongEntity>>
+
+    @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
+    suspend fun playlistSongIds(playlistId: Long): List<Long>
+
+    @Query("SELECT * FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
+    suspend fun playlistMembers(playlistId: Long): List<PlaylistSongEntity>
+
+    @Query("SELECT * FROM cross_sync_playlist_links WHERE provider = 'YOUTUBE_MUSIC' ORDER BY createdAtSec ASC")
+    fun observeYouTubeMusicLinks(): Flow<List<CrossSyncPlaylistLinkEntity>>
+
+    @Query("SELECT * FROM cross_sync_playlist_links WHERE provider = 'YOUTUBE_MUSIC' ORDER BY createdAtSec ASC")
+    suspend fun youtubeMusicLinks(): List<CrossSyncPlaylistLinkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCrossSyncLink(link: CrossSyncPlaylistLinkEntity)
+
+    @Query("DELETE FROM cross_sync_playlist_links WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'")
+    suspend fun deleteYouTubeMusicLink(localPlaylistId: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET lastSyncedAtSec = :syncedAtSec " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun markYouTubeMusicLinkSynced(localPlaylistId: Long, syncedAtSec: Long)
+
+    @Query(
+        "UPDATE cross_sync_playlist_links SET primarySource = :primarySource " +
+            "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",
+    )
+    suspend fun updateYouTubeMusicLinkPrimary(localPlaylistId: Long, primarySource: String)
+
+    @Query(
+        "SELECT * FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
+            "AND remotePlaylistId = :remotePlaylistId ORDER BY position ASC",
+    )
+    suspend fun youtubeMusicRemoteItems(remotePlaylistId: String): List<CrossSyncRemoteItemEntity>
+
+    @Query(
+        "SELECT items.* FROM cross_sync_remote_items items " +
+            "JOIN cross_sync_playlist_links links ON links.provider = items.provider " +
+            "AND links.remotePlaylistId = items.remotePlaylistId " +
+            "WHERE links.localPlaylistId = :localPlaylistId AND links.provider = 'YOUTUBE_MUSIC' " +
+            "ORDER BY items.position ASC",
+    )
+    fun observeYouTubeMusicRemoteItems(localPlaylistId: Long): Flow<List<CrossSyncRemoteItemEntity>>
+
+    @Query(
+        "SELECT * FROM cross_sync_pending_downloads WHERE playlistId = :playlistId ORDER BY position ASC",
+    )
+    fun observePendingCrossSyncDownloads(playlistId: Long): Flow<List<CrossSyncPendingDownloadEntity>>
+
+    @Query("SELECT * FROM cross_sync_pending_downloads ORDER BY createdAtSec ASC")
+    suspend fun pendingCrossSyncDownloads(): List<CrossSyncPendingDownloadEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPendingCrossSyncDownload(pending: CrossSyncPendingDownloadEntity)
+
+    @Query(
+        "UPDATE cross_sync_pending_downloads SET terminalState = :terminalState, errorReason = :errorReason " +
+            "WHERE downloadId = :downloadId",
+    )
+    suspend fun markPendingCrossSyncDownloadTerminal(
+        downloadId: String,
+        terminalState: String,
+        errorReason: String?,
+    )
+
+    @Query("DELETE FROM cross_sync_pending_downloads WHERE downloadId = :downloadId")
+    suspend fun deletePendingCrossSyncDownload(downloadId: String)
+
+    @Query(
+        """
+        SELECT items.* FROM cross_sync_remote_items AS items
+        JOIN cross_sync_playlist_links AS links
+          ON links.provider = items.provider AND links.remotePlaylistId = items.remotePlaylistId
+        WHERE links.localPlaylistId = :playlistId
+          AND links.provider = 'YOUTUBE_MUSIC'
+          AND items.remoteTrackId = :remoteTrackId
+        LIMIT 1
+        """,
+    )
+    suspend fun crossSyncRemoteItem(
+        playlistId: Long,
+        remoteTrackId: String,
+    ): CrossSyncRemoteItemEntity?
+
+    @Query(
+        """
+        DELETE FROM cross_sync_pending_downloads
+        WHERE NOT EXISTS (
+            SELECT 1 FROM cross_sync_playlist_links AS links
+            JOIN cross_sync_remote_items AS items
+              ON items.provider = links.provider AND items.remotePlaylistId = links.remotePlaylistId
+            WHERE links.localPlaylistId = cross_sync_pending_downloads.playlistId
+              AND items.remoteTrackId = cross_sync_pending_downloads.remoteTrackId
+        )
+        """,
+    )
+    suspend fun deleteOrphanedPendingCrossSyncDownloads()
+
+    @Query(
+        "DELETE FROM cross_sync_remote_items WHERE provider = 'YOUTUBE_MUSIC' " +
+            "AND remotePlaylistId = :remotePlaylistId",
+    )
+    suspend fun deleteYouTubeMusicRemoteItems(remotePlaylistId: String)
+
+    @Insert
+    suspend fun insertRemoteItems(items: List<CrossSyncRemoteItemEntity>)
+
+    // "RESOLVED" rows are import-resolve results attached to a plain local playlist
+    // (remotePlaylistId = "local:<playlistId>"); they never take part in cross-sync.
+    @Query(
+        "SELECT * FROM cross_sync_remote_items WHERE provider = 'RESOLVED' " +
+            "AND remotePlaylistId = :key ORDER BY position ASC",
+    )
+    fun observeResolvedItems(key: String): Flow<List<CrossSyncRemoteItemEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertResolvedItems(items: List<CrossSyncRemoteItemEntity>)
+
+    @Query("DELETE FROM cross_sync_remote_items WHERE provider = 'RESOLVED' AND remotePlaylistId = :key")
+    suspend fun deleteResolvedItems(key: String)
+
+    @Query(
+        "SELECT COALESCE(MAX(position), -1) FROM cross_sync_remote_items " +
+            "WHERE provider = 'RESOLVED' AND remotePlaylistId = :key",
+    )
+    suspend fun maxResolvedPosition(key: String): Int
+
+    @Query(
+        """
+        SELECT items.* FROM cross_sync_remote_items AS items
+        WHERE items.remoteTrackId = :remoteTrackId
+          AND (
+              (items.provider = 'RESOLVED' AND items.remotePlaylistId = :resolvedKey)
+              OR (
+                  items.provider = 'YOUTUBE_MUSIC'
+                  AND EXISTS (
+                      SELECT 1 FROM cross_sync_playlist_links AS links
+                      WHERE links.localPlaylistId = :playlistId
+                        AND links.provider = items.provider
+                        AND links.remotePlaylistId = items.remotePlaylistId
+                  )
+              )
+          )
+        ORDER BY CASE WHEN items.provider = 'RESOLVED' THEN 0 ELSE 1 END
+        LIMIT 1
+        """,
+    )
+    suspend fun onlineItemForPlaylist(
+        playlistId: Long,
+        resolvedKey: String,
+        remoteTrackId: String,
+    ): CrossSyncRemoteItemEntity?
+
+    @Delete
+    suspend fun deleteRemoteItem(item: CrossSyncRemoteItemEntity)
+
+    @Transaction
+    suspend fun replaceOnlineTrackWithLocal(
+        playlistId: Long,
+        resolvedKey: String,
+        remoteTrackId: String,
+        localSongId: Long,
+        pendingDownloadId: String? = null,
+    ): Boolean {
+        val remoteItem = onlineItemForPlaylist(playlistId, resolvedKey, remoteTrackId) ?: return false
+        val existing = playlistMembers(playlistId)
+        val targetPosition = if (remoteItem.provider == "YOUTUBE_MUSIC") {
+            remoteItem.position
+        } else {
+            existing.size
+        }
+        deleteRemoteItem(remoteItem)
+        pendingDownloadId?.let { deletePendingCrossSyncDownload(it) }
+        clearMembers(playlistId)
+        insertMembers(
+            planOnlineTrackReplacement(
+                playlistId = playlistId,
+                existing = existing,
+                localSongId = localSongId,
+                targetPosition = targetPosition,
+                addedAtSec = remoteItem.addedAtSec,
+            ),
+        )
+        return true
+    }
+
+    /** Fills a discovered artist into online rows that have none; preserves position/addedAtSec. */
+    @Query(
+        "UPDATE cross_sync_remote_items SET artist = :artist " +
+            "WHERE remoteTrackId = :remoteTrackId AND (artist IS NULL OR artist = '')",
+    )
+    suspend fun backfillRemoteItemArtist(remoteTrackId: String, artist: String)
+
+    @Transaction
+    suspend fun recordYouTubeMusicRemoteItems(
+        remotePlaylistId: String,
+        incoming: List<CrossSyncRemoteItemEntity>,
+        firstLoad: Boolean,
+        loadedAtSec: Long,
+    ) {
+        val existing = youtubeMusicRemoteItems(remotePlaylistId)
+        deleteYouTubeMusicRemoteItems(remotePlaylistId)
+        insertRemoteItems(planRemotePlaylistItems(
+            remotePlaylistId = remotePlaylistId,
+            existing = existing,
+            incoming = incoming,
+            firstLoad = firstLoad,
+            loadedAtSec = loadedAtSec,
+        ))
+    }
+
+    @Transaction
+    @Query("SELECT * FROM playlist_import_logs WHERE playlistId = :playlistId LIMIT 1")
+    fun observeImportLog(playlistId: Long): Flow<PlaylistImportLogWithItems?>
+
+    @Transaction
+    @Query("SELECT * FROM playlist_import_logs WHERE sourceName = :sourceName LIMIT 1")
+    suspend fun importLogBySource(sourceName: String): PlaylistImportLogWithItems?
+
+    @Insert
+    suspend fun insertPlaylist(playlist: PlaylistEntity): Long
+
+    @Update
+    suspend fun updatePlaylist(playlist: PlaylistEntity)
+
+    @Delete
+    suspend fun deletePlaylist(playlist: PlaylistEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMembers(members: List<PlaylistSongEntity>)
+
+    @Insert
+    suspend fun insertImportLog(log: PlaylistImportLogEntity): Long
+
+    @Insert
+    suspend fun insertImportItems(items: List<PlaylistImportItemEntity>)
+
+    @Update
+    suspend fun updateImportLog(log: PlaylistImportLogEntity)
+
+    @Query("DELETE FROM playlist_import_items WHERE importLogId = :importLogId")
+    suspend fun deleteImportItems(importLogId: Long)
+
+    @Query("UPDATE playlists SET name = :name WHERE id = :playlistId")
+    suspend fun renamePlaylist(playlistId: Long, name: String)
+
+    @Query("UPDATE playlists SET customArtworkUri = :uri WHERE id = :playlistId")
+    suspend fun setCustomArtwork(playlistId: Long, uri: String?)
+
+    @Transaction
+    suspend fun insertImportedPlaylist(
+        playlist: PlaylistEntity,
+        songIds: List<Long>,
+        sourceName: String,
+        importedAtSec: Long,
+        items: List<PlaylistImportItemEntity>,
+    ): Long {
+        val playlistId = insertPlaylist(playlist)
+        insertMembers(songIds.distinct().mapIndexed { index, songId ->
+            PlaylistSongEntity(playlistId, songId, index, importedAtSec)
+        })
+        val logId = insertImportLog(PlaylistImportLogEntity(
+            playlistId = playlistId,
+            sourceName = sourceName,
+            importedAtSec = importedAtSec,
+        ))
+        insertImportItems(items.map { it.copy(importLogId = logId) })
+        return playlistId
+    }
+
+    @Transaction
+    suspend fun replaceImportedPlaylist(
+        playlistId: Long,
+        name: String,
+        songIds: List<Long>,
+        log: PlaylistImportLogEntity,
+        items: List<PlaylistImportItemEntity>,
+    ) {
+        renamePlaylist(playlistId, name)
+        clearMembers(playlistId)
+        insertMembers(songIds.distinct().mapIndexed { index, songId ->
+            PlaylistSongEntity(playlistId, songId, index, log.importedAtSec)
+        })
+        updateImportLog(log)
+        deleteImportItems(log.id)
+        insertImportItems(items.map { it.copy(importLogId = log.id) })
+    }
+
+    @Transaction
+    suspend fun syncLinkedPlaylistMembers(
+        playlistId: Long,
+        matchedSongIds: List<Long>,
+        replaceExisting: Boolean,
+        firstSync: Boolean,
+        syncedAtSec: Long,
+    ) {
+        val existing = playlistMembers(playlistId)
+        clearMembers(playlistId)
+        insertMembers(planLinkedPlaylistMembers(
+            playlistId = playlistId,
+            existing = existing,
+            matchedSongIds = matchedSongIds,
+            replaceExisting = replaceExisting,
+            firstSync = firstSync,
+            syncedAtSec = syncedAtSec,
+        ))
+    }
+
+    @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
+    suspend fun removeMember(playlistId: Long, songId: Long)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_songs WHERE playlistId = :playlistId")
+    suspend fun maxPosition(playlistId: Long): Int
+
+    @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId")
+    suspend fun clearMembers(playlistId: Long)
+
+    @Transaction
+    suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) {
+        // never observed mid-rewrite.
+        val existing = playlistMembers(playlistId).associateBy { it.songId }
+        val now = kotlin.time.Clock.System.now().epochSeconds
+        clearMembers(playlistId)
+        insertMembers(
+            orderedSongIds.mapIndexed { index, songId ->
+                PlaylistSongEntity(
+                    playlistId = playlistId,
+                    songId = songId,
+                    position = index,
+                    addedAtSec = existing[songId]?.addedAtSec?.takeIf { it > 0 } ?: now,
+                )
+            },
+        )
+    }
+}
+
+internal fun planOnlineTrackReplacement(
+    playlistId: Long,
+    existing: List<PlaylistSongEntity>,
+    localSongId: Long,
+    targetPosition: Int,
+    addedAtSec: Long,
+): List<PlaylistSongEntity> {
+    val existingBySong = existing.associateBy { it.songId }
+    val orderedSongIds = existing.map { it.songId }
+        .filterNot { it == localSongId }
+        .toMutableList()
+        .apply { add(targetPosition.coerceIn(0, size), localSongId) }
+    return orderedSongIds.mapIndexed { position, songId ->
+        PlaylistSongEntity(
+            playlistId = playlistId,
+            songId = songId,
+            position = position,
+            addedAtSec = if (songId == localSongId) {
+                addedAtSec
+            } else {
+                existingBySong[songId]?.addedAtSec?.takeIf { it > 0 } ?: addedAtSec
+            },
+        )
+    }
+}
+
+internal fun planLinkedPlaylistMembers(
+    playlistId: Long,
+    existing: List<PlaylistSongEntity>,
+    matchedSongIds: List<Long>,
+    replaceExisting: Boolean,
+    firstSync: Boolean,
+    syncedAtSec: Long,
+): List<PlaylistSongEntity> {
+    val existingBySong = existing.associateBy { it.songId }
+    val orderedIds = if (replaceExisting) {
+        matchedSongIds.distinct()
+    } else {
+        (existing.map { it.songId } + matchedSongIds).distinct()
+    }
+    return orderedIds.mapIndexed { index, songId ->
+        PlaylistSongEntity(
+            playlistId = playlistId,
+            songId = songId,
+            position = index,
+            addedAtSec = if (firstSync) {
+                syncedAtSec
+            } else {
+                existingBySong[songId]?.addedAtSec?.takeIf { it > 0 } ?: syncedAtSec
+            },
+        )
+    }
+}
+
+internal fun planRemotePlaylistItems(
+    remotePlaylistId: String,
+    existing: List<CrossSyncRemoteItemEntity>,
+    incoming: List<CrossSyncRemoteItemEntity>,
+    firstLoad: Boolean,
+    loadedAtSec: Long,
+): List<CrossSyncRemoteItemEntity> {
+    val existingByTrack = existing.associateBy { it.remoteTrackId }
+    return incoming.distinctBy { it.remoteTrackId }.mapIndexed { index, item ->
+        item.copy(
+            provider = "YOUTUBE_MUSIC",
+            remotePlaylistId = remotePlaylistId,
+            position = index,
+            addedAtSec = if (firstLoad) {
+                loadedAtSec
+            } else {
+                existingByTrack[item.remoteTrackId]?.addedAtSec ?: loadedAtSec
+            },
+        )
+    }
+}

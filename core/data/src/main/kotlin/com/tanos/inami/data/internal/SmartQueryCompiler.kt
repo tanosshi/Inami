@@ -1,7 +1,7 @@
 package com.tanos.inami.data.internal
 
-import androidx.sqlite.db.SimpleSQLiteQuery
-import androidx.sqlite.db.SupportSQLiteQuery
+import androidx.room.RoomRawQuery
+import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
 import com.tanos.inami.model.RuleOp
@@ -16,7 +16,7 @@ internal object SmartQueryCompiler {
     private const val LAST_PLAYED_SUBQUERY =
         "(SELECT COALESCE(MAX(pe.playedAtSec), 0) FROM play_events pe WHERE pe.songId = songs.id)"
 
-    fun compile(ruleSet: SmartPlaylistRuleSet): SupportSQLiteQuery {
+    fun compile(ruleSet: SmartPlaylistRuleSet): RoomRawQuery {
         val args = mutableListOf<Any?>()
         val predicates = ruleSet.rules.mapNotNull { compileRule(it, args) }
 
@@ -36,7 +36,7 @@ internal object SmartQueryCompiler {
                 args += it
             }
         }
-        return SimpleSQLiteQuery(sql, args.toTypedArray())
+        return roomRawQuery(sql, args)
     }
 
     private fun compileRule(rule: SmartPlaylistRule, args: MutableList<Any?>): String? {

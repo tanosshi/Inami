@@ -9,14 +9,13 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 /**
  * HapticController: Orchestrates physical simulation using Primitives and Waveforms.
  */
-class HapticController(context: Context) {
-    var enabled: Boolean = true
+class HapticController(context: Context) : InamiHapticFeedback {
+    override var enabled: Boolean = true
 
     private val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val manager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -35,7 +34,7 @@ class HapticController(context: Context) {
 
     // --- Category 1: Interface Dynamics (Primitives) ---
 
-    fun pillTabSwitch() {
+    override fun pillTabSwitch() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -46,7 +45,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun accordionUnfold() {
+    override fun accordionUnfold() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -58,7 +57,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun dockIconMagnetism(intensity: Float = 1f) {
+    override fun dockIconMagnetism(intensity: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -69,7 +68,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun dockIconMagnetismSoft(intensity: Float = 1f) {
+    override fun dockIconMagnetismSoft(intensity: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Softer version without the snap shut (click)
             play(
@@ -81,7 +80,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun pullRefreshTension(depth: Float) {
+    override fun pullRefreshTension(depth: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val comp = VibrationEffect.startComposition()
             val scale = depth.coerceIn(0f, 1f)
@@ -90,7 +89,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun pullRefreshRelease() {
+    override fun pullRefreshRelease() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -102,7 +101,7 @@ class HapticController(context: Context) {
 
     // --- Category 2: Granular Mechanics (Primitives) ---
 
-    fun microDialPrecision() {
+    override fun microDialPrecision() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             play(
                 VibrationEffect.startComposition()
@@ -112,7 +111,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun heavyCameraShutter() {
+    override fun heavyCameraShutter() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             play(
                 VibrationEffect.startComposition()
@@ -125,7 +124,7 @@ class HapticController(context: Context) {
 
     // --- Category 3: Organic Bio Rhythms (Primitives) ---
 
-    fun raindropSplashClean() {
+    override fun raindropSplashClean() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -138,13 +137,13 @@ class HapticController(context: Context) {
 
     // --- General / Legacy UI Haptics ---
 
-    fun quickClick() {
+    override fun quickClick() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(VibrationEffect.startComposition().addPrimitive(Composition.PRIMITIVE_CLICK, 0.5f).compose())
         }
     }
 
-    fun toggleSwitch() {
+    override fun toggleSwitch() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -155,7 +154,7 @@ class HapticController(context: Context) {
         }
     }
     
-    fun sectionOpen() {
+    override fun sectionOpen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -166,7 +165,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun sectionClose() {
+    override fun sectionClose() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -177,7 +176,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun screenTransition() {
+    override fun screenTransition() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // Quicker and faster transition haptic
             play(
@@ -188,7 +187,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun playerOpen() {
+    override fun playerOpen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -198,7 +197,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun elasticBounce() {
+    override fun elasticBounce() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             play(
                 VibrationEffect.startComposition()
@@ -210,7 +209,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun successPulse() {
+    override fun successPulse() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             play(
                 VibrationEffect.startComposition()
@@ -220,7 +219,7 @@ class HapticController(context: Context) {
         }
     }
 
-    fun infiniteScrollTick() {
+    override fun infiniteScrollTick() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             play(
                 VibrationEffect.startComposition()
@@ -230,21 +229,17 @@ class HapticController(context: Context) {
         }
     }
 
-    fun fadeIn() {
+    override fun fadeIn() {
         val timings = LongArray(9) { 15L }
         val amplitudes = intArrayOf(0, 5, 15, 30, 50, 70, 90, 120, 150)
         play(VibrationEffect.createWaveform(timings, amplitudes, -1))
     }
 
-    fun dropletSplash() {
+    override fun dropletSplash() {
         val timings = longArrayOf(5, 40, 15, 15, 15, 15)
         val amplitudes = intArrayOf(40, 0, 100, 70, 40, 10)
         play(VibrationEffect.createWaveform(timings, amplitudes, -1))
     }
-}
-
-val LocalHapticController = staticCompositionLocalOf<HapticController> {
-    error("No HapticController provided")
 }
 
 @Composable

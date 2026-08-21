@@ -243,7 +243,7 @@ fun ListeningHistoryScreen(
                     onDateClick = onDateClick,
                     onRandomClick = onRandomClick,
                     dateDescription = ::formatHistoryDate,
-                    modifier = Modifier.padding(horizontal = 20.dp, top = 20.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 10.dp),
                 )
             }
             featured?.let { entry ->
@@ -272,7 +272,7 @@ fun ListeningHistoryScreen(
                         text = "Showing ${formatHistoryDate(selectedDate)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 20.dp, top = 14.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 6.dp),
                     )
                 }
             }

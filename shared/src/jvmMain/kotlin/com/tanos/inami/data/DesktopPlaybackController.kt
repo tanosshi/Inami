@@ -1,0 +1,607 @@
+package com.tanos.inami.data
+
+import com.sun.jna.NativeLibrary
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CrossfadeCurve
+import com.tanos.inami.model.PlaybackPositionState
+import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.nio.file.Files
+import java.nio.file.Path
+import uk.co.caprica.vlcj.factory.MediaPlayerFactory
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
+import uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil
+import uk.co.caprica.vlcj.player.base.MediaPlayer
+import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.random.Random
+
+class DesktopPlaybackController : PlayerController {
+    private val lock = Any()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mutableState = MutableStateFlow(PlaybackState())
+    private val mutablePosition = MutableStateFlow(PlaybackPositionState())
+    override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
+    override val positionState: StateFlow<PlaybackPositionState> = mutablePosition.asStateFlow()
+
+    private var queueSpecs: List<MediaItemSpec> = emptyList()
+    private var currentIndex = -1
+    private var playOrder: List<Int> = emptyList()
+    private val engine: Engine? = createEngine()
+    @Volatile private var playbackSettings = AppSettings()
+    private var crossfadeJob: Job? = null
+    private var preparedStandbyIndex = -1
+    private var endOfTrackStopHandler: (() -> Boolean)? = null
+    val engineAvailable: Boolean get() = engine != null
+
+    init {
+        val players = engine?.players.orEmpty()
+        if (players.isEmpty()) {
+            mutableState.update {
+                it.copy(playbackError = "Desktop playback engine unavailable. Install VLC 3.x to enable playback.")
+            }
+        } else players.forEach { observedPlayer ->
+            observedPlayer.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
+                override fun opening(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
+                }
+
+                override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    val buffering = newCache < 100f
+                    mutableState.update { it.copy(isBuffering = buffering, isBufferingIndicatorVisible = buffering) }
+                }
+
+                override fun playing(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutableState.update {
+                        it.copy(
+                            isPlaying = true,
+                            isBuffering = false,
+                            isBufferingIndicatorVisible = false,
+                            playbackError = null,
+                        )
+                    }
+                }
+
+                override fun paused(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
+                }
+
+                override fun stopped(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
+                }
+
+                override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutablePosition.value = PlaybackPositionState(
+                        positionMs = newTime.coerceAtLeast(0),
+                        bufferedPositionMs = newTime.coerceAtLeast(0),
+                        sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
+                    )
+                    maybeStartCrossfade(newTime)
+                }
+
+                override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    mutableState.update { current ->
+                        current.copy(
+                            durationMs = newLength.coerceAtLeast(0),
+                            currentSong = current.currentSong?.copy(durationMs = newLength.coerceAtLeast(0)),
+                        )
+                    }
+                }
+
+                override fun finished(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer) || crossfadeJob?.isActive == true) return
+                    mediaPlayer.submit { handleFinished() }
+                }
+
+                override fun error(mediaPlayer: MediaPlayer) {
+                    if (!isActivePlayer(mediaPlayer)) return
+                    cancelCrossfade()
+                    mutableState.update {
+                        it.copy(
+                            isPlaying = false,
+                            isBuffering = false,
+                            isBufferingIndicatorVisible = false,
+                            playbackError = "VLC could not play this track.",
+                        )
+                    }
+                }
+            })
+        }
+    }
+
+    fun applySettings(settings: AppSettings) {
+        val old = playbackSettings
+        playbackSettings = settings
+        if (!settings.crossfadeEnabled && old.crossfadeEnabled) cancelCrossfade()
+        if (settings.crossfadeEnabled && !old.crossfadeEnabled) {
+            preparedStandbyIndex = -1
+            engine?.standbyPlayer?.controls()?.stop()
+        }
+        if (!settings.gaplessPlaybackEnabled && old.gaplessPlaybackEnabled) {
+            preparedStandbyIndex = -1
+            engine?.standbyPlayer?.controls()?.stop()
+        }
+        if (mutableState.value.shuffleEnabled && old.smartShuffleEnabled != settings.smartShuffleEnabled) {
+            synchronized(lock) {
+                rebuildPlayOrder()
+                publishQueueState(resetPosition = false)
+            }
+        }
+        applyCurrentVolume()
+        if (settings.gaplessPlaybackEnabled && !settings.crossfadeEnabled) prepareNext()
+    }
+
+    fun setEndOfTrackStopHandler(handler: (() -> Boolean)?) {
+        endOfTrackStopHandler = handler
+    }
+
+    suspend fun fadeAndPause() {
+        val player = engine?.activePlayer ?: return
+        val startVolume = player.audio().volume().coerceAtLeast(0)
+        repeat(20) { step ->
+            player.audio().setVolume((startVolume * (19 - step) / 20f).toInt())
+            delay(100L)
+        }
+        pause()
+        applyCurrentVolume()
+    }
+
+    override fun setQueue(items: List<MediaItemSpec>, startIndex: Int): Unit = synchronized(lock) {
+        cancelCrossfade()
+        queueSpecs = items
+        currentIndex = if (items.isEmpty()) -1 else startIndex.coerceIn(items.indices)
+        rebuildPlayOrder()
+        publishQueueState()
+        prepareCurrent()
+    }
+
+    override fun playNext(spec: MediaItemSpec): Unit = synchronized(lock) {
+        val insertion = (currentIndex + 1).coerceIn(0, queueSpecs.size)
+        queueSpecs = queueSpecs.toMutableList().apply { add(insertion, spec) }
+        if (currentIndex < 0) currentIndex = 0
+        rebuildPlayOrder()
+        publishQueueState()
+    }
+
+    override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        setQueue(items, startIndex)
+        play()
+    }
+
+    override fun play() {
+        val player = engine?.activePlayer ?: return unavailable()
+        if (currentIndex !in queueSpecs.indices) return
+        if (player.media().isValid) player.controls().play() else playCurrent()
+    }
+
+    override fun pause() {
+        cancelCrossfade()
+        engine?.players?.forEach { it.controls().setPause(true) }
+        mutableState.update { it.copy(isPlaying = false) }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        cancelCrossfade()
+        engine?.activePlayer?.controls()?.setTime(positionMs.coerceAtLeast(0))
+        mutablePosition.update { it.copy(positionMs = positionMs.coerceAtLeast(0)) }
+    }
+
+    override fun seekToIndex(index: Int): Unit = synchronized(lock) {
+        if (index !in queueSpecs.indices) return
+        cancelCrossfade()
+        currentIndex = index
+        publishQueueState()
+        playCurrent()
+    }
+
+    override fun moveQueueItem(from: Int, to: Int): Unit = synchronized(lock) {
+        if (from !in queueSpecs.indices || to !in queueSpecs.indices || from == to) return
+        val currentId = queueSpecs.getOrNull(currentIndex)?.id
+        queueSpecs = queueSpecs.toMutableList().apply { add(to, removeAt(from)) }
+        currentIndex = queueSpecs.indexOfFirst { it.id == currentId }
+        rebuildPlayOrder()
+        publishQueueState()
+    }
+
+    override fun removeQueueItem(index: Int): Unit = synchronized(lock) {
+        if (index !in queueSpecs.indices) return
+        val removedCurrent = index == currentIndex
+        queueSpecs = queueSpecs.toMutableList().apply { removeAt(index) }
+        currentIndex = when {
+            queueSpecs.isEmpty() -> -1
+            index < currentIndex -> currentIndex - 1
+            currentIndex >= queueSpecs.size -> queueSpecs.lastIndex
+            else -> currentIndex
+        }
+        rebuildPlayOrder()
+        publishQueueState()
+        if (removedCurrent && currentIndex >= 0) playCurrent()
+    }
+
+    override fun removeRecycledSongs(songIds: Set<Long>): Unit = synchronized(lock) {
+        if (songIds.isEmpty()) return
+        val currentId = queueSpecs.getOrNull(currentIndex)?.id
+        queueSpecs = queueSpecs.filterNot { it.id.toLongOrNull() in songIds }
+        currentIndex = queueSpecs.indexOfFirst { it.id == currentId }
+        rebuildPlayOrder()
+        publishQueueState()
+    }
+
+    override fun skipToNext() {
+        synchronized(lock) {
+            cancelCrossfade()
+            val next = nextIndex(1) ?: return@synchronized
+            currentIndex = next
+            publishQueueState()
+            playCurrent()
+        }
+    }
+
+    override fun skipToPrevious() {
+        synchronized(lock) {
+            cancelCrossfade()
+            if (mutablePosition.value.positionMs > 3_000) {
+                seekTo(0)
+                return@synchronized
+            }
+            val previous = nextIndex(-1) ?: return@synchronized
+            currentIndex = previous
+            publishQueueState()
+            playCurrent()
+        }
+    }
+
+    override fun setRepeatMode(mode: RepeatMode) {
+        mutableState.update { it.copy(repeatMode = mode) }
+    }
+
+    override fun setShuffleEnabled(enabled: Boolean): Unit = synchronized(lock) {
+        mutableState.update { it.copy(shuffleEnabled = enabled) }
+        rebuildPlayOrder()
+        publishQueueState()
+    }
+
+    override fun setFavorite(mediaId: Long, favorite: Boolean) {
+        mutableState.update { current ->
+            current.copy(
+                favoriteSongIds = if (favorite) current.favoriteSongIds + mediaId else current.favoriteSongIds - mediaId,
+            )
+        }
+    }
+
+    override fun enqueueResolved(spec: MediaItemSpec): Unit = synchronized(lock) {
+        queueSpecs = queueSpecs + spec
+        rebuildPlayOrder()
+        publishQueueState()
+    }
+
+    override fun reResolveCurrentStream() = Unit
+
+    override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec): Unit = synchronized(lock) {
+        if (currentIndex !in queueSpecs.indices || queueSpecs[currentIndex].id != mediaId) return
+        queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = spec }
+        publishQueueState()
+        playCurrent()
+    }
+
+    override fun setRadioSeed(seed: MediaItemSpec) = setQueue(listOf(seed), 0)
+    override fun appendRadioItems(items: List<RecommendationCandidate>) = Unit
+    override fun retrySongRadio() = Unit
+    override fun dismissSongRadio() = Unit
+
+    override fun release() {
+        cancelCrossfade()
+        scope.cancel()
+        engine?.players?.forEach { player ->
+            runCatching { player.controls().stop() }
+            runCatching { player.release() }
+        }
+        runCatching { engine?.factory?.release() }
+    }
+
+    private fun prepareCurrent() {
+        val spec = queueSpecs.getOrNull(currentIndex) ?: return
+        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.uri) == true }.getOrDefault(false)
+        if (!prepared && engine != null) mutableState.update { it.copy(playbackError = "VLC could not open ${spec.title}.") }
+    }
+
+    private fun playCurrent() {
+        val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) } ?: return
+        preparedStandbyIndex = -1
+        val played = runCatching { engine?.activePlayer?.media()?.play(spec.uri) == true }.getOrDefault(false)
+        if (!played) unavailable("VLC could not play ${spec.title}.")
+        applyCurrentVolume()
+        prepareNext()
+    }
+
+    private fun handleFinished(): Unit = synchronized(lock) {
+        if (endOfTrackStopHandler?.invoke() == true) {
+            mutableState.update { it.copy(isPlaying = false) }
+            return
+        }
+        if (mutableState.value.repeatMode == RepeatMode.ONE) {
+            playCurrent()
+            return
+        }
+        val next = nextIndex(1)
+        if (next == null) {
+            mutableState.update { it.copy(isPlaying = false) }
+        } else {
+            currentIndex = next
+            publishQueueState()
+            val gaplessReady = playbackSettings.gaplessPlaybackEnabled &&
+                !playbackSettings.crossfadeEnabled && preparedStandbyIndex == next
+            if (gaplessReady) {
+                engine?.swapPlayers()
+                preparedStandbyIndex = -1
+                engine?.activePlayer?.controls()?.play()
+                applyCurrentVolume()
+                prepareNext()
+            } else {
+                playCurrent()
+            }
+        }
+    }
+
+    private fun nextIndex(step: Int): Int? {
+        if (queueSpecs.isEmpty() || currentIndex !in queueSpecs.indices) return null
+        val order = playOrder.takeIf(List<Int>::isNotEmpty) ?: queueSpecs.indices.toList()
+        val position = order.indexOf(currentIndex)
+        val nextPosition = position + step
+        return when {
+            nextPosition in order.indices -> order[nextPosition]
+            mutableState.value.repeatMode == RepeatMode.ALL -> order[(nextPosition % order.size + order.size) % order.size]
+            else -> null
+        }
+    }
+
+    private fun rebuildPlayOrder() {
+        playOrder = when {
+            !mutableState.value.shuffleEnabled -> queueSpecs.indices.toList()
+            playbackSettings.smartShuffleEnabled -> smartShuffleOrder()
+            else -> queueSpecs.indices.shuffled()
+        }
+    }
+
+    private fun publishQueueState(resetPosition: Boolean = true, positionMs: Long = 0L) {
+        val queue = queueSpecs.map(MediaItemSpec::toSong)
+        val current = queue.getOrNull(currentIndex)
+        if (resetPosition) mutablePosition.value = PlaybackPositionState(positionMs = positionMs)
+        mutableState.update {
+            it.copy(
+                currentSong = current,
+                queue = queue,
+                currentIndex = currentIndex,
+                positionMs = if (resetPosition) positionMs else it.positionMs,
+                durationMs = current?.durationMs ?: 0,
+                playOrder = playOrder,
+                playbackNotice = null,
+            )
+        }
+    }
+
+    private fun unavailable(message: String = "Desktop playback engine unavailable. Install VLC 3.x to enable playback.") {
+        mutableState.update { it.copy(isPlaying = false, playbackError = message) }
+    }
+
+    private fun createEngine(): Engine? = runCatching {
+        val vlcDirectory = vlcDirectory()
+        if (vlcDirectory != null) {
+            NativeLibrary.addSearchPath(RuntimeUtil.getLibVlcLibraryName(), vlcDirectory.toString())
+        } else {
+            NativeDiscovery().discover()
+        }
+        val factory = MediaPlayerFactory("--no-video", "--quiet")
+        runCatching {
+            Engine(
+                factory,
+                arrayOf(factory.mediaPlayers().newMediaPlayer(), factory.mediaPlayers().newMediaPlayer()),
+            )
+        }
+            .getOrElse { error ->
+                factory.release()
+                throw error
+            }
+    }.getOrNull()
+
+    private class Engine(val factory: MediaPlayerFactory, val players: Array<MediaPlayer>) {
+        private var activeIndex = 0
+        val activePlayer: MediaPlayer get() = players[activeIndex]
+        val standbyPlayer: MediaPlayer get() = players[1 - activeIndex]
+        fun swapPlayers() {
+            activeIndex = 1 - activeIndex
+        }
+    }
+
+    private fun isActivePlayer(player: MediaPlayer): Boolean = engine?.activePlayer === player
+
+    private fun prepareNext() {
+        if (!playbackSettings.gaplessPlaybackEnabled || playbackSettings.crossfadeEnabled) return
+        val next = synchronized(lock) { nextIndex(1) } ?: return
+        if (preparedStandbyIndex == next) return
+        val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
+        scope.launch {
+            val standby = engine?.standbyPlayer ?: return@launch
+            runCatching { standby.controls().stop() }
+            val prepared = runCatching { standby.media().prepare(spec.uri) == true }.getOrDefault(false)
+            preparedStandbyIndex = if (prepared) next else -1
+        }
+    }
+
+    private fun maybeStartCrossfade(positionMs: Long) {
+        val settings = playbackSettings
+        val durationMs = mutableState.value.durationMs
+        if (!settings.crossfadeEnabled || crossfadeJob?.isActive == true) return
+        if (durationMs <= settings.crossfadeDurationMs + 1_000L) return
+        if (durationMs - positionMs > settings.crossfadeDurationMs) return
+        val next = synchronized(lock) { nextIndex(1) } ?: return
+        crossfadeJob = scope.launch { crossfadeTo(next, settings) }
+    }
+
+    private suspend fun crossfadeTo(next: Int, settings: AppSettings) {
+        val activeEngine = engine ?: return
+        val currentPlayer = activeEngine.activePlayer
+        val nextPlayer = activeEngine.standbyPlayer
+        val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
+        try {
+            nextPlayer.audio().setVolume(0)
+            if (!nextPlayer.media().play(spec.uri)) return
+            delay(180L)
+            val steps = (settings.crossfadeDurationMs / 75L).coerceIn(12L, 160L).toInt()
+            val currentVolume = normalizedVolume(queueSpecs.getOrNull(currentIndex))
+            val nextVolume = normalizedVolume(spec)
+            repeat(steps) { step ->
+                if (!scope.isActive) return
+                val progress = (step + 1f) / steps
+                val (fadeOut, fadeIn) = desktopCrossfadeLevels(
+                    progress = progress,
+                    curve = settings.crossfadeCurve,
+                    customStrength = settings.customCrossfadeCurveStrength,
+                )
+                currentPlayer.audio().setVolume((currentVolume * fadeOut).toInt().coerceAtLeast(0))
+                nextPlayer.audio().setVolume((nextVolume * fadeIn).toInt().coerceAtLeast(0))
+                delay(settings.crossfadeDurationMs / steps.toLong())
+            }
+            val targetPosition = nextPlayer.status().time().coerceAtLeast(0L)
+            synchronized(lock) {
+                currentPlayer.controls().stop()
+                currentPlayer.audio().setVolume(100)
+                activeEngine.swapPlayers()
+                currentIndex = next
+                preparedStandbyIndex = -1
+                publishQueueState(resetPosition = true, positionMs = targetPosition)
+                mutableState.update { it.copy(isPlaying = true) }
+            }
+            applyCurrentVolume()
+            prepareNext()
+        } finally {
+            crossfadeJob = null
+        }
+    }
+
+    private fun cancelCrossfade() {
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        engine?.standbyPlayer?.let { standby ->
+            runCatching { standby.controls().stop() }
+            runCatching { standby.audio().setVolume(100) }
+        }
+        applyCurrentVolume()
+    }
+
+    private fun applyCurrentVolume() {
+        engine?.activePlayer?.audio()?.setVolume(normalizedVolume(queueSpecs.getOrNull(currentIndex)))
+    }
+
+    private fun normalizedVolume(spec: MediaItemSpec?): Int {
+        val settings = playbackSettings
+        if (!settings.volumeNormalizationEnabled || spec == null) return 100
+        val gainDb = spec.trackGainDb ?: spec.albumGainDb ?: return 100
+        val strength = if (settings.volumeNormalizationStrength.name == "ROUGH") 1.0 else 0.55
+        return desktopNormalizedVolume(gainDb, strength)
+    }
+
+    private fun smartShuffleOrder(): List<Int> {
+        if (queueSpecs.size < 2) return queueSpecs.indices.toList()
+        val seed = queueSpecs.fold(17L) { value, item -> 31L * value + item.id.hashCode() }
+        val random = Random(seed)
+        val remaining = queueSpecs.indices.toMutableList()
+        val result = mutableListOf<Int>()
+        val start = currentIndex.takeIf { it in remaining } ?: remaining.random(random)
+        result += start
+        remaining.remove(start)
+        while (remaining.isNotEmpty()) {
+            val previous = queueSpecs[result.last()]
+            val chosen = remaining.minBy { index ->
+                val candidate = queueSpecs[index]
+                val artistPenalty = if (candidate.artist.equals(previous.artist, true)) 10_000 else 0
+                val albumPenalty = if (candidate.album.isNotBlank() && candidate.album.equals(previous.album, true)) 4_000 else 0
+                artistPenalty + albumPenalty + random.nextInt(1_000)
+            }
+            result += chosen
+            remaining.remove(chosen)
+        }
+        return result
+    }
+}
+
+internal fun desktopCrossfadeLevels(
+    progress: Float,
+    curve: CrossfadeCurve,
+    customStrength: Float,
+): Pair<Float, Float> {
+    val value = progress.coerceIn(0f, 1f)
+    return when (curve) {
+        CrossfadeCurve.LINEAR -> 1f - value to value
+        CrossfadeCurve.EQUAL_POWER ->
+            cos(value * PI.toFloat() / 2f) to sin(value * PI.toFloat() / 2f)
+        CrossfadeCurve.SMOOTH -> {
+            val smooth = value * value * (3f - 2f * value)
+            1f - smooth to smooth
+        }
+        CrossfadeCurve.CUSTOM -> {
+            val strength = customStrength.coerceIn(0.25f, 4f)
+            (1f - value).pow(strength) to value.pow(strength)
+        }
+    }
+}
+
+internal fun desktopNormalizedVolume(gainDb: Double, strength: Double): Int {
+    val multiplier = 10.0.pow(gainDb * strength.coerceIn(0.0, 1.0) / 20.0).coerceIn(0.25, 1.0)
+    return (100.0 * multiplier).toInt().coerceIn(0, 100)
+}
+
+private fun vlcDirectory(): Path? {
+    val configured = sequenceOf(
+        System.getProperty("inami.vlc.dir"),
+        System.getenv("INAMI_VLC_HOME"),
+        System.getProperty("compose.application.resources.dir")?.let { Path.of(it).resolve("vlc").toString() },
+        System.getenv("ProgramFiles")?.let { Path.of(it).resolve("VideoLAN").resolve("VLC").toString() },
+        System.getenv("ProgramFiles(x86)")?.let { Path.of(it).resolve("VideoLAN").resolve("VLC").toString() },
+    )
+    return configured
+        .filterNotNull()
+        .map(Path::of)
+        .firstOrNull { Files.isRegularFile(it.resolve("libvlc.dll")) }
+}
+
+private fun MediaItemSpec.toSong() = Song(
+    id = id.toLongOrNull() ?: id.hashCode().toLong(),
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    artworkUri = artworkUri,
+    sourceUri = uri,
+    source = source,
+    streamSourceUrl = sourceUrl,
+    streamSourceBackend = sourceBackend?.let { runCatching { com.tanos.inami.model.StreamSource.valueOf(it) }.getOrNull() },
+    mimeType = mimeType,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+)

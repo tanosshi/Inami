@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
@@ -462,7 +463,7 @@ fun YtmExploreContent(
 ) {
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val genresState by libraryViewModel.genres.collectAsStateWithLifecycle()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val tracksState by libraryViewModel.previewTracks.collectAsStateWithLifecycle()
     val albums = (albumsState as? UiState.Content)?.data.orEmpty()
     val genres = (genresState as? UiState.Content)?.data.orEmpty()
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -665,11 +666,9 @@ fun YtmLibraryContent(
     }
     val youtubeMusicPlaylists =
         (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
-    val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val localSongs = remember(tracks) {
-        tracks.filter { it.source == com.tanos.inami.model.SongSource.LOCAL }
-    }
+    val trackPreviewState by libraryViewModel.previewTracks.collectAsStateWithLifecycle()
+    val trackPreview = (trackPreviewState as? UiState.Content)?.data.orEmpty()
+    val localSongs = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     var showCreate by remember { mutableStateOf(false) }
     var showLocalFiles by rememberSaveable { mutableStateOf(false) }
 
@@ -682,7 +681,7 @@ fun YtmLibraryContent(
                     headlineContent = { Text("Local Files") },
                     supportingContent = {
                         Text(
-                            text = "Playlist • ${localSongs.size} tracks",
+                            text = "Playlist • ${localSongs.itemCount} tracks",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
@@ -691,30 +690,20 @@ fun YtmLibraryContent(
                     },
                 )
             }
-            items(localSongs, key = { it.id }) { song ->
-                ListItem(
-                    modifier = Modifier.clickable { handoff.playSong(song.id) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = {
-                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    },
-                    supportingContent = {
-                        Text(
-                            text = song.artist,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    leadingContent = {
-                        ArtworkImage(
-                            model = song.artworkUri,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(2.dp),
-                        )
-                    },
-                )
+            items(count = localSongs.itemCount, key = { index -> localSongs.peek(index)?.id ?: "local-$index" }) { index ->
+                localSongs[index]?.let { song ->
+                    ListItem(
+                        modifier = Modifier.clickable { handoff.playSong(song.id) },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = {
+                            Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        },
+                        leadingContent = {
+                            ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(2.dp))
+                        },
+                    )
+                }
             }
         }
         return
@@ -748,12 +737,12 @@ fun YtmLibraryContent(
                 headlineContent = { Text("Local Files") },
                 supportingContent = {
                     Text(
-                        text = "Playlist • ${localSongs.size} tracks",
+                        text = "Playlist • ${localSongs.itemCount} tracks",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
                 leadingContent = {
-                    localSongs.firstOrNull()?.artworkUri?.let { art ->
+                    trackPreview.firstOrNull()?.artworkUri?.let { art ->
                         ArtworkImage(
                             model = art,
                             contentDescription = null,

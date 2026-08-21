@@ -284,8 +284,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun songsNeedingEnrichment(limit: Int): List<Song> = withContext(ioDispatcher) {
-        val ids = metadataCacheDao.songIdsNeedingEnrichment(limit).toHashSet()
+        val ids = metadataCacheDao.songIdsNeedingEnrichment(limit)
         if (ids.isEmpty()) return@withContext emptyList()
-        songDao.observeAll().first().filter { it.id in ids }.map { it.toSong() }
+        val songsById = songDao.getByIds(ids).associateBy { it.id }
+        ids.mapNotNull { songsById[it]?.toSong() }
     }
 }

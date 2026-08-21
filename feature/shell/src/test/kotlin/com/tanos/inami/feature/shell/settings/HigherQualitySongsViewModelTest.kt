@@ -151,9 +151,9 @@ class HigherQualitySongsViewModelTest {
         replacement: Song? = null,
     ): HigherQualitySongsViewModel {
         val music = mockk<MusicRepository> {
-            every { observeSongs(any()) } returns songs
-            replacement?.let { song ->
-                every { observeSong(song.id) } returns flowOf(song)
+            every { observeSongs(any<com.tanos.inami.model.SortOrder>()) } returns songs
+            if (replacement != null) {
+                every { observeSong(replacement.id) } returns flowOf(replacement)
             }
         }
         val settings = mockk<SettingsRepository> {

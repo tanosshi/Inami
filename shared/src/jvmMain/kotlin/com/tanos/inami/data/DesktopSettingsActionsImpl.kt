@@ -1,0 +1,856 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.database.InamiDatabase
+import com.tanos.inami.database.MetadataCacheEntity
+import com.tanos.inami.database.PlayEventEntity
+import androidx.room.immediateTransaction
+import androidx.room.useWriterConnection
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.LastFmRecentTrack
+import com.tanos.inami.model.LastFmArtistPlayCount
+import com.tanos.inami.model.LastFmTrackPlayCount
+import com.tanos.inami.model.LastFmAlbumPlayCount
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.YouTubeMusicLibrary
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.platform.FilePicker
+import com.tanos.inami.platform.PathRef
+import java.awt.Desktop
+import java.net.URI
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.util.prefs.Preferences
+import kotlin.io.path.exists
+import kotlin.io.path.isDirectory
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.FormBody
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+class DesktopSettingsActionsImpl(
+    private val database: InamiDatabase,
+    private val settingsStore: AppearanceSettingsStore,
+    private val settingsFlow: Flow<AppSettings>,
+    private val playlistRepository: PlaylistRepository,
+    private val streaming: StreamingService,
+    private val libraryManager: LibraryManager,
+    private val filePicker: FilePicker,
+    preferences: Preferences,
+    private val logPath: Path,
+) : DesktopSettingsActions {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
+    private val http = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(25)).build()
+    private val credentials = WindowsCredentialStore(preferences.node("secure-accounts"))
+    private val profileCache = preferences.node("lastfm-profile-cache")
+    private val action = MutableStateFlow<DesktopActionState?>(null)
+    private val youtube = MutableStateFlow<YouTubeMusicConnection>(YouTubeMusicConnection.Disconnected)
+    private val lastFm = MutableStateFlow(
+        profileCache.get(PROFILE_CACHE, null)?.let { runCatching { json.decodeFromString<ProfileUiState>(it) }.getOrNull() }
+            ?: ProfileUiState(),
+    )
+    private val sync = MutableStateFlow<CrossSyncActionState>(CrossSyncActionState.Idle)
+    private var currentJob: Job? = null
+    private var pendingLastFmToken: String? = null
+    private var primaryAction: (() -> Unit)? = null
+    private var trueSongReplacements: List<Pair<Song, RemoteTrack>> = emptyList()
+
+    override val actionState = action.asStateFlow()
+    override val youtubeMusicConnection = youtube.asStateFlow()
+    override val profile = lastFm.asStateFlow()
+    override val crossSyncState = sync.asStateFlow()
+    override val playlists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+    override val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> = playlistRepository.observeCrossSyncLinks()
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        if (credentials.get(YTM_COOKIE)?.isNotBlank() == true) refreshYouTubeMusic()
+        refreshLastFmBackground()
+        scope.launch {
+            val settings = settingsFlow.first()
+            if (settings.crossSyncEnabled && settings.crossSyncTrigger == com.tanos.inami.model.CrossSyncTrigger.ON_LAUNCH) syncNow(settings)
+            while (true) {
+                delay(30 * 60 * 1_000L)
+                val current = settingsFlow.first()
+                if (current.crossSyncEnabled && current.crossSyncTrigger == com.tanos.inami.model.CrossSyncTrigger.PERIODIC) syncNow(current)
+                if (current.networking.lastFmTrackingEnabled && !current.networking.offlineMode) refreshLastFm()
+            }
+        }
+    }
+
+    override suspend fun pickDownloadFolder(): Result<String> = runCatching {
+        val chosen = filePicker.pickDirectory()?.value ?: throw CancellationException("Folder selection cancelled")
+        val path = Path.of(chosen).toAbsolutePath().normalize()
+        require(path.isDirectory()) { "The selected path is not a folder" }
+        val probe = Files.createTempFile(path, ".inami-write-test-", ".tmp")
+        Files.deleteIfExists(probe)
+        require(Files.getFileStore(path).usableSpace >= 64L * 1024L * 1024L) { "The selected folder has less than 64 MB free" }
+        path.toString()
+    }
+
+    override fun browserYouTubeMusicLogin() {
+        openBrowser("https://music.youtube.com/")
+        action.value = DesktopActionState(
+            "YouTube Music login",
+            "Sign in in the browser, export its music.youtube.com cookies as a Netscape cookies.txt file, then choose ‘Choose cookies file’.",
+        )
+    }
+
+    override fun importYouTubeMusicCookies() = runAction("YouTube Music cookies") {
+        val selected = filePicker.pickFile(setOf("txt", "json"))?.value ?: return@runAction "Import cancelled"
+        val raw = Files.readString(Path.of(selected))
+        val cookie = parseCookieFile(raw)
+        require(cookie.contains("SAPISID") || cookie.contains("__Secure-3PAPISID")) { "The file has no signed-in YouTube cookies" }
+        credentials.put(YTM_COOKIE, cookie)
+        refreshYouTubeMusicNow()
+        "Cookies imported securely. YouTube Music library refreshed."
+    }
+
+    override fun refreshYouTubeMusic() {
+        currentJob = scope.launch {
+            youtube.value = YouTubeMusicConnection.Loading
+            runCatching { refreshYouTubeMusicNow() }.onFailure { youtube.value = YouTubeMusicConnection.Error(it.safeMessage()) }
+        }
+    }
+
+    private suspend fun refreshYouTubeMusicNow() {
+        val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
+        val root = innertubeBrowse("FEmusic_liked_playlists", cookie)
+        val playlists = collectObjects(root).mapNotNull { objectValue ->
+            val renderer = objectValue["musicTwoRowItemRenderer"] as? JsonObject ?: return@mapNotNull null
+            val browseId = findString(renderer, "browseId")?.takeIf { it.startsWith("VL") } ?: return@mapNotNull null
+            val title = findText(renderer, "title") ?: return@mapNotNull null
+            YouTubeMusicPlaylist(
+                id = browseId.removePrefix("VL"),
+                title = title,
+                trackCount = Regex("([0-9,]+) songs?").find(renderer.toString())?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull(),
+                thumbnailUrl = findString(renderer, "url"),
+            )
+        }.distinctBy(YouTubeMusicPlaylist::id)
+        youtube.value = YouTubeMusicConnection.Connected(YouTubeMusicLibrary(playlists), lastSuccessfulUpdateMillis = System.currentTimeMillis())
+        val settings = settingsFlow.first()
+        if (settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked) {
+            runCatching { queueYouTubeMusicDownloads(settings) }
+                .onFailure { action.value = DesktopActionState("YouTube Music auto-download", it.safeMessage(), error = true) }
+        }
+    }
+
+    override fun disconnectYouTubeMusic() {
+        credentials.remove(YTM_COOKIE)
+        youtube.value = YouTubeMusicConnection.Disconnected
+    }
+
+    override fun startYouTubeMusicDownloads(settings: AppSettings) = runAction("YouTube Music downloads") {
+        val count = queueYouTubeMusicDownloads(settings)
+        "Queued $count unique tracks."
+    }
+
+    private fun queueYouTubeMusicDownloads(settings: AppSettings): Int {
+        require(!settings.downloadTreeUri.isNullOrBlank()) { "Choose a download folder first" }
+        val library = (youtube.value as? YouTubeMusicConnection.Connected)?.library ?: error("Connect YouTube Music first")
+        val cookie = credentials.get(YTM_COOKIE) ?: error("YouTube Music credentials expired")
+        val playlistTracks = if (settings.youtubeMusicAutoDownloadPlaylists) {
+            library.playlists.flatMap { playlist -> playlistTracks(playlist.id, cookie, settings.youtubeMusicLightMetadata) }
+        } else emptyList()
+        val likedTracks = if (settings.youtubeMusicAutoDownloadLiked) {
+            playlistTracks("LM", cookie, settings.youtubeMusicLightMetadata)
+        } else emptyList()
+        val tracks = (playlistTracks + likedTracks).distinctBy(RemoteTrack::sourceId)
+        require(tracks.isNotEmpty()) { "Enable playlist or liked-song downloads, or refresh the YouTube Music library" }
+        tracks.forEach { streaming.download(it, DownloadFormat.MP3, settings) }
+        return tracks.size
+    }
+
+    override fun syncNow(settings: AppSettings) {
+        currentJob?.cancel()
+        currentJob = scope.launch {
+            runCatching {
+                require(settings.crossSyncEnabled) { "Enable cross-syncing first" }
+                require(com.tanos.inami.model.SyncProvider.YOUTUBE_MUSIC in settings.crossSyncProviders) { "Select YouTube Music as a sync provider" }
+                val cookie = credentials.get(YTM_COOKIE) ?: error("Connect YouTube Music first")
+                val links = playlistRepository.crossSyncLinks()
+                var matched = 0
+                var missing = 0
+                var failures = 0
+                var queued = 0
+                var pushed = 0
+                links.forEachIndexed { index, link ->
+                    sync.value = CrossSyncActionState.Running(index, links.size, "Playlist ${link.localPlaylistId}")
+                    runCatching {
+                        val remote = playlistTracks(link.remotePlaylistId, cookie, settings.youtubeMusicLightMetadata)
+                        playlistRepository.recordYouTubeMusicRemoteItems(link.remotePlaylistId, remote, link.lastSyncedAtSec == null, Instant.now().epochSecond)
+                        val local = playlistRepository.observePlaylistTracks(link.localPlaylistId).first()
+                        val localKeys = local.associateBy { canonical("${it.artist} ${it.title}") }
+                        val remoteKeys = remote.associateBy { canonical("${it.artist} ${it.title}") }
+                        val found = remote.count { candidate -> syncKeyMatches(canonical("${candidate.artist} ${candidate.title}"), localKeys.keys, settings.crossSyncMethod) }
+                        matched += found
+                        missing += remote.size - found
+                        playlistRepository.markYouTubeMusicPlaylistSynced(link.localPlaylistId, Instant.now().epochSecond)
+                        val pullRemote = settings.crossSyncStrategy == com.tanos.inami.model.CrossSyncStrategy.ADDED_DATE ||
+                            link.primary == CrossSyncPrimary.YOUTUBE_MUSIC
+                        val pushLocal = settings.crossSyncStrategy == com.tanos.inami.model.CrossSyncStrategy.ADDED_DATE ||
+                            link.primary == CrossSyncPrimary.LOCAL
+                        if (pullRemote && link.missingTrackPolicy == CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD) {
+                            remote.filterNot { candidate -> syncKeyMatches(canonical("${candidate.artist} ${candidate.title}"), localKeys.keys, settings.crossSyncMethod) }
+                                .forEach { streaming.download(it, DownloadFormat.MP3, settings); queued++ }
+                        }
+                        if (pushLocal) {
+                            val videoIds = local.filterNot { candidate ->
+                                syncKeyMatches(canonical("${candidate.artist} ${candidate.title}"), remoteKeys.keys, settings.crossSyncMethod)
+                            }.mapNotNull { candidate ->
+                                youtubeReference("${candidate.artist} ${candidate.title}", settings)?.sourceId
+                            }.distinct()
+                            if (videoIds.isNotEmpty()) {
+                                addYouTubeMusicPlaylistTracks(link.remotePlaylistId, videoIds, cookie)
+                                pushed += videoIds.size
+                            }
+                        }
+                    }.onFailure { failures++ }
+                }
+                CrossSyncReport(links.size - failures, matched, missing, failures, downloadsQueued = queued, tracksPushed = pushed)
+            }.fold(
+                onSuccess = { sync.value = CrossSyncActionState.Complete(it) },
+                onFailure = { sync.value = CrossSyncActionState.Error(it.safeMessage()) },
+            )
+        }
+    }
+
+    override fun cancelCrossSync() {
+        currentJob?.cancel()
+        sync.value = CrossSyncActionState.Error("Sync cancelled. No local playlist was deleted.")
+    }
+
+    override fun linkPlaylists(localPlaylistId: Long, remotePlaylistId: String, primary: CrossSyncPrimary, missingTrackPolicy: CrossSyncMissingTrackPolicy) {
+        scope.launch { playlistRepository.linkYouTubeMusicPlaylist(localPlaylistId, remotePlaylistId, primary, missingTrackPolicy) }
+    }
+
+    override fun unlinkPlaylist(localPlaylistId: Long) { scope.launch { playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId) } }
+
+    override fun connectLastFm() {
+        currentJob = scope.launch {
+            runCatching {
+                val key = System.getenv("INAMI_LASTFM_API_KEY")?.takeIf(String::isNotBlank) ?: error("Set INAMI_LASTFM_API_KEY and INAMI_LASTFM_SHARED_SECRET before connecting")
+                val secret = System.getenv("INAMI_LASTFM_SHARED_SECRET")?.takeIf(String::isNotBlank) ?: error("Set INAMI_LASTFM_SHARED_SECRET before connecting")
+                val token = pendingLastFmToken ?: lastFmCall(mapOf("method" to "auth.getToken", "api_key" to key), secret)["token"]?.jsonPrimitive?.content
+                    ?.also { pendingLastFmToken = it; openBrowser("https://www.last.fm/api/auth/?api_key=$key&token=$it") }
+                    ?: error("Last.fm did not issue an authentication token")
+                action.value = DesktopActionState("Last.fm", "Waiting for browser authorization…", running = true)
+                repeat(40) {
+                    delay(3_000)
+                    val result = runCatching { lastFmCall(mapOf("method" to "auth.getSession", "api_key" to key, "token" to token), secret) }.getOrNull()
+                    val session = result?.get("session") as? JsonObject
+                    val sessionKey = session?.get("key")?.jsonPrimitive?.contentOrNull
+                    if (!sessionKey.isNullOrBlank()) {
+                        credentials.put(LASTFM_SESSION, sessionKey)
+                        credentials.put(LASTFM_USER, session["name"]?.jsonPrimitive?.content.orEmpty())
+                        pendingLastFmToken = null
+                        refreshLastFm()
+                        action.value = DesktopActionState("Last.fm", "Account connected securely.")
+                        return@launch
+                    }
+                }
+                error("Authorization timed out. Press Connect after approving access in the browser.")
+            }.onFailure { action.value = DesktopActionState("Last.fm", it.safeMessage(), error = true) }
+        }
+    }
+
+    override fun disconnectLastFm() {
+        credentials.remove(LASTFM_SESSION)
+        credentials.remove(LASTFM_USER)
+        profileCache.remove(PROFILE_CACHE)
+        lastFm.value = ProfileUiState()
+    }
+
+    override fun refreshLastFm() {
+        val user = credentials.get(LASTFM_USER)?.takeIf(String::isNotBlank) ?: return
+        val key = System.getenv("INAMI_LASTFM_API_KEY")?.takeIf(String::isNotBlank) ?: return
+        scope.launch {
+            runCatching {
+                fun call(method: String, limit: Int? = null): JsonObject {
+                    val limitArg = limit?.let { "&limit=$it" }.orEmpty()
+                    return getJson("https://ws.audioscrobbler.com/2.0/?method=$method&user=${enc(user)}&api_key=${enc(key)}&format=json$limitArg").jsonObject
+                }
+                val root = call("user.getinfo")["user"]!!.jsonObject
+                val recent = (call("user.getrecenttracks", 50)["recenttracks"]?.jsonObject?.get("track") as? JsonArray)
+                    .orEmpty().mapNotNull { it as? JsonObject }.map { track ->
+                        LastFmRecentTrack(
+                            name = track.stringValue("name"),
+                            artist = track.objectText("artist"),
+                            album = track.objectText("album").takeIf(String::isNotBlank),
+                            artworkUrl = track.imageUrl(),
+                            playedAtEpochSec = track["date"]?.jsonObject?.get("uts")?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+                            isNowPlaying = track["@attr"]?.jsonObject?.get("nowplaying")?.jsonPrimitive?.contentOrNull == "true",
+                        )
+                    }
+                val topArtists = (call("user.gettopartists", 25)["topartists"]?.jsonObject?.get("artist") as? JsonArray)
+                    .orEmpty().mapNotNull { it as? JsonObject }.map { artist ->
+                        LastFmArtistPlayCount(artist.stringValue("name"), artist.stringValue("playcount").toLongOrNull() ?: 0, artist.imageUrl())
+                    }
+                val topTracks = (call("user.gettoptracks", 25)["toptracks"]?.jsonObject?.get("track") as? JsonArray)
+                    .orEmpty().mapNotNull { it as? JsonObject }.map { track ->
+                        LastFmTrackPlayCount(track.stringValue("name"), track.objectText("artist"), track.stringValue("playcount").toLongOrNull() ?: 0, track.imageUrl())
+                    }
+                val topAlbums = (call("user.gettopalbums", 25)["topalbums"]?.jsonObject?.get("album") as? JsonArray)
+                    .orEmpty().mapNotNull { it as? JsonObject }.map { album ->
+                        LastFmAlbumPlayCount(album.stringValue("name"), album.objectText("artist"), album.stringValue("playcount").toLongOrNull() ?: 0, album.imageUrl())
+                    }
+                val todayStart = java.time.LocalDate.now().atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+                val profile = ProfileUiState(
+                    username = root["name"]?.jsonPrimitive?.content ?: user,
+                    realName = root["realname"]?.jsonPrimitive?.content.orEmpty(),
+                    totalScrobbles = root["playcount"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0,
+                    artistCount = root["artist_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+                    albumCount = root["album_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+                    trackCount = root["track_count"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
+                    avatarUrl = root.imageUrl(),
+                    scrobblesToday = recent.count { (it.playedAtEpochSec ?: Long.MIN_VALUE) >= todayStart },
+                    recentTracks = recent,
+                    topArtists = topArtists,
+                    topTracks = topTracks,
+                    topAlbums = topAlbums,
+                    lastUpdatedEpochMillis = System.currentTimeMillis(),
+                    isLoggedIn = true,
+                )
+                lastFm.value = profile
+                profileCache.put(PROFILE_CACHE, json.encodeToString(profile))
+                profileCache.flush()
+            }.onFailure { action.value = DesktopActionState("Last.fm refresh", it.safeMessage(), error = true) }
+        }
+    }
+
+    private fun refreshLastFmBackground() {
+        scope.launch {
+            val current = settingsFlow.first()
+            if (current.networking.lastFmTrackingEnabled && !current.networking.offlineMode) refreshLastFm()
+        }
+    }
+
+    override fun exportBackup(settings: AppSettings) = runAction("Backup export", canExport = true) {
+        val folder = filePicker.pickDirectory(settings.downloadTreeUri?.let(::PathRef))?.value ?: return@runAction "Export cancelled"
+        val playlists = playlistRepository.observePlaylists().first().map { playlist ->
+            BackupPlaylist(playlist.name, playlistRepository.observePlaylistTracks(playlist.id).first().map { it.id })
+        }
+        val payload = BackupPayload(
+            settings = settings.sanitizedForBackup(),
+            playlists = playlists,
+            playEvents = database.playStatsDao().allEvents(),
+            metadata = database.metadataCacheDao().all(),
+        )
+        val payloadJson = json.encodeToString(payload)
+        val envelope = BackupEnvelope(2, sha256(payloadJson), payload)
+        val file = uniqueFile(Path.of(folder), "inami-backup-${DateTimeFormatter.ISO_INSTANT.format(Instant.now()).replace(':', '-')}.json")
+        Files.writeString(file, json.encodeToString(envelope), StandardOpenOption.CREATE_NEW)
+        "Exported ${playlists.size} playlists to $file"
+    }
+
+    override fun importBackup() = runAction("Backup import") {
+        val selected = filePicker.pickFile(setOf("json"))?.value ?: return@runAction "Import cancelled"
+        val envelope = json.decodeFromString<BackupEnvelope>(Files.readString(Path.of(selected)))
+        require(envelope.version == 2) { "Unsupported backup version ${envelope.version}; export a current Inami backup first" }
+        require(sha256(json.encodeToString(envelope.payload)) == envelope.checksum) { "Backup checksum does not match" }
+        val validIds = database.songDao().getAllActive().mapTo(hashSetOf()) { it.id }
+        val referenced = envelope.payload.playEvents.map { it.songId } + envelope.payload.metadata.map { it.songId }
+        require(referenced.all(validIds::contains)) { "Backup references songs that are not in this library" }
+        primaryAction = { restoreBackup(envelope.payload) }
+        action.value = DesktopActionState(
+            title = "Backup import",
+            message = "Validated backup. Review the changes before restoring.",
+            details = listOf(
+                "${envelope.payload.playlists.size} playlists",
+                "${envelope.payload.playEvents.size} play-history entries",
+                "${envelope.payload.metadata.size} metadata records",
+                "Settings will be replaced; credentials and private paths remain unchanged",
+            ),
+            primaryActionLabel = "Restore",
+        )
+        ""
+    }
+
+    private fun restoreBackup(payload: BackupPayload) {
+        currentJob?.cancel()
+        currentJob = scope.launch {
+            action.value = DesktopActionState("Backup import", "Restoring transaction…", running = true)
+            val previousSettings = settingsFlow.first()
+            runCatching {
+                settingsStore.setSettings(payload.settings)
+                try {
+                    database.useWriterConnection { connection ->
+                        connection.immediateTransaction<Unit> {
+                            payload.playlists.forEach { backup ->
+                                val id = playlistRepository.createPlaylist("${backup.name} (restored)")
+                                playlistRepository.addToPlaylist(id, backup.songIds)
+                            }
+                            database.playStatsDao().recordAll(payload.playEvents.map { it.copy(id = 0) })
+                            database.metadataCacheDao().upsertAll(payload.metadata)
+                            Unit
+                        }
+                    }
+                } catch (error: Throwable) {
+                    settingsStore.setSettings(previousSettings)
+                    throw error
+                }
+            }.fold(
+                onSuccess = {
+                    primaryAction = null
+                    action.value = DesktopActionState("Backup import", "Restore complete. Runtime services received the restored settings immediately.")
+                },
+                onFailure = { error ->
+                    action.value = DesktopActionState("Backup import", "Restore failed and prior settings were restored: ${error.safeMessage()}", error = true, primaryActionLabel = "Retry")
+                },
+            )
+        }
+    }
+
+    override fun showDownloads() {
+        val items = streaming.downloads.value
+        action.value = DesktopActionState(
+            "Downloads",
+            if (items.isEmpty()) "No downloads queued." else "${items.size} downloads",
+            items.map { "${it.track.title} · ${it.state}" },
+        )
+    }
+
+    override fun showLogs() {
+        val lines = if (logPath.exists()) Files.readAllLines(logPath).takeLast(500).map(::redact) else listOf("No log file exists yet.")
+        action.value = DesktopActionState("Logs", "Latest ${lines.size} redacted lines", lines, canClear = true, canExport = true)
+    }
+
+    override fun showDebug() = runAction("Debug data", canExport = true) {
+        val settings = settingsFlow.first()
+        val songs = database.songDao().getAllActive().size
+        val engine = streaming.engineState.value
+        val details = listOf(
+            "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")}",
+            "Java: ${System.getProperty("java.version")}",
+            "Songs: $songs · Playlists: ${playlists.value.size}",
+            "NewPipe: ready · yt-dlp: ${engine.version ?: "not installed"}",
+            "Soulseek: ${streaming.soulseekState.value.status ?: if (streaming.soulseekState.value.username == null) "logged out" else "connected"}",
+            "Offline: ${settings.networking.offlineMode}",
+            "Downloads: ${streaming.downloads.value.size}",
+        )
+        action.value = DesktopActionState("Debug data", "Runtime snapshot (secrets redacted)", details, canExport = true)
+        ""
+    }
+
+    override fun showTelemetry() = runAction("Telemetry", canExport = true) {
+        val rows = database.telemetryDao().all()
+        action.value = DesktopActionState("Telemetry", "${rows.size} local counters", rows.map { "${it.category}/${it.key}: ${it.value}" }, canClear = true, canExport = true)
+        ""
+    }
+
+    override fun showBpmAnalysis() {
+        currentJob = scope.launch {
+            val selected = filePicker.pickFile(setOf("mp3", "flac", "wav", "m4a", "ogg", "opus"))?.value ?: return@launch
+            action.value = DesktopActionState("BPM predictor", "Decoding audio…", running = true)
+            runCatching { predictBpm(Path.of(selected)) }.fold(
+                onSuccess = { bpm -> action.value = DesktopActionState("BPM predictor", "Estimated ${"%.1f".format(bpm)} BPM", listOf(selected)) },
+                onFailure = { action.value = DesktopActionState("BPM predictor", it.safeMessage(), error = true) },
+            )
+        }
+    }
+
+    override fun showRecommendationAnalysis() = runAction("Recommendation analysis") {
+        val settings = settingsFlow.first()
+        val candidates = streaming.searchState.value.results
+            .distinctBy { "${it.backend}:${it.sourceId}" }
+        val profileState = lastFm.value
+        val ranked = rankRemoteRecommendations(
+            candidates = candidates,
+            profile = profileState,
+            improvementEnabled = settings.lastFmRecommendationImprovementEnabled,
+        )
+        val weights = profileState.topArtists.associate { it.name.lowercase() to it.playCount }
+        action.value = DesktopActionState(
+            "Recommendation analysis",
+            when {
+                candidates.isEmpty() -> "No live-radio candidates are loaded. Run an online search, then analyse again."
+                !settings.lastFmRecommendationImprovementEnabled -> "${candidates.size} live-radio candidates · profile reordering disabled"
+                profileState.topArtists.isEmpty() -> "${candidates.size} live-radio candidates · no cached Last.fm artist signals"
+                else -> "${candidates.size} live-radio candidates · ${profileState.topArtists.size} cached Last.fm artist signals"
+            },
+            ranked.mapIndexed { index, track ->
+                val score = recommendationProfileScore(track, weights)
+                "${index + 1}. ${track.artist.orEmpty()} — ${track.title} · profile score $score"
+            },
+            canExport = true,
+        )
+        ""
+    }
+
+    override fun showTrueSongs(settings: AppSettings) {
+        currentJob?.cancel()
+        primaryAction = null
+        currentJob = scope.launch {
+            val localSongs = database.songDao().getAllActive().map { entity ->
+                Song(
+                    id = entity.id,
+                    title = entity.title,
+                    artist = entity.artist,
+                    album = entity.album,
+                    durationMs = entity.durationMs,
+                    artworkUri = entity.artworkUri,
+                    sourceUri = entity.mediaUri,
+                    source = SongSource.LOCAL,
+                )
+            }
+            val mismatches = mutableListOf<Pair<Song, RemoteTrack>>()
+            var unavailable = 0
+            localSongs.forEachIndexed { index, song ->
+                action.value = DesktopActionState(
+                    title = "True Songs",
+                    message = "Checking ${index + 1} of ${localSongs.size}: ${song.title}",
+                    running = true,
+                )
+                val query = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ")
+                val itunesDuration = runCatching { itunesDurations(query).minByOrNull { kotlin.math.abs(it - song.durationMs) } }.getOrNull()
+                val youtube = runCatching { youtubeReference(query, settings) }.getOrNull()
+                val durations = listOfNotNull(itunesDuration, youtube?.durationMs?.takeIf { it > 0 })
+                when {
+                    durations.isEmpty() -> unavailable++
+                    durations.none { durationsMatch(song.durationMs, it) } && youtube != null -> mismatches += song to youtube
+                }
+            }
+            trueSongReplacements = mismatches
+            primaryAction = if (mismatches.isEmpty()) null else ({ resolveTrueSongs(settings) })
+            action.value = DesktopActionState(
+                title = "True Songs",
+                message = if (mismatches.isEmpty()) "All comparable songs match online sources." else "${mismatches.size} possible duration mismatches found.",
+                details = mismatches.map { (song, remote) ->
+                    "${song.artist} — ${song.title}: ${song.durationMs / 1000}s local, ${remote.durationMs / 1000}s online"
+                } + if (unavailable > 0) listOf("$unavailable songs had no usable online reference") else emptyList(),
+                primaryActionLabel = if (mismatches.isEmpty()) null else "Download replacements",
+            )
+        }
+    }
+
+    override fun runPrimaryAction() {
+        primaryAction?.invoke()
+    }
+
+    private fun resolveTrueSongs(settings: AppSettings) {
+        val replacements = trueSongReplacements
+        currentJob?.cancel()
+        currentJob = scope.launch {
+            action.value = DesktopActionState("True Songs", "Queueing ${replacements.size} replacements…", running = true)
+            val before = streaming.downloads.value.mapTo(hashSetOf()) { it.id }
+            replacements.forEach { (_, remote) -> streaming.download(remote, settings.defaultDownloadFormat, settings) }
+            val addedIds = streaming.downloads.value.map { it.id }.filterNot(before::contains).toSet()
+            runCatching {
+                val terminal = withTimeout(10 * 60_000L) {
+                    streaming.downloads.filter { items ->
+                        items.filter { it.id in addedIds }.all { item ->
+                            item.state is com.tanos.inami.model.DownloadState.Completed ||
+                                item.state is com.tanos.inami.model.DownloadState.Failed ||
+                                item.state is com.tanos.inami.model.DownloadState.Cancelled
+                        }
+                    }.first()
+                }
+                libraryManager.scan()
+                terminal
+            }.fold(
+                onSuccess = { completed ->
+                    val failed = completed.count { it.id in addedIds && it.state !is com.tanos.inami.model.DownloadState.Completed }
+                    primaryAction = null
+                    action.value = DesktopActionState("True Songs", "Downloaded ${addedIds.size - failed} replacements; $failed failed. Library rescanned.")
+                },
+                onFailure = { error -> action.value = DesktopActionState("True Songs", error.safeMessage(), error = true, primaryActionLabel = "Retry") },
+            )
+        }
+    }
+
+    private fun itunesDurations(query: String): List<Long> {
+        val root = getJson("https://itunes.apple.com/search?term=${enc(query)}&entity=song&limit=5").jsonObject
+        return (root["results"] as? JsonArray).orEmpty().mapNotNull { item ->
+            (item as? JsonObject)?.get("trackTimeMillis")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+        }
+    }
+
+    private suspend fun youtubeReference(query: String, settings: AppSettings): RemoteTrack? {
+        streaming.search(query, RemoteSearchScope.YOUTUBE, settings)
+        return withTimeout(25_000L) {
+            streaming.searchState.filter { it.query == query && !it.searching }.first().results.firstOrNull()
+        }
+    }
+
+    override fun clearCurrentData() {
+        scope.launch {
+            when (action.value?.title) {
+                "Telemetry" -> database.telemetryDao().clear()
+                "Logs" -> Files.writeString(logPath, "", StandardOpenOption.TRUNCATE_EXISTING)
+            }
+            action.value = DesktopActionState(action.value?.title.orEmpty(), "Cleared")
+        }
+    }
+
+    override fun exportCurrentData() {
+        scope.launch {
+            val current = action.value ?: return@launch
+            val folder = filePicker.pickDirectory()?.value ?: return@launch
+            val file = uniqueFile(Path.of(folder), "inami-${canonical(current.title).replace(' ', '-')}.txt")
+            Files.writeString(file, (listOf(current.title, current.message) + current.details.map(::redact)).joinToString("\n"), StandardOpenOption.CREATE_NEW)
+            action.value = current.copy(message = "Exported to $file")
+        }
+    }
+
+    override fun dismissAction() { currentJob?.cancel(); primaryAction = null; action.value = null }
+    override fun close() { currentJob?.cancel(); http.dispatcher.executorService.shutdown(); scope.cancel() }
+
+    private fun runAction(title: String, canExport: Boolean = false, block: suspend () -> String) {
+        currentJob?.cancel()
+        currentJob = scope.launch {
+            action.value = DesktopActionState(title, "Working…", running = true)
+            runCatching { block() }.fold(
+                onSuccess = { message -> if (message.isNotEmpty()) action.value = DesktopActionState(title, message, canExport = canExport) },
+                onFailure = { error -> action.value = DesktopActionState(title, error.safeMessage(), error = true) },
+            )
+        }
+    }
+
+    private fun playlistTracks(id: String, cookie: String, cleanMetadata: Boolean): List<RemoteTrack> {
+        val browseId = if (id == "LM") "LM" else "VL${id.removePrefix("VL")}"
+        val root = innertubeBrowse(browseId, cookie)
+        val tracks = collectObjects(root).mapNotNull { obj ->
+            val renderer = obj["musicResponsiveListItemRenderer"] as? JsonObject ?: return@mapNotNull null
+            val videoId = findString(renderer, "videoId") ?: return@mapNotNull null
+            val texts = collectTexts(renderer).filter(String::isNotBlank)
+            RemoteTrack(
+                sourceId = videoId,
+                sourceUrl = "https://music.youtube.com/watch?v=$videoId",
+                title = texts.firstOrNull() ?: "YouTube Music track",
+                artist = texts.getOrNull(1),
+                durationMs = 0,
+                thumbnailUrl = findString(renderer, "url"),
+                backend = StreamSource.NEWPIPE,
+            )
+        }.distinctBy(RemoteTrack::sourceId)
+        if (!cleanMetadata) return tracks
+        return tracks.map { track -> runCatching { cleanYouTubeMusicMetadata(track) }.getOrDefault(track) }
+    }
+
+    private fun cleanYouTubeMusicMetadata(track: RemoteTrack): RemoteTrack {
+        val query = listOfNotNull(track.artist, track.title).filter(String::isNotBlank).joinToString(" ")
+        val results = getJson("https://itunes.apple.com/search?term=${enc(query)}&entity=song&limit=5")
+            .jsonObject["results"] as? JsonArray ?: return track
+        val best = results.mapNotNull { it as? JsonObject }.maxByOrNull { candidate ->
+            val title = candidate.stringValue("trackName")
+            val artist = candidate.stringValue("artistName")
+            (if (canonical(title) == canonical(track.title)) 4 else if (canonical(title).contains(canonical(track.title))) 2 else 0) +
+                (if (track.artist != null && canonical(artist).contains(canonical(track.artist))) 2 else 0)
+        } ?: return track
+        return track.copy(
+            title = best.stringValue("trackName").ifBlank { track.title },
+            artist = best.stringValue("artistName").takeIf(String::isNotBlank) ?: track.artist,
+            album = best.stringValue("collectionName").takeIf(String::isNotBlank) ?: track.album,
+            durationMs = best["trackTimeMillis"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: track.durationMs,
+            thumbnailUrl = best.stringValue("artworkUrl100").takeIf(String::isNotBlank) ?: track.thumbnailUrl,
+        )
+    }
+
+    private fun innertubeBrowse(browseId: String, cookie: String): JsonElement {
+        val body = """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240724.00.00"}},"browseId":"$browseId"}"""
+        val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/browse?key=$YTM_KEY")
+            .header("Cookie", cookie).header("Origin", "https://music.youtube.com")
+            .header("X-Youtube-Client-Name", "67").header("X-Youtube-Client-Version", "1.20240724.00.00")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        return executeJson(request)
+    }
+
+    private fun addYouTubeMusicPlaylistTracks(playlistId: String, videoIds: List<String>, cookie: String) {
+        val actionsJson = videoIds.joinToString(",") { id -> "{\"action\":\"ACTION_ADD_VIDEO\",\"addedVideoId\":\"$id\"}" }
+        val body = """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240724.00.00"}},"playlistId":"${playlistId.removePrefix("VL")}","actions":[$actionsJson]}"""
+        val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/playlist/edit?key=$YTM_KEY")
+            .header("Cookie", cookie)
+            .header("Origin", "https://music.youtube.com")
+            .header("Authorization", youtubeAuthorization(cookie))
+            .header("X-Youtube-Client-Name", "67")
+            .header("X-Youtube-Client-Version", "1.20240724.00.00")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        executeJson(request)
+    }
+
+    private fun lastFmCall(params: Map<String, String>, secret: String): JsonObject {
+        val signature = md5(params.toSortedMap().entries.joinToString("") { it.key + it.value } + secret)
+        val form = FormBody.Builder().apply { params.forEach(::add); add("api_sig", signature); add("format", "json") }.build()
+        return executeJson(Request.Builder().url("https://ws.audioscrobbler.com/2.0/").post(form).build()).jsonObject
+    }
+
+    private fun getJson(url: String) = executeJson(Request.Builder().url(url).build())
+    private fun executeJson(request: Request): JsonElement = http.newCall(request).execute().use { response ->
+        val body = response.body?.string().orEmpty()
+        check(response.isSuccessful) { "HTTP ${response.code}: ${body.take(180)}" }
+        json.parseToJsonElement(body)
+    }
+
+    private suspend fun predictBpm(file: Path): Float = runInterruptible {
+        val process = ProcessBuilder("ffmpeg", "-v", "error", "-i", file.toString(), "-t", "180", "-ac", "1", "-ar", "11025", "-f", "s16le", "-").start()
+        try {
+            val bytes = process.inputStream.readBytes()
+            val error = process.errorStream.bufferedReader().readText()
+            check(process.waitFor() == 0 && bytes.size > 22_050) { error.ifBlank { "ffmpeg could not decode this file" } }
+            val samples = ShortArray(bytes.size / 2) { index ->
+                val offset = index * 2
+                ((bytes[offset + 1].toInt() shl 8) or (bytes[offset].toInt() and 0xff)).toShort()
+            }
+            val result = com.tanos.inami.playback.analysis.SharedTempoAnalyzer.analyzePcm16(
+                samples = samples,
+                sampleRate = 11_025,
+                channels = 1,
+            )
+            check(result.dominantBpm > 0f) { "No beat could be detected in this song" }
+            result.dominantBpm
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+    }
+
+    private fun openBrowser(url: String) { check(Desktop.isDesktopSupported()) { "No desktop browser integration is available" }; Desktop.getDesktop().browse(URI(url)) }
+
+    private companion object {
+        const val YTM_COOKIE = "youtube-music-cookie"
+        const val LASTFM_SESSION = "lastfm-session"
+        const val LASTFM_USER = "lastfm-user"
+        const val PROFILE_CACHE = "profile-json"
+        const val YTM_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+    }
+}
+
+@Serializable private data class BackupPlaylist(val name: String, val songIds: List<Long>)
+@Serializable private data class BackupPayload(
+    val settings: AppSettings,
+    val playlists: List<BackupPlaylist>,
+    val playEvents: List<PlayEventEntity> = emptyList(),
+    val metadata: List<MetadataCacheEntity> = emptyList(),
+)
+@Serializable private data class BackupEnvelope(val version: Int, val checksum: String, val payload: BackupPayload)
+
+private fun AppSettings.sanitizedForBackup() = copy(
+    downloadTreeUri = null,
+    soulseekUsername = "",
+    ytDlpVersion = null,
+    ytDlpUpdatedAtMs = null,
+    customMetadataProviders = emptyList(),
+)
+private fun parseCookieFile(raw: String): String {
+    val jsonCookie = runCatching { Json.parseToJsonElement(raw) as? JsonArray }.getOrNull()?.mapNotNull { item ->
+        val obj = item as? JsonObject ?: return@mapNotNull null
+        val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        val value = obj["value"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        "$name=$value"
+    }
+    if (!jsonCookie.isNullOrEmpty()) return jsonCookie.joinToString("; ")
+    return raw.lineSequence().filter { it.isNotBlank() && !it.startsWith('#') }.mapNotNull { line ->
+        val fields = line.split('\t')
+        if (fields.size >= 7 && fields[0].contains("youtube.com")) "${fields[5]}=${fields[6]}" else null
+    }.joinToString("; ").ifBlank { raw.lineSequence().firstOrNull { '=' in it && !it.startsWith('#') }?.trim().orEmpty() }
+}
+private fun collectObjects(root: JsonElement): List<JsonObject> = buildList {
+    fun walk(node: JsonElement) { when (node) { is JsonObject -> { add(node); node.values.forEach(::walk) }; is JsonArray -> node.forEach(::walk); else -> Unit } }
+    walk(root)
+}
+private fun collectTexts(root: JsonElement): List<String> = collectObjects(root).flatMap { obj ->
+    (obj["text"] as? JsonPrimitive)?.contentOrNull?.let(::listOf)
+        ?: (obj["runs"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }.orEmpty()
+}.distinct()
+private fun findString(root: JsonElement, key: String): String? {
+    if (root is JsonObject) {
+        (root[key] as? JsonPrimitive)?.contentOrNull?.let { return it }
+        root.values.forEach { findString(it, key)?.let { found -> return found } }
+    } else if (root is JsonArray) root.forEach { findString(it, key)?.let { found -> return found } }
+    return null
+}
+private fun findText(root: JsonObject, key: String): String? = root[key]?.let(::collectTexts)?.firstOrNull() ?: findString(root, key)
+private fun JsonObject.stringValue(key: String): String = get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
+private fun JsonObject.objectText(key: String): String = (get(key) as? JsonObject)?.stringValue("#text")
+    ?: stringValue(key)
+private fun JsonObject.imageUrl(): String? = (get("image") as? JsonArray)
+    ?.mapNotNull { (it as? JsonObject)?.stringValue("#text")?.takeIf(String::isNotBlank) }
+    ?.lastOrNull()
+private fun canonical(value: String): String = value.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+private fun syncKeyMatches(
+    key: String,
+    candidates: Set<String>,
+    method: com.tanos.inami.model.CrossSyncMethod,
+): Boolean {
+    if (key in candidates) return true
+    if (method == com.tanos.inami.model.CrossSyncMethod.METHOD_A) return false
+    val wanted = key.split(' ').filter(String::isNotBlank).toSet()
+    if (wanted.isEmpty()) return false
+    return candidates.any { candidate ->
+        val actual = candidate.split(' ').filter(String::isNotBlank).toSet()
+        val union = wanted union actual
+        union.isNotEmpty() && (wanted intersect actual).size.toFloat() / union.size >= 0.72f
+    }
+}
+private fun youtubeAuthorization(cookie: String): String {
+    val values = cookie.split(';').mapNotNull { part ->
+        val pieces = part.trim().split('=', limit = 2)
+        if (pieces.size == 2) pieces[0] to pieces[1] else null
+    }.toMap()
+    val sapisid = values["SAPISID"] ?: values["__Secure-3PAPISID"] ?: error("YouTube Music SAPISID cookie is missing")
+    val timestamp = Instant.now().epochSecond
+    val digest = MessageDigest.getInstance("SHA-1")
+        .digest("$timestamp $sapisid https://music.youtube.com".toByteArray())
+        .joinToString("") { "%02x".format(it) }
+    return "SAPISIDHASH ${timestamp}_$digest"
+}
+internal fun durationsMatch(localMs: Long, referenceMs: Long): Boolean =
+    localMs > 0L && referenceMs > 0L && kotlin.math.abs(localMs - referenceMs) <= maxOf(5_000L, referenceMs / 20L)
+private fun enc(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8)
+private fun md5(value: String) = MessageDigest.getInstance("MD5").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+private fun sha256(value: String) = MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+private fun uniqueFile(folder: Path, name: String): Path {
+    Files.createDirectories(folder)
+    val stem = name.substringBeforeLast('.'); val ext = ".${name.substringAfterLast('.')}"
+    var result = folder.resolve(name); var i = 2
+    while (result.exists()) result = folder.resolve("$stem-$i$ext").also { i++ }
+    return result
+}
+private fun redact(value: String): String = value
+    .replace(Regex("(?i)(password|cookie|token|session|api[_-]?key|authorization)([=: ]+)([^\\s,;]+)"), "$1$2<redacted>")
+    .replace(Regex("(?i)(SAPISID|SID|HSID|SSID)=[^;\\s]+"), "$1=<redacted>")
+private fun Throwable.safeMessage(): String = redact(message?.lineSequence()?.firstOrNull()?.take(300) ?: this::class.simpleName.orEmpty())

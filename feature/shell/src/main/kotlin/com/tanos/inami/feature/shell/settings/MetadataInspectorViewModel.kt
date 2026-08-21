@@ -1,42 +1,37 @@
 package com.tanos.inami.feature.shell.settings
 
-import com.tanos.inami.common.userMessage
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-data class MetadataFieldStatus(
-    val label: String,
-    val present: Boolean,
-    val value: String,
-)
-
-data class MetadataInspectorRow(
-    val song: Song,
+data class MetadataInspectorSelection(
+    val songId: Long,
     val result: MetadataResult?,
-    val isRefreshing: Boolean,
 )
 
 data class MetadataInspectorState(
-    val rows: List<MetadataInspectorRow> = emptyList(),
+    val refreshingIds: Set<Long> = emptySet(),
     val verboseLog: List<String> = emptyList(),
     val currentlyProcessing: String? = null,
     val isRefreshingAll: Boolean = false,
+    val selection: MetadataInspectorSelection? = null,
 )
 
 @HiltViewModel
@@ -45,73 +40,60 @@ class MetadataInspectorViewModel @Inject constructor(
     private val metadataRepository: MetadataRepository,
 ) : ViewModel() {
 
+    val summaries: Flow<PagingData<MetadataInspectorSummary>> =
+        metadataRepository.metadataInspectorSummaries().cachedIn(viewModelScope)
+
     private val refreshing = MutableStateFlow<Set<Long>>(emptySet())
     private val log = MutableStateFlow<List<String>>(emptyList())
     private val processing = MutableStateFlow<String?>(null)
     private val refreshingAll = MutableStateFlow(false)
-    private val results = MutableStateFlow<Map<Long, MetadataResult?>>(emptyMap())
-
+    private val selection = MutableStateFlow<MetadataInspectorSelection?>(null)
     private val _state = MutableStateFlow(MetadataInspectorState())
     val state: StateFlow<MetadataInspectorState> = _state.asStateFlow()
 
-    private val songs: StateFlow<List<Song>> = musicRepository.observeSongs()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     init {
         viewModelScope.launch {
-            combine(
-                songs,
-                results,
-                refreshing,
-                log,
-                processing,
-            ) { songList, resultMap, refreshingSet, logLines, current ->
+            combine(refreshing, log, processing, refreshingAll, selection) {
+                    refreshingIds, logLines, current, all, selected ->
                 MetadataInspectorState(
-                    rows = songList.map { song ->
-                        MetadataInspectorRow(
-                            song = song,
-                            result = resultMap[song.id],
-                            isRefreshing = song.id in refreshingSet,
-                        )
-                    },
+                    refreshingIds = refreshingIds,
                     verboseLog = logLines,
                     currentlyProcessing = current,
-                    isRefreshingAll = refreshingAll.value,
+                    isRefreshingAll = all,
+                    selection = selected,
                 )
-            }.collect { snapshot ->
-                _state.value = snapshot.copy(isRefreshingAll = refreshingAll.value)
-            }
-        }
-        viewModelScope.launch {
-            songs.collect { songList ->
-                songList.forEach { song -> observeSong(song.id) }
-            }
+            }.collect(_state)
         }
     }
 
-    private val observed = mutableSetOf<Long>()
-
-    private fun observeSong(songId: Long) {
-        if (!observed.add(songId)) return
+    fun openDetails(songId: Long) {
         viewModelScope.launch {
-            metadataRepository.observe(songId).collect { result ->
-                results.update { it + (songId to result) }
-            }
+            selection.value = MetadataInspectorSelection(
+                songId = songId,
+                result = metadataRepository.cachedMetadata(songId),
+            )
         }
+    }
+
+    fun closeDetails() {
+        selection.value = null
     }
 
     fun refresh(songId: Long) {
-        val song = songs.value.firstOrNull { it.id == songId } ?: return
-        viewModelScope.launch { refreshOne(song) }
+        viewModelScope.launch {
+            val song = musicRepository.getSong(songId) ?: return@launch
+            refreshOne(song)
+        }
     }
 
     fun refreshAll() {
+        if (refreshingAll.value) return
         viewModelScope.launch {
             refreshingAll.value = true
-            appendLog("Refreshing the whole library...")
-            songs.value.forEach { song -> refreshOne(song) }
+            appendLog("Queued a paged library metadata refresh.")
+            runCatching { metadataRepository.triggerEnrichment() }
+                .onFailure { appendLog(it.userMessage ?: "Could not start metadata refresh") }
             refreshingAll.value = false
-            appendLog("Library refresh complete.")
         }
     }
 
@@ -128,13 +110,13 @@ class MetadataInspectorViewModel @Inject constructor(
         )
         runCatching { metadataRepository.enrich(song.id, input) }
             .onSuccess { (result, _) ->
-                results.update { it + (song.id to result) }
-                result.sources.forEach { appendLog("  source: $it") }
-                result.notes.forEach { appendLog("  note: $it") }
+                if (selection.value?.songId == song.id) {
+                    selection.value = MetadataInspectorSelection(song.id, result)
+                }
                 appendLog("Done: ${song.title}")
             }
-            .onFailure { e ->
-                appendLog("Failed: ${song.title} (${e.userMessage ?: "Could not refresh metadata"})")
+            .onFailure { error ->
+                appendLog("Failed: ${song.title} (${error.userMessage ?: "Could not refresh metadata"})")
             }
         refreshing.update { it - song.id }
         processing.value = null
@@ -148,32 +130,7 @@ class MetadataInspectorViewModel @Inject constructor(
         log.value = emptyList()
     }
 
-    companion object {
-        private const val MAX_LOG_LINES = 200
+    private companion object {
+        const val MAX_LOG_LINES = 200
     }
-}
-
-fun MetadataResult?.fieldStatuses(): List<MetadataFieldStatus> {
-    if (this == null) return emptyList()
-    return listOf(
-        MetadataFieldStatus("Artwork", !artworkUrl.isNullOrBlank(), if (artworkUrl.isNullOrBlank()) "missing" else "present"),
-        MetadataFieldStatus("Lyrics", !lyrics.isNullOrBlank(), if (lyrics.isNullOrBlank()) "missing" else "present"),
-        MetadataFieldStatus("Album", !album.isNullOrBlank(), album.orEmpty()),
-        MetadataFieldStatus("Release date", !releaseDate.isNullOrBlank(), releaseDate.orEmpty()),
-        MetadataFieldStatus("Genres", genres.isNotEmpty(), genres.joinToString(", ")),
-        MetadataFieldStatus("Artist MBID", !artistMbid.isNullOrBlank(), artistMbid.orEmpty()),
-        MetadataFieldStatus("Artist country", !artistCountry.isNullOrBlank(), artistCountry.orEmpty()),
-        MetadataFieldStatus("Listeners", listeners != null, listeners?.toString().orEmpty()),
-        MetadataFieldStatus("Popularity", popularity != null, popularity?.let { "%.1f".format(it) }.orEmpty()),
-        MetadataFieldStatus("Artist image", !artistImageUrl.isNullOrBlank(), artistImageSource.orEmpty()),
-        MetadataFieldStatus("Wikidata", !wikidataId.isNullOrBlank(), wikidataId.orEmpty()),
-        MetadataFieldStatus("Tumblr", !tumblrUrl.isNullOrBlank(), tumblrUrl.orEmpty()),
-        MetadataFieldStatus("Bandcamp", !bandcampUrl.isNullOrBlank(), bandcampUrl.orEmpty()),
-        MetadataFieldStatus("Comments", comments.isNotEmpty(), comments.size.toString()),
-        MetadataFieldStatus(
-            "Normal track duration",
-            normalTrackDurationMs != null,
-            normalTrackDurationMs?.let { "${it / 1_000}s" }.orEmpty(),
-        ),
-    )
 }

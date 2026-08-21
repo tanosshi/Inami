@@ -64,6 +64,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.tanos.inami.feature.library.browse.SongActionsSheet
+import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
+import com.tanos.inami.feature.library.detail.CollectionDetailKind
+import com.tanos.inami.feature.library.detail.CollectionDetailPresentation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -517,7 +520,11 @@ fun AlbumDetailScreen(
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     var missingSheetTrack by remember { mutableStateOf<CatalogTrack?>(null) }
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val tracksFlow = remember(albumId, libraryViewModel) {
+        albumId?.let(libraryViewModel::observeAlbumTracks)
+            ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+    }
+    val tracksState by tracksFlow.collectAsStateWithLifecycle(initialValue = UiState.Loading)
     val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val songs = remember(tracks, album?.name) {
@@ -535,27 +542,10 @@ fun AlbumDetailScreen(
     }
 
     SettingsStyleScreenEntrance(modifier = modifier) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                if (onNavigateUp != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = onNavigateUp) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                }
-            },
-        ) { innerPadding ->
-            AlbumDetailContent(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
-                contentPadding = if (onNavigateUp == null) contentPadding else PaddingValues(),
+            CollectionDetailPresentation(
+                kind = CollectionDetailKind.Album,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
                 artworkUri = album?.artworkUri,
                 title = album?.name ?: "Album",
                 metadata = listOfNotNull(
@@ -563,21 +553,21 @@ fun AlbumDetailScreen(
                     album?.year?.takeIf { it > 0 }?.toString(),
                     "${songs.size} tracks",
                 ).joinToString(" • "),
-                playEnabled = albumId != null,
                 onPlay = { albumId?.let(handoff::playAlbum) },
                 onShuffle = { albumId?.let(handoff::shuffleAlbum) },
-                favorite = albumId != null && albumId in favoriteAlbumIds,
-                onToggleFavorite = { albumId?.let(favouritesViewModel::toggleAlbum) },
+                liked = albumId != null && albumId in favoriteAlbumIds,
+                onToggleLiked = { albumId?.let(favouritesViewModel::toggleAlbum) },
                 songs = songs,
-                onSongClick = handoff::playSong,
+                onSongClick = { handoff.playSong(it.id) },
+                onSongSelect = { sheetSong = it },
                 onSongOptions = { sheetSong = it },
+                onNavigateUp = onNavigateUp,
                 missingSongs = missingState.tracks,
                 missingSongsLoading = missingState.isLoading,
                 missingSongLoadingKeys = missingState.resolvingTrackKeys,
                 onMissingSongClick = missingViewModel::play,
                 onMissingSongOptions = { missingSheetTrack = it },
             )
-        }
     }
     sheetSong?.let { song ->
         SongActionsSheet(
@@ -628,7 +618,11 @@ fun ArtistDetailScreen(
 ) {
     val artistId = key.artistId.toLongOrNull()
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
-    val tracksState by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val tracksFlow = remember(artistId, libraryViewModel) {
+        artistId?.let(libraryViewModel::observeArtistTracks)
+            ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+    }
+    val tracksState by tracksFlow.collectAsStateWithLifecycle(initialValue = UiState.Loading)
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     var sheetSong by remember { mutableStateOf<Song?>(null) }
@@ -655,7 +649,7 @@ fun ArtistDetailScreen(
     }
 
     SettingsStyleScreenEntrance(modifier = modifier) {
-        ArtistHero(
+        ArtistDetailPresentation(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
             backdropUri = backdropUri,
@@ -666,12 +660,12 @@ fun ArtistDetailScreen(
                 onlineSongCount = onlineState.songs.size,
                 showOnline = onlineState.settingsLoaded && !onlineState.offlineMode,
             ),
-            playEnabled = artistName != null && (songs.isNotEmpty() || onlineState.onlineSongsEnabled),
             onPlay = { artistDetailViewModel.playAll(songs) },
             onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
             songs = songs,
             favoriteSongIds = favoriteSongIds,
-            onSongClick = handoff::playSong,
+            onSongClick = { handoff.playSong(it.id) },
+            onSongSelect = { sheetSong = it },
             onSongOptions = { sheetSong = it },
             onOpenLocalSongs = {
                 if (artistId != null && artistName != null) onOpenLocalSongs(artistId, artistName)

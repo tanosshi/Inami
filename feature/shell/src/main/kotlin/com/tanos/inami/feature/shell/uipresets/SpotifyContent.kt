@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.GridView
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
@@ -60,7 +60,6 @@ import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.library.playlist.YouTubeMusicPlaylistContent
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
-import com.tanos.inami.model.SongSource
 
 
 private enum class LibraryFilter(val label: String) {
@@ -87,7 +86,8 @@ fun SpotifyLibraryScreen(
     var filter by rememberSaveable { mutableStateOf(LibraryFilter.PLAYLISTS) }
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val artists by libraryViewModel.artists.collectAsStateWithLifecycle()
-    val tracks by libraryViewModel.tracks.collectAsStateWithLifecycle()
+    val trackPreview by libraryViewModel.previewTracks.collectAsStateWithLifecycle()
+    val tracks = libraryViewModel.pagedTracks.collectAsLazyPagingItems()
     val youtubeMusicConnection by playlistViewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     val youtubeMusicDetail by playlistViewModel.youtubeMusicDetail.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { playlistViewModel.refreshYouTubeMusic() }
@@ -107,126 +107,101 @@ fun SpotifyLibraryScreen(
         return
     }
 
-    Column(
+    val localPlaylists = (playlists as? UiState.Content)?.data.orEmpty()
+    val localArtists = (artists as? UiState.Content)?.data.orEmpty()
+    val previews = (trackPreview as? UiState.Content)?.data.orEmpty()
+    val youtubeMusicPlaylists =
+        (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
+
+    LazyColumn(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .padding(start = 4.dp, end = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            if (showProfileAction) {
-                ArtworkImage(
-                    model = avatarUrl,
-                    contentDescription = "Last.fm profile",
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clickable(onClick = onOpenProfile),
-                    shape = CircleShape,
-                    fallbackIcon = {
-                        Text(
-                            profileLetter,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                )
-            }
-            Text(
-                text = "Your Library",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = if (showProfileAction) 12.dp else 0.dp),
-            )
-            Box(Modifier.weight(1f))
-            Icon(Icons.Filled.Search, contentDescription = "Search library", modifier = Modifier.size(28.dp))
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Create playlist",
-                modifier = Modifier.padding(start = 18.dp).size(30.dp),
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-        ) {
-            LibraryFilter.entries.forEach { f ->
-                FilterChip(
-                    modifier = Modifier.height(34.dp),
-                    selected = filter == f,
-                    onClick = { filter = f },
-                    label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
-                    shape = RoundedCornerShape(32.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(
-                text = "Recents",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
-            )
-            Icon(Icons.Filled.GridView, contentDescription = "Grid view", modifier = Modifier.size(22.dp))
-        }
-
-        when (filter) {
-            LibraryFilter.PLAYLISTS -> {
-                val data = (playlists as? UiState.Content)?.data.orEmpty()
-                val youtubeMusicPlaylists =
-                    (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-                val localCount = (tracks as? UiState.Content)?.data.orEmpty()
-                    .count { it.source == SongSource.LOCAL }
-                val localArt = (tracks as? UiState.Content)?.data.orEmpty()
-                    .firstOrNull { it.source == SongSource.LOCAL }?.artworkUri
-                SpotifyRow(
-                    title = "Local Files",
-                    subtitle = "Playlist • $localCount tracks",
-                    artworkUri = localArt,
-                    circular = false,
-                    onClick = { filter = LibraryFilter.LOCAL_FILES },
-                )
-                youtubeMusicPlaylists.forEach { playlist ->
-                    SpotifyRow(
-                        title = playlist.title,
-                        subtitle = playlist.trackCount?.let { "YouTube Music • $it tracks" }
-                            ?: "YouTube Music playlist",
-                        artworkUri = playlist.thumbnailUrl,
-                        circular = false,
-                        onClick = {
-                            playlistViewModel.openYouTubeMusicPlaylist(playlist)
+        item(key = "library-header") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
+                if (showProfileAction) {
+                    ArtworkImage(
+                        model = avatarUrl,
+                        contentDescription = "Last.fm profile",
+                        modifier = Modifier.size(34.dp).clickable(onClick = onOpenProfile),
+                        shape = CircleShape,
+                        fallbackIcon = {
+                            Text(profileLetter, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         },
                     )
                 }
-                data.forEach { playlist ->
+                Text(
+                    text = "Your Library",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = if (showProfileAction) 12.dp else 0.dp),
+                )
+                Box(Modifier.weight(1f))
+                Icon(Icons.Filled.Search, contentDescription = "Search library", modifier = Modifier.size(28.dp))
+                Icon(Icons.Filled.Add, contentDescription = "Create playlist", modifier = Modifier.padding(start = 18.dp).size(30.dp))
+            }
+        }
+        item(key = "library-filters") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                LibraryFilter.entries.forEach { f ->
+                    FilterChip(
+                        modifier = Modifier.height(34.dp),
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
+                        shape = RoundedCornerShape(32.dp),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+        }
+        item(key = "library-sort") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.SwapVert, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text("Recents", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                Icon(Icons.Filled.GridView, contentDescription = "Grid view", modifier = Modifier.size(22.dp))
+            }
+        }
+        when (filter) {
+            LibraryFilter.PLAYLISTS -> {
+                item(key = "local-files") {
+                    SpotifyRow(
+                        title = "Local Files",
+                        subtitle = "Playlist • ${tracks.itemCount} tracks",
+                        artworkUri = previews.firstOrNull()?.artworkUri,
+                        circular = false,
+                        onClick = { filter = LibraryFilter.LOCAL_FILES },
+                    )
+                }
+                items(youtubeMusicPlaylists, key = { "ytm-${it.id}" }) { playlist ->
+                    SpotifyRow(
+                        title = playlist.title,
+                        subtitle = playlist.trackCount?.let { "YouTube Music • $it tracks" } ?: "YouTube Music playlist",
+                        artworkUri = playlist.thumbnailUrl,
+                        circular = false,
+                        onClick = { playlistViewModel.openYouTubeMusicPlaylist(playlist) },
+                    )
+                }
+                items(localPlaylists, key = { it.id }) { playlist ->
                     SpotifyRow(
                         title = playlist.name,
                         subtitle = "Playlist • ${playlist.trackCount} tracks",
                         artworkUris = playlist.artworkUris,
                         circular = false,
-                        onClick = {
-                            if (playlist.isSmart) {
-                                onOpenSmartPlaylist(playlist.id)
-                            } else {
-                                onOpenPlaylist(playlist.id)
-                            }
-                        },
+                        onClick = { if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id) },
                     )
                 }
             }
             LibraryFilter.ARTISTS -> {
-                val data = (artists as? UiState.Content)?.data.orEmpty()
-                data.forEach { artist ->
+                items(localArtists, key = { it.id }) { artist ->
                     SpotifyRow(
                         title = artist.name,
                         subtitle = "Artist",
@@ -237,34 +212,20 @@ fun SpotifyLibraryScreen(
                 }
             }
             LibraryFilter.SONGS -> {
-                val data = (tracks as? UiState.Content)?.data.orEmpty()
-                data.forEach { song ->
-                    SpotifyRow(
-                        title = song.title,
-                        subtitle = "Song • ${song.artist}",
-                        artworkUri = song.artworkUri,
-                        circular = false,
-                        onClick = { handoff.playSong(song.id) },
-                    )
+                items(count = tracks.itemCount, key = { index -> tracks.peek(index)?.id ?: "song-$index" }) { index ->
+                    tracks[index]?.let { song ->
+                        SpotifyRow(song.title, "Song • ${song.artist}", artworkUri = song.artworkUri, circular = false, onClick = { handoff.playSong(song.id) })
+                    }
                 }
             }
             LibraryFilter.LOCAL_FILES -> {
-                val data = (tracks as? UiState.Content)?.data.orEmpty()
-                    .filter { it.source == SongSource.LOCAL }
-                Text(
-                    text = "Music on this device",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-                data.forEach { song ->
-                    SpotifyRow(
-                        title = song.title,
-                        subtitle = "Local file • ${song.artist}",
-                        artworkUri = song.artworkUri,
-                        circular = false,
-                        onClick = { handoff.playSong(song.id) },
-                    )
+                item(key = "local-label") {
+                    Text("Music on this device", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                items(count = tracks.itemCount, key = { index -> tracks.peek(index)?.id ?: "local-$index" }) { index ->
+                    tracks[index]?.let { song ->
+                        SpotifyRow(song.title, "Local file • ${song.artist}", artworkUri = song.artworkUri, circular = false, onClick = { handoff.playSong(song.id) })
+                    }
                 }
             }
         }
@@ -283,15 +244,16 @@ fun SpotifySearchScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val results by libraryViewModel.searchResults.collectAsStateWithLifecycle()
+    val previewTracksState by libraryViewModel.previewTracks.collectAsStateWithLifecycle()
 
-    Column(
+    LazyColumn(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(contentPadding)
             .padding(horizontal = 16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
+        item(key = "search-header") {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)) {
             if (showProfileAction) {
                 ArtworkImage(
                     model = avatarUrl,
@@ -316,36 +278,37 @@ fun SpotifySearchScreen(
                 modifier = Modifier.padding(start = if (showProfileAction) 12.dp else 0.dp).weight(1f),
             )
             Icon(Icons.Filled.CameraAlt, contentDescription = "Scan", modifier = Modifier.size(30.dp))
+            }
         }
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = {
-                query = it
-                libraryViewModel.onSearchQueryChange(it)
-            },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("What do you want to listen to?", color = Color.DarkGray) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Black) },
-            singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White,
-                focusedTextColor = Color.Black,
-                unfocusedTextColor = Color.Black,
-                cursorColor = Color.Black,
-                focusedBorderColor = Color.White,
-                unfocusedBorderColor = Color.White,
-            ),
-        )
+        item(key = "search-field") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it
+                    libraryViewModel.onSearchQueryChange(it)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("What do you want to listen to?", color = Color.DarkGray) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color.Black) },
+                singleLine = true,
+                shape = RoundedCornerShape(8.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
+                    focusedTextColor = Color.Black,
+                    unfocusedTextColor = Color.Black,
+                    cursorColor = Color.Black,
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.White,
+                ),
+            )
+        }
 
         if (query.isBlank()) {
-            val allTracks = (libraryViewModel.tracks.collectAsStateWithLifecycle().value
-                as? UiState.Content)?.data.orEmpty()
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            val allTracks = (previewTracksState as? UiState.Content)?.data.orEmpty()
+            item(key = "search-discovery") {
+                Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Start browsing",
                     style = MaterialTheme.typography.titleMedium,
@@ -424,20 +387,21 @@ fun SpotifySearchScreen(
                         }
                     }
                 }
+                }
             }
         } else {
             val data = (results as? UiState.Content)?.data.orEmpty()
-            Column(modifier = Modifier.padding(top = 8.dp)) {
-                data.forEach { song ->
-                    SpotifyRow(
-                        title = song.title,
-                        subtitle = "Song • ${song.artist}",
-                        artworkUri = song.artworkUri,
-                        circular = false,
-                        onClick = { handoff.playSong(song.id) },
-                    )
-                }
-                if (data.isEmpty()) {
+            items(data, key = { it.id }) { song ->
+                SpotifyRow(
+                    title = song.title,
+                    subtitle = "Song • ${song.artist}",
+                    artworkUri = song.artworkUri,
+                    circular = false,
+                    onClick = { handoff.playSong(song.id) },
+                )
+            }
+            if (data.isEmpty()) {
+                item(key = "search-empty") {
                     Text(
                         text = "No results for \"$query\" in your library.",
                         style = MaterialTheme.typography.bodyMedium,

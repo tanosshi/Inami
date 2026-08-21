@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import androidx.paging.PagingData
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
@@ -43,6 +44,11 @@ sealed interface EnrichmentStatus {
 }
 
 interface MetadataRepository {
+    fun metadataInspectorSummaries(): Flow<PagingData<MetadataInspectorSummary>> =
+        flowOf(PagingData.empty())
+
+    suspend fun cachedMetadata(songId: Long): MetadataResult? = null
+
     suspend fun enrich(
         songId: Long,
         input: MetadataInput,
@@ -122,6 +128,18 @@ interface MetadataRepository {
 
     suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
 }
+
+data class MetadataInspectorSummary(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val hasMetadata: Boolean,
+    val enriched: Boolean,
+    val refreshedAtEpochMs: Long?,
+    val hasArtwork: Boolean,
+    val hasLyrics: Boolean,
+)
 
 data class LyricsExportSummary(
     val syncedFound: Int,

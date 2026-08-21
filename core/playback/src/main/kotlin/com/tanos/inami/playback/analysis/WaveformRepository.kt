@@ -2,6 +2,9 @@ package com.tanos.inami.playback.analysis
 
 import android.content.Context
 import android.net.Uri
+import android.os.PowerManager
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.util.Log
 import android.util.LruCache
 import com.tanos.inami.common.Dispatcher
@@ -19,6 +22,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,25 +39,28 @@ class WaveformRepositoryImpl @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : WaveformRepository {
 
-    private val memoryCache = LruCache<Long, FloatArray>(8)
-    private val failed = Collections.synchronizedSet(mutableSetOf<Long>())
+    private val memoryCache = LruCache<String, FloatArray>(8)
+    private val failed = Collections.synchronizedSet(mutableSetOf<String>())
     // One decode at a time — skipping quickly through the queue must not stack decoders.
     private val decodeGate = Semaphore(1)
 
     override fun waveformFor(song: Song): Flow<WaveformData?> {
         if (song.source == SongSource.STREAM || song.sourceUri.isBlank()) return flowOf(null)
         return channelFlow {
-            memoryCache.get(song.id)?.let {
+            val identity = cacheIdentity(song)
+            memoryCache.get(identity)?.let {
                 send(WaveformData(it))
                 return@channelFlow
             }
             send(null)
-            if (song.id in failed) return@channelFlow
-            readCacheFile(song)?.let { cached ->
-                memoryCache.put(song.id, cached)
+            if (identity in failed) return@channelFlow
+            readCacheFile(identity)?.let { cached ->
+                memoryCache.put(identity, cached)
                 send(WaveformData(cached))
                 return@channelFlow
             }
+            val powerManager = context.getSystemService(PowerManager::class.java)
+            if (powerManager?.isPowerSaveMode == true) return@channelFlow
             val computed = decodeGate.withPermit {
                 runCatching {
                     extractor.extract(Uri.parse(song.sourceUri), song.durationMs) { progress ->
@@ -64,49 +71,97 @@ class WaveformRepositoryImpl @Inject constructor(
                     .getOrNull()
             }
             if (computed == null) {
-                failed += song.id
+                failed += identity
                 return@channelFlow
             }
-            memoryCache.put(song.id, computed)
-            writeCacheFile(song, computed)
+            memoryCache.put(identity, computed)
+            writeCacheFile(identity, computed)
             send(WaveformData(computed))
         }.flowOn(ioDispatcher)
     }
 
-    private fun cacheFile(songId: Long): File =
-        File(File(context.cacheDir, CACHE_DIR), "$songId.wf")
+    private fun cacheFile(identity: String): File =
+        File(File(context.cacheDir, CACHE_DIR), "${identity.sha256()}.wf")
 
-    private fun readCacheFile(song: Song): FloatArray? = runCatching {
-        val file = cacheFile(song.id)
+    private fun readCacheFile(identity: String): FloatArray? = runCatching {
+        val file = cacheFile(identity)
         if (!file.exists()) return null
+        if (System.currentTimeMillis() - file.lastModified() > MAX_CACHE_AGE_MS) {
+            file.delete()
+            return null
+        }
         DataInputStream(file.inputStream().buffered()).use { input ->
             if (input.readInt() != MAGIC) return null
             val bucketCount = input.readInt()
-            val durationMs = input.readLong()
-            // A different duration means the file was replaced under the same id.
-            if (durationMs != song.durationMs || bucketCount !in 1..4096) return null
+            if (bucketCount !in 1..4096) return null
+            file.setLastModified(System.currentTimeMillis())
             FloatArray(bucketCount) { input.readFloat() }
         }
     }.getOrNull()
 
-    private fun writeCacheFile(song: Song, waveform: FloatArray) {
+    private fun writeCacheFile(identity: String, waveform: FloatArray) {
         runCatching {
-            val file = cacheFile(song.id)
+            val file = cacheFile(identity)
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
             DataOutputStream(tmp.outputStream().buffered()).use { output ->
                 output.writeInt(MAGIC)
                 output.writeInt(waveform.size)
-                output.writeLong(song.durationMs)
                 waveform.forEach(output::writeFloat)
             }
-            if (!tmp.renameTo(file)) tmp.delete()
+            if (!tmp.renameTo(file)) tmp.delete() else evictDiskCache(file.parentFile)
         }
     }
+
+    private fun cacheIdentity(song: Song): String {
+        var modified = 0L
+        var size = song.sizeBytes
+        runCatching {
+            context.contentResolver.query(
+                Uri.parse(song.sourceUri),
+                arrayOf(
+                    MediaStore.MediaColumns.SIZE,
+                    MediaStore.MediaColumns.DATE_MODIFIED,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getColumnIndex(MediaStore.MediaColumns.SIZE).takeIf { it >= 0 }?.let { size = cursor.getLong(it) }
+                    cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED).takeIf { it >= 0 }?.let { modified = cursor.getLong(it) }
+                    cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED).takeIf { it >= 0 }?.let {
+                        modified = maxOf(modified, cursor.getLong(it))
+                    }
+                }
+            }
+        }
+        return listOf(CACHE_FORMAT_VERSION, song.id, size, modified, song.durationMs).joinToString(":")
+    }
+
+    private fun evictDiskCache(directory: File?) {
+        val files = directory?.listFiles()?.filter(File::isFile)?.sortedBy(File::lastModified).orEmpty()
+        var total = files.sumOf(File::length)
+        val cutoff = System.currentTimeMillis() - MAX_CACHE_AGE_MS
+        files.forEach { file ->
+            if (file.lastModified() < cutoff || total > MAX_CACHE_BYTES) {
+                total -= file.length()
+                file.delete()
+            }
+        }
+    }
+
+    private fun String.sha256(): String = MessageDigest.getInstance("SHA-256")
+        .digest(toByteArray())
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private companion object {
         const val TAG = "WaveformRepository"
         const val CACHE_DIR = "waveforms"
         const val MAGIC = 0x49574631 // "IWF1"
+        const val CACHE_FORMAT_VERSION = 2
+        const val MAX_CACHE_BYTES = 8L * 1024L * 1024L
+        const val MAX_CACHE_AGE_MS = 30L * 24L * 60L * 60L * 1_000L
     }
 }

@@ -24,6 +24,11 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalConfiguration
+import com.tanos.inami.feature.lyrics.EmbeddedLyricsPanel
+import com.tanos.inami.feature.lyrics.LyricsViewModel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.playback.analysis.WaveformData
@@ -73,9 +78,11 @@ fun PlayerScreen(
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     viewModel: PlayerViewModel = hiltViewModel(),
+    lyricsViewModel: LyricsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
+    val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
@@ -88,6 +95,7 @@ fun PlayerScreen(
 
     PlayerScreenContent(
         uiState = uiState,
+        lyricsSourceReport = lyricsSourceReport,
         showSleepSheet = showSleepSheet,
         onShowSleepSheetChange = {
             if (it) viewModel.onSleepTimerOpened()
@@ -223,7 +231,9 @@ internal fun PlayerScreenContent(
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
     currentLyricLine: com.tanos.inami.model.LyricLine? = rememberCurrentLyricLine(),
+    lyricsSourceReport: com.tanos.inami.model.LyricsSourceReport? = null,
 ) {
+    val configuration = LocalConfiguration.current
     NowPlayingScreen(
         state = uiState,
         onNavigateUp = onNavigateUp,
@@ -278,6 +288,18 @@ internal fun PlayerScreenContent(
         actionOrder = actionOrder,
         lyricsAvailable = lyricsAvailable,
         currentLyricLine = currentLyricLine,
+        lyricsSourceReport = lyricsSourceReport,
+        lyricsPanel = { panelModifier, containerColor, look, fontScale ->
+            EmbeddedLyricsPanel(
+                modifier = panelModifier,
+                containerColor = containerColor,
+                look = look,
+                fontScale = fontScale,
+            )
+        },
+        platformBackHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
+        landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+        availableHeightDp = configuration.screenHeightDp.toFloat(),
         modifier = modifier,
     )
 

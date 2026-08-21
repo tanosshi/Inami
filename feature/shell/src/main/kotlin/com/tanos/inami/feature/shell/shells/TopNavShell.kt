@@ -67,6 +67,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
 import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -254,14 +256,8 @@ fun TopNavShell(
                         )
                     } else {
                         Column {
-                            TopAppBar(
-                                title = {
-                                    Text(
-                                        "Inami",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                            InamiTopBar(
+                                title = "Inami",
                                 actions = {
                                     DownloadsAction(
                                         visible = showDownloadsAction,
@@ -341,8 +337,8 @@ fun TopNavShell(
                                     }
                                 },
                             )
-                            SwipeLinkedTabRow(
-                                tabs = visibleTabs,
+                            InamiSwipeLinkedTabRow(
+                                labels = visibleTabs.map { routeMeta(it).label },
                                 pagerState = pagerState,
                                 selectedIndex = selectedIndex,
                                 indicatorStyle = tabIndicatorStyle,
@@ -446,162 +442,3 @@ fun TopNavShell(
  * Keeping the indicator on the same position signal as the pages makes it follow a drag instead
  * of waiting for the destination page to become selected.
  */
-@Composable
-private fun SwipeLinkedTabRow(
-    tabs: List<NavKey>,
-    pagerState: PagerState,
-    selectedIndex: Int,
-    indicatorStyle: TabIndicatorStyle,
-    onTabClick: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (tabs.isEmpty()) return
-
-    val scrollState = rememberScrollState()
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (indicatorStyle == TabIndicatorStyle.PILL) 52.dp else 48.dp)
-            .background(MaterialTheme.colorScheme.surface),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        val unconstrainedTabWidth = maxWidth / tabs.size.coerceAtMost(PreferredVisibleTopNavigationTabs)
-        val tabWidth = unconstrainedTabWidth.coerceIn(
-            MinimumTopNavigationTabWidth,
-            MaximumTopNavigationTabWidth,
-        )
-        val tabsWidth = tabWidth * tabs.size
-        val contentWidth = tabsWidth.coerceAtLeast(maxWidth)
-        val tabsStartOffset = (contentWidth - tabsWidth) / 2
-        val indicatorInset = 6.dp
-        val pagerPosition =
-            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                .coerceIn(0f, tabs.lastIndex.toFloat())
-        val density = LocalDensity.current
-        val tabWidthPx = with(density) { tabWidth.roundToPx() }
-        val tabsStartOffsetPx = with(density) { tabsStartOffset.roundToPx() }
-        val viewportWidthPx = constraints.maxWidth
-
-        LaunchedEffect(
-            pagerState,
-            tabs.size,
-            tabWidthPx,
-            tabsStartOffsetPx,
-            viewportWidthPx,
-        ) {
-            snapshotFlow { pagerState.currentPage to scrollState.maxValue }
-                .distinctUntilChanged()
-                .collectLatest { (page, maxScrollValue) ->
-                    val target = topNavigationScrollTarget(
-                        tabIndex = page,
-                        tabWidthPx = tabWidthPx,
-                        tabsStartOffsetPx = tabsStartOffsetPx,
-                        viewportWidthPx = viewportWidthPx,
-                        scrollValue = scrollState.value,
-                        maxScrollValue = maxScrollValue,
-                    )
-                    if (target != null && target != scrollState.value) {
-                        scrollState.animateScrollTo(
-                            value = target,
-                            animationSpec = tween(
-                                durationMillis = TopNavigationScrollDurationMillis,
-                                easing = FastOutSlowInEasing,
-                            ),
-                        )
-                    }
-                }
-        }
-
-        Box(
-            Modifier
-                .fillMaxSize()
-                .horizontalScroll(scrollState),
-        ) {
-            Box(
-                Modifier
-                    .width(contentWidth)
-                    .fillMaxSize(),
-            ) {
-                when (indicatorStyle) {
-                    TabIndicatorStyle.UNDERLINE -> Box(
-                        Modifier
-                            .align(Alignment.BottomStart)
-                            .offset(
-                                x = tabsStartOffset + tabWidth * (pagerPosition + 0.5f) - 12.dp,
-                                y = (-4).dp,
-                            )
-                            .width(24.dp)
-                            .height(3.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.primary,
-                                shape = RoundedCornerShape(50),
-                            ),
-                    )
-
-                    TabIndicatorStyle.PILL -> Box(
-                        Modifier
-                            .align(Alignment.CenterStart)
-                            .offset(x = tabsStartOffset + tabWidth * pagerPosition + indicatorInset)
-                            .width(tabWidth - indicatorInset * 2)
-                            .height(36.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(50),
-                            ),
-                    )
-                }
-
-                Row(Modifier.fillMaxSize()) {
-                    if (tabsStartOffset > 0.dp) {
-                        Spacer(Modifier.width(tabsStartOffset))
-                    }
-                    tabs.forEachIndexed { index, route ->
-                        val meta = routeMeta(route)
-                        Tab(
-                            selected = index == selectedIndex,
-                            onClick = { onTabClick(index) },
-                            modifier = Modifier
-                                .width(tabWidth)
-                                .fillMaxHeight()
-                                .clip(MaterialTheme.shapes.large),
-                            selectedContentColor = when (indicatorStyle) {
-                                TabIndicatorStyle.UNDERLINE -> MaterialTheme.colorScheme.primary
-                                TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer
-                            },
-                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            text = {
-                                Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-internal fun topNavigationScrollTarget(
-    tabIndex: Int,
-    tabWidthPx: Int,
-    tabsStartOffsetPx: Int,
-    viewportWidthPx: Int,
-    scrollValue: Int,
-    maxScrollValue: Int,
-): Int? {
-    if (tabWidthPx <= 0 || viewportWidthPx <= 0 || maxScrollValue <= 0) return null
-
-    val tabStart = tabsStartOffsetPx + tabIndex * tabWidthPx
-    val tabEnd = tabStart + tabWidthPx
-    val revealInset = (tabWidthPx / 2).coerceAtMost(viewportWidthPx / 4)
-    val safeStart = scrollValue + revealInset
-    val safeEnd = scrollValue + viewportWidthPx - revealInset
-    if (tabStart >= safeStart && tabEnd <= safeEnd) return null
-
-    return (tabStart + tabWidthPx / 2 - viewportWidthPx / 2)
-        .coerceIn(0, maxScrollValue)
-}
-
-private val MinimumTopNavigationTabWidth = 88.dp
-private val MaximumTopNavigationTabWidth = 144.dp
-private const val PreferredVisibleTopNavigationTabs = 4
-private const val TopNavigationScrollDurationMillis = 240

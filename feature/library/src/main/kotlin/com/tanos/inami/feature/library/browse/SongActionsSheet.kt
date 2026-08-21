@@ -186,124 +186,50 @@ fun SongActionsSheet(
     }
     val context = LocalContext.current
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    var showPlaylistPicker by remember { mutableStateOf(false) }
-    val actions = listOfNotNull(
-        SongAction("Play", Icons.Filled.PlayArrow) { 
+    SongActionsPresentation(
+        song = song,
+        playlists = playlists,
+        onDismiss = onDismiss,
+        onPlay = {
             haptic.microDialPrecision()
-            viewModel.play(song) 
+            viewModel.play(song)
         },
-        SongAction("Play next", Icons.Filled.QueueMusic) { 
+        onPlayNext = {
             haptic.screenTransition()
-            viewModel.playNext(song) 
+            viewModel.playNext(song)
         },
-        SongAction("Add to playlist", Icons.Filled.PlaylistAdd, dismiss = false) {
+        onAddToPlaylist = { playlistId ->
             haptic.screenTransition()
-            showPlaylistPicker = true
+            viewModel.addToPlaylist(song.id, playlistId)
         },
-        SongAction("Go to artist", Icons.Filled.Person) { 
+        onOpenArtist = {
             haptic.screenTransition()
-            viewModel.goToArtist(song, onOpenArtist) 
+            viewModel.goToArtist(song, onOpenArtist)
         },
-        SongAction("Go to album", Icons.Filled.Album) { 
+        onOpenAlbum = {
             haptic.screenTransition()
-            viewModel.goToAlbum(song, onOpenAlbum) 
+            viewModel.goToAlbum(song, onOpenAlbum)
         },
-        SongAction("Show properties", Icons.Filled.Info) { 
-            haptic.screenTransition()
-            onOpenProperties(song.id) 
-        },
-        onSelect?.let { select ->
-            SongAction("Select", Icons.Filled.CheckCircle) {
+        onSelect = onSelect?.let { select ->
+            {
                 haptic.screenTransition()
                 select()
             }
         },
-        SongAction("Delete", Icons.Filled.DeleteOutline) { 
+        onDelete = {
             haptic.screenTransition()
-            viewModel.recycle(song) 
+            viewModel.recycle(song)
         },
-        SongAction("Share", Icons.Filled.Share) { 
+        onShare = {
             haptic.screenTransition()
-            shareSong(context, song) 
+            shareSong(context, song)
         },
+        onOpenProperties = {
+            haptic.screenTransition()
+            onOpenProperties(song.id)
+        },
+        useActionGrid = false,
     )
-    if (showPlaylistPicker) {
-        PlaylistPickerSheet(
-            items = playlists.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = "${playlist.trackCount} songs",
-                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
-                )
-            },
-            onSelect = { item ->
-                viewModel.addToPlaylist(song.id, item.id.toLong())
-                onDismiss()
-            },
-            onDismiss = onDismiss,
-        )
-    } else {
-        ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtworkImage(
-                    model = song.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(10.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (song.artist.isNotBlank()) {
-                        Text(
-                            song.artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (song.album.isNotBlank()) {
-                        Text(
-                            song.album,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            actions.forEach { action ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (action.dismiss) onDismiss()
-                            action.run()
-                        }
-                        .padding(horizontal = 24.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(action.label, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-    }
-    }
 }
 
 private fun shareSong(context: Context, song: Song) {

@@ -203,7 +203,6 @@ private fun SearchScaffoldContent(
     showBackendBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
     val availableFilters = remember(
         state.soulseekFilterEnabled,
         state.soundCloudFilterEnabled,
@@ -218,155 +217,36 @@ private fun SearchScaffoldContent(
             }
         }
     }
-
-    LaunchedEffect(availableFilters, selectedFilter) {
-        if (selectedFilter !in availableFilters) selectedFilter = SearchFilter.All
-    }
-
-    Column(modifier = modifier) {
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search for tracks, artists etc.") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = onClearQuery) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
-                    }
-                } else {
-                    IconButton(onClick = onOpenDownloads) {
-                        Icon(Icons.Filled.Download, contentDescription = "Open downloads")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                focusedBorderColor = Color.Transparent,
-                unfocusedBorderColor = Color.Transparent,
-            ),
+    InamiSearchPresentation(
+        query = state.query,
+        onQueryChange = onQueryChange,
+        onClearQuery = onClearQuery,
+        onOpenDownloads = onOpenDownloads,
+        filters = availableFilters,
+        activityStatus = state.activityStatus,
+        downloadActivityStatus = downloadActivityStatus,
+        modifier = modifier,
+    ) { filter ->
+        StreamResultsList(
+            phase = state.phase,
+            localResults = state.localResults,
+            favoriteSongIds = state.favoriteSongIds,
+            downloadedTitles = downloadedTitles,
+            resolvingIds = state.resolvingIds,
+            onPlay = onPlay,
+            onPlayLocal = onPlayLocal,
+            onEnqueue = onEnqueue,
+            onDownload = onDownload,
+            onOpenArtist = onOpenArtist,
+            onOpenPlaylist = onOpenPlaylist,
+            modifier = Modifier.fillMaxSize(),
+            showBackendBadge = showBackendBadge,
+            filter = filter,
+            searchQuery = state.query,
+            lyricsQuery = state.lyricsQuery,
+            matchedLyrics = state.matchedLyrics,
         )
-        SearchFilters(
-            selected = selectedFilter,
-            onSelected = { selectedFilter = it },
-            filters = availableFilters,
-        )
-        state.activityStatus?.let { status ->
-            ActionStatusText(status)
-        }
-        downloadActivityStatus?.let { status ->
-            ActionStatusText(status)
-        }
-        Box(Modifier.weight(1f)) {
-            AnimatedContent(
-                targetState = selectedFilter,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(170, delayMillis = 35)) +
-                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * it / 10 })
-                        .togetherWith(
-                            fadeOut(tween(120)) +
-                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -direction * it / 12 },
-                        )
-                },
-                label = "search category results",
-            ) { filter ->
-                StreamResultsList(
-                    phase = state.phase,
-                    localResults = state.localResults,
-                    favoriteSongIds = state.favoriteSongIds,
-                    downloadedTitles = downloadedTitles,
-                    resolvingIds = state.resolvingIds,
-                    onPlay = onPlay,
-                    onPlayLocal = onPlayLocal,
-                    onEnqueue = onEnqueue,
-                    onDownload = onDownload,
-                    onOpenArtist = onOpenArtist,
-                    onOpenPlaylist = onOpenPlaylist,
-                    modifier = Modifier.fillMaxSize(),
-                    showBackendBadge = showBackendBadge,
-                    filter = filter,
-                    searchQuery = state.query,
-                    lyricsQuery = state.lyricsQuery,
-                    matchedLyrics = state.matchedLyrics,
-                )
-            }
-        }
     }
-}
-
-enum class SearchFilter(val label: String) {
-    All("All"),
-    Songs("Songs"),
-    Artists("Artists"),
-    Library("Library"),
-    Soulseek("Soulseek"),
-    SoundCloud("SoundCloud"),
-    YouTubeMusic("YTM"),
-}
-
-@Composable
-private fun SearchFilters(
-    selected: SearchFilter,
-    onSelected: (SearchFilter) -> Unit,
-    filters: List<SearchFilter>,
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(
-            items = filters,
-            key = SearchFilter::name,
-            contentType = { "search-filter" },
-        ) { filter ->
-            val isSelected = selected == filter
-            val containerColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    Color.Transparent
-                },
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                label = "${filter.label} chip color",
-            )
-            val labelColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                label = "${filter.label} chip label color",
-            )
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelected(filter) },
-                label = { Text(filter.label) },
-                shape = RoundedCornerShape(32.dp),
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = containerColor,
-                    labelColor = labelColor,
-                    selectedContainerColor = containerColor,
-                    selectedLabelColor = labelColor,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ActionStatusText(status: String) {
-    Text(
-        text = status,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-    )
 }
 
 @Preview(showBackground = true)

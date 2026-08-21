@@ -32,6 +32,7 @@ import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
@@ -80,6 +81,8 @@ class PlayerControllerImpl @Inject constructor(
 
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+    private val _positionState = MutableStateFlow(PlaybackPositionState())
+    override val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
     private var controller: MediaController? = null
     private var connectJob: Job? = null
@@ -369,7 +372,10 @@ class PlayerControllerImpl @Inject constructor(
         SharedHaptics.playMasterPause(context)
     }
 
-    override fun seekTo(positionMs: Long) = ensureConnected { it.seekTo(positionMs) }
+    override fun seekTo(positionMs: Long) = ensureConnected {
+        it.seekTo(positionMs)
+        publishPosition(it, positionMs)
+    }
 
     override fun seekToIndex(index: Int) = ensureConnected {
         if (index in 0 until it.mediaItemCount) it.seekToDefaultPosition(index)
@@ -753,6 +759,7 @@ class PlayerControllerImpl @Inject constructor(
             shuffleEnabled = player.shuffleModeEnabled,
             playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
         )
+        publishPosition(player)
     }
 
     private fun updateBufferingIndicator(
@@ -810,10 +817,7 @@ class PlayerControllerImpl @Inject constructor(
             tickerJob = scope.launch {
                 while (isActive) {
                     delay(POSITION_POLL_MS)
-                    _state.value = _state.value.copy(
-                        positionMs = player.currentPosition.coerceAtLeast(0L),
-                        durationMs = player.duration.coerceAtLeast(0L),
-                    )
+                    publishPosition(player)
                     maybePreloadUpcomingStreams(player)
                 }
             }
@@ -821,6 +825,14 @@ class PlayerControllerImpl @Inject constructor(
             tickerJob?.cancel()
             tickerJob = null
         }
+    }
+
+    private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
+        _positionState.value = PlaybackPositionState(
+            positionMs = (explicitPositionMs ?: player.currentPosition).coerceAtLeast(0L),
+            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L),
+            sampledAtElapsedRealtimeMs = android.os.SystemClock.elapsedRealtime(),
+        )
     }
 
     private fun maybePreloadUpcomingStreams(player: Player) {

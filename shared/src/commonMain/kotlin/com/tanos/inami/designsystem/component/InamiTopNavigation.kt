@@ -1,0 +1,174 @@
+package com.tanos.inami.designsystem.component
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.model.TabIndicatorStyle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+
+@Composable
+fun InamiSwipeLinkedTabRow(
+    labels: List<String>,
+    pagerState: PagerState,
+    selectedIndex: Int,
+    indicatorStyle: TabIndicatorStyle,
+    onTabClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (labels.isEmpty()) return
+
+    val scrollState = rememberScrollState()
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(if (indicatorStyle == TabIndicatorStyle.PILL) 52.dp else 48.dp)
+            .background(MaterialTheme.colorScheme.surface),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val unconstrainedTabWidth = maxWidth / labels.size.coerceAtMost(PreferredVisibleTopNavigationTabs)
+        val tabWidth = unconstrainedTabWidth.coerceIn(
+            MinimumTopNavigationTabWidth,
+            MaximumTopNavigationTabWidth,
+        )
+        val tabsWidth = tabWidth * labels.size
+        val contentWidth = tabsWidth.coerceAtLeast(maxWidth)
+        val tabsStartOffset = (contentWidth - tabsWidth) / 2
+        val indicatorInset = 6.dp
+        val pagerPosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+            .coerceIn(0f, labels.lastIndex.toFloat())
+        val density = LocalDensity.current
+        val tabWidthPx = with(density) { tabWidth.roundToPx() }
+        val tabsStartOffsetPx = with(density) { tabsStartOffset.roundToPx() }
+        val viewportWidthPx = constraints.maxWidth
+
+        LaunchedEffect(pagerState, labels.size, tabWidthPx, tabsStartOffsetPx, viewportWidthPx) {
+            snapshotFlow { pagerState.currentPage to scrollState.maxValue }
+                .distinctUntilChanged()
+                .collectLatest { (page, maxScrollValue) ->
+                    val target = topNavigationScrollTarget(
+                        tabIndex = page,
+                        tabWidthPx = tabWidthPx,
+                        tabsStartOffsetPx = tabsStartOffsetPx,
+                        viewportWidthPx = viewportWidthPx,
+                        scrollValue = scrollState.value,
+                        maxScrollValue = maxScrollValue,
+                    )
+                    if (target != null && target != scrollState.value) {
+                        scrollState.animateScrollTo(
+                            value = target,
+                            animationSpec = tween(
+                                durationMillis = TopNavigationScrollDurationMillis,
+                                easing = FastOutSlowInEasing,
+                            ),
+                        )
+                    }
+                }
+        }
+
+        Box(Modifier.fillMaxSize().horizontalScroll(scrollState)) {
+            Box(Modifier.width(contentWidth).fillMaxSize()) {
+                when (indicatorStyle) {
+                    TabIndicatorStyle.UNDERLINE -> Box(
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .offset(
+                                x = tabsStartOffset + tabWidth * (pagerPosition + 0.5f) - 12.dp,
+                                y = (-4).dp,
+                            )
+                            .width(24.dp)
+                            .height(3.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(50),
+                            ),
+                    )
+
+                    TabIndicatorStyle.PILL -> Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .offset(x = tabsStartOffset + tabWidth * pagerPosition + indicatorInset)
+                            .width(tabWidth - indicatorInset * 2)
+                            .height(36.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(50),
+                            ),
+                    )
+                }
+
+                Row(Modifier.fillMaxSize()) {
+                    if (tabsStartOffset > 0.dp) Spacer(Modifier.width(tabsStartOffset))
+                    labels.forEachIndexed { index, label ->
+                        Tab(
+                            selected = index == selectedIndex,
+                            onClick = { onTabClick(index) },
+                            modifier = Modifier
+                                .width(tabWidth)
+                                .fillMaxHeight()
+                                .clip(MaterialTheme.shapes.large),
+                            selectedContentColor = when (indicatorStyle) {
+                                TabIndicatorStyle.UNDERLINE -> MaterialTheme.colorScheme.primary
+                                TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun topNavigationScrollTarget(
+    tabIndex: Int,
+    tabWidthPx: Int,
+    tabsStartOffsetPx: Int,
+    viewportWidthPx: Int,
+    scrollValue: Int,
+    maxScrollValue: Int,
+): Int? {
+    if (tabWidthPx <= 0 || viewportWidthPx <= 0 || maxScrollValue <= 0) return null
+
+    val tabStart = tabsStartOffsetPx + tabIndex * tabWidthPx
+    val tabEnd = tabStart + tabWidthPx
+    val revealInset = (tabWidthPx / 2).coerceAtMost(viewportWidthPx / 4)
+    val safeStart = scrollValue + revealInset
+    val safeEnd = scrollValue + viewportWidthPx - revealInset
+    if (tabStart >= safeStart && tabEnd <= safeEnd) return null
+
+    return (tabStart + tabWidthPx / 2 - viewportWidthPx / 2)
+        .coerceIn(0, maxScrollValue)
+}
+
+private val MinimumTopNavigationTabWidth = 88.dp
+private val MaximumTopNavigationTabWidth = 144.dp
+private const val PreferredVisibleTopNavigationTabs = 4
+private const val TopNavigationScrollDurationMillis = 240

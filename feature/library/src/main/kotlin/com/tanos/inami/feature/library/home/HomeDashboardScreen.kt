@@ -65,123 +65,26 @@ fun HomeDashboardScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing,
+    HomeDashboardContent(
+        state = SharedHomeUiState(
+            recentSongs = state.recentSongs,
+            suggestions = state.suggestions,
+            topArtists = state.topArtists.map { SharedHomeArtist(it.id, it.name, it.artworkUri, it.playCount) },
+            genres = state.genreTags.map { SharedHomeGenre(it.genreId, it.name, it.playCount, it.trackCount) },
+            isRefreshing = state.isRefreshing,
+        ),
+        onSongClick = onSongClick,
+        onArtistClick = onArtistClick,
+        onOpenTracks = onOpenTracks,
+        onOpenRecentlyPlayed = onOpenRecentlyPlayed,
+        onOpenMostPlayed = onOpenMostPlayed,
+        onOpenFavourites = onOpenFavourites,
+        onGenreClick = onGenreClick,
+        onOpenGenres = onOpenGenres,
         onRefresh = viewModel::refresh,
-        modifier = modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            item {
-                HomeActionGrid(
-                    onOpenTracks = onOpenTracks,
-                    onOpenRecentlyPlayed = onOpenRecentlyPlayed,
-                    onOpenMostPlayed = onOpenMostPlayed,
-                    onOpenFavourites = onOpenFavourites,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 960.dp)
-                        .padding(start = 12.dp, top = 10.dp, end = 12.dp),
-                )
-            }
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 960.dp)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HomeSectionTitle(
-                        title = "Made for your library",
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = viewModel::refresh,
-                        enabled = !state.isRefreshing,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.refresh_suggestions),
-                        )
-                    }
-                }
-            }
-            item {
-                SuggestionMosaic(
-                    songs = state.suggestions,
-                    onSongClick = onSongClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 960.dp)
-                        .padding(horizontal = 12.dp),
-                )
-            }
-            item {
-                HomeSectionTitle(
-                    title = "Top artists",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 960.dp)
-                        .padding(horizontal = 16.dp),
-                )
-            }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 960.dp),
-                ) {
-                    items(state.topArtists, key = HomeArtist::id) { artist ->
-                        HomeArtistItem(artist, onArtistClick)
-                    }
-                }
-            }
-            if (state.recentSongs.isNotEmpty()) {
-                item {
-                    HomeSectionTitle(
-                        title = "Recently added",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 960.dp)
-                            .padding(horizontal = 16.dp),
-                    )
-                }
-                item {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 960.dp),
-                    ) {
-                        items(state.recentSongs, key = Song::id) { song ->
-                            HomeSongTile(song, onSongClick)
-                        }
-                    }
-                }
-            }
-            if (state.genreTags.size > 6) {
-                item(key = "home_genre_cloud") {
-                    HomeGenreTagCloudSection(
-                        tags = state.genreTags,
-                        onGenreClick = { tag -> onGenreClick(tag.genreId, tag.name) },
-                        onSeeAllClick = onOpenGenres,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 960.dp)
-                            .padding(horizontal = 16.dp),
-                    )
-                }
-            }
-        }
-    }
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
 }
 
 @Composable

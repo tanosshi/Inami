@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import io.mockk.coVerify
@@ -24,6 +25,7 @@ class PlaybackTelemetryTest {
         advanceUntilIdle()
 
         fixture.playerState.value = playingState(positionMs = 31_000L)
+        fixture.positionState.value = PlaybackPositionState(positionMs = 31_000L)
         advanceUntilIdle()
 
         coVerify(exactly = 0) { fixture.lastFm.updateNowPlaying(any()) }
@@ -37,8 +39,10 @@ class PlaybackTelemetryTest {
         advanceUntilIdle()
 
         fixture.playerState.value = playingState(positionMs = 0L)
+        fixture.positionState.value = PlaybackPositionState(positionMs = 0L)
         advanceUntilIdle()
         fixture.playerState.value = playingState(positionMs = 31_000L)
+        fixture.positionState.value = PlaybackPositionState(positionMs = 31_000L)
         advanceUntilIdle()
 
         coVerify(exactly = 1) { fixture.lastFm.updateNowPlaying(any()) }
@@ -52,6 +56,7 @@ class PlaybackTelemetryTest {
         advanceUntilIdle()
 
         fixture.playerState.value = playingState(positionMs = 31_000L)
+        fixture.positionState.value = PlaybackPositionState(positionMs = 31_000L)
         advanceUntilIdle()
 
         coVerify(exactly = 1) {
@@ -67,9 +72,11 @@ class PlaybackTelemetryTest {
 
     private fun fixture(scrobblingEnabled: Boolean, dispatcher: TestDispatcher): Fixture {
         val playerState = MutableStateFlow(PlaybackState())
+        val positionState = MutableStateFlow(PlaybackPositionState())
         val settings = MutableStateFlow(AppSettings(scrobblingEnabled = scrobblingEnabled))
         val player = mockk<PlayerController> {
             every { state } returns playerState
+            every { this@mockk.positionState } returns positionState
         }
         val lastFm = mockk<LastFmRepository>(relaxed = true)
         val playStats = mockk<PlayStatsRepository>(relaxed = true)
@@ -83,7 +90,7 @@ class PlaybackTelemetryTest {
             telemetryRepository = dagger.Lazy { mockk(relaxed = true) },
             ioDispatcher = dispatcher,
         )
-        return Fixture(telemetry, playerState, lastFm, playStats)
+        return Fixture(telemetry, playerState, positionState, lastFm, playStats)
     }
 
     private fun playingState(positionMs: Long) = PlaybackState(
@@ -103,6 +110,7 @@ class PlaybackTelemetryTest {
     private data class Fixture(
         val telemetry: PlaybackTelemetry,
         val playerState: MutableStateFlow<PlaybackState>,
+        val positionState: MutableStateFlow<PlaybackPositionState>,
         val lastFm: LastFmRepository,
         val playStats: PlayStatsRepository,
     )

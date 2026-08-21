@@ -13,6 +13,12 @@ interface EnrichmentSettings {
 
 interface EnrichmentSongSource {
     suspend fun songsNeedingEnrichment(limit: Int, onlineOnly: Boolean = false): List<PendingEnrichment>
+
+    suspend fun songsNeedingEnrichmentAfter(
+        afterSongId: Long,
+        limit: Int,
+        onlineOnly: Boolean = false,
+    ): List<PendingEnrichment> = songsNeedingEnrichment(limit, onlineOnly)
 }
 
 data class PendingEnrichment(
