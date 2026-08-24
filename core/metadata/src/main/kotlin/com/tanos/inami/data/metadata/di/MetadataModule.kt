@@ -13,6 +13,8 @@ import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.NoOpWordTimingProvider
 import com.tanos.inami.data.metadata.WordTimingProvider
+import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
+import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import dagger.Module
@@ -99,6 +101,10 @@ object MetadataModule {
     @Provides
     @Singleton
     fun provideWordTimingProvider(): WordTimingProvider = NoOpWordTimingProvider()
+
+    @Provides
+    @Singleton
+    fun provideLyricsLanguageDetector(): LyricsLanguageDetector = DefaultLyricsLanguageDetector()
 
     private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
 }

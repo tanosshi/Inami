@@ -2,6 +2,7 @@ package com.tanos.inami.data.metadata.translation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LanguageDetectionTest {
@@ -91,5 +92,53 @@ class LanguageDetectionTest {
     @Test
     fun `romanized japanese with a single kana line detects japanese`() {
         assertEquals("ja", detectLyricsLanguage("こんにちは"))
+    }
+
+    @Test
+    fun `top languages ranks russian lyrics`() {
+        val detected = detectTopLyricsLanguages("Подмосковные вечера ты знаешь как прекрасны")
+        assertEquals("ru", detected.first().code)
+        assertTrue(detected.first().confidence >= MIN_LANGUAGE_CONFIDENCE)
+    }
+
+    @Test
+    fun `top languages includes japanese and latin secondary when both substantial`() {
+        val japanese = "君の名前を呼ぶよ夜空に花火が咲く東京の夢を見た夏の思い出 "
+        val english = "love know just like want when that your "
+        val text = japanese.repeat(6) + english
+        val detected = detectTopLyricsLanguages(text)
+        assertTrue(detected.isNotEmpty())
+        assertEquals("ja", detected.first().code)
+    }
+
+    @Test
+    fun `empty lyrics yield no languages`() {
+        assertTrue(detectTopLyricsLanguages("").isEmpty())
+        assertTrue(detectTopLyricsLanguages("   \n").isEmpty())
+    }
+
+    @Test
+    fun `low confidence pairs yield nothing`() {
+        // Single letters / noise — not enough evidence for a primary language.
+        assertTrue(detectTopLyricsLanguages("a б").isEmpty())
+    }
+
+    @Test
+    fun `duplicate language codes collapse to one entry`() {
+        val detected = detectTopLyricsLanguages("사랑해요 그대여 영원히")
+        assertEquals(1, detected.map { it.code }.distinct().size)
+        assertEquals("ko", detected.first().code)
+    }
+
+    @Test
+    fun `spanish stopwords detect spanish`() {
+        val text = """
+            Que yo te quiero con todo el corazón
+            Los días y las noches para siempre
+            Con amor y con la vida que tú me das
+            Esta canción es para ti mi amor
+        """.trimIndent()
+        val detected = detectTopLyricsLanguages(text)
+        assertEquals("es", detected.first().code)
     }
 }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface LyricsIndexService : AutoCloseable {
     val state: StateFlow<IndexState>
     val matchedSongIds: StateFlow<Set<Long>>
+    val matchedLyrics: StateFlow<Map<Long, List<String>>>
     fun start(rebuild: Boolean = false)
     fun pause()
     fun resume()

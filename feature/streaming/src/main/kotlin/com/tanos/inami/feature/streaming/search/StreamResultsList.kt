@@ -251,7 +251,20 @@ fun StreamResultsList(
                                 )
                             }
                         }
+
+                        if (phase.isIncremental) {
+                            item(key = "incremental-loading") {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                }
+                            }
+                        }
+
                         if (
+                            !phase.isIncremental &&
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                             (filter == SearchFilter.Library && localResults.isEmpty()) ||
                             (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty()) ||

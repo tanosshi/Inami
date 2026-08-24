@@ -44,6 +44,7 @@ class LyricsIndexerTest {
             metadataCacheDao = metadataCacheDao,
             localLyricsReader = localLyricsReader,
             settingsRepository = settingsRepository,
+            languageDetector = com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector(),
             defaultDispatcher = Dispatchers.Unconfined,
             applicationScope = backgroundScope,
         )
@@ -129,6 +130,88 @@ class LyricsIndexerTest {
     }
 
     @Test
+    fun `indexes russian lyrics with primary language ru`() = runTest {
+        val songDao = mockk<SongDao>()
+        val metadataCacheDao = mockk<MetadataCacheDao>(relaxed = true)
+        val localLyricsReader = mockk<LocalLyricsReader>()
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+
+        val target = song(1, "file:///music/ru.mp3")
+        coEvery { songDao.getAllActive() } returns listOf(target)
+        coEvery { metadataCacheDao.getProcessedSongIds() } returns emptyList()
+        coEvery { metadataCacheDao.get(target.id) } returns MetadataCacheEntity(
+            songId = target.id,
+            lyrics = "Подмосковные вечера ты знаешь как прекрасны эти вечера",
+        )
+        coEvery { localLyricsReader.read(target.mediaUri) } returns null
+
+        indexer(songDao, metadataCacheDao, localLyricsReader, settingsRepository).runIndexing(clearFirst = false)
+
+        coVerify(exactly = 1) {
+            metadataCacheDao.upsertIndexState(
+                match { it.songId == 1L && it.hasLyrics && it.primaryLanguage == "ru" && it.secondaryLanguage == null },
+            )
+        }
+    }
+
+    @Test
+    fun `lyricless songs store null languages`() = runTest {
+        val songDao = mockk<SongDao>()
+        val metadataCacheDao = mockk<MetadataCacheDao>(relaxed = true)
+        val localLyricsReader = mockk<LocalLyricsReader>()
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+
+        val lyricless = song(1, "file:///music/silent.mp3")
+        coEvery { songDao.getAllActive() } returns listOf(lyricless)
+        coEvery { metadataCacheDao.getProcessedSongIds() } returns emptyList()
+        coEvery { metadataCacheDao.get(lyricless.id) } returns null
+        coEvery { localLyricsReader.read(lyricless.mediaUri) } returns null
+
+        indexer(songDao, metadataCacheDao, localLyricsReader, settingsRepository).runIndexing(clearFirst = false)
+
+        coVerify(exactly = 1) {
+            metadataCacheDao.upsertIndexState(
+                match {
+                    it.songId == 1L && !it.hasLyrics &&
+                        it.primaryLanguage == null && it.secondaryLanguage == null
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `re-index replaces previous language when lyrics change`() = runTest {
+        val songDao = mockk<SongDao>()
+        val metadataCacheDao = mockk<MetadataCacheDao>(relaxed = true)
+        val localLyricsReader = mockk<LocalLyricsReader>()
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+
+        val target = song(1, "file:///music/switch.mp3")
+        coEvery { songDao.getAllActive() } returns listOf(target)
+        coEvery { metadataCacheDao.getProcessedSongIds() } returns emptyList()
+        coEvery { localLyricsReader.read(target.mediaUri) } returns null
+
+        coEvery { metadataCacheDao.get(target.id) } returns MetadataCacheEntity(
+            songId = target.id,
+            lyrics = "Подмосковные вечера прекрасны",
+        )
+        indexer(songDao, metadataCacheDao, localLyricsReader, settingsRepository).runIndexing(clearFirst = false)
+        coVerify {
+            metadataCacheDao.upsertIndexState(match { it.primaryLanguage == "ru" })
+        }
+
+        coEvery { metadataCacheDao.getProcessedSongIds() } returns emptyList()
+        coEvery { metadataCacheDao.get(target.id) } returns MetadataCacheEntity(
+            songId = target.id,
+            lyrics = "月亮代表我的心 永远的爱",
+        )
+        indexer(songDao, metadataCacheDao, localLyricsReader, settingsRepository).runIndexing(clearFirst = false)
+        coVerify {
+            metadataCacheDao.upsertIndexState(match { it.primaryLanguage == "zh" && it.secondaryLanguage != "ru" })
+        }
+    }
+
+    @Test
     fun `hasPendingWork reflects processed vs active counts`() = runTest {
         val songDao = mockk<SongDao>()
         val metadataCacheDao = mockk<MetadataCacheDao>()
@@ -161,11 +244,14 @@ class LyricsIndexerTest {
         metadataCacheDao: MetadataCacheDao,
         localLyricsReader: LocalLyricsReader,
         settingsRepository: SettingsRepository,
+        languageDetector: com.tanos.inami.data.metadata.translation.LyricsLanguageDetector =
+            com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector(),
     ) = LyricsIndexer(
         songDao = songDao,
         metadataCacheDao = metadataCacheDao,
         localLyricsReader = localLyricsReader,
         settingsRepository = settingsRepository,
+        languageDetector = languageDetector,
         defaultDispatcher = Dispatchers.Unconfined,
         applicationScope = kotlinx.coroutines.CoroutineScope(Dispatchers.Unconfined),
     )

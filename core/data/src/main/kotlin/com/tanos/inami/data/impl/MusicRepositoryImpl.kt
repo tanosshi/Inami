@@ -228,18 +228,26 @@ internal class MusicRepositoryImpl @Inject constructor(
             } else {
                 emptyMap()
             }
+            val languageCode = parsed.language
+            val languageSongIds = if (languageCode != null) {
+                metadataCacheDao.getSongIdsByLyricLanguage(languageCode).toSet()
+            } else {
+                null
+            }
+            val metadataFilters = parsed.filters.filterKeys { it != SearchField.LANGUAGE }
             rows.filter { row ->
-                parsed.filters.all { (field, value) ->
-                    matchesSearchField(
-                        field = field,
-                        value = value,
-                        title = row.title,
-                        artist = row.artist,
-                        album = row.album,
-                        year = row.year,
-                        genres = genresBySong[row.id].orEmpty(),
-                    )
-                } && (queryTerms.isEmpty() || row.matches(queryTerms))
+                (languageSongIds == null || row.id in languageSongIds) &&
+                    metadataFilters.all { (field, value) ->
+                        matchesSearchField(
+                            field = field,
+                            value = value,
+                            title = row.title,
+                            artist = row.artist,
+                            album = row.album,
+                            year = row.year,
+                            genres = genresBySong[row.id].orEmpty(),
+                        )
+                    } && (queryTerms.isEmpty() || row.matches(queryTerms))
             }.map { it.toSong() }
         }.flowOn(defaultDispatcher)
     }

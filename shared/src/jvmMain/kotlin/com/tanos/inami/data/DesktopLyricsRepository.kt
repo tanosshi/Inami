@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsSourceReport
 import com.tanos.inami.model.TranslatedLyrics
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.first
 class DesktopLyricsRepository(
     private val metadataCacheDao: MetadataCacheDao,
     private val settings: Flow<AppSettings>,
+    private val metadataService: DesktopMetadataService,
 ) : LyricsRepository {
     private val translator = DesktopTranslationClient()
     private val sourceReport = MutableStateFlow<LyricsSourceReport?>(null)
@@ -34,11 +36,37 @@ class DesktopLyricsRepository(
 
     override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> {
         val current = settings.first()
-        val lyrics = if (current.lyricsSource == LyricsSource.NONE) Lyrics.None else {
-            LrcParser.parse(metadataCacheDao.get(songId)?.lyrics, process = current.processLyrics)
+        if (current.lyricsSource == LyricsSource.NONE) {
+            sourceReport.value = LyricsSourceReport(emptyList(), null, songId)
+            return InamiResult.Success(Lyrics.None)
         }
-        sourceReport.value = LyricsSourceReport(emptyList(), if (lyrics == Lyrics.None) null else "Local file", songId)
-        return InamiResult.Success(lyrics)
+
+        val existing = metadataCacheDao.get(songId)
+        if (existing?.lyrics?.isNotBlank() == true) {
+            val lyrics = LrcParser.parse(existing.lyrics, process = current.processLyrics)
+            sourceReport.value = LyricsSourceReport(emptyList(), existing.sources.split(',').lastOrNull(), songId)
+            return InamiResult.Success(lyrics)
+        }
+
+        if (current.lyricsSource != LyricsSource.LOCAL_ONLY) {
+            val fetched = metadataService.fetchOnlineLyrics(title, artist, album, current.metadataEnricherOptions)
+            if (fetched != null) {
+                val (raw, label) = fetched
+                val cache = existing ?: MetadataCacheEntity(songId = songId, enriched = false)
+                metadataCacheDao.upsert(
+                    cache.copy(
+                        lyrics = raw,
+                        sources = (cache.sources.split(',').filter { it.isNotBlank() } + label).distinct().joinToString(","),
+                        fetchedAtEpochMs = System.currentTimeMillis(),
+                    )
+                )
+                sourceReport.value = LyricsSourceReport(emptyList(), label, songId)
+                return InamiResult.Success(LrcParser.parse(raw, process = current.processLyrics))
+            }
+        }
+
+        sourceReport.value = LyricsSourceReport(emptyList(), null, songId)
+        return InamiResult.Success(Lyrics.None)
     }
 
     override fun observeTranslation(songId: Long): Flow<TranslatedLyrics?> =
@@ -66,7 +94,7 @@ class DesktopLyricsRepository(
             return InamiResult.Success(TranslatedLyrics(LrcParser.parse(entity.translatedLyrics, false), target, provider))
         }
         val raw = entity.lyrics?.takeIf(String::isNotBlank)
-            ?: return InamiResult.Error(IllegalStateException("Lyrics are not cached for this song."))
+            ?: return@translate InamiResult.Error(IllegalStateException("Lyrics are not cached for this song."))
         val prepared = splitLyrics(raw)
         val result = translator.translate(prepared.map { it.second }, target, providers)
             ?: return InamiResult.Error(IllegalStateException("All configured translation providers failed."))

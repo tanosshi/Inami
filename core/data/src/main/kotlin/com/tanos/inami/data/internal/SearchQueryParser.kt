@@ -7,6 +7,7 @@ enum class SearchField(vararg val aliases: String) {
     TITLE("title"),
     GENRE("genre", "tag", "tags"),
     YEAR("year"),
+    LANGUAGE("language", "lang", "lyricslang"),
     ;
 
     companion object {
@@ -23,12 +24,18 @@ data class ParsedSearchQuery(
     val filters: Map<SearchField, String>,
 ) {
     val hasFilters: Boolean get() = filters.isNotEmpty()
+
+    /** ISO 639-1 lyric language from `language:`, if present. */
+    val language: String? get() = filters[SearchField.LANGUAGE]
 }
 
 /**
  * Splits `artist:hi lights` / `artist: hi` style queries into field filters + free text.
  * A filter's value runs until the next recognized `field:` token; quoted values
  * (`artist:"the who"`) may contain anything. Unknown prefixes (`foo:bar`) stay plain text.
+ *
+ * `language:` is special: only the first value token is the language (normalized to ISO 639-1);
+ * remaining words become free text (`language:Russian rock` → language=ru, text=rock).
  */
 fun parseSearchQuery(raw: String): ParsedSearchQuery {
     val filters = linkedMapOf<SearchField, String>()
@@ -39,7 +46,13 @@ fun parseSearchQuery(raw: String): ParsedSearchQuery {
     fun flushActive() {
         val field = activeField ?: return
         val value = activeValue.toString().trim()
-        if (value.isNotEmpty()) filters[field] = value
+        if (value.isNotEmpty()) {
+            if (field == SearchField.LANGUAGE) {
+                LyricLanguageNames.normalize(value)?.let { filters[field] = it }
+            } else {
+                filters[field] = value
+            }
+        }
         activeField = null
         activeValue.clear()
     }
@@ -52,10 +65,18 @@ fun parseSearchQuery(raw: String): ParsedSearchQuery {
             flushActive()
             activeField = field
             val inline = token.substring(colon + 1)
-            if (inline.isNotBlank()) activeValue.append(unquote(inline))
+            if (inline.isNotBlank()) {
+                activeValue.append(unquote(inline))
+                if (field == SearchField.LANGUAGE) flushActive()
+            }
         } else if (activeField != null) {
-            if (activeValue.isNotEmpty()) activeValue.append(' ')
-            activeValue.append(unquote(token))
+            if (activeField == SearchField.LANGUAGE) {
+                activeValue.append(unquote(token))
+                flushActive()
+            } else {
+                if (activeValue.isNotEmpty()) activeValue.append(' ')
+                activeValue.append(unquote(token))
+            }
         } else {
             if (text.isNotEmpty()) text.append(' ')
             text.append(token)
@@ -105,5 +126,7 @@ fun matchesSearchField(
         SearchField.TITLE -> title.lowercase().contains(needle)
         SearchField.GENRE -> genres.any { it.lowercase().contains(needle) }
         SearchField.YEAR -> year != null && year.toString().startsWith(needle.trim())
+        // Language is applied via lyrics_index_state, not song metadata fields.
+        SearchField.LANGUAGE -> true
     }
 }

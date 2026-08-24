@@ -96,4 +96,37 @@ class SearchQueryParserTest {
         assertTrue(parsed.hasFilters)
         assertEquals("", parsed.text)
     }
+
+    @Test
+    fun `language Russian normalizes to ru`() {
+        assertEquals("ru", parseSearchQuery("language:Russian").language)
+        assertEquals("", parseSearchQuery("language:Russian").text)
+    }
+
+    @Test
+    fun `language tag is case-insensitive`() {
+        assertEquals("ru", parseSearchQuery("language:russian").language)
+        assertEquals("ru", parseSearchQuery("language:RUSSIAN").language)
+        assertEquals("ru", parseSearchQuery("LANGUAGE:Russian").language)
+    }
+
+    @Test
+    fun `language value is only the first token remaining text stays free`() {
+        val parsed = parseSearchQuery("language:Russian rock")
+        assertEquals("ru", parsed.language)
+        assertEquals("rock", parsed.text)
+    }
+
+    @Test
+    fun `language accepts iso codes`() {
+        assertEquals("es", parseSearchQuery("language:es").language)
+        assertEquals("ja", parseSearchQuery("lang:ja").language)
+    }
+
+    @Test
+    fun `unknown language tag is dropped from filters`() {
+        val parsed = parseSearchQuery("language:Klingon rock")
+        assertEquals(null, parsed.language)
+        assertEquals("rock", parsed.text)
+    }
 }

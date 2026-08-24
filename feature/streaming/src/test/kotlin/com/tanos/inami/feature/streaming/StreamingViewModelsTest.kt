@@ -170,7 +170,9 @@ class StreamingViewModelsTest {
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true)
         every { soulseek.status } returns MutableStateFlow(null)
         val telemetry = mockk<TelemetryRepository>(relaxed = true)
-        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true)
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
         val viewModel = SearchViewModel(
             streaming,
             music,
@@ -179,6 +181,7 @@ class StreamingViewModelsTest {
             soulseek,
             telemetry,
             youtubeMusic,
+            mockk(relaxed = true),
             mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
@@ -269,6 +272,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -331,6 +335,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             youtubeMusic,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -384,6 +389,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             youtubeMusic,
             mockk(relaxed = true),
+            mockk(relaxed = true),
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -427,8 +433,8 @@ class StreamingViewModelsTest {
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
-            every { observeSongs(any()) } returns flowOf(emptyList())
-            every { observeArtists(any()) } returns flowOf(emptyList())
+            every { observeSongs(any<SortOrder>()) } returns flowOf(emptyList())
+            every { observeArtists(any<SortOrder>()) } returns flowOf(emptyList())
         }
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
             every { status } returns MutableStateFlow(null)
@@ -442,6 +448,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             recommendation,
+            mockk(relaxed = true),
         )
 
         viewModel.play(track)
@@ -480,8 +487,8 @@ class StreamingViewModelsTest {
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
-            every { observeSongs(any()) } returns flowOf(emptyList())
-            every { observeArtists(any()) } returns flowOf(emptyList())
+            every { observeSongs(any<SortOrder>()) } returns flowOf(emptyList())
+            every { observeArtists(any<SortOrder>()) } returns flowOf(emptyList())
         }
         val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
             every { status } returns MutableStateFlow(null)
@@ -495,6 +502,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             recommendation,
+            mockk(relaxed = true),
         )
 
         viewModel.play(track)
