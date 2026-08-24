@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -661,6 +662,20 @@ class DesktopMetadataService(
         client.dispatcher.executorService.shutdown()
         client.connectionPool.evictAll()
         scope.cancel()
+    }
+
+    internal suspend fun fetchOnlineLyrics(title: String, artist: String, album: String, options: Set<MetadataEnricherOption>): Pair<String, String>? = withContext(Dispatchers.IO) {
+        val dummy = SongEntity(
+            mediaUri = "",
+            displayName = title,
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = 0,
+        )
+        LYRIC_PROVIDER_ORDER.firstNotNullOfOrNull { (option, label) ->
+            if (option !in options) null else runCatching { fetchLyrics(option, dummy) }.getOrNull()?.let { it to label }
+        }
     }
 
     private companion object {

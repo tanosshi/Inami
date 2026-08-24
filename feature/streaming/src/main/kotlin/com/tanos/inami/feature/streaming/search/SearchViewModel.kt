@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
+import com.tanos.inami.data.internal.RemoteTrackLanguageFilter
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.PlayerController
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -71,6 +73,7 @@ class SearchViewModel @Inject constructor(
     private val telemetryRepository: TelemetryRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val recommendationRepository: RecommendationRepository,
+    private val remoteTrackLanguageFilter: RemoteTrackLanguageFilter,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -108,9 +111,14 @@ class SearchViewModel @Inject constructor(
         .map { it.minimalQuickFilterEnabled }
         .distinctUntilChanged()
 
-    private val debouncedQuery = query
+    private val debouncedOnlineQuery = query
         .map { it.trim() }
-        .debounce { q -> if (q.isBlank()) 0L else SEARCH_DEBOUNCE_MS }
+        .debounce { q -> if (q.isBlank()) 0L else ONLINE_SEARCH_DEBOUNCE_MS }
+        .distinctUntilChanged()
+
+    private val debouncedLocalQuery = query
+        .map { it.trim() }
+        .debounce { q -> if (q.isBlank()) 0L else LOCAL_SEARCH_DEBOUNCE_MS }
         .distinctUntilChanged()
 
     private val advancedSearchSettings = settingsRepository.observeSettings()
@@ -123,7 +131,7 @@ class SearchViewModel @Inject constructor(
         .distinctUntilChanged()
 
     /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
-    private val phase: StateFlow<SearchPhase> = debouncedQuery
+    private val phase: StateFlow<SearchPhase> = debouncedOnlineQuery
         .combine(remoteSearchProviders) { q, providers -> q to providers }
         .flatMapLatest { (q, providers) ->
             if (q.length < MIN_QUERY_LENGTH) {
@@ -132,18 +140,28 @@ class SearchViewModel @Inject constructor(
                 val parsed = parseSearchQuery(q)
                 // Filters are stripped from the provider query; their values still seed it
                 // when no free text remains, then results are matched against their tags.
-                val remoteQuery = parsed.text.ifBlank { parsed.filters.values.joinToString(" ") }
+                // Never send `language:` (or its value) to remote providers — lyric language is post-filtered.
+                val metadataFilters = parsed.filters.filterKeys { it != SearchField.LANGUAGE }
+                val languageCode = parsed.language
+                val remoteQuery = parsed.text.ifBlank {
+                    metadataFilters.values.joinToString(" ")
+                }
                 val trackResults: Flow<InamiResult<List<RemoteTrack>>> =
                     if (providers.tracksEnabled) {
-                        streamingRepository.search(remoteQuery, TRACK_RESULT_LIMIT).map { result ->
+                        streamingRepository.search(remoteQuery, TRACK_RESULT_LIMIT).mapLatest { result ->
                             if (result is InamiResult.Success) {
-                                val filtered = if (parsed.hasFilters) {
-                                    result.data.filter { it.matchesFilters(parsed.filters) }
+                                val metadataFiltered = if (metadataFilters.isNotEmpty()) {
+                                    result.data.filter { it.matchesFilters(metadataFilters) }
                                 } else {
                                     result.data
                                 }
+                                val languageFiltered = if (languageCode != null) {
+                                    remoteTrackLanguageFilter.filter(metadataFiltered, languageCode)
+                                } else {
+                                    metadataFiltered
+                                }
                                 InamiResult.Success(
-                                    filtered.mapNotNull {
+                                    languageFiltered.mapNotNull {
                                         it.applyMinimalQuickFilter(providers.minimalQuickFilterEnabled)
                                     },
                                 )
@@ -249,7 +267,7 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private val localResults: StateFlow<List<Song>> = debouncedQuery
+    private val localResults: StateFlow<List<Song>> = debouncedLocalQuery
         .flatMapLatest { q ->
             when {
                 q.isBlank() -> musicRepository.observeSongs(SortOrder.TITLE_ASC)
@@ -278,13 +296,18 @@ class SearchViewModel @Inject constructor(
     init {
         // Perform lyrics search when enabled and query changes
         viewModelScope.launch {
-            combine(debouncedQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
+            combine(debouncedLocalQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
                 .collectLatest { (q, enabled) ->
                     if (enabled && q.length >= MIN_QUERY_LENGTH) {
                         lyricsQuery.value = q
                         isLyricsSearchLoading.value = true
                         try {
-                            val results = musicRepository.searchByLyrics(q)
+                            val lyricsText = parseSearchQuery(q).text
+                            val results = if (lyricsText.isBlank()) {
+                                emptyList()
+                            } else {
+                                musicRepository.searchByLyrics(lyricsText)
+                            }
                             lyricsMatches.value = results
                             matchedLyrics.value = results.associate { it.song.id to it.matchedLyrics }
                         } finally {
@@ -599,19 +622,25 @@ class SearchViewModel @Inject constructor(
         artistResult: InamiResult<List<RemoteArtist>>,
         playlistResult: InamiResult<List<YouTubeMusicPlaylist>>,
     ): SearchPhase {
-        if (
-            trackResult is InamiResult.Loading ||
-            artistResult is InamiResult.Loading ||
-            playlistResult is InamiResult.Loading
-        ) {
-            return SearchPhase.Loading
-        }
-
         val tracks = (trackResult as? InamiResult.Success<List<RemoteTrack>>)?.data.orEmpty()
         val artists = (artistResult as? InamiResult.Success<List<RemoteArtist>>)?.data.orEmpty()
         val playlists = (playlistResult as? InamiResult.Success<List<YouTubeMusicPlaylist>>)?.data.orEmpty()
+
+        val anyLoading = trackResult is InamiResult.Loading ||
+            artistResult is InamiResult.Loading ||
+            playlistResult is InamiResult.Loading
+
         if (tracks.isNotEmpty() || artists.isNotEmpty() || playlists.isNotEmpty()) {
-            return SearchPhase.Results(tracks = tracks, artists = artists, playlists = playlists)
+            return SearchPhase.Results(
+                tracks = tracks,
+                artists = artists,
+                playlists = playlists,
+                isIncremental = anyLoading,
+            )
+        }
+
+        if (anyLoading) {
+            return SearchPhase.Loading
         }
 
         val error = (trackResult as? InamiResult.Error)?.throwable
@@ -629,7 +658,8 @@ class SearchViewModel @Inject constructor(
             .joinToString(" -> ")
 
     private companion object {
-        const val SEARCH_DEBOUNCE_MS = 350L
+        const val ONLINE_SEARCH_DEBOUNCE_MS = 100L
+        const val LOCAL_SEARCH_DEBOUNCE_MS = 25L
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
         const val ARTIST_RESULT_LIMIT = 3
@@ -688,6 +718,7 @@ internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Bool
         when (field) {
             SearchField.ARTIST -> artist.orEmpty().contains(value, ignoreCase = true)
             SearchField.TITLE -> title.contains(value, ignoreCase = true)
+            SearchField.LANGUAGE -> true
             else -> "$title ${artist.orEmpty()}".contains(value, ignoreCase = true)
         }
     }

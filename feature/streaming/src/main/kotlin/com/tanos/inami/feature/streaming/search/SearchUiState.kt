@@ -34,6 +34,7 @@ sealed interface SearchPhase {
         val tracks: List<RemoteTrack>,
         val artists: List<RemoteArtist> = emptyList(),
         val playlists: List<YouTubeMusicPlaylist> = emptyList(),
+        val isIncremental: Boolean = false,
     ) : SearchPhase
 
     data class Error(val reason: String) : SearchPhase

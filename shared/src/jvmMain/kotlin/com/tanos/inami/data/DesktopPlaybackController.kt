@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,13 +36,23 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
-class DesktopPlaybackController : PlayerController {
+class DesktopPlaybackController(
+    private val favoritesRepository: FavoritesRepository? = null,
+) : PlayerController {
     private val lock = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutableState = MutableStateFlow(PlaybackState())
     private val mutablePosition = MutableStateFlow(PlaybackPositionState())
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
     override val positionState: StateFlow<PlaybackPositionState> = mutablePosition.asStateFlow()
+
+    init {
+        favoritesRepository?.let { repo ->
+            repo.observeFavorites().onEach { ids ->
+                mutableState.update { it.copy(favoriteSongIds = ids) }
+            }.launchIn(scope)
+        }
+    }
 
     private var queueSpecs: List<MediaItemSpec> = emptyList()
     private var currentIndex = -1
@@ -287,10 +299,8 @@ class DesktopPlaybackController : PlayerController {
     }
 
     override fun setFavorite(mediaId: Long, favorite: Boolean) {
-        mutableState.update { current ->
-            current.copy(
-                favoriteSongIds = if (favorite) current.favoriteSongIds + mediaId else current.favoriteSongIds - mediaId,
-            )
+        scope.launch {
+            favoritesRepository?.setFavorite(mediaId, favorite)
         }
     }
 

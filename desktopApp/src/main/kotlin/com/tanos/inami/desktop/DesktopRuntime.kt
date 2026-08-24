@@ -57,7 +57,8 @@ class DesktopRuntime private constructor(
             val log = DesktopLog(paths)
             val database = createDesktopInamiDatabase(paths.databasePath.value)
             val preferences = Preferences.userRoot().node("com/tanos/inami")
-            val playerController = DesktopPlaybackController()
+            val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
+            val playerController = DesktopPlaybackController(favoritesRepository)
             val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
             val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
             log.write("VLC engine available=${playerController.engineAvailable}")
@@ -66,6 +67,7 @@ class DesktopRuntime private constructor(
                 albumDao = database.albumDao(),
                 artistDao = database.artistDao(),
                 genreDao = database.genreDao(),
+                metadataCacheDao = database.metadataCacheDao(),
             )
             val libraryManager = DesktopLibraryManager(
                 scanner = DesktopLibraryScanner(),
@@ -79,12 +81,6 @@ class DesktopRuntime private constructor(
                 metadataCacheDao = database.metadataCacheDao(),
             )
             val lyricsExportService = DesktopLyricsExportService(database.metadataCacheDao(), DesktopFilePicker)
-            val streamingService = DesktopStreamingService(
-                dataDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("engines"),
-                preferences = preferences.node("providers"),
-                settings = appearanceSettings.observeSettings(),
-            )
-            val lyricsIndexService = DesktopLyricsIndexService(database.metadataCacheDao())
             val metadataService = DesktopMetadataService(
                 songDao = database.songDao(),
                 metadataCacheDao = database.metadataCacheDao(),
@@ -92,7 +88,18 @@ class DesktopRuntime private constructor(
                 libraryState = libraryManager.state,
                 backupDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("metadata-backups"),
             )
-            val lyricsRepository = DesktopLyricsRepository(database.metadataCacheDao(), appearanceSettings.observeSettings())
+            val lyricsRepository = DesktopLyricsRepository(
+                metadataCacheDao = database.metadataCacheDao(),
+                settings = appearanceSettings.observeSettings(),
+                metadataService = metadataService,
+            )
+            val streamingService = DesktopStreamingService(
+                dataDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("engines"),
+                preferences = preferences.node("providers"),
+                lyricsRepository = lyricsRepository,
+                settingsFlow = appearanceSettings.observeSettings(),
+            )
+            val lyricsIndexService = DesktopLyricsIndexService(database.metadataCacheDao())
             val translationBatchService = DesktopTranslationBatchService(
                 dao = database.metadataCacheDao(),
                 repository = lyricsRepository,
@@ -121,7 +128,7 @@ class DesktopRuntime private constructor(
                     appearanceSettingsStore = appearanceSettings,
                     musicRepository = musicRepository,
                     playlistRepository = playlistRepository,
-                    favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites")),
+                    favoritesRepository = favoritesRepository,
                     lyricsRepository = lyricsRepository,
                     playerController = playerController,
                     libraryManager = libraryManager,

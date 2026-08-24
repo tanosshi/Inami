@@ -26,6 +26,7 @@ class DesktopMusicRepository(
     private val albumDao: AlbumDao,
     private val artistDao: ArtistDao,
     private val genreDao: GenreDao,
+    private val metadataCacheDao: com.tanos.inami.database.MetadataCacheDao? = null,
 ) : MusicRepository {
 
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
@@ -72,8 +73,24 @@ class DesktopMusicRepository(
         songDao.observeByGenre(genreId).map { rows -> rows.map(SongEntity::toSong) }
 
     override fun search(query: String): Flow<List<Song>> {
-        val match = query.trim().split(Regex("\\s+")).filter(String::isNotBlank).joinToString(" ") { "$it*" }
-        return if (match.isBlank()) flowOf(emptyList()) else songDao.search(match).map { it.map(SongEntity::toSong) }
+        val (language, remainder) = extractLanguageFilter(query)
+        val match = remainder.trim().split(Regex("\\s+")).filter(String::isNotBlank).joinToString(" ") { "$it*" }
+        if (match.isBlank() && language == null) return flowOf(emptyList())
+        if (match.isBlank() && language != null) {
+            return kotlinx.coroutines.flow.flow {
+                val ids = metadataCacheDao?.getSongIdsByLyricLanguage(language).orEmpty()
+                emit(if (ids.isEmpty()) emptyList() else songDao.getByIds(ids).map(SongEntity::toSong))
+            }
+        }
+        return songDao.search(match).map { rows ->
+            val songs = rows.map(SongEntity::toSong)
+            if (language == null || metadataCacheDao == null) {
+                songs
+            } else {
+                val ids = metadataCacheDao.getSongIdsByLyricLanguage(language).toSet()
+                songs.filter { it.id in ids }
+            }
+        }
     }
 
     override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = emptyList()
@@ -120,6 +137,36 @@ private fun AlbumWithCountsRow.toAlbum() = Album(id, name, artistId, artistName,
 private fun ArtistWithCountsRow.toArtist() = Artist(id, name, mbid, country, albumCount, trackCount, imageUri)
 
 private fun GenreWithCountRow.toGenre() = Genre(id, name, trackCount)
+
+/** Pulls `language:Russian` / `lang:ru` out of a desktop search string. */
+private fun extractLanguageFilter(query: String): Pair<String?, String> {
+    val regex = Regex("""(?i)\b(?:language|lang|lyricslang)\s*:\s*("([^"]+)"|(\S+))""")
+    val match = regex.find(query) ?: return null to query
+    val raw = match.groupValues[2].ifBlank { match.groupValues[3] }.trim()
+    val code = DESKTOP_LANGUAGE_NAMES[raw.lowercase()] ?: raw.lowercase().takeIf { it.length == 2 }
+    val remainder = query.replace(match.value, " ").replace(Regex("\\s+"), " ").trim()
+    return code to remainder
+}
+
+private val DESKTOP_LANGUAGE_NAMES = mapOf(
+    "en" to "en", "english" to "en",
+    "es" to "es", "spanish" to "es",
+    "ru" to "ru", "russian" to "ru",
+    "ja" to "ja", "japanese" to "ja",
+    "ko" to "ko", "korean" to "ko",
+    "de" to "de", "german" to "de",
+    "fr" to "fr", "french" to "fr",
+    "it" to "it", "italian" to "it",
+    "pt" to "pt", "portuguese" to "pt",
+    "tr" to "tr", "turkish" to "tr",
+    "nl" to "nl", "dutch" to "nl",
+    "zh" to "zh", "chinese" to "zh",
+    "el" to "el", "greek" to "el",
+    "th" to "th", "thai" to "th",
+    "he" to "he", "hebrew" to "he",
+    "ar" to "ar", "arabic" to "ar",
+    "hi" to "hi", "hindi" to "hi",
+)
 
 private fun List<Song>.sortedSongs(order: SortOrder): List<Song> = when (order) {
     SortOrder.TITLE_ASC -> sortedBy { it.title.lowercase() }

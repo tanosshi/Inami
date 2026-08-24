@@ -8,6 +8,7 @@ import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.data.metadata.LrcParser
+import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.database.LyricsIndexStateEntity
 import com.tanos.inami.database.LyricsSearchIndexEntity
 import com.tanos.inami.database.MetadataCacheDao
@@ -33,6 +34,7 @@ class LyricsIndexer @Inject constructor(
     private val metadataCacheDao: MetadataCacheDao,
     private val localLyricsReader: LocalLyricsReader,
     private val settingsRepository: SettingsRepository,
+    private val languageDetector: LyricsLanguageDetector,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope,
 ) {
@@ -238,13 +240,23 @@ class LyricsIndexer @Inject constructor(
         if (entries.isNotEmpty()) {
             metadataCacheDao.insertIndexEntries(entries)
         }
+        val languages = if (lines.isEmpty()) {
+            emptyList()
+        } else {
+            languageDetector.detectTopLanguages(lines.joinToString("\n")).take(2)
+        }
+        val primary = languages.getOrNull(0)?.code
+        val secondary = languages.getOrNull(1)?.code?.takeIf { it != primary }
         // Always mark the song processed — INCLUDING lyricless songs (hasLyrics = false) — so it
         // is not re-resolved on every launch. invalidateSong() clears this if lyrics later change.
+        // hasLyrics tracks whether lyric text was present (even if tokenization produced no Latin words).
         metadataCacheDao.upsertIndexState(
             LyricsIndexStateEntity(
                 songId = song.id,
-                hasLyrics = entries.isNotEmpty(),
+                hasLyrics = lines.isNotEmpty(),
                 indexedAtMs = System.currentTimeMillis(),
+                primaryLanguage = primary,
+                secondaryLanguage = secondary,
             ),
         )
     }

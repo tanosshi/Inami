@@ -1,55 +1,15 @@
 package com.tanos.inami.data
 
-import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.DownloadFailureKind
-import com.tanos.inami.model.DownloadFormat
-import com.tanos.inami.model.DownloadPhase
-import com.tanos.inami.model.DownloadState
-import com.tanos.inami.model.MediaItemSpec
-import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.RemoteArtist
-import com.tanos.inami.model.CatalogTrack
-import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.SoulseekSearchItem
-import com.tanos.inami.model.StreamLikeDownloadSource
-import com.tanos.inami.model.StreamDeliveryMethod
-import com.tanos.inami.model.StreamResult
-import com.tanos.inami.model.StreamSource
-import com.tanos.inami.model.YouTubeMusicResultInfo
-import com.tanos.inami.model.applyMinimalQuickFilter
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.tanos.inami.model.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.serialization.*
+import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.ServiceList
-import org.schabi.newpipe.extractor.StreamingService
+import org.schabi.newpipe.extractor.StreamingService as NewPipeService
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -62,62 +22,62 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.prefs.Preferences
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.ConcurrentHashMap
-
-import java.util.prefs.Preferences
-import kotlin.io.path.absolutePathString
-import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
-import kotlin.io.path.isRegularFile
-import kotlin.io.path.name
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 private data class RemoteSearchResults(
     val tracks: List<RemoteTrack>,
     val artists: List<RemoteArtist>,
 )
 
-private fun String?.normalizedArtworkUrl(): String? = this
-    ?.trim()
-    ?.takeIf(String::isNotEmpty)
-    ?.let { value ->
-        when {
-            value.startsWith("//") -> "https:$value"
-            value.startsWith("http://") -> "https://${value.removePrefix("http://")}"
-            else -> value
-        }
+private fun String?.normalizedArtworkUrl(): String? {
+    if (this == null) return null
+    return when {
+        contains("itunes.apple.com") -> replace("100x100", "1000x1000")
+        contains("dzcdn.net") -> replace("50x50", "500x500").replace("100x100", "500x500")
+        startsWith("http://") -> "https://${removePrefix("http://")}"
+        else -> this
     }
+}
 
 class DesktopStreamingService(
     private val dataDirectory: Path,
     private val preferences: Preferences,
-    settings: Flow<AppSettings>? = null,
-) : com.tanos.inami.data.StreamingService {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lyricsRepository: LyricsRepository? = null,
+    settingsFlow: Flow<AppSettings>? = null,
+) : StreamingService {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .build()
-    private val json = Json { ignoreUnknownKeys = true }
-    private val credentials = WindowsCredentialStore(preferences.node("credentials"))
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
+    private val credentials = WindowsCredentialStore(preferences)
     private val soulseek = DesktopSoulseekClient()
+
     private val searchMutable = MutableStateFlow(RemoteSearchState())
-    private val engineMutable = MutableStateFlow(detectEngine())
-    private val soulseekMutable = MutableStateFlow(
-        SoulseekConnectionState(username = credentials.get(SOULSEEK_USER)?.takeIf(String::isNotBlank)),
-    )
+    private val engineMutable = MutableStateFlow(StreamingEngineState())
+    private val soulseekMutable = MutableStateFlow(SoulseekConnectionState())
     private val downloadsMutable = MutableStateFlow<List<DesktopDownloadItem>>(emptyList())
     private val downloadJobs = ConcurrentHashMap<String, Job>()
     private val downloadSettings = ConcurrentHashMap<String, AppSettings>()
     private val downloadPreferences = preferences.node("downloads")
+
     private val permitLock = Any()
     private var activeDownloads = 0
     private var searchJob: Job? = null
     private var engineJob: Job? = null
-    @Volatile private var offlineMode = false
+    private var offlineMode = false
 
     override val searchState: StateFlow<RemoteSearchState> = searchMutable.asStateFlow()
     override val engineState: StateFlow<StreamingEngineState> = engineMutable.asStateFlow()
@@ -125,15 +85,14 @@ class DesktopStreamingService(
     override val downloads: StateFlow<List<DesktopDownloadItem>> = downloadsMutable.asStateFlow()
 
     init {
-        dataDirectory.createDirectories()
-        DesktopNewPipe.ensureInitialized(client)
         restoreInterruptedDownloads()
-        if (settings != null) scope.launch {
-            settings.map { it.networking.offlineMode }.distinctUntilChanged().collectLatest { offline ->
-                offlineMode = offline
-                if (offline) {
-                    cancelSearch()
-                    downloadJobs.keys.toList().forEach(::pauseDownload)
+        updateEngine()
+        settingsFlow?.let { flow ->
+            scope.launch {
+                flow.map { it.networking.offlineMode }.distinctUntilChanged().collectLatest { offline ->
+                    offlineMode = offline
+                    if (offline) cancelSearch()
+                    updateEngine()
                 }
             }
         }
@@ -149,124 +108,164 @@ class DesktopStreamingService(
         searchMutable.value = RemoteSearchState(clean, scope, searching = true)
         searchJob = this.scope.launch {
             delay(220)
-            val result = runCatching { searchNow(clean, scope, settings) }
-            searchMutable.value = result.fold(
-                onSuccess = { found -> RemoteSearchState(clean, scope, found.tracks, found.artists, message = if (found.tracks.isEmpty() && found.artists.isEmpty()) "No online results" else null) },
-                onFailure = { error ->
-                    RemoteSearchState(clean, scope, message = error.userMessage("Online search failed"))
-                },
+
+            val sources = when (scope) {
+                RemoteSearchScope.YOUTUBE -> listOf(StreamSource.NEWPIPE)
+                RemoteSearchScope.SOUNDCLOUD -> listOf(StreamSource.SOUNDCLOUD)
+                RemoteSearchScope.SOULSEEK -> listOf(StreamSource.SOULSEEK)
+                RemoteSearchScope.ALL -> buildList {
+                    if (settings.streamingEnabled) add(StreamSource.NEWPIPE)
+                    if (settings.soundCloudSearchEnabled) add(StreamSource.SOUNDCLOUD)
+                    if (settings.soulseekSearchEnabled) add(StreamSource.SOULSEEK)
+                }
+            }
+
+            val resultsMap = ConcurrentHashMap<StreamSource, List<RemoteTrack>>()
+            val artists = Collections.synchronizedList(mutableListOf<RemoteArtist>())
+            val failures = Collections.synchronizedList(mutableListOf<String>())
+
+            coroutineScope {
+                sources.forEach { source ->
+                    launch {
+                        runCatching {
+                            when (source) {
+                                StreamSource.NEWPIPE, StreamSource.YT_DLP -> searchNewPipe(clean, 30)
+                                StreamSource.SOUNDCLOUD -> searchNewPipe(clean, 30, ServiceList.SoundCloud)
+                                StreamSource.SOULSEEK -> searchSoulseek(clean, 30)
+                            }
+                        }.onSuccess { found ->
+                            var processed = found
+                                .asSequence()
+                                .mapNotNull { it.applyMinimalQuickFilter(settings.minimalQuickFilterEnabled) }
+                                .filter { !settings.ensureYouTubeMusicResults || it.backend != StreamSource.NEWPIPE || it.durationMs >= 30_000L }
+                                .toList()
+
+                            if (settings.autoEnrichEnabled) {
+                                processed = processed.map { track ->
+                                    async { enrichRemoteTrack(track, settings) }
+                                }.awaitAll()
+                            }
+
+                            resultsMap[source] = processed
+                            updateSearchState(clean, scope, resultsMap, artists, false, settings)
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            failures += "${source.name}: ${error.message.orEmpty()}"
+                        }
+                    }
+                }
+
+                if (scope == RemoteSearchScope.ALL && settings.deezerArtistSearchEnabled) {
+                    launch {
+                        runCatching { searchDeezerArtists(clean) }.onSuccess { found ->
+                            artists.addAll(found)
+                            updateSearchState(clean, scope, resultsMap, artists, false, settings)
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            failures += "Deezer: ${error.message.orEmpty()}"
+                        }
+                    }
+                }
+            }
+
+            updateSearchState(
+                clean,
+                scope,
+                resultsMap,
+                artists,
+                true,
+                settings,
+                if (resultsMap.isEmpty() && artists.isEmpty() && failures.isNotEmpty()) failures.joinToString("\n") else null
             )
         }
+    }
+
+    private fun updateSearchState(
+        query: String,
+        scope: RemoteSearchScope,
+        resultsMap: Map<StreamSource, List<RemoteTrack>>,
+        artists: List<RemoteArtist>,
+        finished: Boolean,
+        settings: AppSettings,
+        message: String? = null
+    ) {
+        val merged = resultsMap.values.flatten()
+            .sortedByDescending { scoreSearchResult(it, query, settings.strictYouTubeSearchEnabled) }
+            .distinctBy { "${it.backend}:${it.sourceId}" }
+            .take(80)
+
+        searchMutable.value = RemoteSearchState(
+            query = query,
+            scope = scope,
+            results = merged,
+            artists = artists.toList(),
+            searching = !finished,
+            message = message
+        )
     }
 
     override fun cancelSearch() {
         searchJob?.cancel()
+        searchJob = null
         searchMutable.update { it.copy(searching = false) }
     }
 
-    override suspend fun findMissingAlbumSongs(
-        artist: String,
-        album: String,
-        localTitles: Set<String>,
-    ): Result<List<CatalogTrack>> = runCatching {
-        check(!offlineMode) { "Offline mode is enabled" }
-        val term = java.net.URLEncoder.encode("$artist $album", Charsets.UTF_8)
-        val searchRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/search?term=$term&entity=album&limit=10").build()
-        val albums = client.newCall(searchRequest).execute().use { response ->
-            check(response.isSuccessful) { "iTunes album search HTTP ${response.code}" }
-            Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject["results"] as? JsonArray
-        }.orEmpty().mapNotNull { it as? JsonObject }
-        val match = albums.maxByOrNull { candidate ->
-            searchSimilarity(album, candidate["collectionName"]?.jsonPrimitive?.contentOrNull.orEmpty()) * 0.7 +
-                searchSimilarity(artist, candidate["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()) * 0.3
-        } ?: error("Album was not found in the online catalogue")
-        val collectionId = match["collectionId"]?.jsonPrimitive?.contentOrNull ?: error("Catalogue album has no identifier")
-        val lookupRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/lookup?id=$collectionId&entity=song").build()
-        val tracks = client.newCall(lookupRequest).execute().use { response ->
-            check(response.isSuccessful) { "iTunes album lookup HTTP ${response.code}" }
-            Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject["results"] as? JsonArray
-        }.orEmpty().mapNotNull { item ->
-            val obj = item as? JsonObject ?: return@mapNotNull null
-            if (obj["wrapperType"]?.jsonPrimitive?.contentOrNull != "track") return@mapNotNull null
-            val title = obj["trackName"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-            CatalogTrack(
-                title = title,
-                artist = obj["artistName"]?.jsonPrimitive?.contentOrNull ?: artist,
-                trackNumber = obj["trackNumber"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
-            )
-        }
-        tracks.filter { remote -> localTitles.none { searchSimilarity(it, remote.title) >= 0.82 } }
-            .distinctBy { it.title.lowercase() }
-            .sortedBy { it.trackNumber }
-    }
+    override suspend fun findMissingAlbumSongs(artist: String, album: String, localTitles: Set<String>): Result<List<CatalogTrack>> = withContext(Dispatchers.IO) {
+        runCatching {
+            check(!offlineMode) { "Offline mode is enabled" }
+            val query = "$artist $album"
+            val searchRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/search?term=${URLEncoder.encode(query, "UTF-8")}&entity=album&limit=10").build()
+            val response = client.newCall(searchRequest).execute()
+            if (!response.isSuccessful) error("iTunes search failed: ${response.code}")
+            val body = response.body?.string().orEmpty()
+            val collectionId = (json.parseToJsonElement(body).jsonObject["results"] as? JsonArray)
+                ?.mapNotNull { it as? JsonObject }
+                ?.firstOrNull { item ->
+                    val itunesArtist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val itunesAlbum = item["collectionName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    searchSimilarity(artist, itunesArtist) > 0.7 && searchSimilarity(album, itunesAlbum) > 0.7
+                }?.get("collectionId")?.jsonPrimitive?.contentOrNull ?: error("Album not found on iTunes")
 
-    private suspend fun searchNow(
-        query: String,
-        scope: RemoteSearchScope,
-        settings: AppSettings,
-    ): RemoteSearchResults {
-        check(!settings.networking.offlineMode) { "Offline mode is enabled" }
-        val sources = when (scope) {
-            RemoteSearchScope.YOUTUBE -> listOf(StreamSource.NEWPIPE)
-            RemoteSearchScope.SOUNDCLOUD -> listOf(StreamSource.SOUNDCLOUD)
-            RemoteSearchScope.SOULSEEK -> listOf(StreamSource.SOULSEEK)
-            RemoteSearchScope.ALL -> buildList {
-                if (settings.streamingEnabled) add(StreamSource.NEWPIPE)
-                if (settings.soundCloudSearchEnabled) add(StreamSource.SOUNDCLOUD)
-                if (settings.soulseekSearchEnabled) add(StreamSource.SOULSEEK)
+            val lookupRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/lookup?id=$collectionId&entity=song").build()
+            val lookupResponse = client.newCall(lookupRequest).execute()
+            val lookupBody = lookupResponse.body?.string().orEmpty()
+            val results = (json.parseToJsonElement(lookupBody).jsonObject["results"] as? JsonArray)
+                ?.mapNotNull { it as? JsonObject }
+                ?.filter { it["wrapperType"]?.jsonPrimitive?.contentOrNull == "track" }
+                ?.map { item ->
+                    CatalogTrack(
+                        title = item["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        artist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        trackNumber = item["trackNumber"]?.jsonPrimitive?.intOrNull ?: 0,
+                    )
+                } ?: emptyList()
+
+            val normalizedLocal = localTitles.map { it.lowercase().replace(Regex("[^a-z0-9]"), "") }.toSet()
+            results.filter { track ->
+                track.title.lowercase().replace(Regex("[^a-z0-9]"), "") !in normalizedLocal
             }
         }
-        val results = mutableListOf<RemoteTrack>()
-        val failures = mutableListOf<String>()
-        sources.forEach { source ->
-            val found = runCatching {
-                when (source) {
-                    StreamSource.NEWPIPE, StreamSource.YT_DLP -> searchNewPipe(query, 30)
-                    StreamSource.SOUNDCLOUD -> searchNewPipe(query, 30, ServiceList.SoundCloud)
-                    StreamSource.SOULSEEK -> searchSoulseek(query, 30)
-                }
-            }.onFailure { failures += "${source.name}: ${it.message.orEmpty()}" }.getOrDefault(emptyList())
-            results += found
-        }
-        if (results.isEmpty() && failures.isNotEmpty()) error(failures.joinToString("\n"))
-        val tracks = results
-            .asSequence()
-            .mapNotNull { it.applyMinimalQuickFilter(settings.minimalQuickFilterEnabled) }
-            .filter { !settings.ensureYouTubeMusicResults || it.backend != StreamSource.NEWPIPE || it.durationMs >= 30_000L }
-            .sortedByDescending { scoreSearchResult(it, query, settings.strictYouTubeSearchEnabled) }
-            .distinctBy { "${it.backend}:${it.sourceId}" }
-            .take(80)
-            .toList()
-            .let { candidates ->
-                if (settings.autoEnrichEnabled) candidates.map { enrichRemoteTrack(it, settings) } else candidates
-            }
-        val artists = if (scope == RemoteSearchScope.ALL && settings.deezerArtistSearchEnabled) {
-            runCatching { searchDeezerArtists(query) }.onFailure { failures += "Deezer: ${it.message.orEmpty()}" }.getOrDefault(emptyList())
-        } else emptyList()
-        return RemoteSearchResults(tracks, artists)
     }
 
     private fun searchDeezerArtists(query: String): List<RemoteArtist> {
-        val request = okhttp3.Request.Builder().url("https://api.deezer.com/search/artist?q=${java.net.URLEncoder.encode(query, Charsets.UTF_8)}&limit=20").build()
-        val root = client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HTTP ${response.code}" }
-            Json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject
-        }
-        return (root["data"] as? JsonArray).orEmpty().mapNotNull { item ->
+        val request = okhttp3.Request.Builder().url("https://api.deezer.com/search/artist?q=${URLEncoder.encode(query, "UTF-8")}&limit=20").build()
+        val response = client.newCall(request).execute()
+        if (!response.isSuccessful) return emptyList()
+        val body = response.body?.string().orEmpty()
+        return (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)?.mapNotNull { item ->
             val obj = item as? JsonObject ?: return@mapNotNull null
-            val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) ?: return@mapNotNull null
             RemoteArtist(
-                sourceId = obj["id"]?.jsonPrimitive?.contentOrNull ?: name,
-                name = name,
-                imageUrl = obj["picture_xl"]?.jsonPrimitive?.contentOrNull ?: obj["picture_medium"]?.jsonPrimitive?.contentOrNull,
+                sourceId = "deezer:${obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()}",
+                name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                imageUrl = obj["picture_medium"]?.jsonPrimitive?.contentOrNull.normalizedArtworkUrl(),
             )
-        }
+        } ?: emptyList()
     }
 
     private suspend fun searchNewPipe(
         query: String,
         limit: Int,
-        service: StreamingService = ServiceList.YouTube,
+        service: NewPipeService = ServiceList.YouTube,
     ): List<RemoteTrack> = withContext(Dispatchers.IO) {
         runInterruptible {
             DesktopNewPipe.ensureInitialized(client)
@@ -332,7 +331,7 @@ class DesktopStreamingService(
                 artist = cleanArtist.ifBlank { track.artist },
             )
 
-            val query = java.net.URLEncoder.encode("$cleanArtist $pureTitle", Charsets.UTF_8)
+            val query = URLEncoder.encode("$cleanArtist $pureTitle", "UTF-8")
             val itunesRequest = okhttp3.Request.Builder()
                 .url("https://itunes.apple.com/search?term=$query&entity=song&limit=5")
                 .build()
@@ -374,7 +373,7 @@ class DesktopStreamingService(
                 StreamSource.YT_DLP -> resolveYtDlp(track, settings)
                 StreamSource.SOULSEEK -> resolveSoulseek(track)
             }
-            MediaItemSpec(
+            val spec = MediaItemSpec(
                 id = "${track.backend}:${track.sourceId}",
                 uri = stream.url,
                 title = enriched.title.ifBlank { stream.title ?: track.title },
@@ -389,10 +388,24 @@ class DesktopStreamingService(
                 sourceBackend = stream.backend.name,
                 durationMs = stream.durationMs?.takeIf { it > 0 } ?: track.durationMs,
             )
+
+            if (lyricsRepository != null) {
+                val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
+                scope.launch {
+                    lyricsRepository.load(
+                        songId = songId,
+                        title = spec.title,
+                        artist = spec.artist,
+                        album = spec.album,
+                    )
+                }
+            }
+
+            spec
         }
     }
 
-    private suspend fun resolveNewPipe(track: RemoteTrack, service: StreamingService): StreamResult = withContext(Dispatchers.IO) {
+    private suspend fun resolveNewPipe(track: RemoteTrack, service: NewPipeService): StreamResult = withContext(Dispatchers.IO) {
         runInterruptible {
             DesktopNewPipe.ensureInitialized(client)
             val info = StreamInfo.getInfo(service, track.sourceUrl)
@@ -444,7 +457,7 @@ class DesktopStreamingService(
         val item = track.soulseekItem ?: error("Soulseek transfer metadata is missing")
         val user = credentials.get(SOULSEEK_USER) ?: error("Connect a Soulseek account in Settings")
         val pass = credentials.get(SOULSEEK_PASSWORD) ?: error("Connect a Soulseek account in Settings")
-        val cache = dataDirectory.resolve("stream-cache").also(Path::createDirectories)
+        val cache = dataDirectory.resolve("stream-cache").also(Files::createDirectories)
         val target = cache.resolve(safeFileName(item.fileName.substringAfterLast('\\').substringAfterLast('/'))).toFile()
         val result = soulseek.download(user, pass, item, target) { _, _ -> }
         check(result.ok) { result.message ?: "Soulseek transfer failed" }
@@ -460,9 +473,9 @@ class DesktopStreamingService(
         engineJob = scope.launch {
             engineMutable.value = engineMutable.value.copy(updating = true, status = "Downloading yt-dlp…")
             val result = runCatching {
-                dataDirectory.createDirectories()
+                Files.createDirectories(dataDirectory)
                 val target = bundledEnginePath()
-                val temp = target.resolveSibling("${target.name}.download")
+                val temp = target.resolveSibling("${target.fileName}.download")
                 val request = HttpRequest.newBuilder(YT_DLP_DOWNLOAD_URI)
                     .timeout(Duration.ofMinutes(5))
                     .header("User-Agent", DESKTOP_USER_AGENT)
@@ -471,8 +484,8 @@ class DesktopStreamingService(
                     .send(request, HttpResponse.BodyHandlers.ofFile(temp))
                 check(response.statusCode() in 200..299) { "Download failed with HTTP ${response.statusCode()}" }
                 check(Files.size(temp) > 1_000_000L) { "Downloaded engine is incomplete" }
-                val backup = target.resolveSibling("${target.name}.backup")
-                if (target.exists()) Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING)
+                val backup = target.resolveSibling("${target.fileName}.backup")
+                if (Files.exists(target)) Files.copy(target, backup, StandardCopyOption.REPLACE_EXISTING)
                 try {
                     Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                     val version = runYtDlp(listOf("--version"), target).lineSequence().first().trim()
@@ -480,7 +493,7 @@ class DesktopStreamingService(
                     StreamingEngineState(true, version, status = "yt-dlp $version")
                 } catch (error: Throwable) {
                     Files.deleteIfExists(temp)
-                    if (backup.exists()) Files.move(backup, target, StandardCopyOption.REPLACE_EXISTING)
+                    if (Files.exists(backup)) Files.move(backup, target, StandardCopyOption.REPLACE_EXISTING)
                     throw error
                 }
             }
@@ -542,8 +555,8 @@ class DesktopStreamingService(
                     }
                 }
                 updateDownload(item.id, DownloadState.Running(0f, 0, "Preparing", DownloadPhase.PREPARING))
-                val folder = settings.downloadTreeUri?.let(Path::of) ?: error("Choose a download folder first")
-                folder.createDirectories()
+                val folder = settings.downloadTreeUri?.let { Paths.get(it) } ?: error("Choose a download folder first")
+                Files.createDirectories(folder)
                 check(Files.isWritable(folder)) { "Download folder is not writable" }
                 val selectedTrack = if (
                     settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
@@ -552,7 +565,7 @@ class DesktopStreamingService(
                     searchSoulseek("${item.track.artist.orEmpty()} ${item.track.title}".trim(), 5).firstOrNull()
                         ?: error("No matching Soulseek result was found")
                 } else item.track
-                val tempFolder = dataDirectory.resolve("download-temp").resolve(item.id).also(Path::createDirectories)
+                val tempFolder = dataDirectory.resolve("download-temp").resolve(item.id).also(Files::createDirectories)
                 if (selectedTrack.backend == StreamSource.SOULSEEK) {
                     val source = selectedTrack.soulseekItem ?: error("Soulseek transfer metadata is missing")
                     val user = credentials.get(SOULSEEK_USER) ?: error("Connect a Soulseek account first")
@@ -566,7 +579,7 @@ class DesktopStreamingService(
                     check(transfer.ok) { transfer.message ?: "Soulseek transfer failed" }
                     atomicMove(temporary, uniqueTarget(folder, fileName))
                 } else {
-                    val targetTemplate = tempFolder.resolve("%(title)s.%(ext)s").absolutePathString()
+                    val targetTemplate = tempFolder.resolve("%(title)s.%(ext)s").toAbsolutePath().toString()
                     val args = listOf("--newline", "--no-playlist", "-x", "--audio-format", item.format.ytArg, "-o", targetTemplate) +
                         parseYtDlpArguments(settings.ytDlpCustomArguments) + selectedTrack.sourceUrl
                     runYtDlp(args) { line ->
@@ -638,7 +651,7 @@ class DesktopStreamingService(
                 cleanTempDownload(id)
                 DesktopDownloadItem(id, track, saved.format, DownloadState.Cancelled)
             }
-        }.getOrDefault(emptyList())
+        }.getOrElse { emptyList() }
         downloadsMutable.value = restored
     }
 
@@ -665,7 +678,7 @@ class DesktopStreamingService(
     private fun cleanTempDownload(id: String) {
         val root = dataDirectory.resolve("download-temp").toAbsolutePath().normalize()
         val target = root.resolve(id).toAbsolutePath().normalize()
-        if (!target.startsWith(root) || !target.exists()) return
+        if (!target.startsWith(root) || !Files.exists(target)) return
         runCatching {
             Files.walk(target).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
         }
@@ -681,10 +694,10 @@ class DesktopStreamingService(
 
     private fun locateYtDlp(): Path? {
         val bundled = bundledEnginePath()
-        if (bundled.isRegularFile()) return bundled
+        if (Files.isRegularFile(bundled)) return bundled
         val executable = if (isWindows()) "yt-dlp.exe" else "yt-dlp"
         return System.getenv("PATH").orEmpty().split(File.pathSeparatorChar)
-            .asSequence().map { Path.of(it).resolve(executable) }.firstOrNull(Path::isRegularFile)
+            .asSequence().map { Paths.get(it).resolve(executable) }.firstOrNull(Files::isRegularFile)
     }
 
     private fun bundledEnginePath(): Path = dataDirectory.resolve(if (isWindows()) "yt-dlp.exe" else "yt-dlp")
@@ -692,7 +705,7 @@ class DesktopStreamingService(
     private suspend fun runYtDlp(args: List<String>, executable: Path? = null, onLine: (String) -> Unit = {}): String =
         runInterruptible {
             val engine = executable ?: locateYtDlp() ?: error("yt-dlp is not installed; use Update yt-dlp in Settings")
-            val process = ProcessBuilder(listOf(engine.absolutePathString()) + args)
+            val process = ProcessBuilder(listOf(engine.toAbsolutePath().toString()) + args)
                 .redirectErrorStream(true)
                 .start()
             try {
@@ -710,7 +723,7 @@ class DesktopStreamingService(
         }
 
     private fun runYtDlpBlocking(args: List<String>, executable: Path): String {
-        val process = ProcessBuilder(listOf(executable.absolutePathString()) + args).redirectErrorStream(true).start()
+        val process = ProcessBuilder(listOf(executable.toAbsolutePath().toString()) + args).redirectErrorStream(true).start()
         val output = process.inputStream.bufferedReader().readText()
         check(process.waitFor() == 0) { output }
         return output
@@ -730,6 +743,7 @@ class DesktopStreamingService(
         const val SOULSEEK_PASSWORD = "soulseek-password"
         val YT_DLP_DOWNLOAD_URI: URI = URI("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")
         val YT_PROGRESS = Regex("\\[download]\\s+([0-9.]+)%")
+        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 }
 
@@ -923,7 +937,7 @@ private fun uniqueTarget(folder: Path, name: String): Path {
     val extension = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
     var target = folder.resolve(name)
     var index = 2
-    while (target.exists()) target = folder.resolve("$base ($index)$extension").also { index++ }
+    while (Files.exists(target)) target = folder.resolve("$base ($index)$extension").also { index++ }
     return target
 }
 
