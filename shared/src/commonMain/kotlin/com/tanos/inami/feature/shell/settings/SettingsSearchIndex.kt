@@ -429,6 +429,7 @@ internal val windowsExcludedSettingTitles = setOf(
     "Expressive Vibrations",
     "Equalizer",
     "Notification style",
+    "Select preset",
 )
 
 internal val windowsExcludedSettingSections = setOf("External Audio", "Recycling bin")

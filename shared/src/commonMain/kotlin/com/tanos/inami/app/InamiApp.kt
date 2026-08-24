@@ -2,6 +2,7 @@
 
 package com.tanos.inami.app
 
+import com.tanos.inami.model.Playlist
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -27,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,8 +37,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
@@ -48,6 +55,13 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +103,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -232,6 +249,8 @@ fun InamiApp(
     val searchQuery by libraryViewModel.searchQuery.collectAsState()
     val lyricsSearchIds by dependencies.lyricsIndexService?.matchedSongIds?.collectAsState()
         ?: remember { mutableStateOf(emptySet<Long>()) }
+    val matchedLyrics by dependencies.lyricsIndexService?.matchedLyrics?.collectAsState()
+        ?: remember { mutableStateOf(emptyMap<Long, List<String>>()) }
     val settings = settingsState.settings
     val searchSongs = remember(visibleSongs, libraryState.songs, lyricsSearchIds, settings.searchByLyricsEnabled) {
         if (!settings.searchByLyricsEnabled) visibleSongs else {
@@ -251,6 +270,13 @@ fun InamiApp(
     var settingsCategory by remember { mutableStateOf<SettingsCategory?>(null) }
     var createPlaylistVisible by remember { mutableStateOf(false) }
     var fullPlayerVisible by remember { mutableStateOf(false) }
+    var playlistAddMusicVisible by remember { mutableStateOf(false) }
+    var playlistOptionsVisible by remember { mutableStateOf(false) }
+    var playlistOptionsPlaylistId by remember { mutableStateOf<Long?>(null) }
+    var albumOptionsVisible by remember { mutableStateOf(false) }
+    var albumOptionsAlbumId by remember { mutableStateOf<Long?>(null) }
+    var artistOptionsVisible by remember { mutableStateOf(false) }
+    var artistOptionsArtistId by remember { mutableStateOf<Long?>(null) }
     var repositoryDetailSongs by remember { mutableStateOf(emptyList<Song>()) }
     var missingAlbumSongs by remember { mutableStateOf(emptyList<CatalogTrack>()) }
     var missingAlbumLoading by remember { mutableStateOf(false) }
@@ -544,6 +570,7 @@ fun InamiApp(
                     streamingService = dependencies.streamingService,
                     onRemoteClick = ::activateRemote,
                     onRemoteActions = { remoteActionTrack = it },
+                    matchedLyrics = matchedLyrics,
                 )
 
                 windowClass == InamiLayoutMode.Compact && destination == Settings -> SettingsOverlay(
@@ -610,6 +637,23 @@ fun InamiApp(
                         settingsRuntime = dependencies.settingsRuntime,
                         lyricsExportService = dependencies.lyricsExportService,
                         streamingService = dependencies.streamingService,
+                        onPlaylistAddMusic = { playlistAddMusicVisible = true },
+                        onPlaylistOptions = {
+                            playlistOptionsPlaylistId = null
+                            playlistOptionsVisible = true
+                        },
+                        onPlaylistOptionsForId = { playlistId ->
+                            playlistOptionsPlaylistId = playlistId
+                            playlistOptionsVisible = true
+                        },
+                        onAlbumOptions = { albumId ->
+                            albumOptionsAlbumId = albumId
+                            albumOptionsVisible = true
+                        },
+                        onArtistOptions = { artistId ->
+                            artistOptionsArtistId = artistId
+                            artistOptionsVisible = true
+                        },
                         lyricsIndexService = dependencies.lyricsIndexService,
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
@@ -668,6 +712,23 @@ fun InamiApp(
                         settingsRuntime = dependencies.settingsRuntime,
                         lyricsExportService = dependencies.lyricsExportService,
                         streamingService = dependencies.streamingService,
+                        onPlaylistAddMusic = { playlistAddMusicVisible = true },
+                        onPlaylistOptions = {
+                            playlistOptionsPlaylistId = null
+                            playlistOptionsVisible = true
+                        },
+                        onPlaylistOptionsForId = { playlistId ->
+                            playlistOptionsPlaylistId = playlistId
+                            playlistOptionsVisible = true
+                        },
+                        onAlbumOptions = { albumId ->
+                            albumOptionsAlbumId = albumId
+                            albumOptionsVisible = true
+                        },
+                        onArtistOptions = { artistId ->
+                            artistOptionsArtistId = artistId
+                            artistOptionsVisible = true
+                        },
                         lyricsIndexService = dependencies.lyricsIndexService,
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
@@ -715,7 +776,9 @@ fun InamiApp(
                         streamingService = dependencies.streamingService,
                         onRemoteClick = ::activateRemote,
                         onRemoteActions = { remoteActionTrack = it },
-                    ) else SharedDestinationContent(
+                        matchedLyrics = matchedLyrics,
+                    )
+else SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
                         homeStats = homeStats,
@@ -744,6 +807,23 @@ fun InamiApp(
                         settingsRuntime = dependencies.settingsRuntime,
                         lyricsExportService = dependencies.lyricsExportService,
                         streamingService = dependencies.streamingService,
+                        onPlaylistAddMusic = { playlistAddMusicVisible = true },
+                        onPlaylistOptions = {
+                            playlistOptionsPlaylistId = null
+                            playlistOptionsVisible = true
+                        },
+                        onPlaylistOptionsForId = { playlistId ->
+                            playlistOptionsPlaylistId = playlistId
+                            playlistOptionsVisible = true
+                        },
+                        onAlbumOptions = { albumId ->
+                            albumOptionsAlbumId = albumId
+                            albumOptionsVisible = true
+                        },
+                        onArtistOptions = { artistId ->
+                            artistOptionsArtistId = artistId
+                            artistOptionsVisible = true
+                        },
                         lyricsIndexService = dependencies.lyricsIndexService,
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
@@ -789,7 +869,9 @@ fun InamiApp(
                         streamingService = dependencies.streamingService,
                         onRemoteClick = ::activateRemote,
                         onRemoteActions = { remoteActionTrack = it },
-                    ) else SharedDestinationContent(
+                        matchedLyrics = matchedLyrics,
+                    )
+else SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
                         homeStats = homeStats,
@@ -818,6 +900,23 @@ fun InamiApp(
                         settingsRuntime = dependencies.settingsRuntime,
                         lyricsExportService = dependencies.lyricsExportService,
                         streamingService = dependencies.streamingService,
+                        onPlaylistAddMusic = { playlistAddMusicVisible = true },
+                        onPlaylistOptions = {
+                            playlistOptionsPlaylistId = null
+                            playlistOptionsVisible = true
+                        },
+                        onPlaylistOptionsForId = { playlistId ->
+                            playlistOptionsPlaylistId = playlistId
+                            playlistOptionsVisible = true
+                        },
+                        onAlbumOptions = { albumId ->
+                            albumOptionsAlbumId = albumId
+                            albumOptionsVisible = true
+                        },
+                        onArtistOptions = { artistId ->
+                            artistOptionsArtistId = artistId
+                            artistOptionsVisible = true
+                        },
                         lyricsIndexService = dependencies.lyricsIndexService,
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
@@ -870,6 +969,157 @@ fun InamiApp(
                     createPlaylistVisible = false
                 },
             )
+        }
+
+        if (playlistAddMusicVisible) {
+            var addMusicSelectedIds by remember { mutableStateOf(emptySet<Long>()) }
+            PlaylistAddMusicDialog(
+                librarySongs = libraryState.songs,
+                selectedSongIds = addMusicSelectedIds,
+                onToggleSongSelection = { songId ->
+                    addMusicSelectedIds = if (songId in addMusicSelectedIds) {
+                        addMusicSelectedIds - songId
+                    } else {
+                        addMusicSelectedIds + songId
+                    }
+                },
+                onDismiss = {
+                    playlistAddMusicVisible = false
+                    addMusicSelectedIds = emptySet()
+                },
+                onAddSelected = {
+                    if (destination is PlaylistDetail) {
+                        libraryViewModel.addToPlaylist((destination as PlaylistDetail).id, addMusicSelectedIds.toList())
+                    }
+                    playlistAddMusicVisible = false
+                    addMusicSelectedIds = emptySet()
+                },
+            )
+        }
+
+        if (playlistOptionsVisible) {
+            val playlist = playlistOptionsPlaylistId?.let { playlistId ->
+                libraryState.playlists.firstOrNull { it.id == playlistId }
+            } ?: (destination as? PlaylistDetail)?.let { route ->
+                libraryState.playlists.firstOrNull { it.id == route.id }
+            }
+            playlist?.let { pl ->
+                PlaylistOptionsDialog(
+                    playlistId = pl.id,
+                    playlistName = pl.name,
+                    playlistTrackCount = pl.trackCount,
+                    playlistArtwork = pl.customArtworkUri ?: pl.artworkUris.firstOrNull(),
+                    onDismiss = {
+                        playlistOptionsVisible = false
+                        playlistOptionsPlaylistId = null
+                    },
+                    onRename = { newName ->
+                        libraryViewModel.renamePlaylist(pl.id, newName)
+                    },
+                    onDelete = {
+                        libraryViewModel.deletePlaylist(pl.id)
+                        navigate(Playlists)
+                    },
+                )
+            } ?: run {
+                playlistOptionsVisible = false
+                playlistOptionsPlaylistId = null
+            }
+        }
+
+        if (albumOptionsVisible) {
+            val album = albumOptionsAlbumId?.let { albumId ->
+                libraryState.albums.firstOrNull { it.id == albumId }
+            }
+            album?.let { al ->
+                val albumSongs = libraryState.songs.filter { it.album == al.name && it.artist == al.artistName }
+                CollectionOptionsDialog(
+                    title = al.name,
+                    subtitle = al.artistName,
+                    artworkUri = al.artworkUri,
+                    artworkShape = RoundedCornerShape(8.dp),
+                    declaredTrackCount = al.trackCount,
+                    songs = albumSongs,
+                    playlists = libraryState.playlists,
+                    deleteTitle = "Delete album?",
+                    deleteMessage = "All ${albumSongs.size} songs will be moved to the recycle bin.",
+                    onDismiss = {
+                        albumOptionsVisible = false
+                        albumOptionsAlbumId = null
+                    },
+                    onPlay = {
+                        if (albumSongs.isNotEmpty()) playSong(dependencies, albumSongs, albumSongs.first().id)
+                        albumOptionsVisible = false
+                        albumOptionsAlbumId = null
+                    },
+                    onShuffle = {
+                        if (albumSongs.isNotEmpty()) shuffleSongs(dependencies, albumSongs)
+                        albumOptionsVisible = false
+                        albumOptionsAlbumId = null
+                    },
+                    onAddToPlaylist = { playlistId ->
+                        libraryViewModel.addToPlaylist(playlistId, albumSongs.map(Song::id))
+                        albumOptionsVisible = false
+                        albumOptionsAlbumId = null
+                    },
+                    onDelete = {
+                        libraryViewModel.recycleSongs(albumSongs.map(Song::id))
+                        albumOptionsVisible = false
+                        albumOptionsAlbumId = null
+                    },
+                )
+            } ?: run {
+                albumOptionsVisible = false
+                albumOptionsAlbumId = null
+            }
+        }
+
+        if (artistOptionsVisible) {
+            val artist = artistOptionsArtistId?.let { artistId ->
+                libraryState.artists.firstOrNull { it.id == artistId }
+            }
+            artist?.let { ar ->
+                val artistSongs = libraryState.songs.filter { it.artist == ar.name }
+                CollectionOptionsDialog(
+                    title = ar.name,
+                    subtitle = ar.country?.takeIf(String::isNotBlank)
+                        ?: "${ar.albumCount} ${if (ar.albumCount == 1) "album" else "albums"}",
+                    artworkUri = ar.imageUri,
+                    artworkShape = CircleShape,
+                    declaredTrackCount = ar.trackCount,
+                    songs = artistSongs,
+                    playlists = libraryState.playlists,
+                    deleteTitle = "Delete artist?",
+                    deleteMessage = "All ${artistSongs.size} songs by ${ar.name} will be moved to the recycle bin.",
+                    onDismiss = {
+                        artistOptionsVisible = false
+                        artistOptionsArtistId = null
+                    },
+                    onPlay = {
+                        if (artistSongs.isNotEmpty()) playSong(dependencies, artistSongs, artistSongs.first().id)
+                        artistOptionsVisible = false
+                        artistOptionsArtistId = null
+                    },
+                    onShuffle = {
+                        if (artistSongs.isNotEmpty()) shuffleSongs(dependencies, artistSongs)
+                        artistOptionsVisible = false
+                        artistOptionsArtistId = null
+                    },
+                    onAddToPlaylist = { playlistId ->
+                        libraryViewModel.addToPlaylist(playlistId, artistSongs.map(Song::id))
+                        artistOptionsVisible = false
+                        artistOptionsArtistId = null
+                    },
+                    onDelete = {
+                        libraryViewModel.recycleSongs(artistSongs.map(Song::id))
+                        artistOptionsVisible = false
+                        artistOptionsArtistId = null
+                    },
+                )
+            } ?: run {
+                artistOptionsVisible = false
+                artistOptionsArtistId = null
+            }
         }
         sortFilterEntity?.let { entity ->
             LibrarySortFilterSheet(
@@ -1258,6 +1508,11 @@ private fun SharedDestinationContent(
     settingsRuntime: com.tanos.inami.data.SettingsRuntime?,
     lyricsExportService: com.tanos.inami.data.LyricsExportService?,
     streamingService: StreamingService?,
+    onPlaylistAddMusic: () -> Unit,
+    onPlaylistOptions: () -> Unit,
+    onPlaylistOptionsForId: (Long) -> Unit,
+    onAlbumOptions: (Long) -> Unit,
+    onArtistOptions: (Long) -> Unit,
     lyricsIndexService: LyricsIndexService?,
     metadataService: MetadataService?,
     translationBatchService: TranslationBatchService?,
@@ -1354,6 +1609,7 @@ private fun SharedDestinationContent(
             Albums -> InamiAlbumsContent(
                 state = libraryUiState(albums, libraryState.hasLibraryRepository, libraryState.errorMessage),
                 onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
+                onAlbumLongClick = { onAlbumOptions(it.id) },
                 sortField = sortFilterState.field,
                 contentPadding = contentPadding,
             )
@@ -1363,6 +1619,7 @@ private fun SharedDestinationContent(
                     val artist = libraryState.artists.firstOrNull { it.id == id }
                     onNavigate(ArtistLocalSongs(id, artist?.name ?: "Artist"))
                 },
+                onArtistLongClick = { onArtistOptions(it.id) },
                 sortField = sortFilterState.field,
                 contentPadding = contentPadding,
             )
@@ -1370,6 +1627,7 @@ private fun SharedDestinationContent(
                 state = libraryUiState(playlists, libraryState.hasPlaylistRepository, libraryState.errorMessage),
                 onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
                 onCreatePlaylist = onCreatePlaylist,
+                onPlaylistOptions = onPlaylistOptionsForId,
                 contentPadding = contentPadding,
             )
             Favourites -> InamiFavouritesContent(
@@ -1382,7 +1640,9 @@ private fun SharedDestinationContent(
                 onSongOptions = onSongOptions,
                 selectedSongIds = selectedSongIds,
                 onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
+                onAlbumOptions = onAlbumOptions,
                 onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
+                onPlaylistOptions = onPlaylistOptionsForId,
                 contentPadding = contentPadding,
             )
             RecentlyPlayed -> DetailTracksContent(
@@ -1518,6 +1778,8 @@ private fun SharedDestinationContent(
                     contentPadding = contentPadding,
                     selectedSongIds = selectedSongIds,
                     onNavigateUp = { onNavigate(Playlists) },
+                    onAddMusic = onPlaylistAddMusic,
+                    onCollectionOptions = onPlaylistOptions,
                 )
             }
             is GenreDetail -> DetailTracksContent(
@@ -1751,6 +2013,7 @@ private fun SearchOverlay(
     streamingService: StreamingService?,
     onRemoteClick: (RemoteTrack) -> Unit,
     onRemoteActions: (RemoteTrack) -> Unit,
+    matchedLyrics: Map<Long, List<String>> = emptyMap(),
 ) {
     var popped by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -1848,6 +2111,8 @@ private fun SearchOverlay(
                         onRemoteActions = onRemoteActions,
                         onRemoteArtistClick = onQueryChange,
                         showExtraInformation = settings.showExtraSearchInformation,
+                        query = query,
+                        matchedLyrics = matchedLyrics,
                     )
                     SearchFilter.Soulseek, SearchFilter.SoundCloud, SearchFilter.YouTubeMusic -> RemoteSearchResults(
                         tracks = remoteState.results,
@@ -1865,6 +2130,10 @@ private fun SearchOverlay(
                         onSongRangeSelect = onSongRangeSelect,
                         onSongOptions = onSongOptions,
                         selectedSongIds = selectedSongIds,
+                        modifier = Modifier.fillMaxSize(),
+                        searchQuery = query,
+                        lyricsQuery = query,
+                        matchedLyrics = matchedLyrics,
                     )
                 }
             }
@@ -1885,6 +2154,8 @@ private fun SearchAllResults(
     onRemoteActions: (RemoteTrack) -> Unit,
     onRemoteArtistClick: (String) -> Unit,
     showExtraInformation: Boolean,
+    query: String = "",
+    matchedLyrics: Map<Long, List<String>> = emptyMap(),
 ) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         if (songs.isNotEmpty()) item { SearchResultHeader("Library", Modifier.animateItem()) }
@@ -1903,6 +2174,9 @@ private fun SearchAllResults(
                         Icon(Icons.Filled.MoreVert, contentDescription = "Track actions")
                     }
                 },
+                searchQuery = query,
+                lyricsQuery = query,
+                matchedLyrics = matchedLyrics[song.id].orEmpty(),
             )
         }
         if (remoteTracks.isNotEmpty()) item { SearchResultHeader("Online", Modifier.animateItem()) }
@@ -2200,6 +2474,330 @@ private fun CreatePlaylistDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun PlaylistAddMusicDialog(
+    librarySongs: List<Song>,
+    selectedSongIds: Set<Long>,
+    onToggleSongSelection: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onAddSelected: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add songs to playlist") },
+        text = {
+            Column(modifier = Modifier.height(400.dp)) {
+                if (librarySongs.isEmpty()) {
+                    Text(
+                        "No songs available in library",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn {
+                        items(librarySongs) { song ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleSongSelection(song.id) }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(
+                                    checked = song.id in selectedSongIds,
+                                    onCheckedChange = { onToggleSongSelection(song.id) },
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.title, maxLines = 1)
+                                    Text(
+                                        song.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAddSelected,
+                enabled = selectedSongIds.isNotEmpty(),
+            ) {
+                Text("Add ${selectedSongIds.size} songs")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun PlaylistOptionsDialog(
+    playlistId: Long,
+    playlistName: String,
+    playlistTrackCount: Int,
+    playlistArtwork: String?,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf(playlistName) }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename playlist") },
+            text = {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Playlist name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onRename(newName)
+                    showRenameDialog = false
+                    onDismiss()
+                }, enabled = newName.isNotBlank()) {
+                    Text("Rename")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") } },
+        )
+    } else if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete playlist") },
+            text = { Text("Are you sure you want to delete \"$playlistName\"? This action cannot be undone.") },
+            confirmButton = {
+                Button(onClick = {
+                    onDelete()
+                    showDeleteConfirm = false
+                    onDismiss()
+                }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } },
+        )
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(playlistName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "$playlistTrackCount ${if (playlistTrackCount == 1) "song" else "songs"}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaylistSheetActionRow(
+                            label = "Play",
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = { onDismiss() },
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Rename playlist",
+                            icon = Icons.Filled.Edit,
+                            onClick = { showRenameDialog = true },
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Share",
+                            icon = Icons.Filled.Share,
+                            onClick = { onDismiss() },
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Delete playlist",
+                            icon = Icons.Filled.DeleteOutline,
+                            isDestructive = true,
+                            onClick = { showDeleteConfirm = true },
+                        )
+                    }
+                }
+            },
+            confirmButton = { },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistSheetActionRow(
+    label: String,
+    icon: ImageVector,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val color = if (isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = { Text(label, color = color) },
+        leadingContent = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+    )
+}
+
+private enum class CollectionDialogPage { Actions, Playlists, ConfirmDelete }
+
+@Composable
+private fun CollectionOptionsDialog(
+    title: String,
+    subtitle: String,
+    artworkUri: String?,
+    artworkShape: Shape,
+    declaredTrackCount: Int,
+    songs: List<Song>,
+    playlists: List<Playlist>,
+    deleteTitle: String,
+    deleteMessage: String,
+    onDismiss: () -> Unit,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onAddToPlaylist: (Long) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var page by remember { mutableStateOf(CollectionDialogPage.Actions) }
+    val actionsEnabled = songs.isNotEmpty()
+    when (page) {
+        CollectionDialogPage.Actions -> AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        com.tanos.inami.designsystem.component.ArtworkImage(
+                            model = artworkUri,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            shape = artworkShape,
+                            crossfade = false,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "$declaredTrackCount ${if (declaredTrackCount == 1) "song" else "songs"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaylistSheetActionRow(
+                            label = "Play",
+                            icon = Icons.Filled.PlayArrow,
+                            onClick = onPlay,
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Shuffle",
+                            icon = Icons.Filled.Shuffle,
+                            onClick = onShuffle,
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Add to playlist",
+                            icon = Icons.Filled.PlaylistAdd,
+                            onClick = { page = CollectionDialogPage.Playlists },
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Share",
+                            icon = Icons.Filled.Share,
+                            onClick = onDismiss,
+                        )
+                        PlaylistSheetActionRow(
+                            label = "Delete",
+                            icon = Icons.Filled.DeleteOutline,
+                            isDestructive = true,
+                            onClick = { page = CollectionDialogPage.ConfirmDelete },
+                        )
+                    }
+                }
+            },
+            confirmButton = { },
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        )
+        CollectionDialogPage.Playlists -> AlertDialog(
+            onDismissRequest = { page = CollectionDialogPage.Actions },
+            title = { Text("Add $title to") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    if (playlists.isEmpty()) {
+                        Text(
+                            "No playlists yet",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 20.dp),
+                        )
+                    } else {
+                        LazyColumn(
+                            Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            items(playlists, key = Playlist::id) { playlist ->
+                                ListItem(
+                                    modifier = Modifier.selectable(
+                                        selected = false,
+                                        onClick = { onAddToPlaylist(playlist.id) },
+                                    ),
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    headlineContent = { Text(playlist.name) },
+                                    supportingContent = {
+                                        Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}")
+                                    },
+                                    leadingContent = {
+                                        com.tanos.inami.designsystem.component.ArtworkImage(
+                                            playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                                            null,
+                                            Modifier.size(48.dp),
+                                            crossfade = false,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { },
+            dismissButton = { TextButton(onClick = { page = CollectionDialogPage.Actions }) { Text("Back") } },
+        )
+        CollectionDialogPage.ConfirmDelete -> AlertDialog(
+            onDismissRequest = { page = CollectionDialogPage.Actions },
+            title = { Text(deleteTitle) },
+            text = { Text(deleteMessage) },
+            confirmButton = {
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { page = CollectionDialogPage.Actions }) { Text("Cancel") } },
+        )
+    }
 }
 
 private fun <T> libraryUiState(

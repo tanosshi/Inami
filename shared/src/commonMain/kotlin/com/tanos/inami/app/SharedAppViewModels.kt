@@ -302,6 +302,24 @@ class SharedLibraryViewModel(
         }
     }
 
+    fun renamePlaylist(playlistId: Long, name: String) {
+        val target = playlistRepository ?: return
+        val normalized = name.trim()
+        if (normalized.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { target.renamePlaylist(playlistId, normalized) }
+                .onFailure { repositoryError.value = it.message ?: "Playlist could not be renamed" }
+        }
+    }
+
+    fun deletePlaylist(playlistId: Long) {
+        val target = playlistRepository ?: return
+        viewModelScope.launch {
+            runCatching { target.deletePlaylist(playlistId) }
+                .onFailure { repositoryError.value = it.message ?: "Playlist could not be deleted" }
+        }
+    }
+
     fun recycleSongs(songIds: List<Long>) {
         val target = musicRepository ?: return
         if (songIds.isEmpty()) return

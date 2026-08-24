@@ -85,7 +85,6 @@ fun PlayerLookRoute(
         onPlayPlayingRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonPlayingRadiusDp(it) },
         onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
-        onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
         onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
         onFallbackChange = { rememberUndo(); settingsViewModel.setPlayerBottomPrefAutoArtworkFallback(it) },

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.input.secondaryClickable
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.data.LibraryManagementState
 import com.tanos.inami.data.LibraryScanPhase
@@ -95,6 +96,9 @@ fun InamiTracksContent(
     onShuffle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    searchQuery: String = "",
+    lyricsQuery: String? = null,
+    matchedLyrics: Map<Long, List<String>> = emptyMap(),
 ) {
     Column(modifier) {
         if (management != null && showManagementBar) {
@@ -125,6 +129,9 @@ fun InamiTracksContent(
                             onSecondaryClick = onSongOptions?.let { callback -> { callback(song) } },
                             onShiftClick = onSongRangeSelect?.let { callback -> { callback(song, songs) } },
                             selected = song.id in selectedSongIds,
+                            searchQuery = searchQuery,
+                            lyricsQuery = lyricsQuery,
+                            matchedLyrics = matchedLyrics[song.id].orEmpty(),
                             trailing = {
                                 if (onSongOptions == null) {
                                     TrackActions(
@@ -400,6 +407,7 @@ fun InamiPlaylistsContent(
     state: UiState<List<Playlist>>,
     onPlaylistClick: (Long) -> Unit,
     onCreatePlaylist: () -> Unit,
+    onPlaylistOptions: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -430,7 +438,11 @@ fun InamiPlaylistsContent(
                 ),
             ) {
                 items(playlists, key = Playlist::id) { playlist ->
-                    SharedPlaylistRow(playlist, onClick = { onPlaylistClick(playlist.id) })
+                    SharedPlaylistRow(
+                        playlist = playlist,
+                        onClick = { onPlaylistClick(playlist.id) },
+                        onSecondaryClick = onPlaylistOptions?.let { callback -> { callback(playlist.id) } },
+                    )
                 }
             }
         }
@@ -448,7 +460,9 @@ fun InamiFavouritesContent(
     onSongOptions: ((Song) -> Unit)? = null,
     selectedSongIds: Set<Long> = emptySet(),
     onAlbumClick: (Long) -> Unit,
+    onAlbumOptions: ((Long) -> Unit)? = null,
     onPlaylistClick: (Long) -> Unit,
+    onPlaylistOptions: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -464,15 +478,23 @@ fun InamiFavouritesContent(
         if (playlists.isNotEmpty()) {
             item("playlist_header") { FavouriteSectionHeader("Playlists") }
             items(playlists, key = { "playlist_${it.id}" }) {
-                SharedPlaylistRow(it, onClick = { onPlaylistClick(it.id) })
+                SharedPlaylistRow(
+                    playlist = it,
+                    onClick = { onPlaylistClick(it.id) },
+                    onSecondaryClick = onPlaylistOptions?.let { callback -> { callback(it.id) } },
+                )
             }
         }
         if (albums.isNotEmpty()) {
             item("album_header") { FavouriteSectionHeader("Albums") }
             items(albums, key = { "album_${it.id}" }) { album ->
-                FavouriteEntityRow(album.name, album.artistName, album.artworkUri) {
-                    onAlbumClick(album.id)
-                }
+                FavouriteEntityRow(
+                    title = album.name,
+                    subtitle = album.artistName,
+                    artwork = album.artworkUri,
+                    onClick = { onAlbumClick(album.id) },
+                    onLongClick = onAlbumOptions?.let { callback -> { callback(album.id) } }
+                )
             }
         }
         if (songs.isNotEmpty()) {
@@ -499,9 +521,12 @@ fun InamiFavouritesContent(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SharedPlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+private fun SharedPlaylistRow(
+    playlist: Playlist, onClick: () -> Unit, onSecondaryClick: (() -> Unit)? = null,
+) {
+    val pointerModifier = if (onSecondaryClick == null) Modifier else Modifier.secondaryClickable(onSecondaryClick)
     ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = {}),
+        modifier = pointerModifier.then(Modifier.combinedClickable(onClick = onClick, onLongClick = {})),
         headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}")
@@ -548,9 +573,13 @@ private fun FavouriteEntityRow(
     subtitle: String,
     artwork: String?,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = {}).padding(
+        modifier = Modifier.fillMaxWidth().combinedClickable(
+            onClick = onClick,
+            onLongClick = onLongClick ?: {}
+        ).padding(
             horizontal = 16.dp,
             vertical = 8.dp,
         ),

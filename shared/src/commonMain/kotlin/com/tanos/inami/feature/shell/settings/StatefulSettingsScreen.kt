@@ -443,7 +443,6 @@ private fun PlayerSettingsDialog(
                         onPlayPlayingRadiusChange = { updatePlayer { copy(playerPlayButtonPlayingRadiusDp = it) } },
                         onOneLineLyricChange = { updatePlayer { copy(playerShowOneLineLyric = it) } },
                         onShowSeparatorChange = { updatePlayer { copy(playerShowSectionSeparator = it) } },
-                        onLayoutChange = { updatePlayer { copy(defaultPlayerLayout = it) } },
                         onBackChange = { updatePlayer { copy(playerTopShowBack = it) } },
                         onSongPropertiesChange = { updatePlayer { copy(playerTopShowSongProperties = it) } },
                         onFallbackChange = { updatePlayer { copy(playerBottomPrefAutoArtworkFallback = it) } },

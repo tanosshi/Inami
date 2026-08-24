@@ -104,7 +104,6 @@ fun PlayerLookScreen(
     onPlayPlayingRadiusChange: (Int) -> Unit,
     onOneLineLyricChange: (Boolean) -> Unit,
     onShowSeparatorChange: (Boolean) -> Unit,
-    onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
@@ -270,11 +269,6 @@ fun PlayerLookScreen(
                             ActionPlacementRow(PlayerCustomAction.LIKE, settings.playerLikePosition, onActionPositionChange, onMoveAction)
                         }
                         PlayerLookSection.BOTTOM -> {
-                            ChoiceRow(
-                                title = "Player layout",
-                                choices = listOf("Classic", "Bottom preferred"),
-                                selected = if (settings.defaultPlayerLayout == DefaultPlayerLayout.CLASSIC) 0 else 1,
-                            ) { onLayoutChange(if (it == 0) DefaultPlayerLayout.CLASSIC else DefaultPlayerLayout.BOTTOM_PREF) }
                             Text("Place every action", style = MaterialTheme.typography.titleSmall)
                             PlayerCustomAction.entries.forEach { action ->
                                 ActionPlacementRow(action, settings.positionOf(action), onActionPositionChange, onMoveAction)
