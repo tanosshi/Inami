@@ -11,4 +11,5 @@ fun createDesktopInamiDatabase(databasePath: String): InamiDatabase =
     )
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
+        .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
