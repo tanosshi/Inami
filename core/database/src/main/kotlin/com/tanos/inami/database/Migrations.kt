@@ -554,6 +554,34 @@ val MIGRATION_24_25: Migration = object : Migration(24, 25) {
     }
 }
 
+val MIGRATION_25_26: Migration = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE lyrics_index_state ADD COLUMN primaryLanguage TEXT")
+        db.execSQL("ALTER TABLE lyrics_index_state ADD COLUMN secondaryLanguage TEXT")
+        // Force re-index of songs that already have lyric tokens so language columns fill in.
+        // Lyricless processed markers stay so empty songs are not re-resolved.
+        db.execSQL(
+            """
+            DELETE FROM lyrics_index_state
+            WHERE songId IN (SELECT DISTINCT songId FROM lyrics_search_index)
+            """.trimIndent(),
+        )
+    }
+}
+
+val MIGRATION_26_27: Migration = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Fix lyrics_index_state missing columns if skipped in 25->26 mismatch
+        val columns = db.tableColumns("lyrics_index_state")
+        if ("primaryLanguage" !in columns) {
+            db.execSQL("ALTER TABLE lyrics_index_state ADD COLUMN primaryLanguage TEXT")
+        }
+        if ("secondaryLanguage" !in columns) {
+            db.execSQL("ALTER TABLE lyrics_index_state ADD COLUMN secondaryLanguage TEXT")
+        }
+    }
+}
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -585,6 +613,8 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_22_23,
     MIGRATION_23_24,
     MIGRATION_24_25,
+    MIGRATION_25_26,
+    MIGRATION_26_27,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

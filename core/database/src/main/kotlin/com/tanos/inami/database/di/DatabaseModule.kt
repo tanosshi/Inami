@@ -35,6 +35,7 @@ object DatabaseModule {
     fun provideInamiDatabase(@ApplicationContext context: Context): InamiDatabase =
         Room.databaseBuilder(context, InamiDatabase::class.java, InamiDatabase.NAME)
             .addMigrations(*ALL_MIGRATIONS)
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .addCallback(INAMI_DATABASE_CALLBACK)
             .build()
 

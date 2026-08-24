@@ -216,6 +216,14 @@ interface MetadataCacheDao {
 
     @Query(
         """
+        SELECT songId FROM lyrics_index_state
+        WHERE primaryLanguage = :language OR secondaryLanguage = :language
+        """,
+    )
+    suspend fun getSongIdsByLyricLanguage(language: String): List<Long>
+
+    @Query(
+        """
         SELECT s.mediaUri AS mediaUri, m.*
         FROM metadata_cache m
         INNER JOIN songs s ON s.id = m.songId
