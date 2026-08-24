@@ -5,11 +5,10 @@ plugins {
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
-    alias(libs.plugins.room)
 }
 
-room {
-    schemaDirectory("${rootProject.projectDir}/core/database/schemas")
+ksp {
+    arg("room.schemaLocation", "${rootProject.projectDir}/core/database/schemas")
 }
 
 kotlin {
