@@ -138,7 +138,7 @@ fun CollectionDetailPresentation(
                     onAddMusic = onAddMusic,
                     onCollectionOptions = onCollectionOptions,
                     vertical = true,
-                    modifier = Modifier.width(300.dp).fillMaxHeight(),
+                    modifier = Modifier.width(340.dp).fillMaxHeight(),
                 )
                 SongDetailList(
                     kind = kind,

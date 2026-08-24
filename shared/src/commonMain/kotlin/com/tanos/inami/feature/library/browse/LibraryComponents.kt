@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.highlightSearchMatch
 import com.tanos.inami.designsystem.input.secondaryClickable
 import com.tanos.inami.designsystem.input.modifiedPrimaryClickable
 import com.tanos.inami.feature.library.model.UiState
@@ -169,6 +170,9 @@ fun SongRow(
     selected: Boolean = false,
     isCurrent: Boolean = false,
     enabled: Boolean = true,
+    searchQuery: String = "",
+    lyricsQuery: String? = null,
+    matchedLyrics: List<String> = emptyList(),
 ) {
     val haptic = LocalHapticController.current
     var suppressNextPrimaryClick by remember { mutableStateOf(false) }
@@ -221,8 +225,30 @@ fun SongRow(
             if (isCurrent) stateDescription = "Currently playing"
         },
         colors = ListItemDefaults.colors(containerColor = containerColor),
-        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        headlineContent = {
+            val highlightedTitle = remember(title, searchQuery) { highlightSearchMatch(title, searchQuery) }
+            Text(highlightedTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = {
+            Column {
+                val highlightedSubtitle = remember(subtitle, searchQuery) { highlightSearchMatch(subtitle, searchQuery) }
+                Text(highlightedSubtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+
+                if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
+                    matchedLyrics.forEach { line ->
+                        val highlightedLine = remember(line, lyricsQuery) { highlightSearchMatch(line, lyricsQuery) }
+                        Text(
+                            text = highlightedLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        },
         leadingContent = {
             ArtworkImage(
                 model = artworkUri,
