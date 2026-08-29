@@ -22,6 +22,22 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.TrackComment
 
 
+import com.tanos.inami.database.SongListRow
+
+internal fun SongListRow.toSong(): Song = Song(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    artworkUri = artworkUri,
+    sourceUri = mediaUri,
+    year = year ?: 0,
+    trackNumber = trackNumber ?: 0,
+    sizeBytes = sizeBytes,
+    dateAddedSec = dateAddedSec,
+)
+
 internal fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     id = id,
     title = title,

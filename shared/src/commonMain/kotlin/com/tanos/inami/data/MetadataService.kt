@@ -3,28 +3,47 @@ package com.tanos.inami.data
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Song
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-
-sealed interface MetadataJobState {
-    data object Idle : MetadataJobState
-    data class Running(val title: String, val completed: Int, val total: Int) : MetadataJobState
-    data class Completed(val message: String, val successful: Int, val failed: Int) : MetadataJobState
-    data class Failed(val message: String) : MetadataJobState
-}
-
-data class MetadataInspectorItem(
-    val song: Song,
-    val cachedFields: Map<String, String>,
-)
+import kotlinx.coroutines.flow.flowOf
 
 interface MetadataService : AutoCloseable {
-    val state: StateFlow<MetadataJobState>
+    val state: StateFlow<EnrichmentStatus>
+    val enrichmentRun: Flow<EnrichmentRunSnapshot?> get() = flowOf(null)
+    val enrichmentLogs: Flow<List<EnrichmentLogEntry>> get() = flowOf(emptyList())
+    val enrichmentRetries: Flow<Map<Long, List<String>>> get() = flowOf(emptyMap())
+    
     val higherQualityCandidates: StateFlow<List<Song>>
     val inspectorItems: StateFlow<List<MetadataInspectorItem>>
+    
+    fun observeSongsNeedingEnrichment(limit: Int = 12): Flow<List<Song>> = flowOf(emptyList())
+    fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>> = flowOf(emptyList())
+    fun observeCountNeedingEnrichment(): Flow<Int> = flowOf(0)
+    fun observeCountEnrichedSongs(): Flow<Int> = flowOf(0)
+    
+    fun observeSongsById(ids: Set<Long>): Flow<List<Song>> = flowOf(emptyList())
+    
+    val metadataFileApplyState: StateFlow<MetadataFileApplyState> get() = MutableStateFlow(MetadataFileApplyState())
+
     fun enrich(settings: AppSettings, categories: Set<MetadataEnricherOption> = settings.metadataEnricherOptions)
     fun retry()
     fun cancel()
     fun applyToFiles()
     fun scanHigherQuality()
     fun refreshInspector()
+    
+    fun skipCurrent() {}
+    fun restartEnrichment() {}
+    suspend fun resetEnrichmentQueue() {}
+    fun dismissEnrichmentRun() {}
+    fun retryFailedEnrichment() {}
+    
+    fun grantWriteAccess(treeUri: String) {}
+    fun dismissCompletedFileApply() {}
 }
+
+data class MetadataInspectorItem(
+    val song: Song,
+    val details: Map<String, String>,
+)

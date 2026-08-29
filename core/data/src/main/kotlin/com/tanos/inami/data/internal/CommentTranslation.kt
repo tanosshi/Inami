@@ -1,11 +1,11 @@
 package com.tanos.inami.data.internal
 
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 
 internal fun applyCommentTranslations(
-    comments: List<SongComment>,
+    comments: List<EnrichedComment>,
     translatedLines: List<String>?,
-): List<SongComment> {
+): List<EnrichedComment> {
     if (translatedLines == null || translatedLines.size != comments.size) return comments
     return comments.mapIndexed { index, comment ->
         val translated = translatedLines[index].trim()

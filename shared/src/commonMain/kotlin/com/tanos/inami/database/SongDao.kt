@@ -25,6 +25,18 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id IN (:songIds) AND isDeleted = 0 AND isUnavailable = 0")
     fun observeByIds(songIds: List<Long>): Flow<List<SongEntity>>
 
+    @Query(
+        """
+        SELECT s.id, s.title, s.artist, s.album, s.durationMs, s.artworkUri,
+               s.mediaUri, s.year, s.trackNumber, s.sizeBytes, s.dateAddedSec,
+               0 AS playCount, NULL AS lastPlayedSec
+        FROM songs s
+        WHERE isDeleted = 0 AND isUnavailable = 0
+        LIMIT :limit
+        """,
+    )
+    fun observeRecommendationsCandidates(limit: Int): Flow<List<SongListRow>>
+
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
     fun pagingSource(query: RoomRawQuery): PagingSource<Int, SongListRow>
 

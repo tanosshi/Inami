@@ -7,6 +7,7 @@ data class SongListRow(
     val album: String,
     val durationMs: Long,
     val artworkUri: String?,
+    val mediaUri: String,
     val year: Int,
     val trackNumber: Int,
     val sizeBytes: Long,

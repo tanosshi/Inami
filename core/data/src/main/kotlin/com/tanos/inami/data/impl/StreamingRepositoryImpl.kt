@@ -58,7 +58,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
 ) : StreamingRepository {
 
     private val resolveCircuitBreaker = CircuitBreaker()
-    private val streamCache = ConcurrentHashMap<String, StreamResult>()
+    private val streamCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, StreamResult>(
+        STREAM_CACHE_CAP,
+        0.75f,
+        true,
+    ) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, StreamResult>): Boolean =
+            size > STREAM_CACHE_CAP
+    })
 
     private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
         SEARCH_CACHE_CAP,
@@ -511,6 +518,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
         const val SEARCH_CACHE_CAP = 20
+        const val STREAM_CACHE_CAP = 12
         val SOULSEEK_DISC_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
         val SOULSEEK_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
         val WHITESPACE_REGEX = Regex("""\s+""")

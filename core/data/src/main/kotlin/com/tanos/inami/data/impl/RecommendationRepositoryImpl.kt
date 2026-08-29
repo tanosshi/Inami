@@ -44,6 +44,7 @@ import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.RecommendationSession
 import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.TagWeight
 import com.tanos.inami.model.YouTubeRecommendationMode
@@ -219,10 +220,16 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         if (remoteId.isBlank()) return
         _songRadioState.value = when (val state = _songRadioState.value) {
             is SongRadioState.Ready -> state.copy(
-                session = state.session.copy(skippedTrackKeys = state.session.skippedTrackKeys + remoteId),
+                session = state.session.copy(
+                    skippedTrackKeys = (state.session.skippedTrackKeys + remoteId)
+                        .toList().takeLast(MAX_RADIO_SESSION_IDENTITIES).toSet(),
+                ),
             )
             is SongRadioState.WaitingForConnection -> state.copy(
-                session = state.session.copy(skippedTrackKeys = state.session.skippedTrackKeys + remoteId),
+                session = state.session.copy(
+                    skippedTrackKeys = (state.session.skippedTrackKeys + remoteId)
+                        .toList().takeLast(MAX_RADIO_SESSION_IDENTITIES).toSet(),
+                ),
             )
             else -> state
         }
@@ -493,8 +500,10 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     ): RecommendationSession = copy(
         providerPlaylistId = page.providerPlaylistId ?: providerPlaylistId,
         continuation = page.continuation,
-        queuedRemoteIds = queuedRemoteIds + candidates.map(RecommendationCandidate::remoteId),
-        emittedTrackKeys = emittedTrackKeys + candidates.map(RecommendationCandidate::trackIdentityKey),
+        queuedRemoteIds = (queuedRemoteIds + candidates.map(RecommendationCandidate::remoteId))
+            .toList().takeLast(MAX_RADIO_SESSION_IDENTITIES).toSet(),
+        emittedTrackKeys = (emittedTrackKeys + candidates.map(RecommendationCandidate::trackIdentityKey))
+            .toList().takeLast(MAX_RADIO_SESSION_IDENTITIES).toSet(),
         recentArtistKeys = (recentArtistKeys + candidates.map(RecommendationCandidate::mainArtistKey)).takeLast(5),
         lastExtendedAtMs = System.currentTimeMillis(),
         providerHealth = providerHealth.copy(youtubeFailure = null),
@@ -517,7 +526,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
 
     override fun observeRecommendations(limit: Int): Flow<List<RecCandidate>> =
         combine(
-            songDao.observeAll(),
+            songDao.observeRecommendationsCandidates(MAX_LOCAL_RECOMMENDATION_CANDIDATES),
             playStatsDao.genreHistogram(),
             playStatsDao.topArtists(limit = 30),
         ) { songRows, histogram, topArtists ->
@@ -526,7 +535,20 @@ internal class RecommendationRepositoryImpl @Inject constructor(
 
             val candidates = songRows.map { row ->
                 val genres = metadataCacheDao.get(row.id)?.genreList().orEmpty()
-                row.toSong(genres = genres)
+                Song(
+                    id = row.id,
+                    title = row.title,
+                    artist = row.artist,
+                    album = row.album,
+                    durationMs = row.durationMs,
+                    artworkUri = row.artworkUri,
+                    sourceUri = row.mediaUri,
+                    year = row.year,
+                    trackNumber = row.trackNumber,
+                    sizeBytes = row.sizeBytes,
+                    dateAddedSec = row.dateAddedSec,
+                    genres = genres
+                )
             }
             val playCountByTrack = candidates.associate { it.id to playStatsDao.playCount(it.id) }
 
@@ -557,6 +579,8 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private companion object {
         const val ANALYSIS_SEARCH_LIMIT = 10
         const val MAX_RADIO_PAGE_SIZE = 50
+        const val MAX_LOCAL_RECOMMENDATION_CANDIDATES = 1_000
+        const val MAX_RADIO_SESSION_IDENTITIES = 500
     }
 }
 
