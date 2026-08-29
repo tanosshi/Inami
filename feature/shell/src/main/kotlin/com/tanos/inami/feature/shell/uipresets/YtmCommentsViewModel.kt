@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.MetadataRepository
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +15,7 @@ import javax.inject.Inject
 
 data class YtmCommentsUi(
     val loading: Boolean = false,
-    val comments: List<SongComment> = emptyList(),
+    val comments: List<EnrichedComment> = emptyList(),
     val error: String? = null,
 )
 

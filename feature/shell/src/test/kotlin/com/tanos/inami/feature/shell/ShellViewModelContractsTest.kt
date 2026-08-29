@@ -4,7 +4,7 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.feature.shell.settings.SleepTimerViewModel
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 import com.tanos.inami.model.AppSettings
@@ -218,7 +218,7 @@ class ShellViewModelContractsTest {
 
     @Test
     fun `comments normalize inputs cache successful loads and surface failures`() = runTest {
-        val comment = SongComment("user", "text", "profile", "today")
+        val comment = EnrichedComment("YouTube", "user", "text", "profile", "today")
         val repository = mockk<MetadataRepository>()
         coEvery { repository.fetchComments(1, "Artist", "Title", null) } returns listOf(comment)
         val viewModel = YtmCommentsViewModel(repository)

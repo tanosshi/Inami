@@ -172,6 +172,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.BACKUP_SYNC -> Icons.Filled.Backup
     SettingsCategory.RECYCLING_BIN -> Icons.Filled.Recycling
     SettingsCategory.CROSS_SYNCING -> Icons.Filled.Sync
+    SettingsCategory.METADATA_PROGRESS -> Icons.Filled.Sync
     SettingsCategory.DIAGNOSTICS -> Icons.Filled.BugReport
     SettingsCategory.ADVANCED -> Icons.Filled.Settings
 }

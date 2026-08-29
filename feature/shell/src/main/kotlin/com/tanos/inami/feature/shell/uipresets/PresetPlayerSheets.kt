@@ -123,7 +123,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.MiniSongSwipePreview
 import com.tanos.inami.designsystem.component.SongSwipeContainer
@@ -1240,7 +1240,7 @@ private fun YtmExpandedLyrics(
 
 @Composable
 private fun YtmCommentRow(
-    comment: SongComment,
+    comment: EnrichedComment,
     showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,
 ) {
@@ -1985,8 +1985,8 @@ private fun YtmPlayerSheetPreview() {
     )
     val sampleComments = YtmCommentsUi(
         comments = listOf(
-            SongComment("User A", "This song is amazing!", "", "2023-01-20"),
-            SongComment("User B", "I love the vibes.", "", "2023-01-21")
+            EnrichedComment("YouTube", "User A", "This song is amazing!", "", "2023-01-20"),
+            EnrichedComment("YouTube", "User B", "I love the vibes.", "", "2023-01-21")
         )
     )
 
@@ -2062,25 +2062,29 @@ private fun YtmCommentsSheetPreview() {
     )
     val sampleComments = YtmCommentsUi(
         comments = listOf(
-            SongComment(
+            EnrichedComment(
+                "YouTube",
                 "Noe-wq4bu",
                 "This song deserves more recognition. I love playing this in a warm summer driving on the highway with no cars, windows down and nothing but trees around me.",
                 "",
                 "6 months ago",
             ),
-            SongComment(
+            EnrichedComment(
+                "YouTube",
                 "lillymarie8713",
                 "Please don't stop making music, this is amazing.",
                 "",
                 "5 years ago",
             ),
-            SongComment(
+            EnrichedComment(
+                "YouTube",
                 "pascal-janssen",
                 "I love how every song he makes sounds like a sunny spring morning.",
                 "",
                 "4 months ago",
             ),
-            SongComment(
+            EnrichedComment(
+                "YouTube",
                 "tristanbarrett53",
                 "How is this not a song with like 120 million views, this is incredible!!!!!",
                 "",

@@ -41,8 +41,9 @@ import com.tanos.inami.data.LibraryManagementState
 import com.tanos.inami.data.LyricsExportService
 import com.tanos.inami.data.StreamingService
 import com.tanos.inami.data.LyricsIndexService
+import androidx.compose.foundation.layout.Box
 import com.tanos.inami.data.MetadataService
-import com.tanos.inami.data.MetadataJobState
+import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.TranslationBatchService
 import com.tanos.inami.data.TranslationBatchState
 import com.tanos.inami.data.DesktopSettingsActions
@@ -82,6 +83,8 @@ fun StatefulSettingsScreen(
     translationBatchService: TranslationBatchService? = null,
     desktopSettingsActions: DesktopSettingsActions? = null,
     libraryManagement: LibraryManagementState? = null,
+    settingsRepository: com.tanos.inami.data.SettingsRepository? = null,
+    libraryRepository: com.tanos.inami.data.LibraryRepository? = null,
     onAddLibraryRoot: () -> Unit = {},
     onRemoveLibraryRoot: (PathRef) -> Unit = {},
     onRescanLibrary: () -> Unit = {},
@@ -116,7 +119,7 @@ fun StatefulSettingsScreen(
     val lyricsIndexState by lyricsIndexService?.state?.collectAsState()
         ?: remember { mutableStateOf<com.tanos.inami.data.IndexState>(com.tanos.inami.data.IndexState.Idle) }
     val metadataState by metadataService?.state?.collectAsState()
-        ?: remember { mutableStateOf<MetadataJobState>(MetadataJobState.Idle) }
+        ?: remember { mutableStateOf<EnrichmentStatus>(EnrichmentStatus.Idle) }
     val translationBatchState by translationBatchService?.state?.collectAsState()
         ?: remember { mutableStateOf<TranslationBatchState>(TranslationBatchState.Idle) }
     val desktopAction by desktopSettingsActions?.actionState?.collectAsState()
@@ -200,8 +203,8 @@ fun StatefulSettingsScreen(
         onRetryTranslations = { translationBatchService?.retry() },
         onOpenEnricherSettings = { metadataSelection = settings.metadataEnricherOptions; metadataPanel = MetadataPanel.CUSTOMIZE },
         onOpenSpecificEnrichment = { metadataSelection = settings.metadataEnricherOptions; metadataPanel = MetadataPanel.SPECIFIC },
-        onOpenEnrichmentProgress = { metadataPanel = MetadataPanel.PROGRESS },
-        onApplyEnrichedFiles = { metadataService?.applyToFiles(); metadataPanel = MetadataPanel.PROGRESS },
+        onOpenEnrichmentProgress = { onSelectedCategoryChange(SettingsCategory.METADATA_PROGRESS) },
+        onApplyEnrichedFiles = { metadataService?.applyToFiles(); onSelectedCategoryChange(SettingsCategory.METADATA_PROGRESS) },
         onOpenHigherQualitySongs = { metadataService?.scanHigherQuality(); metadataPanel = MetadataPanel.HIGHER_QUALITY },
         onOpenMetadataInspector = { metadataService?.refreshInspector(); metadataPanel = MetadataPanel.INSPECTOR },
         onOpenDownloads = { downloadsVisible = true },
@@ -222,6 +225,28 @@ fun StatefulSettingsScreen(
         onOpenBpmPredictor = desktopCallbacks::showBpmAnalysis,
         onOpenRecommendationAnalysis = desktopCallbacks::showRecommendationAnalysis,
         onOpenTelemetry = desktopCallbacks::showTelemetry,
+        enrichmentProgressContent = {
+            if (metadataService != null && libraryRepository != null) {
+                val settingsFlow = remember(settingsRepository, settings) {
+                    settingsRepository?.observeSettings() ?: kotlinx.coroutines.flow.flowOf(settings)
+                }
+                val viewModel = remember(metadataService, settingsFlow, libraryRepository) {
+                    EnrichmentProgressViewModel(
+                        metadataService = metadataService,
+                        settings = settingsFlow,
+                        libraryRepository = libraryRepository,
+                    )
+                }
+                EnrichmentProgressScreen(
+                    onNavigateUp = { onSelectedCategoryChange(null) },
+                    viewModel = viewModel,
+                )
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Metadata service is unavailable.")
+                }
+            }
+        },
         onThemeModeChange = mutations::themeMode,
         onThemePresetChange = mutations::themePreset,
         onUseDynamicColorChange = mutations::dynamicColor,
@@ -331,6 +356,8 @@ fun StatefulSettingsScreen(
         qualityCandidates = qualityCandidates,
         inspectorItems = inspectorItems,
         service = metadataService,
+        settingsRepository = settingsRepository,
+        libraryRepository = libraryRepository,
         onSettingsChange = onSettingsChange,
         onSelectionChange = { metadataSelection = it },
         onPanelChange = { metadataPanel = it },
@@ -485,10 +512,12 @@ private fun MetadataPanelDialog(
     panel: MetadataPanel,
     settings: AppSettings,
     selection: Set<MetadataEnricherOption>,
-    state: MetadataJobState,
+    state: EnrichmentStatus,
     qualityCandidates: List<com.tanos.inami.model.Song>,
     inspectorItems: List<com.tanos.inami.data.MetadataInspectorItem>,
     service: MetadataService?,
+    settingsRepository: com.tanos.inami.data.SettingsRepository?,
+    libraryRepository: com.tanos.inami.data.LibraryRepository?,
     onSettingsChange: (AppSettings) -> Unit,
     onSelectionChange: (Set<MetadataEnricherOption>) -> Unit,
     onPanelChange: (MetadataPanel?) -> Unit,
@@ -499,13 +528,34 @@ private fun MetadataPanelDialog(
                 DialogTitle(panel.title) { onPanelChange(null) }
                 when (panel) {
                     MetadataPanel.CUSTOMIZE, MetadataPanel.SPECIFIC -> MetadataProviderPicker(panel, settings, selection, service, onSettingsChange, onSelectionChange, onPanelChange)
-                    MetadataPanel.PROGRESS -> MetadataProgressContent(state, { service?.cancel() }, { service?.retry() }, { service?.applyToFiles() })
+                    MetadataPanel.PROGRESS -> {
+                        if (service != null && libraryRepository != null) {
+                            val settingsFlow = remember(settingsRepository, settings) {
+                                settingsRepository?.observeSettings() ?: kotlinx.coroutines.flow.flowOf(settings)
+                            }
+                            val viewModel = remember(service, settingsFlow, libraryRepository) {
+                                EnrichmentProgressViewModel(
+                                    metadataService = service,
+                                    settings = settingsFlow,
+                                    libraryRepository = libraryRepository,
+                                )
+                            }
+                            EnrichmentProgressScreen(
+                                onNavigateUp = { onPanelChange(null) },
+                                viewModel = viewModel,
+                            )
+                        } else {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("Metadata service is unavailable.")
+                            }
+                        }
+                    }
                     MetadataPanel.HIGHER_QUALITY -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
                         item { Text(if (qualityCandidates.isEmpty()) "No lower-quality local files found." else "${qualityCandidates.size} files can be upgraded through Soulseek downloads.") }
                         items(qualityCandidates, key = { it.id }) { song -> Column(Modifier.padding(vertical = 6.dp)) { Text(song.title); Text("${song.artist} · ${song.bitrate?.div(1000)?.let { "$it kbps" } ?: "unknown bitrate"}") } }
                     }
                     MetadataPanel.INSPECTOR -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-                        items(inspectorItems, key = { it.song.id }) { item -> Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.fillMaxWidth().padding(14.dp)) { Text(item.song.title); item.cachedFields.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) } } } }
+                        items(inspectorItems, key = { it.song.id }) { item -> Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) { Column(Modifier.fillMaxWidth().padding(14.dp)) { Text(item.song.title); item.details.forEach { (key, value) -> Text("$key: $value", style = MaterialTheme.typography.bodySmall) } } } }
                     }
                 }
             }
@@ -538,40 +588,6 @@ private fun ColumnScope.MetadataProviderPicker(
     }
 }
 
-@Composable
-private fun MetadataProgressContent(
-    state: MetadataJobState,
-    onCancel: () -> Unit,
-    onRetry: () -> Unit,
-    onApply: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        when (state) {
-            MetadataJobState.Idle -> Text("No metadata job is running.")
-            is MetadataJobState.Running -> {
-                Text(state.title, style = MaterialTheme.typography.titleMedium)
-                LinearProgressIndicator(
-                    progress = { state.completed.toFloat() / state.total.coerceAtLeast(1) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text("${state.completed} of ${state.total}")
-                Button(onClick = onCancel) { Text("Cancel") }
-            }
-            is MetadataJobState.Completed -> {
-                Text(state.message)
-                Text("${state.successful} successful · ${state.failed} failed")
-                Button(onClick = onApply, enabled = state.successful > 0) { Text("Apply to files") }
-            }
-            is MetadataJobState.Failed -> {
-                Text(state.message, color = MaterialTheme.colorScheme.error)
-                Button(onClick = onRetry) { Text("Retry") }
-            }
-        }
-    }
-}
 
 private enum class PlayerSettingsPanel(val title: String) {
     PRESETS("Player presets"),

@@ -192,7 +192,7 @@ class DesktopStreamingService(
         val merged = resultsMap.values.flatten()
             .sortedByDescending { scoreSearchResult(it, query, settings.strictYouTubeSearchEnabled) }
             .distinctBy { "${it.backend}:${it.sourceId}" }
-            .take(80)
+            .take(40) // Reduced from 80 for RAM optimization
 
         searchMutable.value = RemoteSearchState(
             query = query,
@@ -215,30 +215,32 @@ class DesktopStreamingService(
             check(!offlineMode) { "Offline mode is enabled" }
             val query = "$artist $album"
             val searchRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/search?term=${URLEncoder.encode(query, "UTF-8")}&entity=album&limit=10").build()
-            val response = client.newCall(searchRequest).execute()
-            if (!response.isSuccessful) error("iTunes search failed: ${response.code}")
-            val body = response.body?.string().orEmpty()
-            val collectionId = (json.parseToJsonElement(body).jsonObject["results"] as? JsonArray)
-                ?.mapNotNull { it as? JsonObject }
-                ?.firstOrNull { item ->
-                    val itunesArtist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val itunesAlbum = item["collectionName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    searchSimilarity(artist, itunesArtist) > 0.7 && searchSimilarity(album, itunesAlbum) > 0.7
-                }?.get("collectionId")?.jsonPrimitive?.contentOrNull ?: error("Album not found on iTunes")
+            val results = client.newCall(searchRequest).execute().use { r ->
+                if (!r.isSuccessful) error("iTunes search failed: ${r.code}")
+                val body = r.body?.string().orEmpty()
+                val collectionId = (json.parseToJsonElement(body).jsonObject["results"] as? JsonArray)
+                    ?.mapNotNull { it as? JsonObject }
+                    ?.firstOrNull { item ->
+                        val itunesArtist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val itunesAlbum = item["collectionName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        searchSimilarity(artist, itunesArtist) > 0.7 && searchSimilarity(album, itunesAlbum) > 0.7
+                    }?.get("collectionId")?.jsonPrimitive?.contentOrNull ?: error("Album not found on iTunes")
 
-            val lookupRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/lookup?id=$collectionId&entity=song").build()
-            val lookupResponse = client.newCall(lookupRequest).execute()
-            val lookupBody = lookupResponse.body?.string().orEmpty()
-            val results = (json.parseToJsonElement(lookupBody).jsonObject["results"] as? JsonArray)
-                ?.mapNotNull { it as? JsonObject }
-                ?.filter { it["wrapperType"]?.jsonPrimitive?.contentOrNull == "track" }
-                ?.map { item ->
-                    CatalogTrack(
-                        title = item["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        artist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                        trackNumber = item["trackNumber"]?.jsonPrimitive?.intOrNull ?: 0,
-                    )
-                } ?: emptyList()
+                val lookupRequest = okhttp3.Request.Builder().url("https://itunes.apple.com/lookup?id=$collectionId&entity=song").build()
+                client.newCall(lookupRequest).execute().use { lr ->
+                    val lookupBody = lr.body?.string().orEmpty()
+                    (json.parseToJsonElement(lookupBody).jsonObject["results"] as? JsonArray)
+                        ?.mapNotNull { it as? JsonObject }
+                        ?.filter { it["wrapperType"]?.jsonPrimitive?.contentOrNull == "track" }
+                        ?.map { item ->
+                            CatalogTrack(
+                                title = item["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                artist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                                trackNumber = item["trackNumber"]?.jsonPrimitive?.intOrNull ?: 0,
+                            )
+                        } ?: emptyList()
+                }
+            }
 
             val normalizedLocal = localTitles.map { it.lowercase().replace(Regex("[^a-z0-9]"), "") }.toSet()
             results.filter { track ->
@@ -249,17 +251,18 @@ class DesktopStreamingService(
 
     private fun searchDeezerArtists(query: String): List<RemoteArtist> {
         val request = okhttp3.Request.Builder().url("https://api.deezer.com/search/artist?q=${URLEncoder.encode(query, "UTF-8")}&limit=20").build()
-        val response = client.newCall(request).execute()
-        if (!response.isSuccessful) return emptyList()
-        val body = response.body?.string().orEmpty()
-        return (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)?.mapNotNull { item ->
-            val obj = item as? JsonObject ?: return@mapNotNull null
-            RemoteArtist(
-                sourceId = "deezer:${obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()}",
-                name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                imageUrl = obj["picture_medium"]?.jsonPrimitive?.contentOrNull.normalizedArtworkUrl(),
-            )
-        } ?: emptyList()
+        return client.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) return@use emptyList()
+            val body = r.body?.string().orEmpty()
+            (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)?.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                RemoteArtist(
+                    sourceId = "deezer:${obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()}",
+                    name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    imageUrl = obj["picture_medium"]?.jsonPrimitive?.contentOrNull.normalizedArtworkUrl(),
+                )
+            } ?: emptyList()
+        }
     }
 
     private suspend fun searchNewPipe(
@@ -335,27 +338,28 @@ class DesktopStreamingService(
             val itunesRequest = okhttp3.Request.Builder()
                 .url("https://itunes.apple.com/search?term=$query&entity=song&limit=5")
                 .build()
-            val response = client.newCall(itunesRequest).execute()
-            if (response.isSuccessful) {
-                val body = response.body?.string().orEmpty()
-                val jsonArr = (json.parseToJsonElement(body).jsonObject["results"] as? JsonArray)?.mapNotNull { it as? JsonObject }
-                val best = jsonArr?.maxByOrNull { item ->
-                    val itunesTitle = item["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val itunesArtist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    searchSimilarity(pureTitle, itunesTitle) * 0.65 + searchSimilarity(cleanArtist, itunesArtist) * 0.35
-                }
-                if (best != null) {
-                    val itunesTitle = best["trackName"]?.jsonPrimitive?.contentOrNull
-                    val itunesArtist = best["artistName"]?.jsonPrimitive?.contentOrNull
-                    val itunesAlbum = best["collectionName"]?.jsonPrimitive?.contentOrNull
-                    val itunesCover = best["artworkUrl100"]?.jsonPrimitive?.contentOrNull?.replace("100x100", "1000x1000")
-                    return@runCatching track.copy(
-                        title = itunesTitle ?: track.title,
-                        artist = itunesArtist ?: track.artist,
-                        album = itunesAlbum ?: track.album,
-                        thumbnailUrl = (itunesCover ?: track.thumbnailUrl).normalizedArtworkUrl(),
-                    )
-                }
+            val best = client.newCall(itunesRequest).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string().orEmpty()
+                    val jsonArr = (json.parseToJsonElement(body).jsonObject["results"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+                    jsonArr?.maxByOrNull { item ->
+                        val itunesTitle = item["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val itunesArtist = item["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        searchSimilarity(pureTitle, itunesTitle) * 0.65 + searchSimilarity(cleanArtist, itunesArtist) * 0.35
+                    }
+                } else null
+            }
+            if (best != null) {
+                val itunesTitle = best["trackName"]?.jsonPrimitive?.contentOrNull
+                val itunesArtist = best["artistName"]?.jsonPrimitive?.contentOrNull
+                val itunesAlbum = best["collectionName"]?.jsonPrimitive?.contentOrNull
+                val itunesCover = best["artworkUrl100"]?.jsonPrimitive?.contentOrNull?.replace("100x100", "1000x1000")
+                return@runCatching track.copy(
+                    title = itunesTitle ?: track.title,
+                    artist = itunesArtist ?: track.artist,
+                    album = itunesAlbum ?: track.album,
+                    thumbnailUrl = (itunesCover ?: track.thumbnailUrl).normalizedArtworkUrl(),
+                )
             }
             cleanedTrack
         }.getOrDefault(
@@ -603,12 +607,14 @@ class DesktopStreamingService(
             if (permit) synchronized(permitLock) { activeDownloads = (activeDownloads - 1).coerceAtLeast(0) }
             cleanTempDownload(item.id)
             downloadJobs.remove(item.id)
+            downloadSettings.remove(item.id)
         }
     }
 
     override fun pauseDownload(id: String) {
         downloadJobs.remove(id)?.cancel()
         updateDownload(id, DownloadState.Cancelled)
+        downloadSettings.remove(id)
     }
 
     override fun resumeDownload(id: String, settings: AppSettings) {
@@ -618,6 +624,7 @@ class DesktopStreamingService(
     override fun cancelDownload(id: String) {
         downloadJobs.remove(id)?.cancel()
         updateDownload(id, DownloadState.Cancelled)
+        downloadSettings.remove(id)
     }
 
     override fun retryDownload(id: String, settings: AppSettings) = resumeDownload(id, settings)
@@ -733,6 +740,9 @@ class DesktopStreamingService(
         searchJob?.cancel()
         engineJob?.cancel()
         downloadJobs.values.forEach(Job::cancel)
+        downloadJobs.clear()
+        downloadSettings.clear()
+        downloadsMutable.value = emptyList()
         client.dispatcher.executorService.shutdown()
         client.connectionPool.evictAll()
         scope.cancel()

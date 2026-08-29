@@ -9,6 +9,7 @@ import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.CrossSyncPendingDownloadEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.database.SongListRow
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.PlaylistImportItem
@@ -29,15 +30,8 @@ class DesktopPlaylistRepository(
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
 ) : PlaylistRepository {
-    override fun observePlaylists(): Flow<List<Playlist>> = playlistDao.observePlaylists().flatMapLatest { entities ->
-        if (entities.isEmpty()) {
-            flowOf(emptyList())
-        } else {
-            combine(entities.map { playlistDao.observePlaylistTracks(it.id) }) { tracks ->
-                entities.mapIndexed { index, entity -> entity.toPlaylist(tracks[index]) }
-            }
-        }
-    }
+    override fun observePlaylists(): Flow<List<Playlist>> =
+        playlistDao.observePlaylistSummaries().map { rows -> rows.map { it.toPlaylist() } }
 
     override fun observePlaylist(playlistId: Long): Flow<Playlist?> = combine(
         playlistDao.observePlaylist(playlistId),
@@ -45,7 +39,7 @@ class DesktopPlaylistRepository(
     ) { playlist, tracks -> playlist?.toPlaylist(tracks) }
 
     override fun observePlaylistTracks(playlistId: Long): Flow<List<Song>> =
-        playlistDao.observePlaylistTracks(playlistId).map { rows -> rows.map(SongEntity::toDesktopSong) }
+        playlistDao.observePlaylistTracks(playlistId).map { rows -> rows.map(SongListRow::toDesktopSong) }
 
     override suspend fun createPlaylist(name: String): Long = playlistDao.insertPlaylist(
         PlaylistEntity(name = name.trim().ifEmpty { "Playlist" }, createdAtSec = Clock.System.now().epochSeconds),
@@ -156,24 +150,36 @@ class DesktopPlaylistRepository(
     private fun resolvedKey(id: Long) = "local:$id"
 }
 
-private fun PlaylistEntity.toPlaylist(tracks: List<SongEntity>) = Playlist(
+private fun PlaylistEntity.toPlaylist(tracks: List<SongListRow>) = Playlist(
     id = id,
     name = name,
     createdAtSec = createdAtSec,
     isSmart = isSmart,
     trackCount = tracks.size,
-    artworkUris = tracks.mapNotNull(SongEntity::artworkUri).distinct().take(4),
+    artworkUris = tracks.mapNotNull(SongListRow::artworkUri).distinct().take(4),
     customArtworkUri = customArtworkUri,
 )
 
-private fun SongEntity.toDesktopSong() = Song(
+private fun com.tanos.inami.database.PlaylistSummaryRow.toPlaylist() = Playlist(
+    id = id,
+    name = name,
+    createdAtSec = createdAtSec,
+    isSmart = isSmart,
+    trackCount = trackCount,
+    artworkUris = artworkUris?.split(PLAYLIST_ARTWORK_SEPARATOR)?.filter(String::isNotBlank).orEmpty(),
+    customArtworkUri = customArtworkUri,
+)
+
+private const val PLAYLIST_ARTWORK_SEPARATOR = "\u001f"
+
+private fun SongListRow.toDesktopSong() = Song(
     id = id,
     title = title,
     artist = artist,
     album = album,
     durationMs = durationMs,
-    trackNumber = trackNumber ?: 0,
-    year = year ?: 0,
+    trackNumber = trackNumber,
+    year = year,
     artworkUri = artworkUri,
     sourceUri = mediaUri,
     source = SongSource.LOCAL,

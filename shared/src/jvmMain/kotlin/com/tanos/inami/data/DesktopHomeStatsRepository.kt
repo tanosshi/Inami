@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -59,35 +61,34 @@ class DesktopHomeStatsRepository(
     }.stateIn(scope, SharingStarted.Eagerly, HomeStats())
 
     init {
-        scope.launch { monitorPlayback() }
+        scope.launch {
+            player.state.combine(
+                player.positionState.map { it.positionMs / 1000 }.distinctUntilChanged()
+            ) { state, posSec -> state to posSec }
+                .collect { (playback, positionSec) ->
+                    val song = playback.currentSong
+                    val active = session
+                    if (song == null || active?.song?.id != song.id || active.song.sourceUri != song.sourceUri) {
+                        active?.let { finishSession(it) }
+                        session = song?.let { PlaybackSession(it, Instant.now().epochSecond) }
+                    }
+                    val current = session
+                    if (current != null) {
+                        current.maxPositionMs = maxOf(current.maxPositionMs, positionSec * 1000L)
+                        val duration = playback.durationMs.takeIf { it > 0 } ?: current.song.durationMs
+                        val threshold = min(duration / 2L, 240_000L)
+                        if (!current.completed && duration >= 30_000L && current.maxPositionMs >= threshold) {
+                            current.completed = true
+                            recordCompleted(current)
+                        }
+                    }
+                }
+        }
         scope.launch {
             while (isActive) {
-                retryScrobbles()
                 delay(60_000L)
+                retryScrobbles()
             }
-        }
-    }
-
-    private suspend fun monitorPlayback() {
-        while (scope.isActive) {
-            val playback = player.state.value
-            val song = playback.currentSong
-            val active = session
-            if (song == null || active?.song?.id != song.id || active.song.sourceUri != song.sourceUri) {
-                active?.let { finishSession(it) }
-                session = song?.let { PlaybackSession(it, Instant.now().epochSecond) }
-            }
-            val current = session
-            if (current != null) {
-                current.maxPositionMs = maxOf(current.maxPositionMs, player.positionState.value.positionMs)
-                val duration = playback.durationMs.takeIf { it > 0 } ?: current.song.durationMs
-                val threshold = min(duration / 2L, 240_000L)
-                if (!current.completed && duration >= 30_000L && current.maxPositionMs >= threshold) {
-                    current.completed = true
-                    recordCompleted(current)
-                }
-            }
-            delay(1_000L)
         }
     }
 
@@ -188,6 +189,7 @@ class DesktopHomeStatsRepository(
     }
 
     override fun close() {
+        session = null
         scope.cancel()
         http.dispatcher.executorService.shutdown()
         http.connectionPool.evictAll()

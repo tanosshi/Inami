@@ -26,11 +26,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.model.ScanSource
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 
 class DesktopLibraryScanner : LibraryScanner {
     override fun scan(roots: Set<PathRef>): Flow<LibraryScanEvent> = flow {
@@ -71,11 +76,49 @@ class DesktopLibraryManager(
     private val albumDao: AlbumDao,
     private val genreDao: GenreDao,
     private val metadataCacheDao: MetadataCacheDao,
-) : LibraryManager {
+) : LibraryManager, LibraryRepository {
     private val scanMutex = Mutex()
     private val roots = MutableStateFlow(loadRoots())
     private val mutableState = MutableStateFlow(LibraryManagementState(roots = roots.value))
     override val state = mutableState
+
+    override fun observeScanState(): Flow<ScanState> = state.map { s ->
+        when (s.phase) {
+            LibraryScanPhase.IDLE -> ScanState.Idle
+            LibraryScanPhase.SCANNING -> ScanState.Scanning(s.indexedFileCount, s.discoveredFileCount)
+            LibraryScanPhase.COMPLETE -> ScanState.Done(s.indexedFileCount, 0, 0)
+            LibraryScanPhase.ERROR -> ScanState.Error(s.message ?: "Unknown error")
+        }
+    }
+
+    override suspend fun addSafTree(treeUri: String) {}
+    override suspend fun removeSafTree(treeUri: String) {}
+    override fun observeSafTrees(): Flow<List<String>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun addIgnoredSafTree(treeUri: String) {}
+    override suspend fun removeIgnoredSafTree(treeUri: String) {}
+    override fun observeIgnoredSafTrees(): Flow<List<String>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    override suspend fun rescan(source: ScanSource?): InamiResult<Unit> {
+        scan()
+        return InamiResult.Success(Unit)
+    }
+    override suspend fun refreshOnLaunch(): InamiResult<Unit> = InamiResult.Success(Unit)
+    override suspend fun onAudioPermissionState(granted: Boolean) {}
+    override fun startWatchingForChanges() {}
+    override suspend fun removeDuplicatesNow(): Int = 0
+    override suspend fun unhideDuplicates() {}
+    override suspend fun debugCorruptHalfLibrary(): Int = 0
+    override suspend fun debugClearLibrary() {
+        songDao.clear()
+        artistDao.clear()
+        albumDao.clear()
+        genreDao.clear()
+        metadataCacheDao.clear()
+    }
+    override fun schedulePeriodicScan() {}
+    override suspend fun songsNeedingEnrichment(limit: Int): List<Song> =
+        metadataCacheDao.songIdsNeedingEnrichment(limit).let { ids ->
+            songDao.getByIds(ids).map { it.toSong() }
+        }
 
     override suspend fun chooseAndAddRoot(): Boolean {
         val selected = filePicker.pickDirectory(roots.value.firstOrNull()) ?: return false
@@ -106,15 +149,27 @@ class DesktopLibraryManager(
                 return@withContext
             }
 
-            val discovered = mutableListOf<PathRef>()
+            // Keep only scan identities needed for reconciliation. Metadata is indexed while
+            // walking, rather than retaining every path and then making a second rich pass.
+            val discoveredUris = HashSet<String>()
             val failedRootPrefixes = mutableSetOf<String>()
             var scanWarning: String? = null
+            var indexed = 0
             mutableState.value = LibraryManagementState(activeRoots, LibraryScanPhase.SCANNING)
             scanner.scan(activeRoots.toSet()).collect { event ->
                 when (event) {
                     is LibraryScanEvent.FileDiscovered -> {
-                        discovered += event.path
-                        mutableState.value = mutableState.value.copy(discoveredFileCount = discovered.size)
+                        val uri = Path.of(event.path.value).toUri().toString()
+                        discoveredUris += uri
+                        runCatching { index(event.path) }
+                            .onSuccess { indexed += 1 }
+                            .onFailure {
+                                scanWarning = "${Path.of(event.path.value).fileName}: ${it.message ?: "metadata read failed"}"
+                            }
+                        mutableState.value = mutableState.value.copy(
+                            discoveredFileCount = discoveredUris.size,
+                            indexedFileCount = indexed,
+                        )
                     }
                     is LibraryScanEvent.Failed -> {
                         scanWarning = event.message
@@ -126,21 +181,14 @@ class DesktopLibraryManager(
                 }
             }
 
-            var indexed = 0
-            discovered.forEach { path ->
-                runCatching { index(path) }
-                    .onSuccess { indexed += 1 }
-                    .onFailure { scanWarning = "${Path.of(path.value).fileName}: ${it.message ?: "metadata read failed"}" }
-                mutableState.value = mutableState.value.copy(indexedFileCount = indexed)
-            }
             removeMissing(
-                discoveredUris = discovered.mapTo(HashSet()) { Path.of(it.value).toUri().toString() },
+                discoveredUris = discoveredUris,
                 ignoredPrefixes = failedRootPrefixes,
             )
             mutableState.value = LibraryManagementState(
                 roots = activeRoots,
                 phase = if (scanWarning == null) LibraryScanPhase.COMPLETE else LibraryScanPhase.ERROR,
-                discoveredFileCount = discovered.size,
+                discoveredFileCount = discoveredUris.size,
                 indexedFileCount = indexed,
                 message = scanWarning,
             )
@@ -302,3 +350,24 @@ private fun mimeType(extension: String): String = when (extension.lowercase()) {
     "wma" -> "audio/x-ms-wma"
     else -> "audio/*"
 }
+
+private fun SongEntity.toSong() = Song(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    trackNumber = trackNumber ?: 0,
+    year = year ?: 0,
+    artworkUri = artworkUri,
+    sourceUri = mediaUri,
+    source = SongSource.LOCAL,
+    trackGainDb = trackGainDb,
+    albumGainDb = albumGainDb,
+    mimeType = mimeType.takeIf { it.isNotBlank() },
+    sizeBytes = sizeBytes,
+    bitrate = bitrate,
+    sampleRate = sampleRate,
+    discNumber = discNumber ?: 0,
+    dateAddedSec = dateAddedSec,
+)

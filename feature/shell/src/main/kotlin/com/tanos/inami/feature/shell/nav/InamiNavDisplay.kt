@@ -476,6 +476,7 @@ fun InamiNavDisplay(
                 EnrichmentProgressScreen(
                     onNavigateUp = { onNavigateBack() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
+                    viewModel = hiltViewModel(),
                 )
             }
             entry<HigherQualitySongs> {

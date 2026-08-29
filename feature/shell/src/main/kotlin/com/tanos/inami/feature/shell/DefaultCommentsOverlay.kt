@@ -40,7 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 
@@ -191,7 +191,7 @@ private fun CommentMessage(
 
 @Composable
 private fun MaterialCommentCard(
-    comment: SongComment,
+    comment: EnrichedComment,
     compact: Boolean,
     showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,

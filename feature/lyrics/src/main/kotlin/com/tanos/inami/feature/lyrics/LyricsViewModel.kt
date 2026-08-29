@@ -44,8 +44,8 @@ class LyricsViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val transient = MutableStateFlow(TransientState())
-    private val syncUpgradeAttempts = mutableSetOf<Long>()
-    private val autoTranslateAttempts = mutableSetOf<Long>()
+    private val syncUpgradeAttempts = BoundedSet<Long>(5)
+    private val autoTranslateAttempts = BoundedSet<Long>(5)
 
     val positionMs: StateFlow<Long> =
         playerController.positionState
@@ -248,6 +248,17 @@ class LyricsViewModel @Inject constructor(
         val translationError: String? = null,
         val translationErrorSongId: Long? = null,
     )
+
+    private class BoundedSet<T>(private val maxSize: Int) {
+        private val list = java.util.Collections.synchronizedList(mutableListOf<T>())
+        fun add(element: T): Boolean {
+            if (element in list) return false
+            list.add(element)
+            if (list.size > maxSize) list.removeAt(0)
+            return true
+        }
+        fun remove(element: T) = list.remove(element)
+    }
 }
 
 /** Which language the currently shown lyrics are in, by Unicode script (null = undetected/Latin). */

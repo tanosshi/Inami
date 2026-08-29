@@ -46,7 +46,9 @@ fun ArtworkImage(
                 ImageRequest.Builder(context)
                     .data(model)
                     .crossfade(crossfade)
-                    .apply { if (requestSizePx != null) size(requestSizePx) }
+                    // Keep decoder/cache keys in a small set of sizes. This prevents rows with
+                    // nearly-identical dimensions from retaining separate full-resolution bitmaps.
+                    .size(artworkSizeBucket(requestSizePx))
                     .build()
             }
             var loaded by remember(model) { mutableStateOf(false) }
@@ -61,6 +63,15 @@ fun ArtworkImage(
         }
     }
 }
+
+internal fun artworkSizeBucket(requestSizePx: Int?): Int = when (requestSizePx ?: DEFAULT_ARTWORK_SIZE_PX) {
+    in Int.MIN_VALUE..96 -> 96
+    in 97..192 -> 192
+    in 193..384 -> 384
+    else -> 512
+}
+
+private const val DEFAULT_ARTWORK_SIZE_PX = 192
 
 @Composable
 fun DefaultArtworkFallback(modifier: Modifier = Modifier) {
