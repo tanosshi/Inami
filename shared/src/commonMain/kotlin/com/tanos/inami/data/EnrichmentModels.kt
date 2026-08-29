@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -81,7 +82,6 @@ data class EnrichmentRunSnapshot(
             items = updated,
         )
     }
-
 }
 
 private val WARNING_STATES = setOf(
@@ -96,7 +96,7 @@ private val ACTIVE_STATES = setOf(
     EnrichmentRunState.PAUSED,
 )
 
-internal object EnrichmentRunCodec {
+object EnrichmentRunCodec {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -110,7 +110,7 @@ internal object EnrichmentRunCodec {
         }
 }
 
-internal fun newEnrichmentRun(
+fun newEnrichmentRun(
     runId: String,
     requestedCategories: Set<String>,
     totalSongs: Int,
@@ -133,3 +133,101 @@ internal fun newEnrichmentRun(
 }
 
 private const val MAX_SUPERSEDED_RUN_IDS = 20
+
+@Serializable
+data class EnrichedComment(
+    val provider: String,
+    val user: String,
+    val text: String,
+    val profile: String,
+    val date: String = "",
+    val streamPositionMs: Long? = null,
+)
+
+enum class CommentProvider {
+    YOUTUBE,
+    SOUNDCLOUD,
+    LAST_FM,
+    CUSTOM,
+}
+
+sealed interface EnrichmentStatus {
+    data object Idle : EnrichmentStatus
+    data class Processing(
+        val song: Song,
+        val step: String,
+        val completed: Int = 0,
+        val total: Int = 0,
+        val runId: String? = null,
+        val failedCategories: Int = 0,
+    ) : EnrichmentStatus
+    data class Paused(
+        val reason: String = "Paused by you",
+        val runId: String? = null,
+    ) : EnrichmentStatus
+    data class Waiting(
+        val reason: String,
+        val resumesAtMillis: Long,
+        val runId: String? = null,
+    ) : EnrichmentStatus
+    data class Failed(
+        val message: String,
+        val runId: String? = null,
+        val failedCount: Int = 0,
+    ) : EnrichmentStatus
+    data class Completed(
+        val enriched: Int,
+        val failed: Int,
+        val runId: String? = null,
+    ) : EnrichmentStatus
+}
+
+data class EnrichmentLogEntry(
+    val timestampMillis: Long,
+    val message: String,
+    val isError: Boolean,
+)
+
+data class MetadataInspectorSummary(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val hasMetadata: Boolean,
+    val enriched: Boolean,
+    val refreshedAtEpochMs: Long?,
+    val hasArtwork: Boolean,
+    val hasLyrics: Boolean,
+)
+
+data class MetadataFileApplyState(
+    val availableSongs: List<Song> = emptyList(),
+    val phase: MetadataFileApplyPhase = MetadataFileApplyPhase.Idle,
+)
+
+sealed interface MetadataFileApplyPhase {
+    data object Idle : MetadataFileApplyPhase
+
+    data class Applying(
+        val currentSong: Song,
+        val completed: Int,
+        val total: Int,
+        val applied: Int,
+        val failed: Int,
+    ) : MetadataFileApplyPhase
+
+    data class PermissionDenied(
+        val currentSong: Song,
+        val completed: Int,
+        val total: Int,
+        val applied: Int,
+        val failed: Int,
+        val suggestedTreeHint: String?,
+    ) : MetadataFileApplyPhase
+
+    data class Completed(
+        val applied: Int,
+        val failed: Int,
+        val total: Int,
+    ) : MetadataFileApplyPhase
+}

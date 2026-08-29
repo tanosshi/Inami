@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.EnrichmentSettings
@@ -95,6 +96,11 @@ object MetadataModule {
                     .maxSizePercent(0.05)
                     .build()
             }
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizeBytes(DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES)
+                    .build()
+            }
             .build()
     }
 
@@ -107,6 +113,7 @@ object MetadataModule {
     fun provideLyricsLanguageDetector(): LyricsLanguageDetector = DefaultLyricsLanguageDetector()
 
     private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
+    private const val DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
 }
 
 internal class LastFmCookieJar : CookieJar {
