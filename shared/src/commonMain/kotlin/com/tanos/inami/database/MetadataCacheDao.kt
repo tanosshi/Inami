@@ -6,6 +6,7 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -44,6 +45,29 @@ interface MetadataCacheDao {
 
     @Upsert
     suspend fun upsert(entity: MetadataCacheEntity)
+
+    @Transaction
+    @Query(
+        """
+        SELECT m.*, s.id AS s_id, s.mediaUri AS s_mediaUri, s.isSafSourced AS s_isSafSourced,
+               s.displayName AS s_displayName, s.title AS s_title, s.sortTitle AS s_sortTitle,
+               s.artist AS s_artist, s.album AS s_album, s.durationMs AS s_durationMs,
+               s.mimeType AS s_mimeType, s.sizeBytes AS s_sizeBytes, s.dateAddedSec AS s_dateAddedSec,
+               s.dateModifiedSec AS s_dateModifiedSec, s.isDeleted AS s_isDeleted,
+               s.isUnavailable AS s_isUnavailable, s.trackNumber AS s_trackNumber,
+               s.year AS s_year, s.discNumber AS s_discNumber, s.trackGainDb AS s_trackGainDb,
+               s.albumGainDb AS s_albumGainDb, s.sampleRate AS s_sampleRate, s.bitrate AS s_bitrate,
+               s.artworkUri AS s_artworkUri, s.artistId AS s_artistId, s.albumId AS s_albumId,
+               s.duplicateOfId AS s_duplicateOfId, s.dateDeletedSec AS s_dateDeletedSec
+        FROM metadata_cache m
+        JOIN songs s ON s.id = m.songId
+        WHERE m.lyrics IS NOT NULL AND trim(m.lyrics) != '' AND s.isDeleted = 0
+        """,
+    )
+    suspend fun getAllWithLyrics(): List<MetadataWithSong>
+
+    @Query("DELETE FROM metadata_cache")
+    suspend fun clear()
 
     @Query("SELECT * FROM metadata_cache ORDER BY songId")
     suspend fun all(): List<MetadataCacheEntity>
@@ -108,21 +132,36 @@ interface MetadataCacheDao {
 
     @Query(
         """
+        SELECT COUNT(s.id) FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE m.enriched = 1
+        """,
+    )
+    fun observeCountEnrichedSongs(): Flow<Int>
+
+    @Query(
+        """
         SELECT s.* FROM songs s
         LEFT JOIN metadata_cache m ON m.songId = s.id
         WHERE m.songId IS NULL OR m.enriched = 0
+        LIMIT :limit
         """,
     )
-    fun observeSongsNeedingEnrichment(): Flow<List<SongEntity>>
+    fun observeSongsNeedingEnrichment(limit: Int): Flow<List<SongEntity>>
 
     @Query(
         """
         SELECT s.* FROM songs s
         INNER JOIN metadata_cache m ON m.songId = s.id
         WHERE m.enriched = 1
+        ORDER BY m.fetchedAtEpochMs DESC
+        LIMIT :limit
         """,
     )
-    fun observeEnrichedSongs(): Flow<List<SongEntity>>
+    fun observeEnrichedSongs(limit: Int): Flow<List<SongEntity>>
+
+    @Query("SELECT * FROM songs WHERE id IN (:ids)")
+    fun observeSongsById(ids: Set<Long>): Flow<List<SongEntity>>
 
     @Query(
         """
@@ -170,10 +209,23 @@ interface MetadataCacheDao {
         FROM songs s
         INNER JOIN metadata_cache m ON m.songId = s.id
         WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
+          AND s.id NOT IN (SELECT songId FROM lyrics_index_state)
         ORDER BY s.id ASC
+        LIMIT :limit
         """,
     )
-    suspend fun getAllWithLyrics(): List<SongWithLyricsRow>
+    suspend fun getNextPendingWithLyrics(limit: Int): List<SongWithLyricsRow>
+
+    @Query(
+        """
+        SELECT COUNT(s.id)
+        FROM songs s
+        INNER JOIN metadata_cache m ON m.songId = s.id
+        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
+          AND s.id NOT IN (SELECT songId FROM lyrics_index_state)
+        """,
+    )
+    suspend fun countPendingLyrics(): Int
 
     @Insert
     suspend fun insertIndexEntries(entries: List<LyricsSearchIndexEntity>)

@@ -14,18 +14,43 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE isSmart = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
+    @Query(
+        """
+        SELECT p.id, p.name, p.createdAtSec, p.isSmart, p.customArtworkUri,
+               COUNT(ps.songId) AS trackCount,
+               (
+                   SELECT group_concat(artworkUri, char(31))
+                   FROM (
+                       SELECT DISTINCT s2.artworkUri AS artworkUri
+                       FROM playlist_songs ps2 JOIN songs s2 ON s2.id = ps2.songId
+                       WHERE ps2.playlistId = p.id AND s2.artworkUri IS NOT NULL
+                       ORDER BY ps2.position ASC LIMIT 4
+                   )
+               ) AS artworkUris
+        FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlistId = p.id
+        WHERE p.isSmart = 0
+        GROUP BY p.id
+        ORDER BY p.name COLLATE NOCASE ASC
+        """,
+    )
+    fun observePlaylistSummaries(): Flow<List<PlaylistSummaryRow>>
+
     @Query("SELECT * FROM playlists WHERE id = :playlistId")
     fun observePlaylist(playlistId: Long): Flow<PlaylistEntity?>
 
     @Query(
         """
-        SELECT s.* FROM songs s
+        SELECT s.id, s.title, s.artist, s.album, s.durationMs, s.artworkUri,
+               s.mediaUri, s.year, s.trackNumber, s.sizeBytes, s.dateAddedSec,
+               COALESCE((SELECT COUNT(*) FROM play_events WHERE songId = s.id AND completed = 1), 0) AS playCount,
+               (SELECT MAX(playedAtSec) FROM play_events WHERE songId = s.id AND completed = 1) AS lastPlayedSec
+        FROM songs s
         JOIN playlist_songs ps ON ps.songId = s.id
         WHERE ps.playlistId = :playlistId
         ORDER BY ps.position ASC
         """,
     )
-    fun observePlaylistTracks(playlistId: Long): Flow<List<SongEntity>>
+    fun observePlaylistTracks(playlistId: Long): Flow<List<SongListRow>>
 
     @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
     suspend fun playlistSongIds(playlistId: Long): List<Long>

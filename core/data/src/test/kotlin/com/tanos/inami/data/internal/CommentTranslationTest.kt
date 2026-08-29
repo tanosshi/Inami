@@ -1,14 +1,14 @@
 package com.tanos.inami.data.internal
 
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
 class CommentTranslationTest {
     private val comments = listOf(
-        SongComment("Ana", "Qué canción tan bonita", "avatar", "today", 12_000L),
-        SongComment("Kenji", "すばらしい曲", "", "yesterday"),
+        EnrichedComment("Test", "Ana", "Qué canción tan bonita", "avatar", "today", 12_000L),
+        EnrichedComment("Test", "Kenji", "すばらしい曲", "", "yesterday"),
     )
 
     @Test

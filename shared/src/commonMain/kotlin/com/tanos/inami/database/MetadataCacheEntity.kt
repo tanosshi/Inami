@@ -42,3 +42,8 @@ data class MetadataCacheEntity(
     /** TranslationProvider enum name that produced [translatedLyrics]. */
     val translationProvider: String? = null,
 )
+
+data class MetadataWithSong(
+    @androidx.room.Embedded val metadata: MetadataCacheEntity,
+    @androidx.room.Embedded(prefix = "s_") val song: SongEntity,
+)

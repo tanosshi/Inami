@@ -5,43 +5,12 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.MetadataSourceAttempt
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-
-sealed interface EnrichmentStatus {
-    data object Idle : EnrichmentStatus
-    data class Processing(
-        val song: Song,
-        val step: String,
-        val completed: Int = 0,
-        val total: Int = 0,
-        val runId: String? = null,
-        val failedCategories: Int = 0,
-    ) : EnrichmentStatus
-    data class Paused(
-        val reason: String = "Paused by you",
-        val runId: String? = null,
-    ) : EnrichmentStatus
-    data class Waiting(
-        val reason: String,
-        val resumesAtMillis: Long,
-        val runId: String? = null,
-    ) : EnrichmentStatus
-    data class Failed(
-        val message: String,
-        val runId: String? = null,
-        val failedCount: Int = 0,
-    ) : EnrichmentStatus
-    data class Completed(
-        val enriched: Int,
-        val failed: Int,
-        val runId: String? = null,
-    ) : EnrichmentStatus
-}
 
 interface MetadataRepository {
     fun metadataInspectorSummaries(): Flow<PagingData<MetadataInspectorSummary>> =
@@ -70,9 +39,9 @@ interface MetadataRepository {
         artist: String,
         title: String,
         sourceUrl: String? = null,
-    ): List<SongComment>
+    ): List<EnrichedComment>
 
-    suspend fun fetchArtistComments(name: String): List<SongComment>
+    suspend fun fetchArtistComments(name: String): List<EnrichedComment>
 
     fun triggerEnrichment()
 
@@ -80,9 +49,11 @@ interface MetadataRepository {
 
     fun observeCountNeedingEnrichment(): Flow<Int>
 
-    fun observeSongsNeedingEnrichment(): Flow<List<Song>>
+    fun observeCountEnrichedSongs(): Flow<Int>
 
-    fun observeEnrichedSongs(): Flow<List<Song>>
+    fun observeSongsNeedingEnrichment(limit: Int = 12): Flow<List<Song>>
+
+    fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>>
 
     fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
 
@@ -129,18 +100,6 @@ interface MetadataRepository {
     suspend fun exportCachedSyncedLyrics(destinationTreeUri: String): LyricsExportSummary
 }
 
-data class MetadataInspectorSummary(
-    val songId: Long,
-    val title: String,
-    val artist: String,
-    val album: String,
-    val hasMetadata: Boolean,
-    val enriched: Boolean,
-    val refreshedAtEpochMs: Long?,
-    val hasArtwork: Boolean,
-    val hasLyrics: Boolean,
-)
-
 data class LyricsExportSummary(
     val syncedFound: Int,
     val exported: Int,
@@ -149,9 +108,3 @@ data class LyricsExportSummary(
 )
 
 class SkipEnrichmentException : Exception("Song skipped")
-
-data class EnrichmentLogEntry(
-    val timestampMillis: Long,
-    val message: String,
-    val isError: Boolean,
-)

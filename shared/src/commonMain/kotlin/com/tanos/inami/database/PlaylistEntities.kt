@@ -43,6 +43,16 @@ data class PlaylistSongEntity(
     @ColumnInfo(defaultValue = "0") val addedAtSec: Long = 0,
 )
 
+data class PlaylistSummaryRow(
+    val id: Long,
+    val name: String,
+    val createdAtSec: Long,
+    val isSmart: Boolean,
+    val customArtworkUri: String?,
+    val trackCount: Int,
+    val artworkUris: String?,
+)
+
 @Entity(
     tableName = "cross_sync_playlist_links",
     primaryKeys = ["localPlaylistId", "provider"],

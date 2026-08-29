@@ -25,6 +25,7 @@ import com.tanos.inami.database.SongEntity
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
@@ -67,7 +68,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             playlistDao.observePlaylistTracks(entity.id),
                             playlistDao.observeYouTubeMusicRemoteItems(entity.id),
                         ) { tracks, onlineTracks ->
-                            playlistSummary(entity, tracks, onlineTracks)
+                            playlistSummary(entity, tracks.map { it.toSong() }, onlineTracks)
                         }
                     },
                 ) { playlists -> playlists.toList() }
@@ -518,7 +519,7 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
 
 internal fun playlistSummary(
     entity: PlaylistEntity,
-    localTracks: List<SongEntity>,
+    localTracks: List<Song>,
     onlineTracks: List<CrossSyncRemoteItemEntity>,
 ): Playlist = entity.toPlaylist(
     trackCount = localTracks.size + onlineTracks.size,

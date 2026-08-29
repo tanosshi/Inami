@@ -38,8 +38,8 @@ import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
-import com.tanos.inami.data.metadata.SongComment
-import com.tanos.inami.data.metadata.CommentProvider
+import com.tanos.inami.data.EnrichedComment
+import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.metadata.CommentsFetchException
 import com.tanos.inami.data.metadata.decodeComments
 import com.tanos.inami.data.metadata.diffFrom
@@ -291,7 +291,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         artist: String,
         title: String,
         sourceUrl: String?,
-    ): List<SongComment> =
+    ): List<EnrichedComment> =
         withContext(ioDispatcher) {
             val settings = settingsRepository.observeSettings().first()
             val commentOptions = settings.metadataEnricherOptions
@@ -348,7 +348,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             translateCommentsAndPersist(songId, comments, settings, targetLanguage)
         }
 
-    override suspend fun fetchArtistComments(name: String): List<SongComment> =
+    override suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(ioDispatcher) {
             val settings = settingsRepository.observeSettings().first()
             translateCommentsIfEnabled(fetcher.fetchArtistComments(name), settings)
@@ -356,21 +356,21 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private suspend fun translateCommentsAndPersist(
         songId: Long?,
-        comments: List<SongComment>,
+        comments: List<EnrichedComment>,
         settings: AppSettings,
         targetLanguage: String,
-    ): List<SongComment> {
+    ): List<EnrichedComment> {
         val translated = translateCommentsIfEnabled(comments, settings)
-        if (songId != null && translated.map(SongComment::text) != comments.map(SongComment::text)) {
+        if (songId != null && translated.map(EnrichedComment::text) != comments.map(EnrichedComment::text)) {
             dao.updateCommentTranslation(songId, translated.encodeComments(), targetLanguage)
         }
         return translated
     }
 
     private suspend fun translateCommentsIfEnabled(
-        comments: List<SongComment>,
+        comments: List<EnrichedComment>,
         settings: AppSettings,
-    ): List<SongComment> {
+    ): List<EnrichedComment> {
         if (!settings.autoTranslateComments || comments.isEmpty()) return comments
         val providers = settings.activeTranslationProviders().filterNot { it == TranslationProvider.MUSIXMATCH }
         if (providers.isEmpty()) return comments
@@ -380,7 +380,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         )
         return comments.chunked(COMMENT_TRANSLATION_BATCH_SIZE).flatMap { batch ->
             val translated = fetcher.translateLyrics(
-                lines = batch.map(SongComment::text),
+                lines = batch.map(EnrichedComment::text),
                 targetLang = targetLanguage,
                 sourceLangHint = null,
                 providers = providers,
@@ -451,7 +451,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private suspend fun persistProviderComments(
         songId: Long,
-        groups: Map<CommentProvider, List<SongComment>>,
+        groups: Map<CommentProvider, List<EnrichedComment>>,
     ) {
         if (groups.isEmpty()) return
         val fetchedAt = System.currentTimeMillis()
@@ -472,7 +472,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         rows: List<ProviderCommentsEntity>,
         enabledOptions: Set<MetadataEnricherOption>,
         customEnabled: Boolean,
-    ): List<SongComment>? {
+    ): List<EnrichedComment>? {
         val groups = providerCommentGroups(rows)
         val enabledProviders = buildList {
             if (MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions) add(CommentProvider.YOUTUBE)
@@ -488,7 +488,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private fun providerCommentGroups(
         rows: List<ProviderCommentsEntity>,
-    ): Map<CommentProvider, List<SongComment>> = rows.mapNotNull { row ->
+    ): Map<CommentProvider, List<EnrichedComment>> = rows.mapNotNull { row ->
         val provider = runCatching { CommentProvider.valueOf(row.provider) }.getOrNull() ?: return@mapNotNull null
         provider to row.commentsJson.decodeComments()
     }.toMap()
@@ -496,11 +496,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun observeCountNeedingEnrichment(): Flow<Int> =
         dao.observeCountNeedingEnrichment()
 
-    override fun observeSongsNeedingEnrichment(): Flow<List<Song>> =
-        dao.observeSongsNeedingEnrichment().map { entities -> entities.map { it.toSong() } }
+    override fun observeCountEnrichedSongs(): Flow<Int> =
+        dao.observeCountEnrichedSongs()
 
-    override fun observeEnrichedSongs(): Flow<List<Song>> =
-        dao.observeEnrichedSongs().map { entities -> entities.map { it.toSong() } }
+    override fun observeSongsNeedingEnrichment(limit: Int): Flow<List<Song>> =
+        dao.observeSongsNeedingEnrichment(limit).map { entities -> entities.map { it.toSong() } }
+
+    override fun observeEnrichedSongs(limit: Int): Flow<List<Song>> =
+        dao.observeEnrichedSongs(limit).map { entities -> entities.map { it.toSong() } }
 
     override fun observeEnrichmentStatus(): Flow<EnrichmentStatus> =
         _enrichmentStatus.asStateFlow()

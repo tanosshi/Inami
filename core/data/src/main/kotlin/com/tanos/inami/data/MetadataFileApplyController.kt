@@ -27,38 +27,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-data class MetadataFileApplyState(
-    val availableSongs: List<Song> = emptyList(),
-    val phase: MetadataFileApplyPhase = MetadataFileApplyPhase.Idle,
-)
-
-sealed interface MetadataFileApplyPhase {
-    data object Idle : MetadataFileApplyPhase
-
-    data class Applying(
-        val currentSong: Song,
-        val completed: Int,
-        val total: Int,
-        val applied: Int,
-        val failed: Int,
-    ) : MetadataFileApplyPhase
-
-    data class PermissionDenied(
-        val currentSong: Song,
-        val completed: Int,
-        val total: Int,
-        val applied: Int,
-        val failed: Int,
-        val suggestedTreeHint: String?,
-    ) : MetadataFileApplyPhase
-
-    data class Completed(
-        val applied: Int,
-        val failed: Int,
-        val total: Int,
-    ) : MetadataFileApplyPhase
-}
-
 @Singleton
 class MetadataFileApplyController @Inject constructor(
     private val metadataRepository: MetadataRepository,

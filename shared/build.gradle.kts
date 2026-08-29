@@ -23,6 +23,20 @@ kotlin {
     jvm()
 
     sourceSets {
+        val commonMain by getting
+        val jvmCommon by creating {
+            dependsOn(commonMain)
+        }
+        val androidMain by getting {
+            dependsOn(jvmCommon)
+            dependencies {
+                implementation(libs.androidx.core.ktx)
+            }
+        }
+        val jvmMain by getting {
+            dependsOn(jvmCommon)
+        }
+
         commonMain.dependencies {
             implementation(compose.runtime)
             implementation(compose.foundation)
@@ -39,19 +53,24 @@ kotlin {
             api(libs.room.runtime)
             api(libs.room.paging)
             api(libs.paging.common)
+            implementation(libs.javax.inject)
             implementation(libs.sqlite.bundled)
             implementation(libs.material.kolor)
             implementation(libs.serialization.json)
         }
-        jvmTest.dependencies {
-            implementation(libs.junit4)
+        
+        jvmCommon.dependencies {
+            implementation(libs.newpipe.extractor)
+            implementation(libs.okhttp)
         }
+
         jvmMain.dependencies {
             implementation(libs.jaudiotagger)
             implementation(libs.vlcj)
             implementation(libs.okhttp)
             implementation(libs.newpipe.extractor)
             implementation(libs.jna.platform)
+            implementation("org.json:json:20240303")
         }
     }
 }

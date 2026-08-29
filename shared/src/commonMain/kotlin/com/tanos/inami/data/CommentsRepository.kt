@@ -6,24 +6,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
 @Serializable
-data class SongComment(
-    val provider: String,
-    val user: String,
-    val text: String,
-    val profile: String = "",
-    val date: String = "",
-    val streamPositionMs: Long? = null,
-)
-
 data class SongComments(
-    val comments: List<SongComment> = emptyList(),
-    val translatedComments: List<SongComment> = emptyList(),
+    val comments: List<EnrichedComment> = emptyList(),
+    val translatedComments: List<EnrichedComment> = emptyList(),
     val translatedLanguage: String? = null,
     val loading: Boolean = false,
     val error: String? = null,
 )
 
-fun SongComment.cleanForDisplay(): SongComment = copy(
+fun EnrichedComment.cleanForDisplay(): EnrichedComment = copy(
     user = user.cleanCommentMarkup(),
     text = text.cleanCommentMarkup(),
 )
