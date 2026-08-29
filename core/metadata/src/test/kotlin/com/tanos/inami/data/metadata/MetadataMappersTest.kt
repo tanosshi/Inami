@@ -1,5 +1,7 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.data.EnrichedComment
+import com.tanos.inami.data.CommentProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,7 +72,7 @@ class MetadataMappersTest {
 
     @Test
     fun `comment playback timestamp round trips through cache`() {
-        val comment = SongComment("user", "text", "avatar", "date", streamPositionMs = 42_000L)
+        val comment = EnrichedComment("Test", "user", "text", "avatar", "date", streamPositionMs = 42_000L)
 
         val back = result.copy(comments = listOf(comment), commentsFetchCompleted = true)
             .toEntity(1L)

@@ -159,6 +159,36 @@ class AlbumFromTrackFetcherTest {
         assertEquals("Artist One & Artist Two", result?.songResult?.optString("artistName"))
     }
 
+    @Test
+    fun `prefers studio album over Boiler Room session`() {
+        val results = JSONArray()
+            .put(song("Kerosene", "Crystal Castles", "Yaeji | Boiler Room: New York"))
+            .put(song("Kerosene", "Crystal Castles", "(III)"))
+
+        val selected = AlbumFromTrackFetcher.selectBestItunesSong(
+            results = results,
+            artist = "Crystal Castles",
+            track = "Kerosene",
+        )
+
+        assertEquals("(III)", selected?.result?.optString("collectionName"))
+    }
+
+    @Test
+    fun `prefers Loveless over All Tomorrow's Parties live recording`() {
+        val results = JSONArray()
+            .put(song("When You Sleep", "My Bloody Valentine", "2008-09-21: All Tomorrow's Parties NY, Monticello, NY, USA"))
+            .put(song("When You Sleep", "My Bloody Valentine", "Loveless"))
+
+        val selected = AlbumFromTrackFetcher.selectBestItunesSong(
+            results = results,
+            artist = "My Bloody Valentine",
+            track = "When You Sleep",
+        )
+
+        assertEquals("Loveless", selected?.result?.optString("collectionName"))
+    }
+
     private fun song(
         track: String,
         artist: String,

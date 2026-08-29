@@ -4,8 +4,8 @@ import com.tanos.inami.network.newpipe.NewPipeCommentCandidate
 import com.tanos.inami.network.newpipe.NewPipeCommentService
 import com.tanos.inami.network.newpipe.NewPipeCommentsPage
 import com.tanos.inami.network.newpipe.NewPipeExtractedComment
-import com.tanos.inami.data.metadata.CommentProvider
-import com.tanos.inami.data.metadata.SongComment
+import com.tanos.inami.data.CommentProvider
+import com.tanos.inami.data.EnrichedComment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,7 +101,7 @@ class CommunityCommentsFetcherTest {
             ),
             pages = mapOf("soundcloud" to page(comment("soundcloud comment"))),
         )
-        val lastFmComment = SongComment("lastfm-user", "lastfm comment", "", "")
+        val lastFmComment = EnrichedComment("Last.fm", "lastfm-user", "lastfm comment", "", "")
 
         val result = fetcher(
             gateway,
