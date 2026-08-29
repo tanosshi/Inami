@@ -18,6 +18,7 @@ dependencies {
     implementation(libs.coroutines.swing)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.nav3.runtime)
+    implementation(libs.coil.compose)
 }
 
 val vlcHome = providers.environmentVariable("INAMI_VLC_HOME")

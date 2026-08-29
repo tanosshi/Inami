@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -130,11 +131,6 @@ class SharedSettingsViewModel(
 }
 
 data class SharedLibraryUiState(
-    val songs: List<Song> = emptyList(),
-    val albums: List<Album> = emptyList(),
-    val artists: List<Artist> = emptyList(),
-    val genres: List<Genre> = emptyList(),
-    val playlists: List<Playlist> = emptyList(),
     val favoriteSongIds: Set<Long> = emptySet(),
     val favoriteAlbumIds: Set<Long> = emptySet(),
     val favoritePlaylistIds: Set<Long> = emptySet(),
@@ -142,15 +138,6 @@ data class SharedLibraryUiState(
     val hasPlaylistRepository: Boolean = false,
     val libraryManagement: LibraryManagementState? = null,
     val errorMessage: String? = null,
-)
-
-private data class LibraryContent(
-    val songs: List<Song>,
-    val albums: List<Album>,
-    val artists: List<Artist>,
-    val genres: List<Genre>,
-    val playlists: List<Playlist>,
-    val favoriteSongIds: Set<Long>,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -165,55 +152,37 @@ class SharedLibraryViewModel(
     val searchQuery: StateFlow<String> = searchQueryState.asStateFlow()
 
     private val sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
-    private val songs = recover(
-        musicRepository?.let { repository -> sortOrder.flatMapLatest(repository::observeSongs) },
-        emptyList(),
-    )
-    private val albums = recover(
-        musicRepository?.let { repository -> sortOrder.flatMapLatest(repository::observeAlbums) },
-        emptyList(),
-    )
-    private val artists = recover(
-        musicRepository?.let { repository -> sortOrder.flatMapLatest(repository::observeArtists) },
-        emptyList(),
-    )
-    private val genres = recover(musicRepository?.observeGenres(), emptyList())
-    private val playlists = recover(playlistRepository?.observePlaylists(), emptyList())
-    private val favoriteSongs = recover(favoritesRepository?.observeFavorites(), emptySet())
-    private val favoriteAlbums = recover(favoritesRepository?.observeFavoriteAlbums(), emptySet())
-    private val favoritePlaylists = recover(favoritesRepository?.observeFavoritePlaylists(), emptySet())
-    private val libraryManagement: Flow<LibraryManagementState?> = libraryManager?.state ?: flowOf(null)
+    
+    val songs = musicRepository?.let { repository -> 
+        sortOrder.flatMapLatest(repository::observeSongs) 
+    } ?: flowOf(emptyList())
 
-    private val catalog = combine(
-        songs,
-        albums,
-        artists,
-        genres,
-        playlists,
-    ) { songs, albums, artists, genres, playlists ->
-        LibraryContent(songs, albums, artists, genres, playlists, emptySet())
-    }
+    val albums = musicRepository?.let { repository -> 
+        sortOrder.flatMapLatest(repository::observeAlbums) 
+    } ?: flowOf(emptyList())
 
-    private val content = combine(catalog, favoriteSongs) { catalog, favoriteSongs ->
-        catalog.copy(favoriteSongIds = favoriteSongs)
-    }
+    val artists = musicRepository?.let { repository -> 
+        sortOrder.flatMapLatest(repository::observeArtists) 
+    } ?: flowOf(emptyList())
+
+    val genres = musicRepository?.observeGenres() ?: flowOf(emptyList())
+    val playlists = playlistRepository?.observePlaylists() ?: flowOf(emptyList())
+    val favoriteSongs = favoritesRepository?.observeFavorites() ?: flowOf(emptySet())
+    val favoriteAlbums = favoritesRepository?.observeFavoriteAlbums() ?: flowOf(emptySet())
+    val favoritePlaylists = favoritesRepository?.observeFavoritePlaylists() ?: flowOf(emptySet())
+    val libraryManagement: Flow<LibraryManagementState?> = libraryManager?.state ?: flowOf(null)
 
     val state: StateFlow<SharedLibraryUiState> = combine(
-        content,
-        favoriteAlbums,
-        favoritePlaylists,
         repositoryError,
         libraryManagement,
-    ) { content, favoriteAlbums, favoritePlaylists, error, management ->
+        favoriteSongs,
+        favoriteAlbums,
+        favoritePlaylists,
+    ) { error, management, favSongs, favAlbums, favPlaylists ->
         SharedLibraryUiState(
-            songs = content.songs,
-            albums = content.albums,
-            artists = content.artists,
-            genres = content.genres,
-            playlists = content.playlists,
-            favoriteSongIds = content.favoriteSongIds,
-            favoriteAlbumIds = favoriteAlbums,
-            favoritePlaylistIds = favoritePlaylists,
+            favoriteSongIds = favSongs,
+            favoriteAlbumIds = favAlbums,
+            favoritePlaylistIds = favPlaylists,
             hasLibraryRepository = musicRepository != null,
             hasPlaylistRepository = playlistRepository != null,
             libraryManagement = management,
@@ -234,16 +203,14 @@ class SharedLibraryViewModel(
         }
     }
 
-    val visibleSongs: StateFlow<List<Song>> = combine(state, searchQueryState) { state, query ->
+    val visibleSongs: StateFlow<List<Song>> = searchQueryState.flatMapLatest { query ->
         val normalized = query.trim()
-        if (normalized.isEmpty()) {
-            state.songs
-        } else {
-            state.songs.filter { song ->
-                song.title.contains(normalized, ignoreCase = true) ||
-                    song.artist.contains(normalized, ignoreCase = true) ||
-                    song.album.contains(normalized, ignoreCase = true)
+        if (normalized.length < 2) {
+            songs.map { all ->
+                if (all.size > 50) all.shuffled().take(50) else all
             }
+        } else {
+            musicRepository?.search(normalized) ?: flowOf(emptyList())
         }
     }.stateIn(
         scope = viewModelScope,

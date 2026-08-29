@@ -70,79 +70,85 @@ class DesktopPlaybackController(
             mutableState.update {
                 it.copy(playbackError = "Desktop playback engine unavailable. Install VLC 3.x to enable playback.")
             }
-        } else players.forEach { observedPlayer ->
-            observedPlayer.events().addMediaPlayerEventListener(object : MediaPlayerEventAdapter() {
-                override fun opening(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
+        } else {
+            players.forEach { observedPlayer ->
+                observedPlayer?.let { player ->
+                    player.events().addMediaPlayerEventListener(createEventListener())
                 }
+            }
+        }
+    }
 
-                override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    val buffering = newCache < 100f
-                    mutableState.update { it.copy(isBuffering = buffering, isBufferingIndicatorVisible = buffering) }
-                }
+    private fun createEventListener() = object : MediaPlayerEventAdapter() {
+        override fun opening(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
+        }
 
-                override fun playing(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutableState.update {
-                        it.copy(
-                            isPlaying = true,
-                            isBuffering = false,
-                            isBufferingIndicatorVisible = false,
-                            playbackError = null,
-                        )
-                    }
-                }
+        override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
+            if (!isActivePlayer(mediaPlayer)) return
+            val buffering = newCache < 100f
+            mutableState.update { it.copy(isBuffering = buffering, isBufferingIndicatorVisible = buffering) }
+        }
 
-                override fun paused(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
-                }
+        override fun playing(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutableState.update {
+                it.copy(
+                    isPlaying = true,
+                    isBuffering = false,
+                    isBufferingIndicatorVisible = false,
+                    playbackError = null,
+                )
+            }
+        }
 
-                override fun stopped(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
-                }
+        override fun paused(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
+        }
 
-                override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutablePosition.value = PlaybackPositionState(
-                        positionMs = newTime.coerceAtLeast(0),
-                        bufferedPositionMs = newTime.coerceAtLeast(0),
-                        sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
-                    )
-                    maybeStartCrossfade(newTime)
-                }
+        override fun stopped(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
+        }
 
-                override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    mutableState.update { current ->
-                        current.copy(
-                            durationMs = newLength.coerceAtLeast(0),
-                            currentSong = current.currentSong?.copy(durationMs = newLength.coerceAtLeast(0)),
-                        )
-                    }
-                }
+        override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutablePosition.value = PlaybackPositionState(
+                positionMs = newTime.coerceAtLeast(0),
+                bufferedPositionMs = newTime.coerceAtLeast(0),
+                sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
+            )
+            maybeStartCrossfade(newTime)
+        }
 
-                override fun finished(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer) || crossfadeJob?.isActive == true) return
-                    mediaPlayer.submit { handleFinished() }
-                }
+        override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
+            if (!isActivePlayer(mediaPlayer)) return
+            mutableState.update { current ->
+                current.copy(
+                    durationMs = newLength.coerceAtLeast(0),
+                    currentSong = current.currentSong?.copy(durationMs = newLength.coerceAtLeast(0)),
+                )
+            }
+        }
 
-                override fun error(mediaPlayer: MediaPlayer) {
-                    if (!isActivePlayer(mediaPlayer)) return
-                    cancelCrossfade()
-                    mutableState.update {
-                        it.copy(
-                            isPlaying = false,
-                            isBuffering = false,
-                            isBufferingIndicatorVisible = false,
-                            playbackError = "VLC could not play this track.",
-                        )
-                    }
-                }
-            })
+        override fun finished(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer) || crossfadeJob?.isActive == true) return
+            mediaPlayer.submit { handleFinished() }
+        }
+
+        override fun error(mediaPlayer: MediaPlayer) {
+            if (!isActivePlayer(mediaPlayer)) return
+            cancelCrossfade()
+            mutableState.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    isBufferingIndicatorVisible = false,
+                    playbackError = "VLC could not play this track.",
+                )
+            }
         }
     }
 
@@ -213,7 +219,7 @@ class DesktopPlaybackController(
 
     override fun pause() {
         cancelCrossfade()
-        engine?.players?.forEach { it.controls().setPause(true) }
+        engine?.players?.forEach { it?.controls()?.setPause(true) }
         mutableState.update { it.copy(isPlaying = false) }
     }
 
@@ -328,8 +334,10 @@ class DesktopPlaybackController(
         cancelCrossfade()
         scope.cancel()
         engine?.players?.forEach { player ->
-            runCatching { player.controls().stop() }
-            runCatching { player.release() }
+            player?.let {
+                runCatching { it.controls().stop() }
+                runCatching { it.release() }
+            }
         }
         runCatching { engine?.factory?.release() }
     }
@@ -427,10 +435,12 @@ class DesktopPlaybackController(
             NativeDiscovery().discover()
         }
         val factory = MediaPlayerFactory("--no-video", "--quiet")
+        val listener = createEventListener()
         runCatching {
             Engine(
                 factory,
-                arrayOf(factory.mediaPlayers().newMediaPlayer(), factory.mediaPlayers().newMediaPlayer()),
+                arrayOf(factory.mediaPlayers().newMediaPlayer().also { it.events().addMediaPlayerEventListener(listener) }, null),
+                onPlayerCreated = { it.events().addMediaPlayerEventListener(listener) }
             )
         }
             .getOrElse { error ->
@@ -439,24 +449,46 @@ class DesktopPlaybackController(
             }
     }.getOrNull()
 
-    private class Engine(val factory: MediaPlayerFactory, val players: Array<MediaPlayer>) {
+    private class Engine(val factory: MediaPlayerFactory, val players: Array<MediaPlayer?>, val onPlayerCreated: (MediaPlayer) -> Unit) {
         private var activeIndex = 0
-        val activePlayer: MediaPlayer get() = players[activeIndex]
-        val standbyPlayer: MediaPlayer get() = players[1 - activeIndex]
+        val activePlayer: MediaPlayer? get() = players[activeIndex]
+        val standbyPlayer: MediaPlayer? get() = players[1 - activeIndex]
+        
         fun swapPlayers() {
             activeIndex = 1 - activeIndex
+        }
+
+        fun getOrCreateStandby(): MediaPlayer? {
+            val standbyIndex = 1 - activeIndex
+            if (players[standbyIndex] == null) {
+                players[standbyIndex] = factory.mediaPlayers().newMediaPlayer().also(onPlayerCreated)
+            }
+            return players[standbyIndex]
+        }
+
+        fun releaseStandby() {
+            val standbyIndex = 1 - activeIndex
+            players[standbyIndex]?.let {
+                it.controls().stop()
+                it.release()
+            }
+            players[standbyIndex] = null
         }
     }
 
     private fun isActivePlayer(player: MediaPlayer): Boolean = engine?.activePlayer === player
 
     private fun prepareNext() {
-        if (!playbackSettings.gaplessPlaybackEnabled || playbackSettings.crossfadeEnabled) return
+        val settings = playbackSettings
+        if (!settings.gaplessPlaybackEnabled && !settings.crossfadeEnabled) {
+            engine?.releaseStandby()
+            return
+        }
         val next = synchronized(lock) { nextIndex(1) } ?: return
         if (preparedStandbyIndex == next) return
         val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
         scope.launch {
-            val standby = engine?.standbyPlayer ?: return@launch
+            val standby = engine?.getOrCreateStandby() ?: return@launch
             runCatching { standby.controls().stop() }
             val prepared = runCatching { standby.media().prepare(spec.uri) == true }.getOrDefault(false)
             preparedStandbyIndex = if (prepared) next else -1
@@ -475,8 +507,8 @@ class DesktopPlaybackController(
 
     private suspend fun crossfadeTo(next: Int, settings: AppSettings) {
         val activeEngine = engine ?: return
-        val currentPlayer = activeEngine.activePlayer
-        val nextPlayer = activeEngine.standbyPlayer
+        val currentPlayer = activeEngine.activePlayer ?: return
+        val nextPlayer = activeEngine.getOrCreateStandby() ?: return
         val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
         try {
             nextPlayer.audio().setVolume(0)
@@ -590,13 +622,13 @@ private fun vlcDirectory(): Path? {
     val configured = sequenceOf(
         System.getProperty("inami.vlc.dir"),
         System.getenv("INAMI_VLC_HOME"),
-        System.getProperty("compose.application.resources.dir")?.let { Path.of(it).resolve("vlc").toString() },
-        System.getenv("ProgramFiles")?.let { Path.of(it).resolve("VideoLAN").resolve("VLC").toString() },
-        System.getenv("ProgramFiles(x86)")?.let { Path.of(it).resolve("VideoLAN").resolve("VLC").toString() },
+        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("vlc").toString() },
+        System.getenv("ProgramFiles")?.let { java.nio.file.Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
+        System.getenv("ProgramFiles(x86)")?.let { java.nio.file.Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
     )
     return configured
         .filterNotNull()
-        .map(Path::of)
+        .map { java.nio.file.Paths.get(it) }
         .firstOrNull { Files.isRegularFile(it.resolve("libvlc.dll")) }
 }
 

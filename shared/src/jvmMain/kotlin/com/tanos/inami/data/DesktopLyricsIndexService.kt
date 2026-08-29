@@ -41,59 +41,69 @@ class DesktopLyricsIndexService(
         indexingJob = scope.launch {
             val started = System.currentTimeMillis()
             runCatching {
-                val rows = metadataCacheDao.getAllWithLyrics()
-                val processed = if (rebuild) emptySet() else metadataCacheDao.getProcessedSongIds().toSet()
                 if (rebuild) {
                     metadataCacheDao.clearLyricsIndex()
                     metadataCacheDao.clearAllIndexState()
                 }
-                val pending = rows.filter { it.song.id !in processed }
-                if (pending.isEmpty()) {
-                    stateMutable.value = IndexState.Completed(processed.size, 0)
+
+                val totalPending = metadataCacheDao.countPendingLyrics()
+                if (totalPending == 0) {
+                    val processedCount = metadataCacheDao.getProcessedCount()
+                    stateMutable.value = IndexState.Completed(processedCount, 0)
                     return@launch
                 }
+
                 val timings = ArrayDeque<Long>()
-                pending.forEachIndexed { index, row ->
+                var totalDone = 0
+                val processedAtStart = metadataCacheDao.getProcessedCount()
+
+                while (true) {
                     if (cancelled) throw CancellationException("Indexing cancelled")
-                    while (paused && !cancelled) {
-                        stateMutable.value = IndexState.Paused(
-                            index.toFloat() / pending.size,
-                            processed.size + index,
-                            processed.size + pending.size,
-                        )
-                        delay(100)
-                    }
-                    val itemStarted = System.currentTimeMillis()
-                    metadataCacheDao.clearLyricsIndexForSong(row.song.id)
-                    val lines = LrcParser.parse(row.lyrics).indexableLines()
-                    val entries = lines.flatMapIndexed { lineNumber, line ->
-                        tokenizeLyricsSearch(line).map { word ->
-                            LyricsSearchIndexEntity(word = word, songId = row.song.id, lineNumber = lineNumber, lineText = line)
+                    val chunk = metadataCacheDao.getNextPendingWithLyrics(10)
+                    if (chunk.isEmpty()) break
+
+                    chunk.forEach { row ->
+                        if (cancelled) throw CancellationException("Indexing cancelled")
+                        while (paused && !cancelled) {
+                            stateMutable.value = IndexState.Paused(
+                                totalDone.toFloat() / totalPending,
+                                processedAtStart + totalDone,
+                                processedAtStart + totalPending,
+                            )
+                            delay(100)
                         }
+                        val itemStarted = System.currentTimeMillis()
+                        metadataCacheDao.clearLyricsIndexForSong(row.song.id)
+                        val lines = LrcParser.parse(row.lyrics).indexableLines()
+                        val entries = lines.flatMapIndexed { lineNumber, line ->
+                            tokenizeLyricsSearch(line).map { word ->
+                                LyricsSearchIndexEntity(word = word, songId = row.song.id, lineNumber = lineNumber, lineText = line)
+                            }
+                        }
+                        entries.chunked(500).forEach { metadataCacheDao.insertIndexEntries(it) }
+                        val languages = detectDesktopLyricLanguages(lines.joinToString("\n"))
+                        metadataCacheDao.upsertIndexState(
+                            LyricsIndexStateEntity(
+                                songId = row.song.id,
+                                hasLyrics = lines.isNotEmpty(),
+                                indexedAtMs = System.currentTimeMillis(),
+                                primaryLanguage = languages.getOrNull(0),
+                                secondaryLanguage = languages.getOrNull(1),
+                            ),
+                        )
+                        timings += System.currentTimeMillis() - itemStarted
+                        if (timings.size > 8) timings.removeFirst()
+                        totalDone++
+                        stateMutable.value = IndexState.Indexing(
+                            currentSong = row.song.title,
+                            progress = totalDone.toFloat() / totalPending,
+                            indexedCount = processedAtStart + totalDone,
+                            totalCount = processedAtStart + totalPending,
+                            estimatedTimeRemainingMs = (timings.average() * (totalPending - totalDone)).roundToLong(),
+                        )
                     }
-                    entries.chunked(500).forEach { metadataCacheDao.insertIndexEntries(it) }
-                    val languages = detectDesktopLyricLanguages(lines.joinToString("\n"))
-                    metadataCacheDao.upsertIndexState(
-                        LyricsIndexStateEntity(
-                            songId = row.song.id,
-                            hasLyrics = lines.isNotEmpty(),
-                            indexedAtMs = System.currentTimeMillis(),
-                            primaryLanguage = languages.getOrNull(0),
-                            secondaryLanguage = languages.getOrNull(1),
-                        ),
-                    )
-                    timings += System.currentTimeMillis() - itemStarted
-                    if (timings.size > 8) timings.removeFirst()
-                    val done = index + 1
-                    stateMutable.value = IndexState.Indexing(
-                        currentSong = row.song.title,
-                        progress = done.toFloat() / pending.size,
-                        indexedCount = processed.size + done,
-                        totalCount = processed.size + pending.size,
-                        estimatedTimeRemainingMs = (timings.average() * (pending.size - done)).roundToLong(),
-                    )
                 }
-                stateMutable.value = IndexState.Completed(processed.size + pending.size, System.currentTimeMillis() - started)
+                stateMutable.value = IndexState.Completed(processedAtStart + totalDone, System.currentTimeMillis() - started)
             }.onFailure { error ->
                 if (error is CancellationException && cancelled) stateMutable.value = IndexState.Idle
                 else stateMutable.value = IndexState.Error(error.message ?: "Lyrics indexing failed")
@@ -126,7 +136,7 @@ class DesktopLyricsIndexService(
             return
         }
         searchJob = scope.launch {
-            val entries = metadataCacheDao.searchByWords(words)
+            val entries = metadataCacheDao.searchByWords(words).take(MAX_SEARCH_INDEX_ENTRIES)
             val lineMatches = entries.groupBy { it.songId to it.lineNumber }
                 .filterValues { line -> words.all { word -> line.any { it.word == word } } }
 
@@ -137,7 +147,13 @@ class DesktopLyricsIndexService(
         }
     }
 
-    override fun close() = scope.cancel()
+    override fun close() {
+        indexingJob?.cancel()
+        searchJob?.cancel()
+        matchesMutable.value = emptySet()
+        matchedLyricsMutable.value = emptyMap()
+        scope.cancel()
+    }
 }
 
 private fun Lyrics.indexableLines(): List<String> = when (this) {
@@ -145,6 +161,8 @@ private fun Lyrics.indexableLines(): List<String> = when (this) {
     is Lyrics.Plain -> text.lines().filter(String::isNotBlank)
     else -> emptyList()
 }
+
+private const val MAX_SEARCH_INDEX_ENTRIES = 5_000
 
 /**
  * Lightweight script-share detector for Desktop (shared cannot depend on :core:metadata).

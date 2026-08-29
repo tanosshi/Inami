@@ -660,6 +660,17 @@ private fun ArtistDetailColumn(
                         ),
                     ),
                 )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(
+                            colorStops = arrayOf(
+                                0f to background,
+                                0.08f to background.copy(alpha = 0.5f),
+                                0.18f to Color.Transparent,
+                            ),
+                        ),
+                    ),
+                )
                 if (onNavigateUp != null) {
                     IconButton(onClick = onNavigateUp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")

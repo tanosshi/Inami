@@ -2,6 +2,7 @@ package com.tanos.inami.desktop
 
 import com.tanos.inami.app.AppDependencies
 import com.tanos.inami.data.DesktopFavoritesRepository
+import com.tanos.inami.data.DesktopSettingsRepository
 import com.tanos.inami.data.DesktopAppearanceSettingsStore
 import com.tanos.inami.data.DesktopLibraryManager
 import com.tanos.inami.data.DesktopLibraryScanner
@@ -87,6 +88,7 @@ class DesktopRuntime private constructor(
                 settings = appearanceSettings.observeSettings(),
                 libraryState = libraryManager.state,
                 backupDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("metadata-backups"),
+                artistSearchService = null,
             )
             val lyricsRepository = DesktopLyricsRepository(
                 metadataCacheDao = database.metadataCacheDao(),
@@ -123,8 +125,10 @@ class DesktopRuntime private constructor(
                 preferences = preferences,
                 logPath = log.path,
             )
+            val settingsRepository = DesktopSettingsRepository(appearanceSettings)
             return DesktopRuntime(
                 dependencies = AppDependencies(
+                    settingsRepository = settingsRepository,
                     appearanceSettingsStore = appearanceSettings,
                     musicRepository = musicRepository,
                     playlistRepository = playlistRepository,

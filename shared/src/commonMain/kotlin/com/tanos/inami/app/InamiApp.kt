@@ -3,6 +3,7 @@
 package com.tanos.inami.app
 
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.Genre
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -83,6 +84,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,6 +102,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
@@ -189,6 +196,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import com.tanos.inami.feature.library.browse.LibrarySortDirection
 
 private val libraryDestinations: Set<NavKey> = setOf(
     Home,
@@ -200,6 +210,26 @@ private val libraryDestinations: Set<NavKey> = setOf(
     Playlists,
     Favourites,
 )
+
+@Composable
+private fun ScreenLifecycleOwner(key: Any, content: @Composable () -> Unit) {
+    val owner = androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner.current
+    if (owner == null) {
+        content()
+        return
+    }
+    val localOwner = remember(key) {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(localOwner) {
+        onDispose { localOwner.viewModelStore.clear() }
+    }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides localOwner) {
+        content()
+    }
+}
 
 private fun NavKey.libraryEntityType(): LibraryEntityType? = when (this) {
     Tracks -> LibraryEntityType.TRACKS
@@ -245,18 +275,8 @@ fun InamiApp(
         ?: remember { mutableStateOf(com.tanos.inami.data.HomeStats()) }
     val profile by dependencies.desktopSettingsActions?.profile?.collectAsState()
         ?: remember { mutableStateOf(com.tanos.inami.model.ProfileUiState()) }
-    val visibleSongs by libraryViewModel.visibleSongs.collectAsState()
-    val searchQuery by libraryViewModel.searchQuery.collectAsState()
-    val lyricsSearchIds by dependencies.lyricsIndexService?.matchedSongIds?.collectAsState()
-        ?: remember { mutableStateOf(emptySet<Long>()) }
-    val matchedLyrics by dependencies.lyricsIndexService?.matchedLyrics?.collectAsState()
-        ?: remember { mutableStateOf(emptyMap<Long, List<String>>()) }
+    
     val settings = settingsState.settings
-    val searchSongs = remember(visibleSongs, libraryState.songs, lyricsSearchIds, settings.searchByLyricsEnabled) {
-        if (!settings.searchByLyricsEnabled) visibleSongs else {
-            (visibleSongs + libraryState.songs.filter { it.id in lyricsSearchIds }).distinctBy(Song::id)
-        }
-    }
     val playbackState = dependencies.playerController?.state?.collectAsState()?.value
     val currentArtworkUri = playbackState?.currentSong?.artworkUri
     var albumThemeSeed by remember { mutableStateOf<Long?>(null) }
@@ -277,11 +297,6 @@ fun InamiApp(
     var albumOptionsAlbumId by remember { mutableStateOf<Long?>(null) }
     var artistOptionsVisible by remember { mutableStateOf(false) }
     var artistOptionsArtistId by remember { mutableStateOf<Long?>(null) }
-    var repositoryDetailSongs by remember { mutableStateOf(emptyList<Song>()) }
-    var missingAlbumSongs by remember { mutableStateOf(emptyList<CatalogTrack>()) }
-    var missingAlbumLoading by remember { mutableStateOf(false) }
-    var missingAlbumError by remember { mutableStateOf<String?>(null) }
-    var missingAlbumResolving by remember { mutableStateOf(emptySet<String>()) }
     var actionSongs by remember { mutableStateOf(emptyList<Song>()) }
     var remoteActionTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     var selectedSongIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -300,10 +315,11 @@ fun InamiApp(
     }
 
     fun navigate(route: NavKey) {
-        if (route != destination && (route in libraryDestinations || route == Settings)) {
+        if (route != destination) {
             selectedSongIds = emptySet()
             selectionAnchorId = null
             actionSongs = emptyList()
+            remoteActionTrack = null
         }
         if (route != Settings) previousDestination = route
         destination = route
@@ -326,14 +342,14 @@ fun InamiApp(
         if (selectionAnchorId == null) selectionAnchorId = song.id
     }
 
-    fun openSongActions(song: Song) {
-        val selected = libraryState.songs.filter { it.id in selectedSongIds }
+    fun openSongActions(song: Song, areaSongs: List<Song>) {
+        val selected = areaSongs.filter { it.id in selectedSongIds }
         actionSongs = if (song.id in selectedSongIds && selected.size > 1) selected else listOf(song)
     }
 
-    fun activateSong(songId: Long) {
-        val song = libraryState.songs.firstOrNull { it.id == songId } ?: return
-        if (selectedSongIds.isNotEmpty()) toggleSongSelection(song) else playSong(dependencies, libraryState.songs, songId)
+    fun activateSong(songId: Long, songs: List<Song>) {
+        val song = songs.firstOrNull { it.id == songId } ?: return
+        if (selectedSongIds.isNotEmpty()) toggleSongSelection(song) else playSong(dependencies, songs, songId)
     }
 
     fun activateRemote(track: RemoteTrack) {
@@ -405,65 +421,12 @@ fun InamiApp(
     LaunchedEffect(searchVisible) {
         if (!searchVisible) rootFocusRequester.requestFocus()
     }
-    LaunchedEffect(searchQuery, settings.searchByLyricsEnabled, dependencies.lyricsIndexService) {
-        if (settings.searchByLyricsEnabled) dependencies.lyricsIndexService?.search(searchQuery)
-    }
     LaunchedEffect(settings.lyricsPreIndexEnabled, dependencies.lyricsIndexService) {
         if (settings.lyricsPreIndexEnabled) dependencies.lyricsIndexService?.start()
     }
     LaunchedEffect(enabledDestinations) {
         if (destination in libraryDestinations && destination !in enabledDestinations) {
             destination = enabledDestinations.firstOrNull() ?: Settings
-        }
-    }
-    LaunchedEffect(destination, dependencies.musicRepository, dependencies.playlistRepository) {
-        repositoryDetailSongs = emptyList()
-        when (val route = destination) {
-            is PlaylistDetail -> dependencies.playlistRepository?.observePlaylistTracks(route.id)?.collect {
-                repositoryDetailSongs = it
-            }
-            is GenreDetail -> dependencies.musicRepository?.observeGenreTracks(route.genreId)?.collect {
-                repositoryDetailSongs = it
-            }
-            else -> Unit
-        }
-    }
-    LaunchedEffect(destination, settings.findMissingAlbumSongs, settings.networking.offlineMode, libraryState.albums, libraryState.songs) {
-        missingAlbumSongs = emptyList()
-        missingAlbumError = null
-        val route = destination as? AlbumDetail ?: return@LaunchedEffect
-        if (!settings.findMissingAlbumSongs || settings.networking.offlineMode) return@LaunchedEffect
-        val album = libraryState.albums.firstOrNull { it.id.toString() == route.albumId } ?: return@LaunchedEffect
-        val local = libraryState.songs.filter { it.album == album.name && it.artist == album.artistName }
-        missingAlbumLoading = true
-        dependencies.streamingService
-            ?.findMissingAlbumSongs(album.artistName, album.name, local.map(Song::title).toSet())
-            ?.fold(
-                onSuccess = { missingAlbumSongs = it },
-                onFailure = { missingAlbumError = it.message ?: "Missing-track lookup failed" },
-            )
-        missingAlbumLoading = false
-    }
-
-    fun activateCatalogTrack(track: CatalogTrack) {
-        val service = dependencies.streamingService ?: return
-        missingAlbumResolving += track.title
-        actionScope.launch {
-            service.search("${track.artist} ${track.title}", RemoteSearchScope.ALL, settings)
-            repeat(100) {
-                val remote = service.searchState.value
-                if (!remote.searching && remote.query.isNotBlank()) {
-                    remote.results.maxByOrNull { candidate ->
-                        val titleMatch = candidate.title.contains(track.title, ignoreCase = true)
-                        val artistMatch = candidate.artist.orEmpty().contains(track.artist, ignoreCase = true)
-                        (if (titleMatch) 2 else 0) + (if (artistMatch) 1 else 0)
-                    }?.let(::activateRemote)
-                    missingAlbumResolving -= track.title
-                    return@launch
-                }
-                delay(50)
-            }
-            missingAlbumResolving -= track.title
         }
     }
 
@@ -546,32 +509,42 @@ fun InamiApp(
                     },
             ) {
                 when {
-                searchVisible && windowClass == InamiLayoutMode.Compact -> SearchOverlay(
-                    query = searchQuery,
-                    onQueryChange = libraryViewModel::setSearchQuery,
-                    songs = searchSongs,
-                    artists = libraryState.artists,
-                    favoriteIds = libraryState.favoriteSongIds,
-                    onFavoriteChange = libraryViewModel::setFavorite,
-                    onSongClick = ::activateSong,
-                    onSongSelect = ::toggleSongSelection,
-                    onSongOptions = ::openSongActions,
-                    onSongRangeSelect = ::selectSongRange,
-                    selectedSongIds = selectedSongIds,
-                    onBack = {
-                        searchVisible = false
-                        libraryViewModel.setSearchQuery("")
-                    },
-                    bottomBar = {
-                        miniPlayer(windowClass == InamiLayoutMode.Compact, Modifier.fillMaxWidth())
-                    },
-                    onNavigate = ::navigate,
-                    settings = settings,
-                    streamingService = dependencies.streamingService,
-                    onRemoteClick = ::activateRemote,
-                    onRemoteActions = { remoteActionTrack = it },
-                    matchedLyrics = matchedLyrics,
-                )
+                searchVisible && windowClass == InamiLayoutMode.Compact -> {
+                    val searchQuery by libraryViewModel.searchQuery.collectAsState()
+                    LaunchedEffect(searchQuery, settings.searchByLyricsEnabled, dependencies.lyricsIndexService) {
+                        if (settings.searchByLyricsEnabled) dependencies.lyricsIndexService?.search(searchQuery)
+                    }
+                    val lyricsSearchIds by dependencies.lyricsIndexService?.matchedSongIds?.collectAsState()
+                        ?: remember { mutableStateOf(emptySet<Long>()) }
+                    val matchedLyrics by dependencies.lyricsIndexService?.matchedLyrics?.collectAsState()
+                        ?: remember { mutableStateOf(emptyMap<Long, List<String>>()) }
+                    SearchOverlay(
+                        query = searchQuery,
+                        onQueryChange = libraryViewModel::setSearchQuery,
+                        libraryViewModel = libraryViewModel,
+                        favoriteIds = libraryState.favoriteSongIds,
+                        onFavoriteChange = libraryViewModel::setFavorite,
+                        onSongClick = { id, songs -> activateSong(id, songs) },
+                        onSongSelect = ::toggleSongSelection,
+                        onSongOptions = { song, songs -> openSongActions(song, songs) },
+                        onSongRangeSelect = ::selectSongRange,
+                        selectedSongIds = selectedSongIds,
+                        onBack = {
+                            searchVisible = false
+                            libraryViewModel.setSearchQuery("")
+                        },
+                        bottomBar = {
+                            miniPlayer(windowClass == InamiLayoutMode.Compact, Modifier.fillMaxWidth())
+                        },
+                        onNavigate = ::navigate,
+                        settings = settings,
+                        streamingService = dependencies.streamingService,
+                        onRemoteClick = ::activateRemote,
+                        onRemoteActions = { remoteActionTrack = it },
+                        matchedLyrics = matchedLyrics,
+                        lyricsSearchIds = lyricsSearchIds,
+                    )
+                }
 
                 windowClass == InamiLayoutMode.Compact && destination == Settings -> SettingsOverlay(
                     state = settingsState,
@@ -591,6 +564,8 @@ fun InamiApp(
                     translationBatchService = dependencies.translationBatchService,
                     desktopSettingsActions = dependencies.desktopSettingsActions,
                     libraryManagement = libraryState.libraryManagement,
+                    settingsRepository = dependencies.settingsRepository,
+                    libraryRepository = dependencies.libraryManager as? com.tanos.inami.data.LibraryRepository,
                     onAddLibraryRoot = libraryViewModel::addLibraryRoot,
                     onRemoveLibraryRoot = libraryViewModel::removeLibraryRoot,
                     onRescanLibrary = libraryViewModel::rescanLibrary,
@@ -611,17 +586,16 @@ fun InamiApp(
                     SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
+                        libraryViewModel = libraryViewModel,
                         homeStats = homeStats,
-                        visibleSongs = visibleSongs,
-                        repositoryDetailSongs = repositoryDetailSongs,
                         sortFilterState = sortFilters[destination] ?: LibrarySortFilterState(),
                         onFavoriteChange = libraryViewModel::setFavorite,
                         onAlbumFavoriteChange = libraryViewModel::setAlbumFavorite,
                         onPlaylistFavoriteChange = libraryViewModel::setPlaylistFavorite,
-                        onSongClick = ::activateSong,
+                        onSongClick = { id, songs -> activateSong(id, songs) },
                         onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
+                        onSongOptions = { song, songs -> openSongActions(song, songs) },
+                        onSongRangeSelect = { song, songs -> selectSongRange(song, songs) },
                         selectedSongIds = selectedSongIds,
                         onPlayCollection = { collection -> collection.firstOrNull()?.let { playSong(dependencies, collection, it.id) } },
                         onShuffle = { collection -> shuffleSongs(dependencies, collection) },
@@ -658,12 +632,9 @@ fun InamiApp(
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
                         desktopSettingsActions = dependencies.desktopSettingsActions,
-                        missingAlbumSongs = missingAlbumSongs,
-                        missingAlbumLoading = missingAlbumLoading,
-                        missingAlbumError = missingAlbumError,
-                        missingAlbumResolving = missingAlbumResolving,
-                        onMissingAlbumSong = ::activateCatalogTrack,
                         windowClass = windowClass,
+                        dependencies = dependencies,
+                        onActivateRemote = ::activateRemote,
                         contentPadding = padding,
                         onNavigate = ::navigate,
                     )
@@ -686,17 +657,16 @@ fun InamiApp(
                     SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
+                        libraryViewModel = libraryViewModel,
                         homeStats = homeStats,
-                        visibleSongs = visibleSongs,
-                        repositoryDetailSongs = repositoryDetailSongs,
                         sortFilterState = sortFilters[destination] ?: LibrarySortFilterState(),
                         onFavoriteChange = libraryViewModel::setFavorite,
                         onAlbumFavoriteChange = libraryViewModel::setAlbumFavorite,
                         onPlaylistFavoriteChange = libraryViewModel::setPlaylistFavorite,
-                        onSongClick = ::activateSong,
+                        onSongClick = { id, songs -> activateSong(id, songs) },
                         onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
+                        onSongOptions = { song, songs -> openSongActions(song, songs) },
+                        onSongRangeSelect = { song, songs -> selectSongRange(song, songs) },
                         selectedSongIds = selectedSongIds,
                         onPlayCollection = { collection -> collection.firstOrNull()?.let { playSong(dependencies, collection, it.id) } },
                         onShuffle = { collection -> shuffleSongs(dependencies, collection) },
@@ -733,12 +703,9 @@ fun InamiApp(
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
                         desktopSettingsActions = dependencies.desktopSettingsActions,
-                        missingAlbumSongs = missingAlbumSongs,
-                        missingAlbumLoading = missingAlbumLoading,
-                        missingAlbumError = missingAlbumError,
-                        missingAlbumResolving = missingAlbumResolving,
-                        onMissingAlbumSong = ::activateCatalogTrack,
                         windowClass = windowClass,
+                        dependencies = dependencies,
+                        onActivateRemote = ::activateRemote,
                         contentPadding = padding,
                         onNavigate = ::navigate,
                     )
@@ -754,44 +721,52 @@ fun InamiApp(
                     profileAvatarUrl = profile.avatarUrl.takeIf { settings.replaceSettingsWithProfile && profile.isLoggedIn },
                     miniPlayer = { miniPlayer(false, Modifier.fillMaxWidth()) },
                 ) {
-                    if (searchVisible) SearchOverlay(
-                        query = searchQuery,
-                        onQueryChange = libraryViewModel::setSearchQuery,
-                        songs = searchSongs,
-                        artists = libraryState.artists,
-                        favoriteIds = libraryState.favoriteSongIds,
-                        onFavoriteChange = libraryViewModel::setFavorite,
-                        onSongClick = ::activateSong,
-                        onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
-                        selectedSongIds = selectedSongIds,
-                        onBack = {
-                            searchVisible = false
-                            libraryViewModel.setSearchQuery("")
-                        },
-                        bottomBar = {},
-                        onNavigate = ::navigate,
-                        settings = settings,
-                        streamingService = dependencies.streamingService,
-                        onRemoteClick = ::activateRemote,
-                        onRemoteActions = { remoteActionTrack = it },
-                        matchedLyrics = matchedLyrics,
-                    )
-else SharedDestinationContent(
+                    if (searchVisible) {
+                        val searchQuery by libraryViewModel.searchQuery.collectAsState()
+                        LaunchedEffect(searchQuery, settings.searchByLyricsEnabled, dependencies.lyricsIndexService) {
+                            if (settings.searchByLyricsEnabled) dependencies.lyricsIndexService?.search(searchQuery)
+                        }
+                        val lyricsSearchIds by dependencies.lyricsIndexService?.matchedSongIds?.collectAsState()
+                            ?: remember { mutableStateOf(emptySet<Long>()) }
+                        val matchedLyrics by dependencies.lyricsIndexService?.matchedLyrics?.collectAsState()
+                            ?: remember { mutableStateOf(emptyMap<Long, List<String>>()) }
+                        SearchOverlay(
+                            query = searchQuery,
+                            onQueryChange = libraryViewModel::setSearchQuery,
+                            libraryViewModel = libraryViewModel,
+                            favoriteIds = libraryState.favoriteSongIds,
+                            onFavoriteChange = libraryViewModel::setFavorite,
+                            onSongClick = { id, songs -> activateSong(id, songs) },
+                            onSongSelect = ::toggleSongSelection,
+                            onSongOptions = { song, songs -> openSongActions(song, songs) },
+                            onSongRangeSelect = ::selectSongRange,
+                            selectedSongIds = selectedSongIds,
+                            onBack = {
+                                searchVisible = false
+                                libraryViewModel.setSearchQuery("")
+                            },
+                            bottomBar = {},
+                            onNavigate = ::navigate,
+                            settings = settings,
+                            streamingService = dependencies.streamingService,
+                            onRemoteClick = ::activateRemote,
+                            onRemoteActions = { remoteActionTrack = it },
+                            matchedLyrics = matchedLyrics,
+                            lyricsSearchIds = lyricsSearchIds,
+                        )
+                    } else SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
+                        libraryViewModel = libraryViewModel,
                         homeStats = homeStats,
-                        visibleSongs = visibleSongs,
-                        repositoryDetailSongs = repositoryDetailSongs,
                         sortFilterState = sortFilters[destination] ?: LibrarySortFilterState(),
                         onFavoriteChange = libraryViewModel::setFavorite,
                         onAlbumFavoriteChange = libraryViewModel::setAlbumFavorite,
                         onPlaylistFavoriteChange = libraryViewModel::setPlaylistFavorite,
-                        onSongClick = ::activateSong,
+                        onSongClick = { id, songs -> activateSong(id, songs) },
                         onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
+                        onSongOptions = { song, songs -> openSongActions(song, songs) },
+                        onSongRangeSelect = { song, songs -> selectSongRange(song, songs) },
                         selectedSongIds = selectedSongIds,
                         onPlayCollection = { collection -> collection.firstOrNull()?.let { playSong(dependencies, collection, it.id) } },
                         onShuffle = { collection -> shuffleSongs(dependencies, collection) },
@@ -828,17 +803,14 @@ else SharedDestinationContent(
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
                         desktopSettingsActions = dependencies.desktopSettingsActions,
-                        missingAlbumSongs = missingAlbumSongs,
-                        missingAlbumLoading = missingAlbumLoading,
-                        missingAlbumError = missingAlbumError,
-                        missingAlbumResolving = missingAlbumResolving,
-                        onMissingAlbumSong = ::activateCatalogTrack,
                         windowClass = windowClass,
+                        dependencies = dependencies,
+                        onActivateRemote = ::activateRemote,
                         onNavigate = ::navigate,
                     )
                 }
 
-                    else -> ExpandedShell(
+                else -> ExpandedShell(
                     destination = destination,
                     destinations = enabledDestinations,
                     onDestinationChange = ::navigate,
@@ -847,44 +819,52 @@ else SharedDestinationContent(
                     profileAvatarUrl = profile.avatarUrl.takeIf { settings.replaceSettingsWithProfile && profile.isLoggedIn },
                     miniPlayer = { miniPlayer(false, Modifier.fillMaxWidth()) },
                 ) {
-                    if (searchVisible) SearchOverlay(
-                        query = searchQuery,
-                        onQueryChange = libraryViewModel::setSearchQuery,
-                        songs = searchSongs,
-                        artists = libraryState.artists,
-                        favoriteIds = libraryState.favoriteSongIds,
-                        onFavoriteChange = libraryViewModel::setFavorite,
-                        onSongClick = ::activateSong,
-                        onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
-                        selectedSongIds = selectedSongIds,
-                        onBack = {
-                            searchVisible = false
-                            libraryViewModel.setSearchQuery("")
-                        },
-                        bottomBar = {},
-                        onNavigate = ::navigate,
-                        settings = settings,
-                        streamingService = dependencies.streamingService,
-                        onRemoteClick = ::activateRemote,
-                        onRemoteActions = { remoteActionTrack = it },
-                        matchedLyrics = matchedLyrics,
-                    )
-else SharedDestinationContent(
+                    if (searchVisible) {
+                        val searchQuery by libraryViewModel.searchQuery.collectAsState()
+                        LaunchedEffect(searchQuery, settings.searchByLyricsEnabled, dependencies.lyricsIndexService) {
+                            if (settings.searchByLyricsEnabled) dependencies.lyricsIndexService?.search(searchQuery)
+                        }
+                        val lyricsSearchIds by dependencies.lyricsIndexService?.matchedSongIds?.collectAsState()
+                            ?: remember { mutableStateOf(emptySet<Long>()) }
+                        val matchedLyrics by dependencies.lyricsIndexService?.matchedLyrics?.collectAsState()
+                            ?: remember { mutableStateOf(emptyMap<Long, List<String>>()) }
+                        SearchOverlay(
+                            query = searchQuery,
+                            onQueryChange = libraryViewModel::setSearchQuery,
+                            libraryViewModel = libraryViewModel,
+                            favoriteIds = libraryState.favoriteSongIds,
+                            onFavoriteChange = libraryViewModel::setFavorite,
+                            onSongClick = { id, songs -> activateSong(id, songs) },
+                            onSongSelect = ::toggleSongSelection,
+                            onSongOptions = { song, songs -> openSongActions(song, songs) },
+                            onSongRangeSelect = ::selectSongRange,
+                            selectedSongIds = selectedSongIds,
+                            onBack = {
+                                searchVisible = false
+                                libraryViewModel.setSearchQuery("")
+                            },
+                            bottomBar = {},
+                            onNavigate = ::navigate,
+                            settings = settings,
+                            streamingService = dependencies.streamingService,
+                            onRemoteClick = ::activateRemote,
+                            onRemoteActions = { remoteActionTrack = it },
+                            matchedLyrics = matchedLyrics,
+                            lyricsSearchIds = lyricsSearchIds,
+                        )
+                    } else SharedDestinationContent(
                         destination = destination,
                         libraryState = libraryState,
+                        libraryViewModel = libraryViewModel,
                         homeStats = homeStats,
-                        visibleSongs = visibleSongs,
-                        repositoryDetailSongs = repositoryDetailSongs,
                         sortFilterState = sortFilters[destination] ?: LibrarySortFilterState(),
                         onFavoriteChange = libraryViewModel::setFavorite,
                         onAlbumFavoriteChange = libraryViewModel::setAlbumFavorite,
                         onPlaylistFavoriteChange = libraryViewModel::setPlaylistFavorite,
-                        onSongClick = ::activateSong,
+                        onSongClick = { id, songs -> activateSong(id, songs) },
                         onSongSelect = ::toggleSongSelection,
-                        onSongOptions = ::openSongActions,
-                        onSongRangeSelect = ::selectSongRange,
+                        onSongOptions = { song, songs -> openSongActions(song, songs) },
+                        onSongRangeSelect = { song, songs -> selectSongRange(song, songs) },
                         selectedSongIds = selectedSongIds,
                         onPlayCollection = { collection -> collection.firstOrNull()?.let { playSong(dependencies, collection, it.id) } },
                         onShuffle = { collection -> shuffleSongs(dependencies, collection) },
@@ -921,16 +901,13 @@ else SharedDestinationContent(
                         metadataService = dependencies.metadataService,
                         translationBatchService = dependencies.translationBatchService,
                         desktopSettingsActions = dependencies.desktopSettingsActions,
-                        missingAlbumSongs = missingAlbumSongs,
-                        missingAlbumLoading = missingAlbumLoading,
-                        missingAlbumError = missingAlbumError,
-                        missingAlbumResolving = missingAlbumResolving,
-                        onMissingAlbumSong = ::activateCatalogTrack,
                         windowClass = windowClass,
+                        dependencies = dependencies,
+                        onActivateRemote = ::activateRemote,
                         onNavigate = ::navigate,
                     )
-                    }
                 }
+            }
 
                 AnimatedVisibility(
                     visible = fullPlayerVisible && dependencies.playerController != null,
@@ -972,9 +949,10 @@ else SharedDestinationContent(
         }
 
         if (playlistAddMusicVisible) {
+            val allSongs by libraryViewModel.songs.collectAsState(emptyList())
             var addMusicSelectedIds by remember { mutableStateOf(emptySet<Long>()) }
             PlaylistAddMusicDialog(
-                librarySongs = libraryState.songs,
+                librarySongs = allSongs,
                 selectedSongIds = addMusicSelectedIds,
                 onToggleSongSelection = { songId ->
                     addMusicSelectedIds = if (songId in addMusicSelectedIds) {
@@ -998,10 +976,11 @@ else SharedDestinationContent(
         }
 
         if (playlistOptionsVisible) {
+            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
             val playlist = playlistOptionsPlaylistId?.let { playlistId ->
-                libraryState.playlists.firstOrNull { it.id == playlistId }
+                playlists.firstOrNull { it.id == playlistId }
             } ?: (destination as? PlaylistDetail)?.let { route ->
-                libraryState.playlists.firstOrNull { it.id == route.id }
+                playlists.firstOrNull { it.id == route.id }
             }
             playlist?.let { pl ->
                 PlaylistOptionsDialog(
@@ -1028,11 +1007,14 @@ else SharedDestinationContent(
         }
 
         if (albumOptionsVisible) {
+            val albums by libraryViewModel.albums.collectAsState(emptyList())
+            val songs by libraryViewModel.songs.collectAsState(emptyList())
             val album = albumOptionsAlbumId?.let { albumId ->
-                libraryState.albums.firstOrNull { it.id == albumId }
+                albums.firstOrNull { it.id == albumId }
             }
             album?.let { al ->
-                val albumSongs = libraryState.songs.filter { it.album == al.name && it.artist == al.artistName }
+                val albumSongs = songs.filter { it.album == al.name && it.artist == al.artistName }
+                val playlists by libraryViewModel.playlists.collectAsState(emptyList())
                 CollectionOptionsDialog(
                     title = al.name,
                     subtitle = al.artistName,
@@ -1040,7 +1022,7 @@ else SharedDestinationContent(
                     artworkShape = RoundedCornerShape(8.dp),
                     declaredTrackCount = al.trackCount,
                     songs = albumSongs,
-                    playlists = libraryState.playlists,
+                    playlists = playlists,
                     deleteTitle = "Delete album?",
                     deleteMessage = "All ${albumSongs.size} songs will be moved to the recycle bin.",
                     onDismiss = {
@@ -1075,11 +1057,14 @@ else SharedDestinationContent(
         }
 
         if (artistOptionsVisible) {
+            val artists by libraryViewModel.artists.collectAsState(emptyList())
+            val songs by libraryViewModel.songs.collectAsState(emptyList())
             val artist = artistOptionsArtistId?.let { artistId ->
-                libraryState.artists.firstOrNull { it.id == artistId }
+                artists.firstOrNull { it.id == artistId }
             }
             artist?.let { ar ->
-                val artistSongs = libraryState.songs.filter { it.artist == ar.name }
+                val artistSongs = songs.filter { it.artist == ar.name }
+                val playlists by libraryViewModel.playlists.collectAsState(emptyList())
                 CollectionOptionsDialog(
                     title = ar.name,
                     subtitle = ar.country?.takeIf(String::isNotBlank)
@@ -1088,7 +1073,7 @@ else SharedDestinationContent(
                     artworkShape = CircleShape,
                     declaredTrackCount = ar.trackCount,
                     songs = artistSongs,
-                    playlists = libraryState.playlists,
+                    playlists = playlists,
                     deleteTitle = "Delete artist?",
                     deleteMessage = "All ${artistSongs.size} songs by ${ar.name} will be moved to the recycle bin.",
                     onDismiss = {
@@ -1135,20 +1120,23 @@ else SharedDestinationContent(
         }
         actionSongs.firstOrNull()?.let { song ->
             val modalSongs = actionSongs
+            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+            val artists by libraryViewModel.artists.collectAsState(emptyList())
+            val albums by libraryViewModel.albums.collectAsState(emptyList())
             SongActionsPresentation(
                 song = song,
-                playlists = libraryState.playlists,
+                playlists = playlists,
                 selectionCount = modalSongs.size,
                 onDismiss = { actionSongs = emptyList() },
                 onPlay = { playSong(dependencies, modalSongs, song.id) },
                 onPlayNext = { modalSongs.asReversed().forEach { dependencies.playerController?.playNext(it.toMediaItemSpec()) } },
                 onAddToPlaylist = { playlistId -> libraryViewModel.addToPlaylist(playlistId, modalSongs.map(Song::id)) },
                 onOpenArtist = {
-                    val artist = libraryState.artists.firstOrNull { it.name == song.artist }
+                    val artist = artists.firstOrNull { it.name == song.artist }
                     if (artist != null) navigate(ArtistLocalSongs(artist.id, artist.name))
                 },
                 onOpenAlbum = {
-                    val album = libraryState.albums.firstOrNull { it.name == song.album && it.artistName == song.artist }
+                    val album = albums.firstOrNull { it.name == song.album && it.artistName == song.artist }
                     if (album != null) navigate(AlbumDetail(album.id.toString()))
                 },
                 onSelect = { toggleSongSelection(song) },
@@ -1169,9 +1157,10 @@ else SharedDestinationContent(
             )
         }
         remoteActionTrack?.let { track ->
+            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
             RemoteSongActionsSheet(
                 track = track,
-                playlists = libraryState.playlists,
+                playlists = playlists,
                 onDismiss = { remoteActionTrack = null },
                 onAddToQueue = { enqueueRemote(track) },
                 onDownload = { format -> dependencies.streamingService?.download(track, format, settings) },
@@ -1482,16 +1471,15 @@ private fun ProfileSettingsIcon(avatarUrl: String?, sizeDp: Int) {
 private fun SharedDestinationContent(
     destination: NavKey,
     libraryState: SharedLibraryUiState,
+    libraryViewModel: SharedLibraryViewModel,
     homeStats: com.tanos.inami.data.HomeStats,
-    visibleSongs: List<Song>,
-    repositoryDetailSongs: List<Song>,
     sortFilterState: LibrarySortFilterState,
     onFavoriteChange: (Long, Boolean) -> Unit,
     onAlbumFavoriteChange: (Long, Boolean) -> Unit,
     onPlaylistFavoriteChange: (Long, Boolean) -> Unit,
-    onSongClick: (Long) -> Unit,
+    onSongClick: (Long, List<Song>) -> Unit,
     onSongSelect: (Song) -> Unit,
-    onSongOptions: (Song) -> Unit,
+    onSongOptions: (Song, List<Song>) -> Unit,
     onSongRangeSelect: (Song, List<Song>) -> Unit,
     selectedSongIds: Set<Long>,
     onPlayCollection: (List<Song>) -> Unit,
@@ -1517,62 +1505,73 @@ private fun SharedDestinationContent(
     metadataService: MetadataService?,
     translationBatchService: TranslationBatchService?,
     desktopSettingsActions: DesktopSettingsActions?,
-    missingAlbumSongs: List<CatalogTrack>,
-    missingAlbumLoading: Boolean,
-    missingAlbumError: String?,
-    missingAlbumResolving: Set<String>,
-    onMissingAlbumSong: (CatalogTrack) -> Unit,
     windowClass: InamiLayoutMode,
+    dependencies: AppDependencies,
+    onActivateRemote: (RemoteTrack) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
     onNavigate: (NavKey) -> Unit,
 ) {
-    val quickFilteredSongs = libraryState.songs.mapNotNull {
-        it.applyMinimalQuickFilter(settingsState.settings.minimalQuickFilterEnabled)
-    }
-    val allSongs = if (settingsState.settings.hideDuplicatesEnabled) {
-        quickFilteredSongs.withoutDuplicateSongs()
-    } else {
-        quickFilteredSongs
-    }
-    val detailRepositorySongs = if (settingsState.settings.hideDuplicatesEnabled) {
-        repositoryDetailSongs.withoutDuplicateSongs()
-    } else {
-        repositoryDetailSongs
-    }
-    val songs = filterLibrarySongs(
-        songs = allSongs,
-        state = sortFilterState,
-        favoriteIds = libraryState.favoriteSongIds,
-        playedIds = emptySet(),
-        nowEpochSeconds = kotlin.time.Clock.System.now().epochSeconds,
-    )
-    val albums = libraryState.albums.mapNotNull {
-        it.applyMinimalQuickFilter(settingsState.settings.minimalQuickFilterEnabled)
-    }.filter {
-        LibraryFilterOption.LIKED !in sortFilterState.filters || it.id in libraryState.favoriteAlbumIds
-    }
-    val artists = libraryState.artists.mapNotNull {
-        it.applyMinimalQuickFilter(settingsState.settings.minimalQuickFilterEnabled)
-    }
-    val playlists = libraryState.playlists
-        .filter {
-            LibraryFilterOption.LIKED !in sortFilterState.filters || it.id in libraryState.favoritePlaylistIds
-        }
-        .let { entries ->
-            when (sortFilterState.field) {
-                LibrarySortField.DATE_ADDED -> if (sortFilterState.direction == com.tanos.inami.feature.library.browse.LibrarySortDirection.ASCENDING) {
-                    entries.sortedBy(com.tanos.inami.model.Playlist::createdAtSec)
-                } else {
-                    entries.sortedByDescending(com.tanos.inami.model.Playlist::createdAtSec)
-                }
-                LibrarySortField.SHUFFLED -> entries.sortedBy { (it.id * 1_103_515_245L + 12_345L).xor(it.id shl 13) }
-                else -> if (sortFilterState.direction == com.tanos.inami.feature.library.browse.LibrarySortDirection.ASCENDING) {
-                    entries.sortedBy { it.name.lowercase() }
-                } else {
-                    entries.sortedByDescending { it.name.lowercase() }
-                }
+    var repositoryDetailSongs by remember { mutableStateOf(emptyList<Song>()) }
+    var missingAlbumSongs by remember { mutableStateOf(emptyList<CatalogTrack>()) }
+    var missingAlbumLoading by remember { mutableStateOf(false) }
+    var missingAlbumError by remember { mutableStateOf<String?>(null) }
+    var missingAlbumResolving by remember { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(destination, dependencies.musicRepository, dependencies.playlistRepository) {
+        repositoryDetailSongs = emptyList()
+        when (val route = destination) {
+            is PlaylistDetail -> dependencies.playlistRepository?.observePlaylistTracks(route.id)?.collect {
+                repositoryDetailSongs = it
             }
+            is GenreDetail -> dependencies.musicRepository?.observeGenreTracks(route.genreId)?.collect {
+                repositoryDetailSongs = it
+            }
+            else -> Unit
         }
+    }
+
+    LaunchedEffect(destination, settingsState.settings.findMissingAlbumSongs, settingsState.settings.networking.offlineMode, libraryViewModel) {
+        missingAlbumSongs = emptyList()
+        missingAlbumError = null
+        val route = destination as? AlbumDetail ?: return@LaunchedEffect
+        if (!settingsState.settings.findMissingAlbumSongs || settingsState.settings.networking.offlineMode) return@LaunchedEffect
+        val albumsList = libraryViewModel.albums.first()
+        val album = albumsList.firstOrNull { it.id.toString() == route.albumId } ?: return@LaunchedEffect
+        val songsList = libraryViewModel.songs.first()
+        val local = songsList.filter { it.album == album.name && it.artist == album.artistName }
+        missingAlbumLoading = true
+        dependencies.streamingService
+            ?.findMissingAlbumSongs(album.artistName, album.name, local.map(Song::title).toSet())
+            ?.fold(
+                onSuccess = { missingAlbumSongs = it },
+                onFailure = { missingAlbumError = it.message ?: "Missing-track lookup failed" },
+            )
+        missingAlbumLoading = false
+    }
+
+    val actionScope = rememberCoroutineScope()
+    fun activateCatalogTrack(track: CatalogTrack) {
+        val service = dependencies.streamingService ?: return
+        missingAlbumResolving += track.title
+        actionScope.launch {
+            service.search("${track.artist} ${track.title}", RemoteSearchScope.ALL, settingsState.settings)
+            repeat(100) {
+                val remote = service.searchState.value
+                if (!remote.searching && remote.query.isNotBlank()) {
+                    remote.results.maxByOrNull { candidate ->
+                        val titleMatch = candidate.title.contains(track.title, ignoreCase = true)
+                        val artistMatch = candidate.artist.orEmpty().contains(track.artist, ignoreCase = true)
+                        (if (titleMatch) 2 else 0) + (if (artistMatch) 1 else 0)
+                    }?.let(onActivateRemote)
+                    missingAlbumResolving -= track.title
+                    return@launch
+                }
+                delay(50)
+            }
+            missingAlbumResolving -= track.title
+        }
+    }
+
     AnimatedContent(
         targetState = destination,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -1580,237 +1579,322 @@ private fun SharedDestinationContent(
         label = "Inami destination",
         modifier = Modifier.fillMaxSize(),
     ) { route ->
-        when (route) {
-            Home -> HomeContent(
-                state = libraryState.copy(songs = allSongs),
-                stats = homeStats,
-                onSongClick = onSongClick,
-                contentPadding = contentPadding,
-                onNavigate = onNavigate,
-                onRefresh = onRescanLibrary,
-            )
-            Tracks -> InamiTracksContent(
-                state = libraryUiState(songs, libraryState.hasLibraryRepository, libraryState.errorMessage),
-                favoriteIds = libraryState.favoriteSongIds,
-                onSongClick = onSongClick,
-                onSongLongClick = onSongSelect,
-                onSongRangeSelect = onSongRangeSelect,
-                onSongOptions = onSongOptions,
-                selectedSongIds = selectedSongIds,
-                onFavoriteChange = onFavoriteChange,
-                onShuffle = { onShuffle(songs) },
-                management = libraryState.libraryManagement,
-                showManagementBar = windowClass != InamiLayoutMode.Compact,
-                onAddFolder = onAddLibraryRoot,
-                onRemoveFolder = onRemoveLibraryRoot,
-                onRescan = onRescanLibrary,
-                contentPadding = contentPadding,
-            )
-            Albums -> InamiAlbumsContent(
-                state = libraryUiState(albums, libraryState.hasLibraryRepository, libraryState.errorMessage),
-                onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
-                onAlbumLongClick = { onAlbumOptions(it.id) },
-                sortField = sortFilterState.field,
-                contentPadding = contentPadding,
-            )
-            Artists -> InamiArtistsContent(
-                state = libraryUiState(artists, libraryState.hasLibraryRepository, libraryState.errorMessage),
-                onArtistClick = { id ->
-                    val artist = libraryState.artists.firstOrNull { it.id == id }
-                    onNavigate(ArtistLocalSongs(id, artist?.name ?: "Artist"))
-                },
-                onArtistLongClick = { onArtistOptions(it.id) },
-                sortField = sortFilterState.field,
-                contentPadding = contentPadding,
-            )
-            Playlists -> InamiPlaylistsContent(
-                state = libraryUiState(playlists, libraryState.hasPlaylistRepository, libraryState.errorMessage),
-                onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
-                onCreatePlaylist = onCreatePlaylist,
-                onPlaylistOptions = onPlaylistOptionsForId,
-                contentPadding = contentPadding,
-            )
-            Favourites -> InamiFavouritesContent(
-                songs = allSongs.filter { it.id in libraryState.favoriteSongIds },
-                albums = libraryState.albums.filter { it.id in libraryState.favoriteAlbumIds },
-                playlists = libraryState.playlists.filter { it.id in libraryState.favoritePlaylistIds },
-                onSongClick = onSongClick,
-                onSongLongClick = onSongSelect,
-                onSongRangeSelect = onSongRangeSelect,
-                onSongOptions = onSongOptions,
-                selectedSongIds = selectedSongIds,
-                onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
-                onAlbumOptions = onAlbumOptions,
-                onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
-                onPlaylistOptions = onPlaylistOptionsForId,
-                contentPadding = contentPadding,
-            )
-            RecentlyPlayed -> DetailTracksContent(
-                title = "Recently played",
-                songs = homeStats.recentSongIds.mapNotNull(allSongs.associateBy(Song::id)::get),
-                favoriteIds = libraryState.favoriteSongIds,
-                onFavoriteChange = onFavoriteChange,
-                onSongClick = onSongClick,
-                onSongSelect = onSongSelect,
-                onSongOptions = onSongOptions,
-                onSongRangeSelect = onSongRangeSelect,
-                selectedSongIds = selectedSongIds,
-                onBack = { onNavigate(Home) },
-            )
-            MostPlayed -> DetailTracksContent(
-                title = "Most played",
-                songs = homeStats.topSongIds.mapNotNull(allSongs.associateBy(Song::id)::get),
-                favoriteIds = libraryState.favoriteSongIds,
-                onFavoriteChange = onFavoriteChange,
-                onSongClick = onSongClick,
-                onSongSelect = onSongSelect,
-                onSongOptions = onSongOptions,
-                onSongRangeSelect = onSongRangeSelect,
-                selectedSongIds = selectedSongIds,
-                onBack = { onNavigate(Home) },
-            )
-            Settings -> SettingsDestination(
-                state = settingsState,
-                viewModel = settingsViewModel,
-                platform = platform,
-                selectedCategory = settingsCategory,
-                onSelectedCategoryChange = onSettingsCategoryChange,
-                twoPane = windowClass == InamiLayoutMode.Expanded,
-                settingsRuntime = settingsRuntime,
-                lyricsExportService = lyricsExportService,
-                streamingService = streamingService,
-                lyricsIndexService = lyricsIndexService,
-                metadataService = metadataService,
-                translationBatchService = translationBatchService,
-                desktopSettingsActions = desktopSettingsActions,
-                libraryManagement = libraryState.libraryManagement,
-                onAddLibraryRoot = onAddLibraryRoot,
-                onRemoveLibraryRoot = onRemoveLibraryRoot,
-                onRescanLibrary = onRescanLibrary,
-            )
-            Genres -> GenreContent(libraryState, contentPadding) { genre ->
-                onNavigate(GenreDetail(genre.id, genre.name))
-            }
-            Folders -> FolderContent(
-                state = libraryState.libraryManagement,
-                onAddFolder = onAddLibraryRoot,
-                onRemoveFolder = onRemoveLibraryRoot,
-                onRescan = onRescanLibrary,
-                contentPadding = contentPadding,
-            )
-            is AlbumDetail -> {
-                val album = libraryState.albums.firstOrNull { it.id.toString() == route.albumId }
-                val albumSongs = album?.let { target ->
-                        allSongs.filter { song ->
-                            song.album == target.name && song.artist == target.artistName
+        ScreenLifecycleOwner(key = route.toString()) {
+            when (route) {
+                Home -> {
+                    val songs by libraryViewModel.songs.collectAsState(emptyList())
+                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    val genres by libraryViewModel.genres.collectAsState(emptyList())
+                    HomeContent(
+                        songs = songs,
+                        artists = artists,
+                        genres = genres,
+                        state = libraryState,
+                        stats = homeStats,
+                        onSongClick = { id -> onSongClick(id, songs) },
+                        contentPadding = contentPadding,
+                        onNavigate = onNavigate,
+                        onRefresh = onRescanLibrary,
+                    )
+                }
+                Tracks -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val songs = remember(allSongs, sortFilterState, libraryState.favoriteSongIds) {
+                        filterLibrarySongs(
+                            songs = allSongs,
+                            state = sortFilterState,
+                            favoriteIds = libraryState.favoriteSongIds,
+                            playedIds = emptySet(),
+                            nowEpochSeconds = kotlin.time.Clock.System.now().epochSeconds,
+                        )
+                    }
+                    InamiTracksContent(
+                        state = libraryUiState(songs, libraryState.hasLibraryRepository, libraryState.errorMessage),
+                        favoriteIds = libraryState.favoriteSongIds,
+                        onSongClick = { id -> onSongClick(id, songs) },
+                        onSongLongClick = onSongSelect,
+                        onSongRangeSelect = { song, range -> onSongRangeSelect(song, songs) },
+                        onSongOptions = { song -> onSongOptions(song, songs) },
+                        selectedSongIds = selectedSongIds,
+                        onFavoriteChange = onFavoriteChange,
+                        onShuffle = { onShuffle(songs) },
+                        management = libraryState.libraryManagement,
+                        showManagementBar = windowClass != InamiLayoutMode.Compact,
+                        onAddFolder = onAddLibraryRoot,
+                        onRemoveFolder = onRemoveLibraryRoot,
+                        onRescan = onRescanLibrary,
+                        contentPadding = contentPadding,
+                    )
+                }
+                Albums -> {
+                    val albums by libraryViewModel.albums.collectAsState(emptyList())
+                    val filtered = remember(albums, sortFilterState, libraryState.favoriteAlbumIds) {
+                        albums.filter {
+                            LibraryFilterOption.LIKED !in sortFilterState.filters || it.id in libraryState.favoriteAlbumIds
                         }
-                    }.orEmpty()
-                CollectionDetailPresentation(
-                    kind = CollectionDetailKind.Album,
-                    artworkUri = album?.artworkUri ?: albumSongs.firstOrNull()?.artworkUri,
-                    title = album?.name ?: "Album",
-                    metadata = listOfNotNull(album?.artistName, album?.year?.toString()).joinToString(" • ").ifBlank {
-                        "${albumSongs.size} tracks"
-                    },
-                    songs = albumSongs,
-                    liked = album?.id in libraryState.favoriteAlbumIds,
-                    onToggleLiked = { album?.let { onAlbumFavoriteChange(it.id, it.id !in libraryState.favoriteAlbumIds) } },
-                    onPlay = { onPlayCollection(albumSongs) },
-                    onShuffle = { onShuffle(albumSongs) },
-                    onSongClick = { onSongClick(it.id) },
-                    onSongSelect = onSongSelect,
-                    onSongOptions = onSongOptions,
-                    onSongRangeSelect = onSongRangeSelect,
-                    contentPadding = contentPadding,
-                    selectedSongIds = selectedSongIds,
-                    missingSongs = missingAlbumSongs,
-                    missingSongsLoading = missingAlbumLoading,
-                    missingSongsError = missingAlbumError,
-                    missingSongLoadingKeys = missingAlbumResolving,
-                    onMissingSongClick = onMissingAlbumSong,
-                    onMissingSongOptions = onMissingAlbumSong,
-                    onNavigateUp = { onNavigate(Albums) },
+                    }
+                    InamiAlbumsContent(
+                        state = libraryUiState(filtered, libraryState.hasLibraryRepository, libraryState.errorMessage),
+                        onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
+                        onAlbumLongClick = { onAlbumOptions(it.id) },
+                        sortField = sortFilterState.field,
+                        contentPadding = contentPadding,
+                    )
+                }
+                Artists -> {
+                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    InamiArtistsContent(
+                        state = libraryUiState(artists, libraryState.hasLibraryRepository, libraryState.errorMessage),
+                        onArtistClick = { id ->
+                            val artist = artists.firstOrNull { it.id == id }
+                            onNavigate(ArtistLocalSongs(id, artist?.name ?: "Artist"))
+                        },
+                        onArtistLongClick = { onArtistOptions(it.id) },
+                        sortField = sortFilterState.field,
+                        contentPadding = contentPadding,
+                    )
+                }
+                Playlists -> {
+                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val filtered = remember(playlists, sortFilterState, libraryState.favoritePlaylistIds) {
+                        playlists
+                            .filter {
+                                LibraryFilterOption.LIKED !in sortFilterState.filters || it.id in libraryState.favoritePlaylistIds
+                            }
+                            .let { entries ->
+                                when (sortFilterState.field) {
+                                    LibrarySortField.DATE_ADDED -> if (sortFilterState.direction == com.tanos.inami.feature.library.browse.LibrarySortDirection.ASCENDING) {
+                                        entries.sortedBy(com.tanos.inami.model.Playlist::createdAtSec)
+                                    } else {
+                                        entries.sortedByDescending(com.tanos.inami.model.Playlist::createdAtSec)
+                                    }
+                                    LibrarySortField.SHUFFLED -> entries.sortedBy { (it.id * 1_103_515_245L + 12_345L).xor(it.id shl 13) }
+                                    else -> if (sortFilterState.direction == com.tanos.inami.feature.library.browse.LibrarySortDirection.ASCENDING) {
+                                        entries.sortedBy { it.name.lowercase() }
+                                    } else {
+                                        entries.sortedByDescending { it.name.lowercase() }
+                                    }
+                                }
+                            }
+                    }
+                    InamiPlaylistsContent(
+                        state = libraryUiState(filtered, libraryState.hasPlaylistRepository, libraryState.errorMessage),
+                        onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
+                        onCreatePlaylist = onCreatePlaylist,
+                        onPlaylistOptions = onPlaylistOptionsForId,
+                        contentPadding = contentPadding,
+                    )
+                }
+                Favourites -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val albums by libraryViewModel.albums.collectAsState(emptyList())
+                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val favoriteSongs = allSongs.filter { it.id in libraryState.favoriteSongIds }
+                    InamiFavouritesContent(
+                        songs = favoriteSongs,
+                        albums = albums.filter { it.id in libraryState.favoriteAlbumIds },
+                        playlists = playlists.filter { it.id in libraryState.favoritePlaylistIds },
+                        onSongClick = { id -> onSongClick(id, favoriteSongs) },
+                        onSongLongClick = onSongSelect,
+                        onSongRangeSelect = { song, range -> onSongRangeSelect(song, favoriteSongs) },
+                        onSongOptions = { song -> onSongOptions(song, favoriteSongs) },
+                        selectedSongIds = selectedSongIds,
+                        onAlbumClick = { onNavigate(AlbumDetail(it.toString())) },
+                        onAlbumOptions = onAlbumOptions,
+                        onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
+                        onPlaylistOptions = onPlaylistOptionsForId,
+                        contentPadding = contentPadding,
+                    )
+                }
+                RecentlyPlayed -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val songs = remember(allSongs, homeStats.recentSongIds) {
+                        homeStats.recentSongIds.mapNotNull(allSongs.associateBy(Song::id)::get)
+                    }
+                    DetailTracksContent(
+                        title = "Recently played",
+                        songs = songs,
+                        favoriteIds = libraryState.favoriteSongIds,
+                        onFavoriteChange = onFavoriteChange,
+                        onSongClick = onSongClick,
+                        onSongSelect = onSongSelect,
+                        onSongOptions = onSongOptions,
+                        onSongRangeSelect = onSongRangeSelect,
+                        selectedSongIds = selectedSongIds,
+                        onBack = { onNavigate(Home) },
+                    )
+                }
+                MostPlayed -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val songs = remember(allSongs, homeStats.topSongIds) {
+                        homeStats.topSongIds.mapNotNull(allSongs.associateBy(Song::id)::get)
+                    }
+                    DetailTracksContent(
+                        title = "Most played",
+                        songs = songs,
+                        favoriteIds = libraryState.favoriteSongIds,
+                        onFavoriteChange = onFavoriteChange,
+                        onSongClick = onSongClick,
+                        onSongSelect = onSongSelect,
+                        onSongOptions = onSongOptions,
+                        onSongRangeSelect = onSongRangeSelect,
+                        selectedSongIds = selectedSongIds,
+                        onBack = { onNavigate(Home) },
+                    )
+                }
+                Settings -> SettingsDestination(
+                    state = settingsState,
+                    viewModel = settingsViewModel,
+                    platform = platform,
+                    selectedCategory = settingsCategory,
+                    onSelectedCategoryChange = onSettingsCategoryChange,
+                    twoPane = windowClass == InamiLayoutMode.Expanded,
+                    settingsRuntime = settingsRuntime,
+                    lyricsExportService = lyricsExportService,
+                    streamingService = streamingService,
+                    lyricsIndexService = lyricsIndexService,
+                    metadataService = metadataService,
+                    translationBatchService = translationBatchService,
+                    desktopSettingsActions = desktopSettingsActions,
+                    libraryManagement = libraryState.libraryManagement,
+                    settingsRepository = dependencies.settingsRepository,
+                    libraryRepository = dependencies.libraryManager as? com.tanos.inami.data.LibraryRepository,
+                    onAddLibraryRoot = onAddLibraryRoot,
+                    onRemoveLibraryRoot = onRemoveLibraryRoot,
+                    onRescanLibrary = onRescanLibrary,
                 )
-            }
-            is ArtistLocalSongs -> {
-                val artist = libraryState.artists.firstOrNull { it.id == route.artistId }
-                val artistSongs = allSongs.filter { it.artist == route.artistName }
-                ArtistDetailPresentation(
-                    backdropUri = artist?.imageUri ?: artistSongs.firstOrNull()?.artworkUri,
-                    title = artist?.name ?: route.artistName,
-                    subtitle = "${artist?.albumCount ?: artistSongs.map(Song::album).distinct().size} albums • ${artistSongs.size} tracks",
-                    songs = artistSongs,
-                    favoriteSongIds = libraryState.favoriteSongIds,
-                    onlineSongs = emptyList(),
-                    onlineLoading = false,
-                    onlineHasMore = false,
-                    onPlay = { onPlayCollection(artistSongs) },
-                    onRadio = { onPlayCollection(artistSongs.shuffled()) },
-                    onSongClick = { onSongClick(it.id) },
-                    onSongSelect = onSongSelect,
-                    onSongOptions = onSongOptions,
-                    onSongRangeSelect = onSongRangeSelect,
-                    onOpenLocalSongs = null,
-                    onOnlineSongClick = {},
-                    onLoadMoreOnlineSongs = {},
+                Genres -> {
+                    val genres by libraryViewModel.genres.collectAsState(emptyList())
+                    GenreContent(genres, contentPadding) { genre ->
+                        onNavigate(GenreDetail(genre.id, genre.name))
+                    }
+                }
+                Folders -> FolderContent(
+                    state = libraryState.libraryManagement,
+                    onAddFolder = onAddLibraryRoot,
+                    onRemoveFolder = onRemoveLibraryRoot,
+                    onRescan = onRescanLibrary,
                     contentPadding = contentPadding,
-                    selectedSongIds = selectedSongIds,
-                    onNavigateUp = { onNavigate(Artists) },
                 )
-            }
-            is PlaylistDetail -> {
-                val playlist = libraryState.playlists.firstOrNull { it.id == route.id }
-                CollectionDetailPresentation(
-                    kind = CollectionDetailKind.Playlist,
-                    artworkUri = playlist?.customArtworkUri ?: playlist?.artworkUris?.firstOrNull() ?: detailRepositorySongs.firstOrNull()?.artworkUri,
-                    title = playlist?.name ?: "Playlist",
-                    metadata = "${detailRepositorySongs.size} ${if (detailRepositorySongs.size == 1) "track" else "tracks"}",
-                    songs = detailRepositorySongs,
-                    liked = route.id in libraryState.favoritePlaylistIds,
-                    onToggleLiked = { onPlaylistFavoriteChange(route.id, route.id !in libraryState.favoritePlaylistIds) },
-                    onPlay = { onPlayCollection(detailRepositorySongs) },
-                    onShuffle = { onShuffle(detailRepositorySongs) },
-                    showSongCovers = settingsState.settings.playlistShowCovers,
-                    onSongClick = { onSongClick(it.id) },
+                is AlbumDetail -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val albums by libraryViewModel.albums.collectAsState(emptyList())
+                    val album = albums.firstOrNull { it.id.toString() == route.albumId }
+                    val albumSongs = album?.let { target ->
+                            allSongs.filter { song ->
+                                song.album == target.name && song.artist == target.artistName
+                            }
+                        }.orEmpty()
+                    CollectionDetailPresentation(
+                        kind = CollectionDetailKind.Album,
+                        artworkUri = album?.artworkUri ?: albumSongs.firstOrNull()?.artworkUri,
+                        title = album?.name ?: "Album",
+                        metadata = listOfNotNull(album?.artistName, album?.year?.toString()).joinToString(" • ").ifBlank {
+                            "${albumSongs.size} tracks"
+                        },
+                        songs = albumSongs,
+                        liked = album?.id in libraryState.favoriteAlbumIds,
+                        onToggleLiked = { album?.let { onAlbumFavoriteChange(it.id, it.id !in libraryState.favoriteAlbumIds) } },
+                        onPlay = { onPlayCollection(albumSongs) },
+                        onShuffle = { onShuffle(albumSongs) },
+                        onSongClick = { song -> onSongClick(song.id, albumSongs) },
+                        onSongSelect = onSongSelect,
+                        onSongOptions = { song -> onSongOptions(song, albumSongs) },
+                        onSongRangeSelect = { song, songs -> onSongRangeSelect(song, songs) },
+                        contentPadding = contentPadding,
+                        selectedSongIds = selectedSongIds,
+                        missingSongs = missingAlbumSongs,
+                        missingSongsLoading = missingAlbumLoading,
+                        missingSongsError = missingAlbumError,
+                        missingSongLoadingKeys = missingAlbumResolving,
+                        onMissingSongClick = ::activateCatalogTrack,
+                        onMissingSongOptions = ::activateCatalogTrack,
+                        onNavigateUp = { onNavigate(Albums) },
+                    )
+                }
+                is ArtistLocalSongs -> {
+                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    val artist = artists.firstOrNull { it.id == route.artistId }
+                    val artistSongs = allSongs.filter { it.artist == route.artistName }
+                    ArtistDetailPresentation(
+                        backdropUri = artist?.imageUri ?: artistSongs.firstOrNull()?.artworkUri,
+                        title = artist?.name ?: route.artistName,
+                        subtitle = "${artist?.albumCount ?: artistSongs.map(Song::album).distinct().size} albums • ${artistSongs.size} tracks",
+                        songs = artistSongs,
+                        favoriteSongIds = libraryState.favoriteSongIds,
+                        onlineSongs = emptyList(),
+                        onlineLoading = false,
+                        onlineHasMore = false,
+                        onPlay = { onPlayCollection(artistSongs) },
+                        onRadio = { onPlayCollection(artistSongs.shuffled()) },
+                        onSongClick = { song -> onSongClick(song.id, artistSongs) },
+                        onSongSelect = onSongSelect,
+                        onSongOptions = { song -> onSongOptions(song, artistSongs) },
+                        onSongRangeSelect = { song, range -> onSongRangeSelect(song, artistSongs) },
+                        onOpenLocalSongs = null,
+                        onOnlineSongClick = {},
+                        onLoadMoreOnlineSongs = {},
+                        contentPadding = contentPadding,
+                        selectedSongIds = selectedSongIds,
+                        onNavigateUp = { onNavigate(Artists) },
+                    )
+                }
+                is PlaylistDetail -> {
+                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val playlist = playlists.firstOrNull { it.id == route.id }
+                    CollectionDetailPresentation(
+                        kind = CollectionDetailKind.Playlist,
+                        artworkUri = playlist?.customArtworkUri ?: playlist?.artworkUris?.firstOrNull() ?: repositoryDetailSongs.firstOrNull()?.artworkUri,
+                        title = playlist?.name ?: "Playlist",
+                        metadata = "${repositoryDetailSongs.size} ${if (repositoryDetailSongs.size == 1) "track" else "tracks"}",
+                        songs = repositoryDetailSongs,
+                        liked = route.id in libraryState.favoritePlaylistIds,
+                        onToggleLiked = { onPlaylistFavoriteChange(route.id, route.id !in libraryState.favoritePlaylistIds) },
+                        onPlay = { onPlayCollection(repositoryDetailSongs) },
+                        onShuffle = { onShuffle(repositoryDetailSongs) },
+                        showSongCovers = settingsState.settings.playlistShowCovers,
+                        onSongClick = { song -> onSongClick(song.id, repositoryDetailSongs) },
+                        onSongSelect = onSongSelect,
+                        onSongOptions = { song -> onSongOptions(song, repositoryDetailSongs) },
+                        onSongRangeSelect = { song, range -> onSongRangeSelect(song, repositoryDetailSongs) },
+                        contentPadding = contentPadding,
+                        selectedSongIds = selectedSongIds,
+                        onNavigateUp = { onNavigate(Playlists) },
+                        onAddMusic = onPlaylistAddMusic,
+                        onCollectionOptions = onPlaylistOptions,
+                    )
+                }
+                is GenreDetail -> DetailTracksContent(
+                    title = route.genreName,
+                    songs = repositoryDetailSongs,
+                    favoriteIds = libraryState.favoriteSongIds,
+                    onFavoriteChange = onFavoriteChange,
+                    onSongClick = { id, songs -> onSongClick(id, songs) },
                     onSongSelect = onSongSelect,
-                    onSongOptions = onSongOptions,
-                    onSongRangeSelect = onSongRangeSelect,
-                    contentPadding = contentPadding,
+                    onSongOptions = { song, songs -> onSongOptions(song, songs) },
+                    onSongRangeSelect = { song, songs -> onSongRangeSelect(song, songs) },
                     selectedSongIds = selectedSongIds,
-                    onNavigateUp = { onNavigate(Playlists) },
-                    onAddMusic = onPlaylistAddMusic,
-                    onCollectionOptions = onPlaylistOptions,
+                    onBack = { onNavigate(Genres) },
                 )
+                else -> EmptyState("This destination is unavailable")
             }
-            is GenreDetail -> DetailTracksContent(
-                title = route.genreName,
-                songs = detailRepositorySongs,
-                favoriteIds = libraryState.favoriteSongIds,
-                onFavoriteChange = onFavoriteChange,
-                onSongClick = onSongClick,
-                onSongSelect = onSongSelect,
-                onSongOptions = onSongOptions,
-                onSongRangeSelect = onSongRangeSelect,
-                selectedSongIds = selectedSongIds,
-                onBack = { onNavigate(Genres) },
-            )
-            else -> EmptyState("This destination is unavailable")
         }
     }
 }
 
 @Composable
 private fun GenreContent(
-    state: SharedLibraryUiState,
+    genres: List<com.tanos.inami.model.Genre>,
     contentPadding: PaddingValues,
     onGenreClick: (com.tanos.inami.model.Genre) -> Unit,
 ) {
-    if (state.genres.isEmpty()) {
+    if (genres.isEmpty()) {
         EmptyState("No genres yet", hint = "Genres appear after the library is indexed.")
         return
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        items(state.genres.sortedBy { it.name.lowercase() }, key = { it.id }) { genre ->
+        items(genres.sortedBy { it.name.lowercase() }, key = { it.id }) { genre ->
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { onGenreClick(genre) }.padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1834,9 +1918,9 @@ private fun DetailTracksContent(
     songs: List<Song>,
     favoriteIds: Set<Long>,
     onFavoriteChange: (Long, Boolean) -> Unit,
-    onSongClick: (Long) -> Unit,
+    onSongClick: (Long, List<Song>) -> Unit,
     onSongSelect: (Song) -> Unit,
-    onSongOptions: (Song) -> Unit,
+    onSongOptions: (Song, List<Song>) -> Unit,
     onSongRangeSelect: (Song, List<Song>) -> Unit,
     selectedSongIds: Set<Long>,
     onBack: () -> Unit,
@@ -1856,10 +1940,10 @@ private fun DetailTracksContent(
         InamiTracksContent(
             state = if (songs.isEmpty()) UiState.Empty else UiState.Content(songs),
             favoriteIds = favoriteIds,
-            onSongClick = onSongClick,
+            onSongClick = { onSongClick(it, songs) },
             onFavoriteChange = onFavoriteChange,
             onSongLongClick = onSongSelect,
-            onSongOptions = onSongOptions,
+            onSongOptions = { onSongOptions(it, songs) },
             selectedSongIds = selectedSongIds,
             contentPadding = padding,
         )
@@ -1946,6 +2030,9 @@ internal fun FolderContent(
 
 @Composable
 private fun HomeContent(
+    songs: List<Song>,
+    artists: List<Artist>,
+    genres: List<Genre>,
     state: SharedLibraryUiState,
     stats: com.tanos.inami.data.HomeStats,
     onSongClick: (Long) -> Unit,
@@ -1953,7 +2040,7 @@ private fun HomeContent(
     onNavigate: (NavKey) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    if (state.songs.isEmpty()) {
+    if (songs.isEmpty()) {
         EmptyState(
             message = "Your library is empty",
             hint = "Choose a music folder to start building your Inami library.",
@@ -1963,25 +2050,25 @@ private fun HomeContent(
         )
         return
     }
-    val songsById = state.songs.associateBy(Song::id)
-    val recentSongs = state.songs.sortedByDescending(Song::dateAddedSec).take(8)
-    val suggestions = (stats.topSongIds.mapNotNull(songsById::get) + state.songs.filter { it.id in state.favoriteSongIds } + recentSongs)
+    val songsById = songs.associateBy(Song::id)
+    val recentSongs = songs.sortedByDescending(Song::dateAddedSec).take(8)
+    val suggestions = (stats.topSongIds.mapNotNull(songsById::get) + songs.filter { it.id in state.favoriteSongIds } + recentSongs)
         .distinctBy(Song::id)
         .take(9)
     HomeDashboardContent(
         state = SharedHomeUiState(
             recentSongs = recentSongs,
             suggestions = suggestions,
-            topArtists = state.artists.sortedWith(compareByDescending<com.tanos.inami.model.Artist> { stats.artistPlayCounts[it.id] ?: 0 }.thenByDescending { it.trackCount }).take(8).map {
+            topArtists = artists.sortedWith(compareByDescending<com.tanos.inami.model.Artist> { stats.artistPlayCounts[it.id] ?: 0 }.thenByDescending { it.trackCount }).take(8).map {
                 SharedHomeArtist(it.id, it.name, it.imageUri, stats.artistPlayCounts[it.id] ?: it.trackCount)
             },
-            genres = state.genres.sortedWith(compareByDescending<com.tanos.inami.model.Genre> { stats.genrePlayCounts[it.name.lowercase()] ?: 0 }.thenByDescending { it.trackCount }).map {
+            genres = genres.sortedWith(compareByDescending<com.tanos.inami.model.Genre> { stats.genrePlayCounts[it.name.lowercase()] ?: 0 }.thenByDescending { it.trackCount }).map {
                 SharedHomeGenre(it.id, it.name, stats.genrePlayCounts[it.name.lowercase()] ?: 0, it.trackCount)
             },
             isRefreshing = state.libraryManagement?.phase == LibraryScanPhase.SCANNING,
         ),
         onSongClick = onSongClick,
-        onArtistClick = { id -> state.artists.firstOrNull { it.id == id }?.let { onNavigate(ArtistLocalSongs(it.id, it.name)) } },
+        onArtistClick = { id -> artists.firstOrNull { it.id == id }?.let { onNavigate(ArtistLocalSongs(it.id, it.name)) } },
         onOpenTracks = { onNavigate(Tracks) },
         onOpenRecentlyPlayed = { onNavigate(RecentlyPlayed) },
         onOpenMostPlayed = { onNavigate(MostPlayed) },
@@ -1997,13 +2084,12 @@ private fun HomeContent(
 private fun SearchOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
-    songs: List<Song>,
-    artists: List<Artist>,
+    libraryViewModel: SharedLibraryViewModel,
     favoriteIds: Set<Long>,
     onFavoriteChange: (Long, Boolean) -> Unit,
-    onSongClick: (Long) -> Unit,
+    onSongClick: (Long, List<Song>) -> Unit,
     onSongSelect: (Song) -> Unit,
-    onSongOptions: (Song) -> Unit,
+    onSongOptions: (Song, List<Song>) -> Unit,
     onSongRangeSelect: (Song, List<Song>) -> Unit,
     selectedSongIds: Set<Long>,
     onBack: () -> Unit,
@@ -2014,7 +2100,26 @@ private fun SearchOverlay(
     onRemoteClick: (RemoteTrack) -> Unit,
     onRemoteActions: (RemoteTrack) -> Unit,
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
+    lyricsSearchIds: Set<Long> = emptySet(),
 ) {
+    val songs by libraryViewModel.songs.collectAsState(emptyList())
+    val visibleSongs by libraryViewModel.visibleSongs.collectAsState(emptyList())
+    val artists by libraryViewModel.artists.collectAsState(emptyList())
+
+    val searchSongs = remember(visibleSongs, songs, lyricsSearchIds, settings.searchByLyricsEnabled) {
+        if (!settings.searchByLyricsEnabled || lyricsSearchIds.isEmpty()) {
+            visibleSongs
+        } else {
+            val lyricsMatches = if (songs.size > 400) {
+                val ids = lyricsSearchIds
+                songs.filter { it.id in ids }
+            } else {
+                songs.filter { it.id in lyricsSearchIds }
+            }
+            if (visibleSongs.isEmpty()) lyricsMatches else (visibleSongs + lyricsMatches).distinctBy(Song::id)
+        }
+    }
+
     var popped by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         popped = true
@@ -2100,13 +2205,13 @@ private fun SearchOverlay(
                         }
                     }
                     SearchFilter.All -> SearchAllResults(
-                        songs = songs,
+                        songs = searchSongs,
                         remoteTracks = remoteState.results,
                         remoteArtists = remoteState.artists,
                         remoteLoading = remoteState.searching,
-                        onSongClick = onSongClick,
+                        onSongClick = { id -> onSongClick(id, searchSongs) },
                         onSongSelect = onSongSelect,
-                        onSongOptions = onSongOptions,
+                        onSongOptions = { song -> onSongOptions(song, searchSongs) },
                         onRemoteClick = onRemoteClick,
                         onRemoteActions = onRemoteActions,
                         onRemoteArtistClick = onQueryChange,
@@ -2122,13 +2227,13 @@ private fun SearchOverlay(
                         showExtraInformation = settings.showExtraSearchInformation,
                     )
                     else -> InamiTracksContent(
-                        state = if (songs.isEmpty()) UiState.Empty else UiState.Content(songs),
+                        state = if (searchSongs.isEmpty()) UiState.Empty else UiState.Content(searchSongs),
                         favoriteIds = favoriteIds,
-                        onSongClick = onSongClick,
+                        onSongClick = { id -> onSongClick(id, searchSongs) },
                         onFavoriteChange = onFavoriteChange,
                         onSongLongClick = onSongSelect,
-                        onSongRangeSelect = onSongRangeSelect,
-                        onSongOptions = onSongOptions,
+                        onSongRangeSelect = { song, range -> onSongRangeSelect(song, searchSongs) },
+                        onSongOptions = { song -> onSongOptions(song, searchSongs) },
                         selectedSongIds = selectedSongIds,
                         modifier = Modifier.fillMaxSize(),
                         searchQuery = query,
@@ -2306,6 +2411,8 @@ private fun SettingsOverlay(
     translationBatchService: TranslationBatchService?,
     desktopSettingsActions: DesktopSettingsActions?,
     libraryManagement: LibraryManagementState?,
+    settingsRepository: com.tanos.inami.data.SettingsRepository?,
+    libraryRepository: com.tanos.inami.data.LibraryRepository?,
     onAddLibraryRoot: () -> Unit,
     onRemoveLibraryRoot: (PathRef) -> Unit,
     onRescanLibrary: () -> Unit,
@@ -2378,6 +2485,8 @@ private fun SettingsOverlay(
             translationBatchService = translationBatchService,
             desktopSettingsActions = desktopSettingsActions,
             libraryManagement = libraryManagement,
+            settingsRepository = settingsRepository,
+            libraryRepository = libraryRepository,
             onAddLibraryRoot = onAddLibraryRoot,
             onRemoveLibraryRoot = onRemoveLibraryRoot,
             onRescanLibrary = onRescanLibrary,
@@ -2404,6 +2513,8 @@ private fun SettingsDestination(
     translationBatchService: TranslationBatchService? = null,
     desktopSettingsActions: DesktopSettingsActions? = null,
     libraryManagement: LibraryManagementState? = null,
+    settingsRepository: com.tanos.inami.data.SettingsRepository? = null,
+    libraryRepository: com.tanos.inami.data.LibraryRepository? = null,
     onAddLibraryRoot: () -> Unit = {},
     onRemoveLibraryRoot: (PathRef) -> Unit = {},
     onRescanLibrary: () -> Unit = {},
@@ -2434,6 +2545,8 @@ private fun SettingsDestination(
             translationBatchService = translationBatchService,
             desktopSettingsActions = desktopSettingsActions,
             libraryManagement = libraryManagement,
+            settingsRepository = settingsRepository,
+            libraryRepository = libraryRepository,
             onAddLibraryRoot = onAddLibraryRoot,
             onRemoveLibraryRoot = onRemoveLibraryRoot,
             onRescanLibrary = onRescanLibrary,

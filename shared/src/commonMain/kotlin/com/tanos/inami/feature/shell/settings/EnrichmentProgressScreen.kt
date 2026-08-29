@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -31,7 +27,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +38,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Pause
@@ -62,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -82,17 +75,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.MetadataFileApplyPhase
 import com.tanos.inami.data.MetadataFileApplyState
+import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.model.Song
 import coil3.compose.AsyncImage
 
@@ -101,20 +92,12 @@ import coil3.compose.AsyncImage
 fun EnrichmentProgressScreen(
     onNavigateUp: () -> Unit,
     onCustomizeEnricher: () -> Unit = {},
-    viewModel: EnrichmentProgressViewModel = hiltViewModel(),
+    onGrantWriteAccess: (() -> Unit)? = null,
+    viewModel: EnrichmentProgressViewModel,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val writeAccessPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            viewModel.grantWriteAccess(uri.toString())
-        }
-    }
+
     if (metadataFileApplyState.phase !is MetadataFileApplyPhase.Idle) {
         FileApplyProgressScreen(
             state = metadataFileApplyState,
@@ -122,15 +105,11 @@ fun EnrichmentProgressScreen(
                 viewModel.dismissCompletedFileApply()
                 onNavigateUp()
             },
-            onGrantPermission = { writeAccessPicker.launch(null) },
+            onGrantPermission = onGrantWriteAccess,
         )
         return
     }
     val isRunning = state.status is EnrichmentStatus.Processing || state.status is EnrichmentStatus.Waiting
-    val songsById = (state.pending + state.done).associateBy { it.id }
-    val retrySongs = state.retries.mapNotNull { (songId, fields) ->
-        songsById[songId]?.let { it to fields }
-    }
     var serviceActivityExpanded by rememberSaveable { mutableStateOf(false) }
     var showResetQueueSheet by rememberSaveable { mutableStateOf(false) }
     val currentStatus = state.status
@@ -226,10 +205,10 @@ fun EnrichmentProgressScreen(
                 }
             }
 
-            if (state.pending.isNotEmpty() || retrySongs.isNotEmpty()) {
+            if (state.pending.isNotEmpty() || state.retrySongs.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Up next · ${state.pending.size + retrySongs.size}",
+                        title = "Up next · ${state.pending.size + state.retrySongs.size}",
                         action = {
                             if (state.retries.isNotEmpty()) {
                                 TextButton(onClick = viewModel::retryAllFailed) {
@@ -247,7 +226,7 @@ fun EnrichmentProgressScreen(
                         modifier = Modifier.animateItem(),
                     )
                 }
-                items(retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
+                items(state.retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
                     SongRow(
                         song = song,
                         icon = Icons.Default.Refresh,
@@ -273,7 +252,7 @@ fun EnrichmentProgressScreen(
     }
 
     if (showResetQueueSheet) {
-        ResetEnrichmentQueueSheet(
+        ResetEnrichmentQueueDialog(
             onDismiss = { showResetQueueSheet = false },
             onConfirm = {
                 showResetQueueSheet = false
@@ -283,12 +262,53 @@ fun EnrichmentProgressScreen(
     }
 }
 
+@Composable
+private fun ResetEnrichmentQueueDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+                Text("Restart the entire queue?")
+            }
+        },
+        text = {
+            Text(
+                "Every song will be queued for metadata enrichment again. Nothing will be lost—your existing metadata stays in place while providers check for updates.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text("Restart queue")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FileApplyProgressScreen(
     state: MetadataFileApplyState,
     onNavigateUp: () -> Unit,
-    onGrantPermission: () -> Unit,
+    onGrantPermission: (() -> Unit)?,
 ) {
     val phase = state.phase
     val currentSong = when (phase) {
@@ -374,43 +394,34 @@ private fun FileApplyProgressScreen(
         }
     }
 
-    if (phase is MetadataFileApplyPhase.PermissionDenied) {
-        ModalBottomSheet(onDismissRequest = {}) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    "Permission denied",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Inami cannot overwrite this music file. Grant access to its folder and the apply queue will continue automatically.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                phase.suggestedTreeHint?.takeIf(String::isNotBlank)?.let { hint ->
+    if (phase is MetadataFileApplyPhase.PermissionDenied && onGrantPermission != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Permission denied") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(
-                        hint,
-                        style = MaterialTheme.typography.bodySmall,
+                        "Inami cannot overwrite this music file. Grant access to its folder and the apply queue will continue automatically.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
+                    phase.suggestedTreeHint?.takeIf(String::isNotBlank)?.let { hint ->
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                Button(
-                    onClick = onGrantPermission,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+            },
+            confirmButton = {
+                Button(onClick = onGrantPermission) {
                     Text("Grant permission")
                 }
-                Spacer(Modifier.height(8.dp))
             }
-        }
+        )
     }
 }
 
@@ -494,52 +505,6 @@ private fun MetadataFileApplyHero(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("$completed of $total processed", style = MaterialTheme.typography.labelLarge)
                 Text("$applied applied · $failed failed", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ResetEnrichmentQueueSheet(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    Icons.Default.Refresh,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Text("Restart the entire queue?", style = MaterialTheme.typography.titleLarge)
-            }
-            Text(
-                "Every song will be queued for metadata enrichment again. Nothing will be lost—your existing metadata stays in place while providers check for updates.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("Cancel")
-                }
-                Button(onClick = onConfirm, modifier = Modifier.weight(1f)) {
-                    Text("Restart queue")
-                }
             }
         }
     }

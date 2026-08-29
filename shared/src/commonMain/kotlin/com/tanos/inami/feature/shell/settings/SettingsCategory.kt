@@ -79,6 +79,10 @@ enum class SettingsCategory(
         title = "Recycling bin",
         description = "Review deleted songs and choose how long they are kept",
     ),
+    METADATA_PROGRESS(
+        title = "Enrichment progress",
+        description = "Status of artwork, lyrics and metadata updates",
+    ),
     ADVANCED(
         title = "Advanced",
         description = "Technical search, telemetry and resolver options",

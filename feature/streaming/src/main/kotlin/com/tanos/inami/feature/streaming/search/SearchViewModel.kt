@@ -270,8 +270,7 @@ class SearchViewModel @Inject constructor(
     private val localResults: StateFlow<List<Song>> = debouncedLocalQuery
         .flatMapLatest { q ->
             when {
-                q.isBlank() -> musicRepository.observeSongs(SortOrder.TITLE_ASC)
-                    .map { songs -> songs.shuffled().take(IDLE_LIBRARY_RESULTS) }
+                q.isBlank() -> musicRepository.observeRecentlyAddedSongs(IDLE_LIBRARY_RESULTS)
                 q.length < MIN_QUERY_LENGTH -> flowOf(emptyList())
                 else -> musicRepository.search(q)
             }
@@ -659,7 +658,7 @@ class SearchViewModel @Inject constructor(
 
     private companion object {
         const val ONLINE_SEARCH_DEBOUNCE_MS = 100L
-        const val LOCAL_SEARCH_DEBOUNCE_MS = 25L
+        const val LOCAL_SEARCH_DEBOUNCE_MS = 125L
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
         const val ARTIST_RESULT_LIMIT = 3

@@ -312,6 +312,7 @@ fun SettingsScreen(
     deviceLanguage: String = "en",
     crossSyncingContent: @Composable () -> Unit = {},
     lastFmHistoryContent: @Composable () -> Unit = {},
+    enrichmentProgressContent: @Composable () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onThemePresetChange: (ThemePresetId) -> Unit = {},
     onUseDynamicColorChange: (Boolean) -> Unit = {},
@@ -550,6 +551,9 @@ fun SettingsScreen(
                 }
                 val settingsPane: @Composable (SettingsCategory?, Modifier, Boolean) -> Unit =
                     { visibleCategory, paneModifier, showBack ->
+                        if (visibleCategory == SettingsCategory.METADATA_PROGRESS) {
+                            Box(paneModifier.fillMaxSize()) { enrichmentProgressContent() }
+                        } else {
                         CompositionLocalProvider(
                             LocalSettingsSearchTargetTitle provides selectedSettingTitle.takeIf {
                                 visibleCategory == selectedCategory
@@ -1931,6 +1935,7 @@ fun SettingsScreen(
                     }
                         }
                     }
+                }
 
                 val twoPane = allowTwoPane
                 if (twoPane) {

@@ -10,11 +10,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import com.tanos.inami.app.AdaptiveInamiApp
 import com.tanos.inami.model.AppSettings
 import kotlinx.coroutines.flow.flowOf
 
-fun main() = application {
+fun main() {
+    SingletonImageLoader.setSafe { context ->
+        ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizeBytes(DESKTOP_ARTWORK_MEMORY_CACHE_BYTES)
+                    .build()
+            }
+            .build()
+    }
+    application {
     val runtime = remember { DesktopRuntime.create() }
     DisposableEffect(runtime) {
         onDispose(runtime::close)
@@ -40,4 +53,7 @@ fun main() = application {
         dependencies = runtime.dependencies,
         settings = settings,
     )
+    }
 }
+
+private const val DESKTOP_ARTWORK_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L

@@ -34,19 +34,19 @@ private class DesktopNewPipeDownloader(
             builder.removeHeader(name)
             values.forEach { value -> builder.addHeader(name, value) }
         }
-        val response = client.newCall(builder.build()).execute()
-        if (response.code == 429) {
-            response.close()
-            throw ReCaptchaException("The provider requested a captcha", request.url())
+        return client.newCall(builder.build()).execute().use { r ->
+            if (r.code == 429) {
+                throw ReCaptchaException("The provider requested a captcha", request.url())
+            }
+            val body = r.body?.string()
+            Response(
+                r.code,
+                r.message,
+                r.headers.toMultimap(),
+                body,
+                r.request.url.toString(),
+            )
         }
-        val body = response.body?.string()
-        return Response(
-            response.code,
-            response.message,
-            response.headers.toMultimap(),
-            body,
-            response.request.url.toString(),
-        )
     }
 }
 
