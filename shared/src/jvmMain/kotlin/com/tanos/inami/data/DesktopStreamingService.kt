@@ -51,17 +51,13 @@ private fun String?.normalizedArtworkUrl(): String? {
 class DesktopStreamingService(
     private val dataDirectory: Path,
     private val preferences: Preferences,
+    private val client: OkHttpClient,
+    private val scope: CoroutineScope,
+    private val json: Json,
     private val lyricsRepository: LyricsRepository? = null,
     settingsFlow: Flow<AppSettings>? = null,
 ) : StreamingService {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
-
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
     private val credentials = WindowsCredentialStore(preferences)
     private val soulseek = DesktopSoulseekClient()
 
@@ -743,8 +739,6 @@ class DesktopStreamingService(
         downloadJobs.clear()
         downloadSettings.clear()
         downloadsMutable.value = emptyList()
-        client.dispatcher.executorService.shutdown()
-        client.connectionPool.evictAll()
         scope.cancel()
     }
 

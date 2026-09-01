@@ -1,0 +1,291 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.RadioPage
+import com.tanos.inami.model.YouTubeRecommendationMode
+import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RecommendationSource
+import com.tanos.inami.model.RecommendationContentType
+import com.tanos.inami.model.RecommendationPlayability
+import kotlinx.serialization.json.*
+
+object YouTubeMusicParser {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val TRACK_COUNT = Regex("(\\d[\\d,]*)\\s+(?:songs?|tracks?)", RegexOption.IGNORE_CASE)
+    private val DURATION = Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")
+
+    fun parsePlaylists(root: JsonElement): List<YouTubeMusicPlaylist> {
+        val result = mutableListOf<YouTubeMusicPlaylist>()
+        root.walkObjects { objectNode ->
+            val twoRow = objectNode["musicTwoRowItemRenderer"] as? JsonObject
+            val responsive = objectNode["musicResponsiveListItemRenderer"] as? JsonObject
+            val renderer = twoRow ?: responsive ?: return@walkObjects
+            
+            val browseId = renderer.findStrings("browseId")
+                .firstOrNull { it.startsWith("VL") || it.startsWith("PL") }
+                ?: return@walkObjects
+                
+            val columns = responsive?.get("flexColumns")?.jsonArray.orEmpty()
+                .map { it.allRunTexts() }
+                
+            val title = twoRow?.get("title")?.allRunTexts()?.firstOrNull()
+                ?: columns.firstOrNull()?.firstOrNull()
+                ?: renderer.findFirstString("text")
+                ?: return@walkObjects
+                
+            val subtitle = if (twoRow != null) {
+                twoRow["subtitle"]?.allRunTexts().orEmpty().joinToString(" ")
+            } else {
+                columns.drop(1).flatten().joinToString(" ")
+            }
+            
+            result += YouTubeMusicPlaylist(
+                id = browseId.removePrefix("VL"),
+                title = title,
+                trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
+                    ?.replace(",", "")?.toIntOrNull(),
+                thumbnailUrl = renderer.findThumbnail(),
+            )
+        }
+        return result.distinctBy { it.id }
+    }
+
+    fun parseTracks(root: JsonElement): List<RemoteTrack> {
+        val tracks = mutableListOf<RemoteTrack>()
+        root.walkObjects { objectNode ->
+            val responsive = objectNode["musicResponsiveListItemRenderer"] as? JsonObject
+            val panel = objectNode["playlistPanelVideoRenderer"] as? JsonObject
+            val renderer = responsive ?: panel ?: return@walkObjects
+            
+            val videoId = renderer.findFirstString("videoId") ?: return@walkObjects
+            
+            val columns = (renderer["flexColumns"] as? JsonArray)
+                ?.map { it.allRunTexts() }
+                .orEmpty()
+            
+            val title = if (responsive != null) {
+                columns.getOrNull(0)?.firstOrNull()
+            } else {
+                renderer["title"]?.allRunTexts()?.firstOrNull()
+            }
+            if (title.isNullOrBlank()) return@walkObjects
+            
+            val artist = if (responsive != null) {
+                columns.getOrNull(1)?.firstOrNull { it.isMeaningfulMetadata() }
+            } else {
+                renderer["shortBylineText"]?.allRunTexts()?.firstOrNull { it.isMeaningfulMetadata() }
+            }
+            
+            val album = renderer.albumTitle()
+            val durationText = renderer.findStrings("text").firstOrNull { DURATION.matches(it) }
+            
+            tracks += RemoteTrack(
+                sourceId = videoId,
+                sourceUrl = "https://music.youtube.com/watch?v=$videoId",
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationText.toDurationMs(),
+                thumbnailUrl = renderer.findThumbnail(),
+                backend = StreamSource.NEWPIPE,
+            )
+        }
+        return tracks.distinctBy { it.sourceId }
+    }
+
+    fun parsePlaylistMetadata(root: JsonElement, playlistId: String): YouTubeMusicPlaylist? {
+        var microformat: JsonObject? = null
+        var header: JsonObject? = null
+        root.walkObjects { objectNode ->
+            if (microformat == null) {
+                microformat = objectNode["microformatDataRenderer"] as? JsonObject
+            }
+            if (header == null) {
+                header = objectNode["musicResponsiveHeaderRenderer"] as? JsonObject
+                    ?: objectNode["musicDetailHeaderRenderer"] as? JsonObject
+            }
+        }
+        
+        val title = header?.get("title")?.allRunTexts()?.firstOrNull()
+            ?: (microformat?.get("title") as? JsonPrimitive)?.contentOrNull
+        if (title.isNullOrBlank()) return null
+        
+        val subtitle = header?.get("secondSubtitle")?.allRunTexts().orEmpty().joinToString(" ")
+        
+        return YouTubeMusicPlaylist(
+            id = playlistId.removePrefix("VL"),
+            title = title,
+            trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
+                ?.replace(",", "")?.toIntOrNull(),
+            thumbnailUrl = microformat?.get("thumbnail")?.findThumbnail()
+                ?: header?.get("thumbnail")?.findThumbnail(),
+        )
+    }
+
+    fun parseRadioPage(
+        root: JsonElement,
+        mode: YouTubeRecommendationMode,
+        requestedPlaylistId: String?,
+        limit: Int,
+    ): RadioPage {
+        val playlistId = root.findStrings("playlistId")
+            .firstOrNull { it.startsWith("RD") }
+            ?: requestedPlaylistId
+        val continuation = root.findContinuationToken()
+        val candidates = parseTracks(root).take(limit).mapIndexed { index, track ->
+            RecommendationCandidate(
+                remoteId = track.sourceId,
+                title = track.title,
+                artists = listOfNotNull(track.artist?.takeIf(String::isNotBlank)),
+                album = track.album,
+                durationMs = track.durationMs.takeIf { it > 0L },
+                artworkUrl = track.thumbnailUrl,
+                sourceUrl = track.sourceUrl,
+                source = RecommendationSource.YOUTUBE_MUSIC,
+                providerRank = index,
+                providerPlaylistId = playlistId,
+                continuationContext = continuation,
+                contentType = RecommendationContentType.UNKNOWN,
+                explicit = null,
+                playability = RecommendationPlayability.UNKNOWN,
+            )
+        }
+        return RadioPage(
+            candidates = candidates,
+            providerPlaylistId = playlistId,
+            continuation = continuation,
+            youtubeMode = mode,
+            source = RecommendationSource.YOUTUBE_MUSIC,
+        )
+    }
+
+    fun extractInitialData(html: String): JsonElement? {
+        val markers = listOf("var ytInitialData =", "window[\"ytInitialData\"] =", "ytInitialData =")
+        for (marker in markers) {
+            val markerIndex = html.indexOf(marker)
+            if (markerIndex < 0) continue
+            val start = html.indexOf('{', markerIndex + marker.length)
+            val jsonStr = extractBalancedObject(html, start) ?: continue
+            runCatching { json.parseToJsonElement(jsonStr) }.getOrNull()?.let { return it }
+        }
+        return null
+    }
+
+    fun countObjects(root: JsonElement, key: String): Int {
+        var count = 0
+        root.walkObjects { if (key in it) count++ }
+        return count
+    }
+
+    private fun extractBalancedObject(text: String, start: Int): String? {
+        if (start !in text.indices || text[start] != '{') return null
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (index in start until text.length) {
+            val char = text[index]
+            if (quoted) {
+                if (escaped) escaped = false
+                else if (char == '\\') escaped = true
+                else if (char == '"') quoted = false
+            } else {
+                when (char) {
+                    '"' -> quoted = true
+                    '{' -> depth++
+                    '}' -> if (--depth == 0) return text.substring(start, index + 1)
+                }
+            }
+        }
+        return null
+    }
+
+    fun upscaleThumbnailUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return url
+        return when {
+            "googleusercontent.com" in url ->
+                url.replace(Regex("=w\\d+-h\\d+[^&#]*$"), "=w544-h544-l90-rj")
+            "i.ytimg.com/vi/" in url ->
+                url.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
+            else -> url
+        }
+    }
+
+    private fun String?.toDurationMs(): Long {
+        val parts = this?.split(':')?.mapNotNull(String::toLongOrNull) ?: return 0L
+        if (parts.size !in 2..3) return 0L
+        return parts.fold(0L) { seconds, value -> seconds * 60 + value } * 1_000L
+    }
+
+    private fun String.isMeaningfulMetadata(): Boolean =
+        isNotBlank() && this != " • " && this != "·" && !DURATION.matches(this)
+}
+
+fun JsonElement?.stringValue(): String? =
+    (this as? JsonPrimitive)?.contentOrNull
+
+fun JsonElement.walkObjects(block: (JsonObject) -> Unit) {
+    when (this) {
+        is JsonObject -> {
+            block(this)
+            values.forEach { it.walkObjects(block) }
+        }
+        is JsonArray -> forEach { it.walkObjects(block) }
+        else -> Unit
+    }
+}
+
+fun JsonElement.findStrings(key: String): List<String> = buildList {
+    fun visit(element: JsonElement) {
+        when (element) {
+            is JsonObject -> {
+                element[key]?.stringValue()?.let(::add)
+                element.values.forEach(::visit)
+            }
+            is JsonArray -> element.forEach(::visit)
+            else -> Unit
+        }
+    }
+    visit(this@findStrings)
+}
+
+fun JsonElement.findFirstString(key: String): String? {
+    if (this is JsonObject) {
+        this[key]?.stringValue()?.let { return it }
+        for (child in values) child.findFirstString(key)?.let { return it }
+    } else if (this is JsonArray) {
+        for (child in this) child.findFirstString(key)?.let { return it }
+    }
+    return null
+}
+
+fun JsonElement.findContinuationToken(): String? {
+    var token: String? = null
+    walkObjects { objectNode ->
+        if (token != null) return@walkObjects
+        token = (objectNode["continuationCommand"] as? JsonObject)?.findFirstString("token")
+            ?: (objectNode["nextContinuationData"] as? JsonObject)?.findFirstString("continuation")
+            ?: (objectNode["reloadContinuationData"] as? JsonObject)?.findFirstString("continuation")
+    }
+    return token
+}
+
+fun JsonElement.allRunTexts(): List<String> =
+    findStrings("text").map(String::trim).filter(String::isNotBlank)
+
+fun JsonElement.findThumbnail(): String? =
+    YouTubeMusicParser.upscaleThumbnailUrl(
+        findStrings("url").firstOrNull { "ytimg.com" in it || "googleusercontent.com" in it }
+    )
+
+fun JsonElement.albumTitle(): String? {
+    var album: String? = null
+    walkObjects { objectNode ->
+        val browseId = objectNode["navigationEndpoint"]?.findFirstString("browseId")
+        if (album == null && browseId?.startsWith("MPRE") == true) {
+            album = objectNode["text"]?.stringValue()?.trim()?.takeIf(String::isNotBlank)
+        }
+    }
+    return album
+}

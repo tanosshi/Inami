@@ -18,6 +18,8 @@ import com.tanos.inami.model.AppSettings
 import kotlinx.coroutines.flow.flowOf
 
 fun main() {
+    System.setProperty("skiko.resource.cache.limit", "33554432")
+    System.setProperty("skiko.font.cache.persistence", "false")
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
             .memoryCache {
@@ -56,4 +58,4 @@ fun main() {
     }
 }
 
-private const val DESKTOP_ARTWORK_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
+private const val DESKTOP_ARTWORK_MEMORY_CACHE_BYTES = 20L * 1024L * 1024L

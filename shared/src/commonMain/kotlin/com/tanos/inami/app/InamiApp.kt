@@ -134,6 +134,8 @@ import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
 import com.tanos.inami.feature.library.browse.SongRow
 import com.tanos.inami.feature.library.browse.SongActionsPresentation
+import com.tanos.inami.data.YouTubeMusicConnection
+import kotlinx.coroutines.flow.flowOf
 import com.tanos.inami.feature.library.browse.filterLibrarySongs
 import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
 import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
@@ -267,6 +269,7 @@ fun InamiApp(
             playlistRepository = dependencies.playlistRepository,
             favoritesRepository = dependencies.favoritesRepository,
             libraryManager = dependencies.libraryManager,
+            youtubeMusicConnection = dependencies.desktopSettingsActions?.youtubeMusicConnection,
         )
     }
     val settingsState by settingsViewModel.state.collectAsState()
@@ -1656,6 +1659,9 @@ private fun SharedDestinationContent(
                 }
                 Playlists -> {
                     val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val connection by (libraryViewModel.youtubeMusicConnection ?: flowOf(YouTubeMusicConnection.Disconnected)).collectAsState(YouTubeMusicConnection.Disconnected)
+                    val onlinePlaylists = (connection as? YouTubeMusicConnection.Connected)?.library?.playlists ?: emptyList()
+
                     val filtered = remember(playlists, sortFilterState, libraryState.favoritePlaylistIds) {
                         playlists
                             .filter {
@@ -1679,7 +1685,11 @@ private fun SharedDestinationContent(
                     }
                     InamiPlaylistsContent(
                         state = libraryUiState(filtered, libraryState.hasPlaylistRepository, libraryState.errorMessage),
+                        onlinePlaylists = onlinePlaylists,
                         onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
+                        onOnlinePlaylistClick = { playlist -> 
+                            // TODO: Add support for online playlist details or direct playback
+                        },
                         onCreatePlaylist = onCreatePlaylist,
                         onPlaylistOptions = onPlaylistOptionsForId,
                         contentPadding = contentPadding,

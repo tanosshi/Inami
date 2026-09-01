@@ -32,6 +32,8 @@ interface DesktopSettingsActions : AutoCloseable {
     val playlists: StateFlow<List<Playlist>>
     val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>>
 
+    fun log(message: String)
+
     suspend fun pickDownloadFolder(): Result<String>
     fun browserYouTubeMusicLogin()
     fun importYouTubeMusicCookies()

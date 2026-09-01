@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.data.internal.youtubeVideoId
+import com.tanos.inami.data.YouTubeMusicParser
 import com.tanos.inami.model.YouTubeRecommendationMode
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -65,7 +66,7 @@ class YouTubeMusicLiveRadioSmokeTest {
             assertTrue("YouTube Music HTTP ${response.code}", response.isSuccessful)
             response.body?.string().orEmpty()
         }
-        val page = parseRadioPage(
+        val page = YouTubeMusicParser.parseRadioPage(
             root = Json { ignoreUnknownKeys = true }.parseToJsonElement(responseText),
             mode = YouTubeRecommendationMode.ANONYMOUS,
             requestedPlaylistId = radioPlaylistId(id),

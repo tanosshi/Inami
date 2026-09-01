@@ -19,7 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 internal class DesktopTranslationClient(
-    private val client: OkHttpClient = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(12)).build(),
+    private val client: OkHttpClient,
 ) {
     data class Result(val lines: List<String>, val provider: TranslationProvider)
 

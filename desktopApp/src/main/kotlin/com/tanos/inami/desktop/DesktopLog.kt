@@ -31,7 +31,10 @@ class DesktopLog(paths: DesktopPlatformPaths) : AutoCloseable {
 
     @Synchronized
     fun write(message: String) {
-        writer.append(Instant.now().toString()).append(' ').appendLine(message)
+        val timestamp = Instant.now().toString()
+        val entry = "$timestamp $message"
+        println(entry)
+        writer.appendLine(entry)
         writer.flush()
         writesSinceTrim += 1
         if (writesSinceTrim >= TRIM_CHECK_INTERVAL && Files.size(path) > MAX_LOG_BYTES) {

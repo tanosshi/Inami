@@ -622,6 +622,179 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+        settingsSection(
+            visibleCategory = visibleCategory,
+            onOpenCategory = onOpenCategory,
+            title = "YouTube Music",
+            enabled = settings.streamingEnabled,
+            description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
+        ) {
+                Text(
+                    "Link your account, tune recommendations and manage automatic downloads.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SwitchRow(
+                    title = "Autoplay online recommendations",
+                    subtitle = "Automatically continue with similar online songs after playing a song.",
+                    checked = settings.autoplaySimilarSongs,
+                    onCheckedChange = onAutoplaySimilarSongsChange,
+                )
+                when (val connection = youtubeMusicConnection) {
+                    YouTubeMusicConnection.Disconnected -> {
+                        Text("Link your account to show its playlists in the Playlists tab.")
+                        if (showAndroidOnlySettings) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Button(
+                                    onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text("Log in with browser")
+                                }
+                                OutlinedButton(
+                                    onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Choose cookies file") }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                                    Spacer(Modifier.size(8.dp))
+                                    Text("Open browser")
+                                }
+                                OutlinedButton(
+                                    onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
+                                    modifier = Modifier.weight(1f),
+                                ) { Text("Choose cookies file") }
+                            }
+                        }
+                    }
+                    YouTubeMusicConnection.Loading -> Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Text("Loading your YouTube Music library…")
+                    }
+                    is YouTubeMusicConnection.Error -> {
+                        Text(connection.message, color = MaterialTheme.colorScheme.error)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
+                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                        }
+                    }
+                    is YouTubeMusicConnection.Connected -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Account linked", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "${connection.library.playlists.size} playlists available",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
+                            }
+                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                        }
+                    }
+                }
+                SwitchRow(
+                    title = "Download all playlist songs",
+                    subtitle = "Automatically queue every song in your YouTube Music playlists.",
+                    checked = settings.youtubeMusicAutoDownloadPlaylists,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                    onCheckedChange = { enabled ->
+                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                        else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
+                    },
+                )
+                SwitchRow(
+                    title = "Download all liked songs",
+                    subtitle = "Treat Liked songs as a playlist and download it too.",
+                    checked = settings.youtubeMusicAutoDownloadLiked,
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                    onCheckedChange = { enabled ->
+                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                        else onYouTubeMusicAutoDownloadLikedChange(enabled)
+                    },
+                )
+                Button(
+                    onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
+                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
+                        !settings.downloadTreeUri.isNullOrBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null)
+                    Spacer(Modifier.size(8.dp))
+                    Text("Start all downloads now")
+                }
+        }
+
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
+            lastFmHistoryContent()
+            SwitchRow(
+                title = "Improve Song Radio with Last.fm",
+                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
+                checked = settings.lastFmRecommendationImprovementEnabled,
+                enabled = profile.isLoggedIn,
+                onCheckedChange = onLastFmRecommendationImprovementChange,
+            )
+            SwitchRow(
+                title = "Last.fm scrobbling",
+                subtitle = "Submit plays to your Last.fm profile.",
+                checked = settings.scrobblingEnabled,
+                onCheckedChange = onScrobblingChange,
+            )
+            SwitchRow(
+                title = "Replace settings with profile",
+                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
+                checked = settings.replaceSettingsWithProfile,
+                onCheckedChange = onReplaceSettingsWithProfileChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = if (profile.isLoggedIn) {
+                            "Your plays are linked to this Last.fm account."
+                        } else {
+                            "Sign in to scrobble and show your profile in the top bar."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (profile.isLoggedIn) {
+                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
+                } else {
+                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
+                }
+            }
+        }
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Theme") {
             Text("App theme", style = MaterialTheme.typography.titleMedium)
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
@@ -1638,160 +1811,6 @@ fun SettingsScreen(
                     )
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onPickDownloadFolder() }) { Text("Choose folder") }
-            }
-        }
-
-        settingsSection(
-            visibleCategory = visibleCategory,
-            onOpenCategory = onOpenCategory,
-            title = "YouTube Music",
-            enabled = settings.streamingEnabled,
-            description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
-        ) {
-                Text(
-                    "Link your account, tune recommendations and manage automatic downloads.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SwitchRow(
-                    title = "Autoplay online recommendations",
-                    subtitle = "Automatically continue with similar online songs after playing a song.",
-                    checked = settings.autoplaySimilarSongs,
-                    onCheckedChange = onAutoplaySimilarSongsChange,
-                )
-                when (val connection = youtubeMusicConnection) {
-                    YouTubeMusicConnection.Disconnected -> {
-                        Text("Link your account to show its playlists in the Playlists tab.")
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Button(
-                                onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("Log in with browser")
-                            }
-                            OutlinedButton(
-                                onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Choose cookies file") }
-                        }
-                    }
-                    YouTubeMusicConnection.Loading -> Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        Text("Loading your YouTube Music library…")
-                    }
-                    is YouTubeMusicConnection.Error -> {
-                        Text(connection.message, color = MaterialTheme.colorScheme.error)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
-                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
-                        }
-                    }
-                    is YouTubeMusicConnection.Connected -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Account linked", style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "${connection.library.playlists.size} playlists available",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
-                            }
-                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
-                        }
-                    }
-                }
-                SwitchRow(
-                    title = "Download all playlist songs",
-                    subtitle = "Automatically queue every song in your YouTube Music playlists.",
-                    checked = settings.youtubeMusicAutoDownloadPlaylists,
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                    onCheckedChange = { enabled ->
-                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                        else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
-                    },
-                )
-                SwitchRow(
-                    title = "Download all liked songs",
-                    subtitle = "Treat Liked songs as a playlist and download it too.",
-                    checked = settings.youtubeMusicAutoDownloadLiked,
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                    onCheckedChange = { enabled ->
-                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                        else onYouTubeMusicAutoDownloadLikedChange(enabled)
-                    },
-                )
-                Button(
-                    onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
-                        !settings.downloadTreeUri.isNullOrBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Start all downloads now")
-                }
-        }
-
-        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
-            lastFmHistoryContent()
-            SwitchRow(
-                title = "Improve Song Radio with Last.fm",
-                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
-                checked = settings.lastFmRecommendationImprovementEnabled,
-                enabled = profile.isLoggedIn,
-                onCheckedChange = onLastFmRecommendationImprovementChange,
-            )
-            SwitchRow(
-                title = "Last.fm scrobbling",
-                subtitle = "Submit plays to your Last.fm profile.",
-                checked = settings.scrobblingEnabled,
-                onCheckedChange = onScrobblingChange,
-            )
-            SwitchRow(
-                title = "Replace settings with profile",
-                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
-                checked = settings.replaceSettingsWithProfile,
-                onCheckedChange = onReplaceSettingsWithProfileChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (profile.isLoggedIn) {
-                            "Your plays are linked to this Last.fm account."
-                        } else {
-                            "Sign in to scrobble and show your profile in the top bar."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
-                } else {
-                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
-                }
             }
         }
 
