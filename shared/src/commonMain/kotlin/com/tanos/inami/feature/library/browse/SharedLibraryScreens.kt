@@ -75,6 +75,11 @@ import com.tanos.inami.data.LibraryScanPhase
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
 import com.tanos.inami.model.Song
 import com.tanos.inami.platform.PathRef
 
@@ -408,6 +413,9 @@ fun InamiPlaylistsContent(
     onPlaylistClick: (Long) -> Unit,
     onCreatePlaylist: () -> Unit,
     onPlaylistOptions: ((Long) -> Unit)? = null,
+    onlinePlaylists: List<YouTubeMusicPlaylist> = emptyList(),
+    onOnlinePlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
+    onOnlinePlaylistOptions: (YouTubeMusicPlaylist) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -422,31 +430,105 @@ fun InamiPlaylistsContent(
             )
         },
     ) { innerPadding ->
-        LibraryStateHost(
-            state = state,
-            emptyMessage = "No playlists yet",
-            emptyHint = "Collect songs into playlists to find them faster.",
-            emptyActionLabel = "Create new playlist",
-            onEmptyAction = onCreatePlaylist,
-            modifier = Modifier.padding(innerPadding),
-        ) { playlists ->
+        val listPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+        if (state is UiState.Empty && onlinePlaylists.isEmpty()) {
+            EmptyState(
+                message = "No playlists yet",
+                hint = "Collect songs into playlists to find them faster.",
+                actionLabel = "Create new playlist",
+                onAction = onCreatePlaylist,
+                modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            )
+        } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding(),
-                ),
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentPadding = listPadding,
             ) {
-                items(playlists, key = Playlist::id) { playlist ->
-                    SharedPlaylistRow(
-                        playlist = playlist,
-                        onClick = { onPlaylistClick(playlist.id) },
-                        onSecondaryClick = onPlaylistOptions?.let { callback -> { callback(playlist.id) } },
-                    )
+                if (state is UiState.Content) {
+                    val playlists = state.data
+                    if (onlinePlaylists.isNotEmpty()) {
+                        item("local_header") { PlaylistSectionHeader("Local") }
+                    }
+                    items(playlists, key = { "local_${it.id}" }) { playlist ->
+                        SharedPlaylistRow(
+                            playlist = playlist,
+                            onClick = { onPlaylistClick(playlist.id) },
+                            onSecondaryClick = onPlaylistOptions?.let { callback -> { callback(playlist.id) } },
+                        )
+                    }
+                }
+                if (onlinePlaylists.isNotEmpty()) {
+                    item("online_header") { PlaylistSectionHeader("YouTube Music") }
+                    items(onlinePlaylists, key = { "online_${it.id}" }) { playlist ->
+                        SharedYouTubeMusicPlaylistRow(
+                            playlist = playlist,
+                            onClick = { onOnlinePlaylistClick(playlist) },
+                            onSecondaryClick = { onOnlinePlaylistOptions(playlist) },
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun PlaylistSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SharedYouTubeMusicPlaylistRow(
+    playlist: YouTubeMusicPlaylist,
+    onClick: () -> Unit,
+    onSecondaryClick: () -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.secondaryClickable(onSecondaryClick).combinedClickable(onClick = onClick, onLongClick = onSecondaryClick),
+        headlineContent = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music")
+        },
+        leadingContent = {
+            if (playlist.thumbnailUrl != null) {
+                ArtworkImage(
+                    model = playlist.thumbnailUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    crossfade = false,
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (playlist.isLikedSongs) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (playlist.isLikedSongs) Icons.Filled.Favorite else Icons.Filled.Cloud,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = if (playlist.isLikedSongs) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        trailingContent = {
+             Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = "Online playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+    )
 }
 
 @Composable
