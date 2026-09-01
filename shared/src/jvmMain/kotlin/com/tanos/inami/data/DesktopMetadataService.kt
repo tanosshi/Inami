@@ -51,19 +51,16 @@ class DesktopMetadataService(
     private val settings: Flow<AppSettings>,
     private val libraryState: StateFlow<LibraryManagementState>,
     private val backupDirectory: Path,
+    private val client: OkHttpClient,
+    private val scope: CoroutineScope,
+    private val json: Json,
     private val artistSearchService: ArtistSearchService? = null,
 ) : MetadataService, PlayerCommentsRepository {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
     private val fetcher = MetadataFetcher(
         client = client,
         lastFmApiKey = { System.getenv("INAMI_LASTFM_API_KEY") ?: "" },
         artistSearchService = artistSearchService,
     )
-    private val json = Json { ignoreUnknownKeys = true }
     private val stateMutable = MutableStateFlow<EnrichmentStatus>(EnrichmentStatus.Idle)
     private val candidatesMutable = MutableStateFlow<List<Song>>(emptyList())
     private val inspectorMutable = MutableStateFlow<List<MetadataInspectorItem>>(emptyList())
@@ -379,8 +376,6 @@ class DesktopMetadataService(
 
     override fun close() {
         job?.cancel()
-        client.dispatcher.executorService.shutdown()
-        client.connectionPool.evictAll()
         scope.cancel()
     }
 
@@ -400,6 +395,10 @@ class DesktopMetadataService(
 
     override fun observeSongsById(ids: Set<Long>): Flow<List<Song>> = metadataCacheDao.observeSongsById(ids)
         .map { it.map(SongEntity::toSong) }
+
+    private fun String?.decodeComments(): List<EnrichedComment> = this?.takeIf { it.isNotBlank() }?.let { raw ->
+        runCatching { json.decodeFromString<List<EnrichedComment>>(raw) }.getOrDefault(emptyList())
+    }.orEmpty()
 
     private companion object {
         val COMMENT_OPTIONS = setOf(
@@ -444,7 +443,3 @@ private fun Song.needsHigherQuality(): Boolean {
         mimeType.orEmpty().contains("flac", true) || (bitrate ?: 0) >= 700_000
     return !lossless
 }
-
-private fun String?.decodeComments(): List<EnrichedComment> = this?.takeIf { it.isNotBlank() }?.let { raw ->
-    runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<List<EnrichedComment>>(raw) }.getOrDefault(emptyList())
-}.orEmpty()

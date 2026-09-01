@@ -25,18 +25,20 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
 
 class DesktopTranslationBatchService(
     private val dao: MetadataCacheDao,
     private val repository: LyricsRepository,
     private val settings: Flow<AppSettings>,
+    private val client: OkHttpClient,
     dispatcher: CoroutineDispatcher = Executors.newFixedThreadPool(3).asCoroutineDispatcher(),
 ) : TranslationBatchService {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow<TranslationBatchState>(TranslationBatchState.Idle)
     override val state: StateFlow<TranslationBatchState> = mutableState.asStateFlow()
     private var job: Job? = null
-    private val client = DesktopTranslationClient()
+    private val translationClient = DesktopTranslationClient(client)
 
     init {
         scope.launch {
@@ -99,12 +101,11 @@ class DesktopTranslationBatchService(
                 is JsonObject -> element.forEach { (childKey, child) -> collect(child, childKey) }
                 is JsonArray -> element.forEach { collect(it, key) }
                 is JsonPrimitive -> if (key in setOf("text", "body", "comment", "content") && element.isString) texts += element.content
-                else -> Unit
             }
         }
         collect(root)
         if (texts.isEmpty()) return null
-        val translated = client.translate(texts, target, providers)?.lines ?: return null
+        val translated = translationClient.translate(texts, target, providers)?.lines ?: return null
         var index = 0
         fun replace(element: JsonElement, key: String? = null): JsonElement = when (element) {
             is JsonObject -> JsonObject(element.mapValues { (childKey, child) -> replace(child, childKey) })
@@ -112,7 +113,6 @@ class DesktopTranslationBatchService(
             is JsonPrimitive -> if (key in setOf("text", "body", "comment", "content") && element.isString) {
                 JsonPrimitive(translated[index++])
             } else element
-            else -> element
         }
         return replace(root).toString()
     }

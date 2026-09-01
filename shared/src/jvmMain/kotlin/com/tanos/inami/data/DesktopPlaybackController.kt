@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -38,9 +37,9 @@ import kotlin.random.Random
 
 class DesktopPlaybackController(
     private val favoritesRepository: FavoritesRepository? = null,
+    private val scope: CoroutineScope,
 ) : PlayerController {
     private val lock = Any()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutableState = MutableStateFlow(PlaybackState())
     private val mutablePosition = MutableStateFlow(PlaybackPositionState())
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
@@ -57,26 +56,19 @@ class DesktopPlaybackController(
     private var queueSpecs: List<MediaItemSpec> = emptyList()
     private var currentIndex = -1
     private var playOrder: List<Int> = emptyList()
-    private val engine: Engine? = createEngine()
+    private val engine: Engine? by lazy { 
+        createEngine()?.also { e ->
+            e.players.filterNotNull().forEach { it.events().addMediaPlayerEventListener(createEventListener()) }
+        }
+    }
     @Volatile private var playbackSettings = AppSettings()
     private var crossfadeJob: Job? = null
     private var preparedStandbyIndex = -1
     private var endOfTrackStopHandler: (() -> Boolean)? = null
-    val engineAvailable: Boolean get() = engine != null
+    val engineAvailable: Boolean get() = cachedVlcDir != null
 
     init {
-        val players = engine?.players.orEmpty()
-        if (players.isEmpty()) {
-            mutableState.update {
-                it.copy(playbackError = "Desktop playback engine unavailable. Install VLC 3.x to enable playback.")
-            }
-        } else {
-            players.forEach { observedPlayer ->
-                observedPlayer?.let { player ->
-                    player.events().addMediaPlayerEventListener(createEventListener())
-                }
-            }
-        }
+        // Initialization moved to lazy engine and first play call
     }
 
     private fun createEventListener() = object : MediaPlayerEventAdapter() {
@@ -194,7 +186,7 @@ class DesktopPlaybackController(
         queueSpecs = items
         currentIndex = if (items.isEmpty()) -1 else startIndex.coerceIn(items.indices)
         rebuildPlayOrder()
-        publishQueueState()
+        publishQueueState(resetPosition = true)
         prepareCurrent()
     }
 
@@ -214,7 +206,14 @@ class DesktopPlaybackController(
     override fun play() {
         val player = engine?.activePlayer ?: return unavailable()
         if (currentIndex !in queueSpecs.indices) return
-        if (player.media().isValid) player.controls().play() else playCurrent()
+        if (player.status().isPlaying) return
+        mutableState.update { it.copy(isPlaying = true) }
+        if (player.media().isValid) {
+            player.controls().play()
+            applyCurrentVolume()
+        } else {
+            playCurrent()
+        }
     }
 
     override fun pause() {
@@ -233,7 +232,7 @@ class DesktopPlaybackController(
         if (index !in queueSpecs.indices) return
         cancelCrossfade()
         currentIndex = index
-        publishQueueState()
+        publishQueueState(resetPosition = true)
         playCurrent()
     }
 
@@ -257,7 +256,7 @@ class DesktopPlaybackController(
             else -> currentIndex
         }
         rebuildPlayOrder()
-        publishQueueState()
+        publishQueueState(resetPosition = removedCurrent)
         if (removedCurrent && currentIndex >= 0) playCurrent()
     }
 
@@ -275,7 +274,7 @@ class DesktopPlaybackController(
             cancelCrossfade()
             val next = nextIndex(1) ?: return@synchronized
             currentIndex = next
-            publishQueueState()
+            publishQueueState(resetPosition = true)
             playCurrent()
         }
     }
@@ -289,7 +288,7 @@ class DesktopPlaybackController(
             }
             val previous = nextIndex(-1) ?: return@synchronized
             currentIndex = previous
-            publishQueueState()
+            publishQueueState(resetPosition = true)
             playCurrent()
         }
     }
@@ -321,7 +320,7 @@ class DesktopPlaybackController(
     override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec): Unit = synchronized(lock) {
         if (currentIndex !in queueSpecs.indices || queueSpecs[currentIndex].id != mediaId) return
         queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = spec }
-        publishQueueState()
+        publishQueueState(resetPosition = true)
         playCurrent()
     }
 
@@ -332,7 +331,6 @@ class DesktopPlaybackController(
 
     override fun release() {
         cancelCrossfade()
-        scope.cancel()
         engine?.players?.forEach { player ->
             player?.let {
                 runCatching { it.controls().stop() }
@@ -371,7 +369,7 @@ class DesktopPlaybackController(
             mutableState.update { it.copy(isPlaying = false) }
         } else {
             currentIndex = next
-            publishQueueState()
+            publishQueueState(resetPosition = true)
             val gaplessReady = playbackSettings.gaplessPlaybackEnabled &&
                 !playbackSettings.crossfadeEnabled && preparedStandbyIndex == next
             if (gaplessReady) {
@@ -406,7 +404,7 @@ class DesktopPlaybackController(
         }
     }
 
-    private fun publishQueueState(resetPosition: Boolean = true, positionMs: Long = 0L) {
+    private fun publishQueueState(resetPosition: Boolean = false, positionMs: Long = 0L) {
         val queue = queueSpecs.map(MediaItemSpec::toSong)
         val current = queue.getOrNull(currentIndex)
         if (resetPosition) mutablePosition.value = PlaybackPositionState(positionMs = positionMs)
@@ -428,13 +426,26 @@ class DesktopPlaybackController(
     }
 
     private fun createEngine(): Engine? = runCatching {
-        val vlcDirectory = vlcDirectory()
+        val vlcDirectory = cachedVlcDir
         if (vlcDirectory != null) {
             NativeLibrary.addSearchPath(RuntimeUtil.getLibVlcLibraryName(), vlcDirectory.toString())
         } else {
             NativeDiscovery().discover()
         }
-        val factory = MediaPlayerFactory("--no-video", "--quiet")
+        val factory = MediaPlayerFactory(
+            "--no-video",
+            "--quiet",
+            "--no-stats",
+            "--no-sub-autodetect-file",
+            "--no-disable-screensaver",
+            "--no-snapshot-preview",
+            "--no-osd",
+            "--no-media-library",
+            "--no-playlist-tree",
+            "--no-metadata-network-access",
+            "--file-caching=1000",
+            "--network-caching=1500"
+        )
         val listener = createEventListener()
         runCatching {
             Engine(
@@ -444,13 +455,18 @@ class DesktopPlaybackController(
             )
         }
             .getOrElse { error ->
+                System.err.println("VLC initialization failed: ${error.message}")
+                error.printStackTrace()
                 factory.release()
                 throw error
             }
+    }.onFailure { error ->
+        System.err.println("Failed to create VLC engine: ${error.message}")
+        error.printStackTrace()
     }.getOrNull()
 
     private class Engine(val factory: MediaPlayerFactory, val players: Array<MediaPlayer?>, val onPlayerCreated: (MediaPlayer) -> Unit) {
-        private var activeIndex = 0
+        @Volatile private var activeIndex = 0
         val activePlayer: MediaPlayer? get() = players[activeIndex]
         val standbyPlayer: MediaPlayer? get() = players[1 - activeIndex]
         
@@ -497,8 +513,9 @@ class DesktopPlaybackController(
 
     private fun maybeStartCrossfade(positionMs: Long) {
         val settings = playbackSettings
-        val durationMs = mutableState.value.durationMs
-        if (!settings.crossfadeEnabled || crossfadeJob?.isActive == true) return
+        val stateValue = mutableState.value
+        if (!stateValue.isPlaying || !settings.crossfadeEnabled || crossfadeJob?.isActive == true) return
+        val durationMs = stateValue.durationMs
         if (durationMs <= settings.crossfadeDurationMs + 1_000L) return
         if (durationMs - positionMs > settings.crossfadeDurationMs) return
         val next = synchronized(lock) { nextIndex(1) } ?: return
@@ -531,9 +548,9 @@ class DesktopPlaybackController(
             }
             val targetPosition = nextPlayer.status().time().coerceAtLeast(0L)
             synchronized(lock) {
+                activeEngine.swapPlayers()
                 currentPlayer.controls().stop()
                 currentPlayer.audio().setVolume(100)
-                activeEngine.swapPlayers()
                 currentIndex = next
                 preparedStandbyIndex = -1
                 publishQueueState(resetPosition = true, positionMs = targetPosition)
@@ -590,6 +607,10 @@ class DesktopPlaybackController(
         }
         return result
     }
+
+    private companion object {
+        private val cachedVlcDir: Path? = vlcDirectory()
+    }
 }
 
 internal fun desktopCrossfadeLevels(
@@ -622,9 +643,10 @@ private fun vlcDirectory(): Path? {
     val configured = sequenceOf(
         System.getProperty("inami.vlc.dir"),
         System.getenv("INAMI_VLC_HOME"),
+        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("common").resolve("vlc").toString() },
+        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("windows").resolve("vlc").toString() },
         System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("vlc").toString() },
         System.getenv("ProgramFiles")?.let { java.nio.file.Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
-        System.getenv("ProgramFiles(x86)")?.let { java.nio.file.Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
     )
     return configured
         .filterNotNull()

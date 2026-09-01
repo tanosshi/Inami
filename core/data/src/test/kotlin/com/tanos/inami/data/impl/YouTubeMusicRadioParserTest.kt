@@ -1,6 +1,7 @@
 package com.tanos.inami.data.impl
 
 import com.tanos.inami.model.YouTubeRecommendationMode
+import com.tanos.inami.data.YouTubeMusicParser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -46,7 +47,7 @@ class YouTubeMusicRadioParserTest {
             """.trimIndent(),
         )
 
-        val page = parseRadioPage(
+        val page = YouTubeMusicParser.parseRadioPage(
             root = root,
             mode = YouTubeRecommendationMode.ANONYMOUS,
             requestedPlaylistId = null,

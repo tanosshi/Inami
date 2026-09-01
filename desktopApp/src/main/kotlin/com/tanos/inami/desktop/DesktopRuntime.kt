@@ -22,7 +22,16 @@ import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.createDesktopInamiDatabase
 import com.tanos.inami.platform.DesktopPlatformPaths
 import com.tanos.inami.platform.JvmArtworkColorExtractor
+import okhttp3.OkHttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.serialization.json.Json
+import okhttp3.ConnectionPool
 import java.util.prefs.Preferences
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 
 class DesktopRuntime private constructor(
     val dependencies: AppDependencies,
@@ -37,8 +46,11 @@ class DesktopRuntime private constructor(
     private val desktopSettingsActions: DesktopSettingsActionsImpl,
     private val homeStatsRepository: DesktopHomeStatsRepository,
     private val log: DesktopLog,
+    private val sharedHttpClient: OkHttpClient,
+    private val applicationScope: CoroutineScope,
 ) : AutoCloseable {
     override fun close() {
+        applicationScope.cancel()
         settingsRuntime.close()
         lyricsExportService.close()
         desktopSettingsActions.close()
@@ -50,16 +62,34 @@ class DesktopRuntime private constructor(
         playerController.release()
         database.close()
         log.close()
+        sharedHttpClient.dispatcher.executorService.shutdown()
+        sharedHttpClient.connectionPool.evictAll()
     }
 
     companion object {
         fun create(): DesktopRuntime {
+            println("Creating DesktopRuntime...")
             val paths = DesktopPlatformPaths()
             val log = DesktopLog(paths)
+            log.write("Runtime initializing...")
             val database = createDesktopInamiDatabase(paths.databasePath.value)
             val preferences = Preferences.userRoot().node("com/tanos/inami")
             val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
-            val playerController = DesktopPlaybackController(favoritesRepository)
+            val applicationScope = CoroutineScope(SupervisorJob() + Executors.newFixedThreadPool(4).asCoroutineDispatcher())
+            val applicationJson = Json {
+                ignoreUnknownKeys = true
+                isLenient = true
+                encodeDefaults = true
+            }
+            val playerController = DesktopPlaybackController(
+                favoritesRepository = favoritesRepository,
+                scope = applicationScope
+            )
+            val sharedHttpClient = OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .connectionPool(ConnectionPool(3, 5, TimeUnit.MINUTES))
+                .build()
             val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
             val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
             log.write("VLC engine available=${playerController.engineAvailable}")
@@ -88,16 +118,23 @@ class DesktopRuntime private constructor(
                 settings = appearanceSettings.observeSettings(),
                 libraryState = libraryManager.state,
                 backupDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("metadata-backups"),
+                client = sharedHttpClient,
+                scope = applicationScope,
+                json = applicationJson,
                 artistSearchService = null,
             )
             val lyricsRepository = DesktopLyricsRepository(
                 metadataCacheDao = database.metadataCacheDao(),
                 settings = appearanceSettings.observeSettings(),
                 metadataService = metadataService,
+                client = sharedHttpClient,
             )
             val streamingService = DesktopStreamingService(
                 dataDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("engines"),
                 preferences = preferences.node("providers"),
+                client = sharedHttpClient,
+                scope = applicationScope,
+                json = applicationJson,
                 lyricsRepository = lyricsRepository,
                 settingsFlow = appearanceSettings.observeSettings(),
             )
@@ -106,13 +143,17 @@ class DesktopRuntime private constructor(
                 dao = database.metadataCacheDao(),
                 repository = lyricsRepository,
                 settings = appearanceSettings.observeSettings(),
+                client = sharedHttpClient,
             )
             val playlistRepository = DesktopPlaylistRepository(database.playlistDao(), database.songDao())
             val homeStatsRepository = DesktopHomeStatsRepository(
                 database = database,
                 player = playerController,
+                http = sharedHttpClient,
                 settings = appearanceSettings.observeSettings(),
                 preferences = preferences,
+                scope = applicationScope,
+                json = applicationJson,
             )
             val desktopSettingsActions = DesktopSettingsActionsImpl(
                 database = database,
@@ -122,8 +163,11 @@ class DesktopRuntime private constructor(
                 streaming = streamingService,
                 libraryManager = libraryManager,
                 filePicker = DesktopFilePicker,
+                http = sharedHttpClient,
                 preferences = preferences,
                 logPath = log.path,
+                scope = applicationScope,
+                json = applicationJson,
             )
             val settingsRepository = DesktopSettingsRepository(appearanceSettings)
             return DesktopRuntime(
@@ -159,6 +203,8 @@ class DesktopRuntime private constructor(
                 desktopSettingsActions = desktopSettingsActions,
                 homeStatsRepository = homeStatsRepository,
                 log = log,
+                sharedHttpClient = sharedHttpClient,
+                applicationScope = applicationScope,
             )
         }
     }

@@ -19,12 +19,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 
+import okhttp3.OkHttpClient
+
 class DesktopLyricsRepository(
     private val metadataCacheDao: MetadataCacheDao,
     private val settings: Flow<AppSettings>,
     private val metadataService: DesktopMetadataService,
+    client: OkHttpClient,
 ) : LyricsRepository {
-    private val translator = DesktopTranslationClient()
+    private val translator = DesktopTranslationClient(client)
     private val sourceReport = MutableStateFlow<LyricsSourceReport?>(null)
     override val lastSourceReport: StateFlow<LyricsSourceReport?> = sourceReport
 

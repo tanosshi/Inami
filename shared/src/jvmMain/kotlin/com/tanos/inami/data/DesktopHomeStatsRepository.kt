@@ -35,15 +35,15 @@ import okhttp3.Request
 class DesktopHomeStatsRepository(
     private val database: InamiDatabase,
     private val player: PlayerController,
+    private val http: OkHttpClient,
+    private val scope: CoroutineScope,
+    private val json: Json,
     settings: Flow<AppSettings>,
     preferences: Preferences,
 ) : HomeStatsRepository {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settingsState = settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
     private val credentials = WindowsCredentialStore(preferences.node("secure-accounts"))
     private val queuePreferences = preferences.node("lastfm-scrobble-queue")
-    private val json = Json { ignoreUnknownKeys = true }
-    private val http = OkHttpClient()
     private var session: PlaybackSession? = null
 
     override val state: StateFlow<HomeStats> = combine(
@@ -191,8 +191,6 @@ class DesktopHomeStatsRepository(
     override fun close() {
         session = null
         scope.cancel()
-        http.dispatcher.executorService.shutdown()
-        http.connectionPool.evictAll()
     }
 
     private data class PlaybackSession(

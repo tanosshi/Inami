@@ -9,6 +9,7 @@ import com.tanos.inami.data.LibraryManager
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.Artist
@@ -146,6 +147,7 @@ class SharedLibraryViewModel(
     private val playlistRepository: PlaylistRepository?,
     private val favoritesRepository: FavoritesRepository?,
     private val libraryManager: LibraryManager?,
+    val youtubeMusicConnection: StateFlow<YouTubeMusicConnection>? = null,
 ) : ViewModel() {
     private val repositoryError = MutableStateFlow<String?>(null)
     private val searchQueryState = MutableStateFlow("")

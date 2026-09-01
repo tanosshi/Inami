@@ -19,6 +19,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.data.YouTubeMusicParser
+import com.tanos.inami.data.stringValue
 import com.tanos.inami.platform.FilePicker
 import com.tanos.inami.platform.PathRef
 import java.awt.Desktop
@@ -62,8 +64,11 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -78,12 +83,12 @@ class DesktopSettingsActionsImpl(
     private val streaming: StreamingService,
     private val libraryManager: LibraryManager,
     private val filePicker: FilePicker,
+    private val http: OkHttpClient,
+    private val scope: CoroutineScope,
+    private val json: Json,
     preferences: Preferences,
     private val logPath: Path,
 ) : DesktopSettingsActions {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
-    private val http = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(25)).build()
     private val credentials = WindowsCredentialStore(preferences.node("secure-accounts"))
     private val profileCache = preferences.node("lastfm-profile-cache")
     private val action = MutableStateFlow<DesktopActionState?>(null)
@@ -140,12 +145,35 @@ class DesktopSettingsActionsImpl(
         )
     }
 
+    override fun log(message: String) {
+        println("${Instant.now()} [DesktopSettingsActions] $message")
+    }
+
     override fun importYouTubeMusicCookies() = runAction("YouTube Music cookies") {
         val selected = filePicker.pickFile(setOf("txt", "json"))?.value ?: return@runAction "Import cancelled"
         val raw = Files.readString(Path.of(selected))
         val cookie = parseCookieFile(raw)
         require(cookie.contains("SAPISID") || cookie.contains("__Secure-3PAPISID")) { "The file has no signed-in YouTube cookies" }
         credentials.put(YTM_COOKIE, cookie)
+
+        var authUser: String? = null
+        if (raw.trim().startsWith("{") || raw.trim().startsWith("[")) {
+            runCatching {
+                val root = json.parseToJsonElement(raw)
+                root.walkObjects { obj ->
+                    if (authUser == null) {
+                        authUser = obj["x-goog-authuser"]?.jsonPrimitive?.contentOrNull
+                    }
+                }
+            }
+        } else {
+            authUser = raw.lineSequence()
+                .map(String::trim)
+                .firstOrNull { it.startsWith("x-goog-authuser:", ignoreCase = true) }
+                ?.substringAfter(':')?.trim()?.takeIf(String::isNotBlank)
+        }
+
+        credentials.put(YTM_AUTH_USER, authUser ?: "0")
         refreshYouTubeMusicNow()
         "Cookies imported securely. YouTube Music library refreshed."
     }
@@ -160,17 +188,18 @@ class DesktopSettingsActionsImpl(
     private suspend fun refreshYouTubeMusicNow() {
         val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
         val root = innertubeBrowse("FEmusic_liked_playlists", cookie)
-        val playlists = collectObjects(root).mapNotNull { objectValue ->
-            val renderer = objectValue["musicTwoRowItemRenderer"] as? JsonObject ?: return@mapNotNull null
-            val browseId = findString(renderer, "browseId")?.takeIf { it.startsWith("VL") } ?: return@mapNotNull null
-            val title = findText(renderer, "title") ?: return@mapNotNull null
-            YouTubeMusicPlaylist(
-                id = browseId.removePrefix("VL"),
-                title = title,
-                trackCount = Regex("([0-9,]+) songs?").find(renderer.toString())?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull(),
-                thumbnailUrl = findString(renderer, "url"),
-            )
-        }.distinctBy(YouTubeMusicPlaylist::id)
+        val remote = YouTubeMusicParser.parsePlaylists(root)
+        val likedRemote = remote.firstOrNull { it.id.removePrefix("VL") == "LM" }
+        val liked = YouTubeMusicPlaylist(
+            id = "LM",
+            title = "Liked songs",
+            trackCount = likedRemote?.trackCount,
+            thumbnailUrl = likedRemote?.thumbnailUrl,
+            isLikedSongs = true,
+        )
+        val playlists = listOf(liked) + remote.filterNot {
+            it.id.isBlank() || it.id.removePrefix("VL") == "LM"
+        }
         youtube.value = YouTubeMusicConnection.Connected(YouTubeMusicLibrary(playlists), lastSuccessfulUpdateMillis = System.currentTimeMillis())
         val settings = settingsFlow.first()
         if (settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked) {
@@ -178,6 +207,7 @@ class DesktopSettingsActionsImpl(
                 .onFailure { action.value = DesktopActionState("YouTube Music auto-download", it.safeMessage(), error = true) }
         }
     }
+
 
     override fun disconnectYouTubeMusic() {
         credentials.remove(YTM_COOKIE)
@@ -426,7 +456,6 @@ class DesktopSettingsActionsImpl(
                             }
                             database.playStatsDao().recordAll(payload.playEvents.map { it.copy(id = 0) })
                             database.metadataCacheDao().upsertAll(payload.metadata)
-                            Unit
                         }
                     }
                 } catch (error: Throwable) {
@@ -637,7 +666,7 @@ class DesktopSettingsActionsImpl(
     }
 
     override fun dismissAction() { currentJob?.cancel(); primaryAction = null; action.value = null }
-    override fun close() { currentJob?.cancel(); http.dispatcher.executorService.shutdown(); scope.cancel() }
+    override fun close() { currentJob?.cancel(); scope.cancel() }
 
     private fun runAction(title: String, canExport: Boolean = false, block: suspend () -> String) {
         currentJob?.cancel()
@@ -653,20 +682,7 @@ class DesktopSettingsActionsImpl(
     private fun playlistTracks(id: String, cookie: String, cleanMetadata: Boolean): List<RemoteTrack> {
         val browseId = if (id == "LM") "LM" else "VL${id.removePrefix("VL")}"
         val root = innertubeBrowse(browseId, cookie)
-        val tracks = collectObjects(root).mapNotNull { obj ->
-            val renderer = obj["musicResponsiveListItemRenderer"] as? JsonObject ?: return@mapNotNull null
-            val videoId = findString(renderer, "videoId") ?: return@mapNotNull null
-            val texts = collectTexts(renderer).filter(String::isNotBlank)
-            RemoteTrack(
-                sourceId = videoId,
-                sourceUrl = "https://music.youtube.com/watch?v=$videoId",
-                title = texts.firstOrNull() ?: "YouTube Music track",
-                artist = texts.getOrNull(1),
-                durationMs = 0,
-                thumbnailUrl = findString(renderer, "url"),
-                backend = StreamSource.NEWPIPE,
-            )
-        }.distinctBy(RemoteTrack::sourceId)
+        val tracks = YouTubeMusicParser.parseTracks(root)
         if (!cleanMetadata) return tracks
         return tracks.map { track -> runCatching { cleanYouTubeMusicMetadata(track) }.getOrDefault(track) }
     }
@@ -691,27 +707,82 @@ class DesktopSettingsActionsImpl(
     }
 
     private fun innertubeBrowse(browseId: String, cookie: String): JsonElement {
-        val body = """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240724.00.00"}},"browseId":"$browseId"}"""
-        val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/browse?key=$YTM_KEY")
-            .header("Cookie", cookie).header("Origin", "https://music.youtube.com")
-            .header("X-Youtube-Client-Name", "67").header("X-Youtube-Client-Version", "1.20240724.00.00")
-            .post(body.toRequestBody("application/json".toMediaType())).build()
-        return executeJson(request)
+        val version = webRemixVersion()
+        val auth = youtubeAuthorization(cookie)
+        val authUser = credentials.get(YTM_AUTH_USER) ?: "0"
+        val body = buildJsonObject {
+            put("browseId", browseId)
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", version)
+                    put("hl", "en")
+                })
+                put("user", buildJsonObject {})
+            })
+        }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+
+        val url = "https://music.youtube.com/youtubei/v1/browse?alt=json&key=$YTM_KEY"
+        log("POST $url with browseId $browseId (AuthUser: $authUser)")
+        val request = Request.Builder().url(url)
+            .header("Cookie", cookie)
+            .header("Origin", "https://music.youtube.com")
+            .header("X-Origin", "https://music.youtube.com")
+            .header("Authorization", auth)
+            .header("X-Goog-AuthUser", authUser)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Content-Type", "application/json")
+            .post(body).build()
+        
+        return try {
+            executeJson(request)
+        } catch (error: Throwable) {
+            if (error.message?.contains("404") == true && browseId == "FEmusic_liked_playlists") {
+                log("Retrying with fallback browseId...")
+                return innertubeBrowse("FEmusic_library_corpus_track_playlists", cookie)
+            }
+            throw error
+        }
     }
 
     private fun addYouTubeMusicPlaylistTracks(playlistId: String, videoIds: List<String>, cookie: String) {
-        val actionsJson = videoIds.joinToString(",") { id -> "{\"action\":\"ACTION_ADD_VIDEO\",\"addedVideoId\":\"$id\"}" }
-        val body = """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240724.00.00"}},"playlistId":"${playlistId.removePrefix("VL")}","actions":[$actionsJson]}"""
-        val request = Request.Builder().url("https://music.youtube.com/youtubei/v1/playlist/edit?key=$YTM_KEY")
+        val version = webRemixVersion()
+        val auth = youtubeAuthorization(cookie)
+        val authUser = credentials.get(YTM_AUTH_USER) ?: "0"
+        val body = buildJsonObject {
+            put("playlistId", playlistId.removePrefix("VL"))
+            put("actions", JsonArray(videoIds.map { id ->
+                buildJsonObject {
+                    put("action", "ACTION_ADD_VIDEO")
+                    put("addedVideoId", id)
+                }
+            }))
+            put("context", buildJsonObject {
+                put("client", buildJsonObject {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", version)
+                    put("hl", "en")
+                })
+                put("user", buildJsonObject {})
+            })
+        }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+
+        val url = "https://music.youtube.com/youtubei/v1/browse/edit_playlist?alt=json&key=$YTM_KEY"
+        log("POST $url for playlist $playlistId (AuthUser: $authUser)")
+        val request = Request.Builder().url(url)
             .header("Cookie", cookie)
             .header("Origin", "https://music.youtube.com")
-            .header("Authorization", youtubeAuthorization(cookie))
-            .header("X-Youtube-Client-Name", "67")
-            .header("X-Youtube-Client-Version", "1.20240724.00.00")
-            .post(body.toRequestBody("application/json".toMediaType()))
+            .header("X-Origin", "https://music.youtube.com")
+            .header("Authorization", auth)
+            .header("X-Goog-AuthUser", authUser)
+            .header("User-Agent", DESKTOP_USER_AGENT)
+            .header("Content-Type", "application/json")
+            .post(body)
             .build()
         executeJson(request)
     }
+
+    private fun webRemixVersion(): String = "1.20240826.01.00"
 
     private fun lastFmCall(params: Map<String, String>, secret: String): JsonObject {
         val signature = md5(params.toSortedMap().entries.joinToString("") { it.key + it.value } + secret)
@@ -722,6 +793,9 @@ class DesktopSettingsActionsImpl(
     private fun getJson(url: String) = executeJson(Request.Builder().url(url).build())
     private fun executeJson(request: Request): JsonElement = http.newCall(request).execute().use { response ->
         val body = response.body?.string().orEmpty()
+        if (!response.isSuccessful) {
+            log("Request failed: ${response.code} ${response.message}\nURL: ${request.url}\nResponse: $body")
+        }
         check(response.isSuccessful) { "HTTP ${response.code}: ${body.take(180)}" }
         json.parseToJsonElement(body)
     }
@@ -752,10 +826,12 @@ class DesktopSettingsActionsImpl(
 
     private companion object {
         const val YTM_COOKIE = "youtube-music-cookie"
+        const val YTM_AUTH_USER = "youtube-music-auth-user"
         const val LASTFM_SESSION = "lastfm-session"
         const val LASTFM_USER = "lastfm-user"
         const val PROFILE_CACHE = "profile-json"
         const val YTM_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
     }
 }
 
@@ -783,34 +859,19 @@ private fun parseCookieFile(raw: String): String {
         "$name=$value"
     }
     if (!jsonCookie.isNullOrEmpty()) return jsonCookie.joinToString("; ")
-    return raw.lineSequence().filter { it.isNotBlank() && !it.startsWith('#') }.mapNotNull { line ->
-        val fields = line.split('\t')
+    return raw.lineSequence().map(String::trim).filter { it.isNotBlank() && (!it.startsWith('#') || it.startsWith("#HttpOnly_")) }.mapNotNull { line ->
+        val actualLine = line.removePrefix("#HttpOnly_").trimStart()
+        val fields = actualLine.split('\t')
         if (fields.size >= 7 && fields[0].contains("youtube.com")) "${fields[5]}=${fields[6]}" else null
-    }.joinToString("; ").ifBlank { raw.lineSequence().firstOrNull { '=' in it && !it.startsWith('#') }?.trim().orEmpty() }
+    }.joinToString("; ").ifBlank { raw.lineSequence().firstOrNull { '=' in it && (!it.startsWith('#') || it.startsWith("#HttpOnly_")) }?.trim().orEmpty() }
 }
-private fun collectObjects(root: JsonElement): List<JsonObject> = buildList {
-    fun walk(node: JsonElement) { when (node) { is JsonObject -> { add(node); node.values.forEach(::walk) }; is JsonArray -> node.forEach(::walk); else -> Unit } }
-    walk(root)
-}
-private fun collectTexts(root: JsonElement): List<String> = collectObjects(root).flatMap { obj ->
-    (obj["text"] as? JsonPrimitive)?.contentOrNull?.let(::listOf)
-        ?: (obj["runs"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }.orEmpty()
-}.distinct()
-private fun findString(root: JsonElement, key: String): String? {
-    if (root is JsonObject) {
-        (root[key] as? JsonPrimitive)?.contentOrNull?.let { return it }
-        root.values.forEach { findString(it, key)?.let { found -> return found } }
-    } else if (root is JsonArray) root.forEach { findString(it, key)?.let { found -> return found } }
-    return null
-}
-private fun findText(root: JsonObject, key: String): String? = root[key]?.let(::collectTexts)?.firstOrNull() ?: findString(root, key)
+private fun canonical(value: String): String = value.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 private fun JsonObject.stringValue(key: String): String = get(key)?.jsonPrimitive?.contentOrNull.orEmpty()
 private fun JsonObject.objectText(key: String): String = (get(key) as? JsonObject)?.stringValue("#text")
     ?: stringValue(key)
 private fun JsonObject.imageUrl(): String? = (get("image") as? JsonArray)
     ?.mapNotNull { (it as? JsonObject)?.stringValue("#text")?.takeIf(String::isNotBlank) }
     ?.lastOrNull()
-private fun canonical(value: String): String = value.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 private fun syncKeyMatches(
     key: String,
     candidates: Set<String>,
@@ -831,11 +892,11 @@ private fun youtubeAuthorization(cookie: String): String {
         val pieces = part.trim().split('=', limit = 2)
         if (pieces.size == 2) pieces[0] to pieces[1] else null
     }.toMap()
-    val sapisid = values["SAPISID"] ?: values["__Secure-3PAPISID"] ?: error("YouTube Music SAPISID cookie is missing")
+    val sapisid = values["__Secure-3PAPISID"] ?: values["SAPISID"] ?: error("YouTube Music SAPISID cookie is missing")
     val timestamp = Instant.now().epochSecond
     val digest = MessageDigest.getInstance("SHA-1")
         .digest("$timestamp $sapisid https://music.youtube.com".toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     return "SAPISIDHASH ${timestamp}_$digest"
 }
 internal fun durationsMatch(localMs: Long, referenceMs: Long): Boolean =

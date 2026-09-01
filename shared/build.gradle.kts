@@ -61,7 +61,7 @@ kotlin {
         
         jvmCommon.dependencies {
             implementation(libs.newpipe.extractor)
-            implementation(libs.okhttp)
+            api(libs.okhttp)
         }
 
         jvmMain.dependencies {

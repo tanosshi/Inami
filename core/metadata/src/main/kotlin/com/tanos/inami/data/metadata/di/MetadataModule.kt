@@ -113,7 +113,7 @@ object MetadataModule {
     fun provideLyricsLanguageDetector(): LyricsLanguageDetector = DefaultLyricsLanguageDetector()
 
     private const val ARTWORK_CACHE_DIR = "inami_artwork_cache"
-    private const val DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
+    private const val DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES = 20L * 1024L * 1024L
 }
 
 internal class LastFmCookieJar : CookieJar {

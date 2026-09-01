@@ -4,6 +4,8 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.data.YouTubeMusicParser
+import com.tanos.inami.data.stringValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonPrimitive
@@ -124,17 +126,17 @@ class YouTubeMusicRepositoryImplTest {
     fun `upscales tiny google thumbnail urls and leaves others alone`() {
         assertEquals(
             "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj",
-            upscaleThumbnailUrl("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"),
+            YouTubeMusicParser.upscaleThumbnailUrl("https://lh3.googleusercontent.com/abc=w60-h60-l90-rj"),
         )
         assertEquals(
             "https://i.ytimg.com/vi/xyz/hqdefault.jpg",
-            upscaleThumbnailUrl("https://i.ytimg.com/vi/xyz/mqdefault.jpg"),
+            YouTubeMusicParser.upscaleThumbnailUrl("https://i.ytimg.com/vi/xyz/mqdefault.jpg"),
         )
         assertEquals(
             "https://example.com/cover.jpg",
-            upscaleThumbnailUrl("https://example.com/cover.jpg"),
+            YouTubeMusicParser.upscaleThumbnailUrl("https://example.com/cover.jpg"),
         )
-        assertEquals(null, upscaleThumbnailUrl(null))
+        assertEquals(null, YouTubeMusicParser.upscaleThumbnailUrl(null))
     }
 
     @Test
@@ -203,11 +205,11 @@ class YouTubeMusicRepositoryImplTest {
             };</script>
         """.trimIndent()
 
-        val initial = extractInitialData(html)
+        val initial = YouTubeMusicParser.extractInitialData(html)
         assertNotNull(initial)
         val parsed = requireNotNull(initial)
-        val playlist = parsePlaylists(parsed).single()
-        val track = parseTracks(parsed).single()
+        val playlist = YouTubeMusicParser.parsePlaylists(parsed).single()
+        val track = YouTubeMusicParser.parseTracks(parsed).single()
 
         assertEquals("PL123", playlist.id)
         assertEquals(1234, playlist.trackCount)
@@ -241,7 +243,7 @@ class YouTubeMusicRepositoryImplTest {
             """.trimIndent(),
         )
 
-        val playlist = parsePlaylists(response).single()
+        val playlist = YouTubeMusicParser.parsePlaylists(response).single()
 
         assertEquals("PLroadtrip", playlist.id)
         assertEquals("Road trip mix", playlist.title)
@@ -266,7 +268,7 @@ class YouTubeMusicRepositoryImplTest {
             """.trimIndent(),
         )
 
-        val playlist = requireNotNull(parsePlaylistMetadata(response, "VLPL123"))
+        val playlist = requireNotNull(YouTubeMusicParser.parsePlaylistMetadata(response, "VLPL123"))
 
         assertEquals("PL123", playlist.id)
         assertEquals("probably jazz idk", playlist.title)
@@ -290,7 +292,7 @@ class YouTubeMusicRepositoryImplTest {
             """.trimIndent(),
         )
 
-        val playlist = requireNotNull(parsePlaylistMetadata(response, "VLLM"))
+        val playlist = requireNotNull(YouTubeMusicParser.parsePlaylistMetadata(response, "VLLM"))
 
         assertEquals("LM", playlist.id)
         assertEquals("Liked songs", playlist.title)

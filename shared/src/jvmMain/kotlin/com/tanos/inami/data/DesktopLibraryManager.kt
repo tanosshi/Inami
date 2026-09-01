@@ -224,11 +224,20 @@ class DesktopLibraryManager(
         if (missing.isNotEmpty()) songDao.softDelete(missing)
     }
 
+    init {
+        java.util.logging.Logger.getLogger("org.jaudiotagger").level = java.util.logging.Level.OFF
+    }
+
     private fun readMetadata(path: Path, previous: SongEntity?): DesktopTrackMetadata {
         val fileName = path.fileName.toString()
         val fallbackTitle = path.nameWithoutExtension
         val attributes = Files.readAttributes(path, BasicFileAttributes::class.java)
-        val tagged = runCatching { AudioFileIO.read(path.toFile()) }.getOrNull()
+        val tagged = try {
+            AudioFileIO.read(path.toFile())
+        } catch (error: Throwable) {
+            println("Skipping metadata for $fileName: ${error.message}")
+            null
+        }
         val tag = tagged?.tag
         val header = tagged?.audioHeader
         val rawTitle = tag.field(FieldKey.TITLE) ?: fallbackTitle.substringAfter(" - ", fallbackTitle)
