@@ -43,7 +43,7 @@ internal fun SongPagingRequest.toSqlQuery(): RoomRawQuery {
     return roomRawQuery(
         """
         SELECT songs.id, songs.title, songs.artist, songs.album, songs.durationMs, songs.artworkUri,
-               songs.year, songs.trackNumber, songs.sizeBytes, songs.dateAddedSec,
+               songs.mediaUri, songs.year, songs.trackNumber, songs.sizeBytes, songs.dateAddedSec,
                (SELECT COUNT(*) FROM play_events plays
                 WHERE plays.songId = songs.id AND plays.completed = 1) AS playCount,
                (SELECT MAX(playedAtSec) FROM play_events last_play
