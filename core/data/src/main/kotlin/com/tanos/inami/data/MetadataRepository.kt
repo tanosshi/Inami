@@ -55,6 +55,8 @@ interface MetadataRepository {
 
     fun observeEnrichedSongs(limit: Int = 12): Flow<List<Song>>
 
+    fun observeSongsById(ids: Set<Long>): Flow<List<Song>>
+
     fun observeEnrichmentStatus(): Flow<EnrichmentStatus>
 
     fun observeEnrichmentRun(): Flow<EnrichmentRunSnapshot?> = flowOf(null)

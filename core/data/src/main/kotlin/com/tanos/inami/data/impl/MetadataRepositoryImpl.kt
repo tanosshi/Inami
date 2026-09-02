@@ -505,6 +505,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
     override fun observeEnrichedSongs(limit: Int): Flow<List<Song>> =
         dao.observeEnrichedSongs(limit).map { entities -> entities.map { it.toSong() } }
 
+    override fun observeSongsById(ids: Set<Long>): Flow<List<Song>> =
+        dao.observeSongsById(ids).map { entities -> entities.map { it.toSong() } }
+
     override fun observeEnrichmentStatus(): Flow<EnrichmentStatus> =
         _enrichmentStatus.asStateFlow()
 
