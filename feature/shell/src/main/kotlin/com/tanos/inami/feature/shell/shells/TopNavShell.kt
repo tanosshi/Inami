@@ -6,11 +6,13 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
@@ -191,7 +194,11 @@ fun TopNavShell(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            if (atTabRoot) {
+            AnimatedVisibility(
+                visible = atTabRoot,
+                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+            ) {
                 AnimatedContent(
                     targetState = selectionActive,
                     transitionSpec = {
@@ -350,7 +357,7 @@ fun TopNavShell(
             }
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth()) {
+            DesktopMiniPlayerHost {
                 miniPlayer(selectionActive)
             }
         },
@@ -383,6 +390,7 @@ fun TopNavShell(
                     },
                 )
             }
+
             AnimatedVisibility(
                 visible = detailVisible.value,
                 modifier = Modifier.fillMaxSize(),

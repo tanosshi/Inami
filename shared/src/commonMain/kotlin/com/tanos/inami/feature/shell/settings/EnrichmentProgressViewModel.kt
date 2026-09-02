@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 data class EnrichmentProgressUiState(
     val done: List<Song> = emptyList(),
@@ -35,7 +36,7 @@ data class EnrichmentProgressUiState(
     val enabledCustomProviderCount: Int = 0,
 )
 
-class EnrichmentProgressViewModel(
+open class EnrichmentProgressViewModel @Inject constructor(
     private val metadataService: MetadataService,
     settings: Flow<AppSettings>,
     private val libraryRepository: LibraryRepository,

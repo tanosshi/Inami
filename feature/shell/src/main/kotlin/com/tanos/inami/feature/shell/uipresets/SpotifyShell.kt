@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
 import com.tanos.inami.feature.shell.PresetHomeViewModel
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.nav.ArtistDetail
@@ -95,7 +96,7 @@ fun SpotifyShell(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Column {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                DesktopMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     miniPlayer()
                 }
                 if (atRoot) Box(

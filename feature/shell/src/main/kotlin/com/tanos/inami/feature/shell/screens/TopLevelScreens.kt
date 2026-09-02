@@ -1228,7 +1228,7 @@ private fun ArtistHero(
                 if (onNavigateUp != null) {
                     IconButton(
                         onClick = onNavigateUp,
-                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
