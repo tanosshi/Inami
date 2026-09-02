@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
@@ -271,6 +272,7 @@ fun NowPlayingScreen(
                         showBack -> onNavigateUp
                         else -> null
                     },
+                    navigationIcon = Icons.Filled.ExpandMore,
                     actions = {
                         val sleepLabel = state.sleepTimer.remainingLabel()
                         if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) {

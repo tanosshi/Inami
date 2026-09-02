@@ -4,6 +4,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.StateFlow
 
 data class DesktopActionState(
@@ -35,6 +36,7 @@ interface DesktopSettingsActions : AutoCloseable {
     fun log(message: String)
 
     suspend fun pickDownloadFolder(): Result<String>
+    suspend fun getYouTubeMusicPlaylistTracks(playlistId: String): Result<List<RemoteTrack>>
     fun browserYouTubeMusicLogin()
     fun importYouTubeMusicCookies()
     fun refreshYouTubeMusic()

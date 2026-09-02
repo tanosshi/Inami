@@ -54,7 +54,9 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -135,6 +137,14 @@ class DesktopSettingsActionsImpl(
         Files.deleteIfExists(probe)
         require(Files.getFileStore(path).usableSpace >= 64L * 1024L * 1024L) { "The selected folder has less than 64 MB free" }
         path.toString()
+    }
+
+    override suspend fun getYouTubeMusicPlaylistTracks(playlistId: String): Result<List<RemoteTrack>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
+            val settings = settingsFlow.first()
+            playlistTracks(playlistId, cookie, settings.youtubeMusicLightMetadata)
+        }
     }
 
     override fun browserYouTubeMusicLogin() {

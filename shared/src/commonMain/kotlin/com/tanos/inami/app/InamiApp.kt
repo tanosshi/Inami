@@ -114,9 +114,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.SharedInamiTheme
+import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
 import com.tanos.inami.designsystem.theme.ThemePresets
@@ -141,6 +141,7 @@ import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
 import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
 import com.tanos.inami.feature.library.detail.CollectionDetailKind
 import com.tanos.inami.feature.library.detail.CollectionDetailPresentation
+import com.tanos.inami.feature.library.detail.YouTubeMusicPlaylistPresentation
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.home.HomeDashboardContent
 import com.tanos.inami.feature.library.home.SharedHomeArtist
@@ -158,6 +159,7 @@ import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
 import com.tanos.inami.feature.shell.nav.Playlists
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.RecentlyPlayed
 import com.tanos.inami.feature.shell.nav.Settings
 import com.tanos.inami.feature.shell.nav.Tracks
@@ -922,7 +924,15 @@ fun InamiApp(
                         targetOffsetY = { it },
                         animationSpec = tween(240, easing = FastOutSlowInEasing),
                     ) + fadeOut(tween(140)),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            start = when (windowClass) {
+                                InamiLayoutMode.Medium -> 88.dp
+                                InamiLayoutMode.Expanded -> 184.dp
+                                else -> 0.dp
+                            },
+                        ),
                 ) {
                     dependencies.playerController?.let { controller ->
                         SharedFullPlayer(
@@ -1357,7 +1367,7 @@ private fun MediumShell(
         Scaffold(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             bottomBar = {
-                Box(Modifier.fillMaxWidth().padding(bottom = 10.dp)) { miniPlayer() }
+                DesktopMiniPlayerHost(Modifier.padding(bottom = 10.dp)) { miniPlayer() }
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) { content() }
@@ -1448,7 +1458,7 @@ private fun ExpandedShell(
         Scaffold(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             bottomBar = {
-                Box(Modifier.fillMaxWidth().padding(bottom = 10.dp)) { miniPlayer() }
+                DesktopMiniPlayerHost(Modifier.padding(bottom = 10.dp)) { miniPlayer() }
             },
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(bottom = padding.calculateBottomPadding())) { content() }
@@ -1687,8 +1697,8 @@ private fun SharedDestinationContent(
                         state = libraryUiState(filtered, libraryState.hasPlaylistRepository, libraryState.errorMessage),
                         onlinePlaylists = onlinePlaylists,
                         onPlaylistClick = { onNavigate(PlaylistDetail(it)) },
-                        onOnlinePlaylistClick = { playlist -> 
-                            // TODO: Add support for online playlist details or direct playback
+                        onOnlinePlaylistClick = { playlist ->
+                            onNavigate(OnlinePlaylistDetail(playlist.id, playlist.title, playlist.thumbnailUrl, playlist.trackCount))
                         },
                         onCreatePlaylist = onCreatePlaylist,
                         onPlaylistOptions = onPlaylistOptionsForId,
@@ -1873,6 +1883,59 @@ private fun SharedDestinationContent(
                         onNavigateUp = { onNavigate(Playlists) },
                         onAddMusic = onPlaylistAddMusic,
                         onCollectionOptions = onPlaylistOptions,
+                    )
+                }
+                is OnlinePlaylistDetail -> {
+                    var tracks by remember { mutableStateOf(emptyList<RemoteTrack>()) }
+                    var loading by remember { mutableStateOf(true) }
+                    var error by remember { mutableStateOf<String?>(null) }
+                    
+                    LaunchedEffect(route.playlistId) {
+                        loading = true
+                        dependencies.desktopSettingsActions?.getYouTubeMusicPlaylistTracks(route.playlistId)
+                            ?.onSuccess { tracks = it; loading = false }
+                            ?.onFailure { error = it.message; loading = false }
+                    }
+
+                    YouTubeMusicPlaylistPresentation(
+                        playlistId = route.playlistId,
+                        title = route.title,
+                        thumbnailUrl = route.thumbnailUrl,
+                        tracks = tracks,
+                        loading = loading,
+                        error = error,
+                        onBack = { onNavigate(Playlists) },
+                        onPlayTrack = onActivateRemote,
+                        onPlayAll = {
+                            if (tracks.isNotEmpty()) {
+                                actionScope.launch {
+                                    val service = dependencies.streamingService ?: return@launch
+                                    val controller = dependencies.playerController ?: return@launch
+                                    val resolved = coroutineScope {
+                                        tracks.map { candidate -> async { service.resolve(candidate, settingsState.settings).getOrNull() } }.awaitAll()
+                                    }.filterNotNull()
+                                    if (resolved.isNotEmpty()) {
+                                        controller.setPendingStreamQueue(resolved, 0)
+                                    }
+                                }
+                            }
+                        },
+                        onShuffle = {
+                            if (tracks.isNotEmpty()) {
+                                actionScope.launch {
+                                    val service = dependencies.streamingService ?: return@launch
+                                    val controller = dependencies.playerController ?: return@launch
+                                    val shuffled = tracks.shuffled()
+                                    val resolved = coroutineScope {
+                                        shuffled.map { candidate -> async { service.resolve(candidate, settingsState.settings).getOrNull() } }.awaitAll()
+                                    }.filterNotNull()
+                                    if (resolved.isNotEmpty()) {
+                                        controller.setPendingStreamQueue(resolved, 0)
+                                    }
+                                }
+                            }
+                        },
+                        contentPadding = contentPadding,
                     )
                 }
                 is GenreDetail -> DetailTracksContent(

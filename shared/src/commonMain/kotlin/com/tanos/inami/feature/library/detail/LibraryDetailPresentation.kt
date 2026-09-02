@@ -78,6 +78,10 @@ import com.tanos.inami.designsystem.input.modifiedPrimaryClickable
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.YouTubeMusicPlaylist
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.launch
 
 enum class CollectionDetailKind { Album, Playlist }
@@ -112,7 +116,7 @@ fun CollectionDetailPresentation(
     onMissingSongClick: (CatalogTrack) -> Unit = {},
     onMissingSongOptions: (CatalogTrack) -> Unit = {},
 ) {
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val wide = maxWidth >= 720.dp
         if (wide) {
             Row(
@@ -163,7 +167,7 @@ fun CollectionDetailPresentation(
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 if (onNavigateUp != null) {
                     item(key = "collection-back") {
-                        IconButton(onClick = onNavigateUp, modifier = Modifier.statusBarsPadding().padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
+                        IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
@@ -215,7 +219,7 @@ fun CollectionDetailPresentation(
         }
         if (onNavigateUp != null && wide) {
             Row(
-                Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 IconButton(onClick = onNavigateUp) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -554,6 +558,248 @@ private fun EmptyCollection(kind: CollectionDetailKind) {
 }
 
 @Composable
+fun YouTubeMusicPlaylistPresentation(
+    playlistId: String,
+    title: String,
+    thumbnailUrl: String?,
+    tracks: List<RemoteTrack>,
+    loading: Boolean,
+    error: String?,
+    onBack: () -> Unit,
+    onPlayTrack: (RemoteTrack) -> Unit,
+    onPlayAll: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val wide = maxWidth >= 720.dp
+        if (wide) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 1_180.dp)
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+                    .padding(top = 52.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                OnlineCollectionHero(
+                    artworkUri = thumbnailUrl ?: tracks.firstOrNull()?.thumbnailUrl,
+                    title = title,
+                    metadata = if (loading) "Loading..." else "${tracks.size} tracks",
+                    enabled = tracks.isNotEmpty(),
+                    onPlay = onPlayAll,
+                    onShuffle = onShuffle,
+                    vertical = true,
+                    modifier = Modifier.width(340.dp).fillMaxHeight(),
+                )
+                OnlineTrackList(
+                    tracks = tracks,
+                    loading = loading,
+                    error = error,
+                    onPlayTrack = onPlayTrack,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+                item(key = "collection-back") {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                item(key = "collection-hero") {
+                    OnlineCollectionHero(
+                        artworkUri = thumbnailUrl ?: tracks.firstOrNull()?.thumbnailUrl,
+                        title = title,
+                        metadata = if (loading) "Loading..." else "${tracks.size} tracks",
+                        enabled = tracks.isNotEmpty(),
+                        onPlay = onPlayAll,
+                        onShuffle = onShuffle,
+                        vertical = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (tracks.isEmpty() && !loading) {
+                    item { 
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            Text(error ?: "This playlist is empty", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    itemsIndexed(tracks, key = { _, track -> track.sourceId }) { index, track ->
+                        OnlineTrackRow(
+                            index = index,
+                            track = track,
+                            onClick = { onPlayTrack(track) },
+                        )
+                    }
+                }
+                if (loading) {
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp)) }
+            }
+        }
+        if (wide) {
+            Row(
+                Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineCollectionHero(
+    artworkUri: String?,
+    title: String,
+    metadata: String,
+    enabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    vertical: Boolean,
+    modifier: Modifier,
+) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (vertical) {
+            ArtworkImage(
+                model = artworkUri,
+                contentDescription = "$title artwork",
+                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp)),
+                shape = RoundedCornerShape(12.dp),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                ArtworkImage(
+                    model = artworkUri,
+                    contentDescription = "$title artwork",
+                    modifier = Modifier.size(160.dp),
+                    shape = RoundedCornerShape(6.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onPlay,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                shape = RoundedCornerShape(23.dp),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Play", fontSize = 16.sp)
+            }
+            OutlinedButton(
+                onClick = onShuffle,
+                enabled = enabled,
+                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                shape = RoundedCornerShape(23.dp),
+            ) {
+                Icon(Icons.Filled.Shuffle, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Shuffle", fontSize = 16.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineTrackList(
+    tracks: List<RemoteTrack>,
+    loading: Boolean,
+    error: String?,
+    onPlayTrack: (RemoteTrack) -> Unit,
+    modifier: Modifier,
+) {
+    LazyColumn(modifier) {
+        if (tracks.isEmpty() && !loading) {
+            item {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(error ?: "This playlist is empty", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        itemsIndexed(tracks, key = { _, track -> track.sourceId }) { index, track ->
+            OnlineTrackRow(
+                index = index,
+                track = track,
+                onClick = { onPlayTrack(track) },
+            )
+        }
+        if (loading) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineTrackRow(
+    index: Int,
+    track: RemoteTrack,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+            Text((index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (track.thumbnailUrl != null) {
+            ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), RoundedCornerShape(8.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                track.artist.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 fun ArtistDetailPresentation(
     backdropUri: String?,
     title: String,
@@ -577,7 +823,7 @@ fun ArtistDetailPresentation(
     onNavigateUp: (() -> Unit)? = null,
     onSongRangeSelect: ((Song, List<Song>) -> Unit)? = null,
 ) {
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val maxContentWidth = if (maxWidth >= 720.dp) 1_100.dp else maxWidth
         ArtistDetailColumn(
             backdropUri = backdropUri,
