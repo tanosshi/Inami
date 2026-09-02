@@ -68,6 +68,7 @@ import com.tanos.inami.feature.shell.screens.SettingsStyleScreenEntrance
 import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.feature.shell.shells.DownloadsAction
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
@@ -233,9 +234,8 @@ fun SamsungShell(
             }
         },
         bottomBar = {
-            Box(
+            DesktopMiniPlayerHost(
                 Modifier
-                    .fillMaxWidth()
                     .background(Color.Black)
                     .navigationBarsPadding()
                     .padding(horizontal = 0.dp, vertical = 0.dp),

@@ -157,7 +157,7 @@ fun EnrichmentIndicator(
     onClick: () -> Unit,
     onScanClick: () -> Unit = onClick,
     modifier: Modifier = Modifier,
-    viewModel: EnrichmentProgressViewModel = hiltViewModel(),
+    viewModel: EnrichmentProgressViewModel = hiltViewModel<HiltEnrichmentProgressViewModel>(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scanState by viewModel.scanState.collectAsStateWithLifecycle()
