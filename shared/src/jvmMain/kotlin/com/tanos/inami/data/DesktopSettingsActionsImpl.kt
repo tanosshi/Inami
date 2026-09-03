@@ -32,6 +32,8 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.prefs.Preferences
 import kotlin.io.path.exists
@@ -93,6 +95,8 @@ class DesktopSettingsActionsImpl(
 ) : DesktopSettingsActions {
     private val credentials = WindowsCredentialStore(preferences.node("secure-accounts"))
     private val profileCache = preferences.node("lastfm-profile-cache")
+    private val ytmCache = preferences.node("youtube-music-cache")
+    private val cacheDir = logPath.parent.resolve("ytm-cache").also { Files.createDirectories(it) }
     private val action = MutableStateFlow<DesktopActionState?>(null)
     private val youtube = MutableStateFlow<YouTubeMusicConnection>(YouTubeMusicConnection.Disconnected)
     private val lastFm = MutableStateFlow(
@@ -115,7 +119,13 @@ class DesktopSettingsActionsImpl(
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     init {
-        if (credentials.get(YTM_COOKIE)?.isNotBlank() == true) refreshYouTubeMusic()
+        if (credentials.get(YTM_COOKIE)?.isNotBlank() == true) {
+            val cached = cachedLibrary()
+            if (cached != null) {
+                youtube.value = YouTubeMusicConnection.Connected(cached, lastSuccessfulUpdateMillis = ytmCache.getLong(LIBRARY_UPDATED_AT, 0L))
+            }
+            refreshYouTubeMusic()
+        }
         refreshLastFmBackground()
         scope.launch {
             val settings = settingsFlow.first()
@@ -141,9 +151,8 @@ class DesktopSettingsActionsImpl(
 
     override suspend fun getYouTubeMusicPlaylistTracks(playlistId: String): Result<List<RemoteTrack>> = withContext(Dispatchers.IO) {
         runCatching {
-            val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
             val settings = settingsFlow.first()
-            playlistTracks(playlistId, cookie, settings.youtubeMusicLightMetadata)
+            playlistTracks(playlistId, settings.youtubeMusicLightMetadata)
         }
     }
 
@@ -196,8 +205,7 @@ class DesktopSettingsActionsImpl(
     }
 
     private suspend fun refreshYouTubeMusicNow() {
-        val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
-        val root = innertubeBrowse("FEmusic_liked_playlists", cookie)
+        val root = innertubeBrowse("FEmusic_liked_playlists")
         val remote = YouTubeMusicParser.parsePlaylists(root)
         val likedRemote = remote.firstOrNull { it.id.removePrefix("VL") == "LM" }
         val liked = YouTubeMusicPlaylist(
@@ -210,7 +218,9 @@ class DesktopSettingsActionsImpl(
         val playlists = listOf(liked) + remote.filterNot {
             it.id.isBlank() || it.id.removePrefix("VL") == "LM"
         }
-        youtube.value = YouTubeMusicConnection.Connected(YouTubeMusicLibrary(playlists), lastSuccessfulUpdateMillis = System.currentTimeMillis())
+        val library = YouTubeMusicLibrary(playlists)
+        cacheLibrary(library)
+        youtube.value = YouTubeMusicConnection.Connected(library, lastSuccessfulUpdateMillis = System.currentTimeMillis())
         val settings = settingsFlow.first()
         if (settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked) {
             runCatching { queueYouTubeMusicDownloads(settings) }
@@ -232,12 +242,11 @@ class DesktopSettingsActionsImpl(
     private fun queueYouTubeMusicDownloads(settings: AppSettings): Int {
         require(!settings.downloadTreeUri.isNullOrBlank()) { "Choose a download folder first" }
         val library = (youtube.value as? YouTubeMusicConnection.Connected)?.library ?: error("Connect YouTube Music first")
-        val cookie = credentials.get(YTM_COOKIE) ?: error("YouTube Music credentials expired")
         val playlistTracks = if (settings.youtubeMusicAutoDownloadPlaylists) {
-            library.playlists.flatMap { playlist -> playlistTracks(playlist.id, cookie, settings.youtubeMusicLightMetadata) }
+            library.playlists.flatMap { playlist -> playlistTracks(playlist.id, settings.youtubeMusicLightMetadata) }
         } else emptyList()
         val likedTracks = if (settings.youtubeMusicAutoDownloadLiked) {
-            playlistTracks("LM", cookie, settings.youtubeMusicLightMetadata)
+            playlistTracks("LM", settings.youtubeMusicLightMetadata)
         } else emptyList()
         val tracks = (playlistTracks + likedTracks).distinctBy(RemoteTrack::sourceId)
         require(tracks.isNotEmpty()) { "Enable playlist or liked-song downloads, or refresh the YouTube Music library" }
@@ -251,7 +260,6 @@ class DesktopSettingsActionsImpl(
             runCatching {
                 require(settings.crossSyncEnabled) { "Enable cross-syncing first" }
                 require(com.tanos.inami.model.SyncProvider.YOUTUBE_MUSIC in settings.crossSyncProviders) { "Select YouTube Music as a sync provider" }
-                val cookie = credentials.get(YTM_COOKIE) ?: error("Connect YouTube Music first")
                 val links = playlistRepository.crossSyncLinks()
                 var matched = 0
                 var missing = 0
@@ -261,7 +269,7 @@ class DesktopSettingsActionsImpl(
                 links.forEachIndexed { index, link ->
                     sync.value = CrossSyncActionState.Running(index, links.size, "Playlist ${link.localPlaylistId}")
                     runCatching {
-                        val remote = playlistTracks(link.remotePlaylistId, cookie, settings.youtubeMusicLightMetadata)
+                        val remote = playlistTracks(link.remotePlaylistId, settings.youtubeMusicLightMetadata)
                         playlistRepository.recordYouTubeMusicRemoteItems(link.remotePlaylistId, remote, link.lastSyncedAtSec == null, Instant.now().epochSecond)
                         val local = playlistRepository.observePlaylistTracks(link.localPlaylistId).first()
                         val localKeys = local.associateBy { canonical("${it.artist} ${it.title}") }
@@ -285,7 +293,7 @@ class DesktopSettingsActionsImpl(
                                 youtubeReference("${candidate.artist} ${candidate.title}", settings)?.sourceId
                             }.distinct()
                             if (videoIds.isNotEmpty()) {
-                                addYouTubeMusicPlaylistTracks(link.remotePlaylistId, videoIds, cookie)
+                                addYouTubeMusicPlaylistTracks(link.remotePlaylistId, videoIds)
                                 pushed += videoIds.size
                             }
                         }
@@ -689,12 +697,16 @@ class DesktopSettingsActionsImpl(
         }
     }
 
-    private fun playlistTracks(id: String, cookie: String, cleanMetadata: Boolean): List<RemoteTrack> {
-        val browseId = if (id == "LM") "LM" else "VL${id.removePrefix("VL")}"
-        val root = innertubeBrowse(browseId, cookie)
+    private fun playlistTracks(id: String, cleanMetadata: Boolean): List<RemoteTrack> {
+        val cached = cachedPlaylistTracks(id)
+        if (cached != null) return cached
+        val browseId = "VL${id.removePrefix("VL")}"
+        val root = innertubeBrowse(browseId)
         val tracks = YouTubeMusicParser.parseTracks(root)
-        if (!cleanMetadata) return tracks
-        return tracks.map { track -> runCatching { cleanYouTubeMusicMetadata(track) }.getOrDefault(track) }
+        val result = if (!cleanMetadata) tracks
+        else tracks.map { track -> runCatching { cleanYouTubeMusicMetadata(track) }.getOrDefault(track) }
+        cachePlaylistTracks(id, result)
+        return result
     }
 
     private fun cleanYouTubeMusicMetadata(track: RemoteTrack): RemoteTrack {
@@ -716,7 +728,8 @@ class DesktopSettingsActionsImpl(
         )
     }
 
-    private fun innertubeBrowse(browseId: String, cookie: String): JsonElement {
+    private fun innertubeBrowse(browseId: String): JsonElement {
+        val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
         val version = webRemixVersion()
         val auth = youtubeAuthorization(cookie)
         val authUser = credentials.get(YTM_AUTH_USER) ?: "0"
@@ -749,13 +762,14 @@ class DesktopSettingsActionsImpl(
         } catch (error: Throwable) {
             if (error.message?.contains("404") == true && browseId == "FEmusic_liked_playlists") {
                 log("Retrying with fallback browseId...")
-                return innertubeBrowse("FEmusic_library_corpus_track_playlists", cookie)
+                return innertubeBrowse("FEmusic_library_corpus_track_playlists")
             }
             throw error
         }
     }
 
-    private fun addYouTubeMusicPlaylistTracks(playlistId: String, videoIds: List<String>, cookie: String) {
+    private fun addYouTubeMusicPlaylistTracks(playlistId: String, videoIds: List<String>) {
+        val cookie = credentials.get(YTM_COOKIE)?.takeIf(String::isNotBlank) ?: error("Choose a YouTube Music cookies file first")
         val version = webRemixVersion()
         val auth = youtubeAuthorization(cookie)
         val authUser = credentials.get(YTM_AUTH_USER) ?: "0"
@@ -792,7 +806,8 @@ class DesktopSettingsActionsImpl(
         executeJson(request)
     }
 
-    private fun webRemixVersion(): String = "1.20240826.01.00"
+    private fun webRemixVersion(): String =
+        "1.${LocalDate.now(ZoneOffset.UTC).format(DateTimeFormatter.BASIC_ISO_DATE)}.01.00"
 
     private fun lastFmCall(params: Map<String, String>, secret: String): JsonObject {
         val signature = md5(params.toSortedMap().entries.joinToString("") { it.key + it.value } + secret)
@@ -807,7 +822,23 @@ class DesktopSettingsActionsImpl(
             log("Request failed: ${response.code} ${response.message}\nURL: ${request.url}\nResponse: $body")
         }
         check(response.isSuccessful) { "HTTP ${response.code}: ${body.take(180)}" }
+
+        val cookieHeader = request.header("Cookie")
+        if (cookieHeader != null) {
+            persistRotatedCookies(cookieHeader, response.headers("Set-Cookie"))
+        }
+
         json.parseToJsonElement(body)
+    }
+
+    private fun persistRotatedCookies(requestCookies: String, setCookieHeaders: List<String>) {
+        if (setCookieHeaders.isEmpty()) return
+        runCatching {
+            val merged = mergeSetCookies(requestCookies, setCookieHeaders)
+            if (merged != requestCookies && authCookieValue(merged) != null) {
+                credentials.put(YTM_COOKIE, merged)
+            }
+        }
     }
 
     private suspend fun predictBpm(file: Path): Float = runInterruptible {
@@ -840,9 +871,38 @@ class DesktopSettingsActionsImpl(
         const val LASTFM_SESSION = "lastfm-session"
         const val LASTFM_USER = "lastfm-user"
         const val PROFILE_CACHE = "profile-json"
+        const val LIBRARY_CACHE = "library-json"
+        const val LIBRARY_UPDATED_AT = "library-updated-at"
+        const val TRACKS_CACHE_PREFIX = "tracks-"
         const val YTM_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
-        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
+
+    private fun cacheLibrary(library: YouTubeMusicLibrary) {
+        runCatching {
+            Files.writeString(cacheDir.resolve(LIBRARY_CACHE), json.encodeToString(library))
+            ytmCache.putLong(LIBRARY_UPDATED_AT, System.currentTimeMillis())
+            ytmCache.flush()
+        }
+    }
+
+    private fun cachedLibrary(): YouTubeMusicLibrary? = runCatching {
+        val path = cacheDir.resolve(LIBRARY_CACHE)
+        if (!path.exists()) return@runCatching null
+        json.decodeFromString<YouTubeMusicLibrary>(Files.readString(path))
+    }.getOrNull()
+
+    private fun cachePlaylistTracks(id: String, tracks: List<RemoteTrack>) {
+        runCatching {
+            Files.writeString(cacheDir.resolve(TRACKS_CACHE_PREFIX + id), json.encodeToString(tracks))
+        }
+    }
+
+    private fun cachedPlaylistTracks(id: String): List<RemoteTrack>? = runCatching {
+        val path = cacheDir.resolve(TRACKS_CACHE_PREFIX + id)
+        if (!path.exists()) return@runCatching null
+        json.decodeFromString<List<RemoteTrack>>(Files.readString(path))
+    }.getOrNull()
 }
 
 @Serializable private data class BackupPlaylist(val name: String, val songIds: List<Long>)
@@ -920,6 +980,33 @@ private fun uniqueFile(folder: Path, name: String): Path {
     var result = folder.resolve(name); var i = 2
     while (result.exists()) result = folder.resolve("$stem-$i$ext").also { i++ }
     return result
+}
+private fun mergeSetCookies(existing: String, setCookieHeaders: List<String>): String {
+    if (setCookieHeaders.isEmpty()) return existing
+    val jar = LinkedHashMap<String, String>()
+    cookiePairs(existing).forEach { (name, value) -> jar[name] = value }
+    setCookieHeaders.forEach { header ->
+        val pair = header.substringBefore(';')
+        val name = pair.substringBefore('=').trim()
+        if (name.isEmpty() || !pair.contains('=')) return@forEach
+        val value = pair.substringAfter('=').trim()
+        val attributes = header.substringAfter(';', "").lowercase()
+        val deleted = value.isEmpty() ||
+            attributes.contains("max-age=0") ||
+            attributes.contains("expires=thu, 01 jan 1970")
+        if (deleted) jar.remove(name) else jar[name] = value
+    }
+    return jar.entries.joinToString("; ") { (name, value) -> "$name=$value" }
+}
+private fun cookiePairs(header: String): List<Pair<String, String>> =
+    header.split(';').mapNotNull { part ->
+        val name = part.substringBefore('=', "").trim()
+        val value = part.substringAfter('=', "").trim()
+        if (name.isBlank() || value.isBlank()) null else name to value
+    }
+private fun authCookieValue(header: String): String? {
+    val cookies = cookiePairs(header).associate { it.first to it.second }
+    return cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"]
 }
 private fun redact(value: String): String = value
     .replace(Regex("(?i)(password|cookie|token|session|api[_-]?key|authorization)([=: ]+)([^\\s,;]+)"), "$1$2<redacted>")

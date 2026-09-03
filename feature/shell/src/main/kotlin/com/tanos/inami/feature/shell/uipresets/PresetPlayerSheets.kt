@@ -1122,7 +1122,7 @@ fun YtmPlayerSheetContent(
     if (commentsExpanded) {
         ModalBottomSheet(
             onDismissRequest = { commentsExpanded = false },
-            containerColor = Color(0xFF212121),
+            containerColor = MaterialTheme.colorScheme.background,
         ) {
             Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.88f)) {
                 Row(
@@ -1274,8 +1274,9 @@ private fun YtmCommentRow(
             Row(verticalAlignment = Alignment.Top) {
                 Text(
                     text = buildString {
+                        if (comment.provider.isNotBlank()) append("${comment.provider} · ")
                         append(comment.user)
-                        if (comment.date.isNotBlank()) append(" · ${comment.date.take(10)}")
+                        if (comment.date.isNotBlank()) append(" · ${comment.date}")
                     },
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
@@ -1289,6 +1290,11 @@ private fun YtmCommentRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
+
+            var expanded by remember(comment.text) { mutableStateOf(false) }
+            val lineCount = remember(comment.text) { comment.text.count { it == '\n' } + 1 }
+            val isLong = lineCount > 5
+
             RichCommentText(
                 text = comment.text,
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -1298,7 +1304,22 @@ private fun YtmCommentRow(
                 color = Color.White,
                 onTimestampClick = onTimestampClick,
                 modifier = Modifier.padding(top = 2.dp),
+                maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE
             )
+
+            if (isLong) {
+                Text(
+                    text = if (expanded) "collapse" else "show more",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clickable { expanded = !expanded }
+                )
+            }
         }
     }
 }

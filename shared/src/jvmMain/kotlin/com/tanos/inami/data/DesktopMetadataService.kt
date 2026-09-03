@@ -13,6 +13,8 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.model.activeTranslationProviders
 import com.tanos.inami.network.ArtistSearchService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -104,7 +108,15 @@ class DesktopMetadataService(
             return
         }
         scope.launch {
-            if (!force && metadataCacheDao.get(song.id)?.commentsJson?.isNotBlank() == true) return@launch
+            val cached = metadataCacheDao.get(song.id)
+            if (!force && cached?.commentsJson?.isNotBlank() == true) {
+                if (settings.autoTranslateComments && cached.translatedCommentsJson.isNullOrBlank()) {
+                    runCatching {
+                        translateAndSaveComments(song.id, cached.commentsJson.decodeComments(), settings)
+                    }
+                }
+                return@launch
+            }
             commentsLoading.value += song.id
             commentsErrors.value -= song.id
             runCatching {
@@ -119,27 +131,77 @@ class DesktopMetadataService(
                     artworkUri = song.artworkUri,
                     mimeType = song.mimeType.orEmpty(),
                 )
-                val result = fetcher.fetch(
-                    input = MetadataInput(
-                        title = entity.title,
-                        artist = entity.artist,
-                        album = entity.album,
-                        durationMs = entity.durationMs,
-                        sourceUrl = entity.mediaUri,
-                    ),
-                    options = options,
-                )
-                val previous = metadataCacheDao.get(song.id) ?: MetadataCacheEntity(songId = song.id, enriched = false)
-                metadataCacheDao.upsert(
-                    previous.copy(
-                        commentsJson = json.encodeToString(result.comments),
-                        sources = (previous.sources.split(',').filter { it.isNotBlank() } + result.sources)
-                            .distinct().joinToString(","),
-                        fetchedAtEpochMs = System.currentTimeMillis(),
-                    ),
-                )
+                
+                fetcher.fetchSongCommentsIncremental(
+                    artist = entity.artist,
+                    title = entity.title,
+                    sourceUrl = entity.mediaUri,
+                    enabledOptions = options,
+                ).collect { result ->
+                    val previous = metadataCacheDao.get(song.id) ?: MetadataCacheEntity(songId = song.id, enriched = false)
+                    val existingComments = previous.commentsJson.decodeComments()
+                    
+                    val mergedComments = (existingComments + result.comments)
+                        .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
+                        .sortedByDescending { it.date }
+                    
+                    metadataCacheDao.upsert(
+                        previous.copy(
+                            commentsJson = json.encodeToString(mergedComments),
+                            sources = (previous.sources.split(',').filter { it.isNotBlank() } + result.attempts.filter { it.worked }.map { it.service })
+                                .distinct().joinToString(","),
+                            fetchedAtEpochMs = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                if (settings.autoTranslateComments) {
+                    val finalCache = metadataCacheDao.get(song.id)
+                    val finalComments = finalCache?.commentsJson.decodeComments()
+                    if (finalComments.isNotEmpty()) {
+                        translateAndSaveComments(song.id, finalComments, settings)
+                    }
+                }
             }.onFailure { error -> commentsErrors.value += song.id to (error.message ?: "Comments failed") }
             commentsLoading.value -= song.id
+        }
+    }
+
+    private suspend fun translateAndSaveComments(songId: Long, comments: List<EnrichedComment>, settings: AppSettings) {
+        if (comments.isEmpty()) return
+        val providers = settings.activeTranslationProviders().filterNot { it == TranslationProvider.MUSIXMATCH }
+        if (providers.isEmpty()) return
+        val target = settings.translationTargetLanguage.ifBlank { "en" }
+        val translated = comments.chunked(COMMENT_TRANSLATION_BATCH_SIZE).flatMap { batch ->
+            val translatedLines = fetcher.translateLyrics(
+                lines = batch.map { it.text },
+                targetLang = target,
+                sourceLangHint = null,
+                providers = providers,
+                track = null,
+            )?.lines
+            applyCommentTranslations(batch, translatedLines)
+        }
+        if (translated.map { it.text.trim() } != comments.map { it.text.trim() }) {
+            metadataCacheDao.updateCommentTranslation(
+                songId,
+                json.encodeToString(translated),
+                target,
+            )
+        }
+    }
+
+    private fun applyCommentTranslations(
+        comments: List<EnrichedComment>,
+        translatedLines: List<String>?,
+    ): List<EnrichedComment> {
+        if (translatedLines == null || translatedLines.size != comments.size) return comments
+        return comments.mapIndexed { index, comment ->
+            val translated = translatedLines[index].trim()
+            if (translated.isBlank() || translated == comment.text.trim()) {
+                comment
+            } else {
+                comment.copy(text = translated)
+            }
         }
     }
 
@@ -206,7 +268,7 @@ class DesktopMetadataService(
                                 stateMutable.value = EnrichmentStatus.Processing(song.toSong(), step, success, eligible.size, runId)
                             }
                         )
-                        saveResult(song, result)
+                        saveResult(song, result, settings)
                         
                         result.sourceAttempts.forEach { attempt ->
                             addLog(attempt.service, attempt.worked, attempt.detail)
@@ -243,8 +305,11 @@ class DesktopMetadataService(
         enrichmentLogsMutable.value = (enrichmentLogsMutable.value + entry).takeLast(100)
     }
 
-    private suspend fun saveResult(song: SongEntity, result: MetadataResult) {
+    private suspend fun saveResult(song: SongEntity, result: MetadataResult, settings: AppSettings) {
         val previous = metadataCacheDao.get(song.id) ?: MetadataCacheEntity(songId = song.id, enriched = false)
+        val commentsChanged = if (result.comments.isNotEmpty()) {
+            json.encodeToString(result.comments) != previous.commentsJson
+        } else false
         metadataCacheDao.upsert(
             previous.copy(
                 title = result.title ?: previous.title,
@@ -257,12 +322,19 @@ class DesktopMetadataService(
                 artistImageUrl = result.artistImageUrl ?: previous.artistImageUrl,
                 artistImageSource = result.artistImageSource ?: previous.artistImageSource,
                 commentsJson = if (result.comments.isNotEmpty()) json.encodeToString(result.comments) else previous.commentsJson,
+                translatedCommentsJson = previous.translatedCommentsJson.takeUnless { commentsChanged },
+                translatedCommentsLang = previous.translatedCommentsLang.takeUnless { commentsChanged },
                 sources = (previous.sources.split(',').filter { it.isNotBlank() } + result.sources)
                     .distinct().joinToString(","),
                 fetchedAtEpochMs = System.currentTimeMillis(),
                 enriched = true,
             ),
         )
+        if (commentsChanged && settings.autoTranslateComments && result.comments.isNotEmpty()) {
+            runCatching {
+                translateAndSaveComments(song.id, result.comments, settings)
+            }
+        }
         if (result.missingFields.isNotEmpty()) {
             enrichmentRetriesMutable.value += song.id to result.missingFields
         } else {
@@ -396,9 +468,39 @@ class DesktopMetadataService(
     override fun observeSongsById(ids: Set<Long>): Flow<List<Song>> = metadataCacheDao.observeSongsById(ids)
         .map { it.map(SongEntity::toSong) }
 
+    override suspend fun fetchComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+    ): List<EnrichedComment> = withContext(Dispatchers.IO) {
+        val options = settings.first().metadataEnricherOptions intersect COMMENT_OPTIONS
+        if (options.isEmpty()) return@withContext emptyList()
+        
+        var latestResult = emptyList<EnrichedComment>()
+        fetcher.fetchSongCommentsIncremental(artist, title, sourceUrl, options).collect { result ->
+            latestResult = result.comments
+        }
+        latestResult
+    }
+
     private fun String?.decodeComments(): List<EnrichedComment> = this?.takeIf { it.isNotBlank() }?.let { raw ->
         runCatching { json.decodeFromString<List<EnrichedComment>>(raw) }.getOrDefault(emptyList())
     }.orEmpty()
+
+    override fun fetchCommentsIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+        enabledOptions: Set<MetadataEnricherOption>?,
+    ): Flow<CommunityCommentsFetchResult> {
+        val options = enabledOptions ?: runCatching { 
+            kotlinx.coroutines.runBlocking { settings.first().metadataEnricherOptions } 
+        }.getOrDefault(emptySet())
+        val filtered = options intersect COMMENT_OPTIONS
+        if (filtered.isEmpty()) return flowOf()
+        return fetcher.fetchSongCommentsIncremental(artist, title, sourceUrl, filtered)
+    }
 
     private companion object {
         val COMMENT_OPTIONS = setOf(
@@ -406,6 +508,7 @@ class DesktopMetadataService(
             MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
             MetadataEnricherOption.COMMENTS_LAST_FM,
         )
+        const val COMMENT_TRANSLATION_BATCH_SIZE = 20
     }
 }
 

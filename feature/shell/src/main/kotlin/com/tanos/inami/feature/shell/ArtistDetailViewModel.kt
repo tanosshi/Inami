@@ -183,13 +183,31 @@ class ArtistDetailViewModel @Inject constructor(
                     val item = track.soulseekItem ?: error("Missing Soulseek result details")
                     soulseekController.streamItem(item, track.title, track.artist)
                 } else {
-                    when (val result = streamingRepository.resolveToSpec(track)) {
-                        is InamiResult.Success -> {
-                            playerController.setQueue(listOf(result.data), startIndex = 0)
-                            playerController.play()
+                    val queueSongs = state.value.songs.filter { it.backend != StreamSource.SOULSEEK }
+                    val startIndex = queueSongs.indexOfFirst { it.sourceId == track.sourceId }
+                    
+                    if (startIndex != -1) {
+                        // Queue ALL songs from the artist page
+                        val specs = queueSongs.map { it.toPendingStreamSpec() }
+                        playerController.setPendingStreamQueue(specs, startIndex)
+                        
+                        when (val result = streamingRepository.resolveToSpec(track)) {
+                            is InamiResult.Success -> {
+                                playerController.replaceCurrentIfStream(track.sourceId, result.data)
+                            }
+                            is InamiResult.Error -> throw result.throwable
+                            InamiResult.Loading -> Unit
                         }
-                        is InamiResult.Error -> throw result.throwable
-                        InamiResult.Loading -> Unit
+                    } else {
+                        // Just play the one song
+                        when (val result = streamingRepository.resolveToSpec(track)) {
+                            is InamiResult.Success -> {
+                                playerController.setQueue(listOf(result.data), startIndex = 0)
+                                playerController.play()
+                            }
+                            is InamiResult.Error -> throw result.throwable
+                            InamiResult.Loading -> Unit
+                        }
                     }
                 }
             } catch (error: CancellationException) {
@@ -249,6 +267,18 @@ class ArtistDetailViewModel @Inject constructor(
             is InamiResult.Error, InamiResult.Loading -> Unit
         }
     }
+
+    private fun RemoteTrack.toPendingStreamSpec(): MediaItemSpec =
+        MediaItemSpec(
+            id = sourceId,
+            uri = sourceUrl,
+            title = title,
+            artist = artist ?: "Unknown Artist",
+            artworkUri = thumbnailUrl,
+            source = com.tanos.inami.model.SongSource.STREAM,
+            sourceUrl = sourceUrl,
+            sourceBackend = backend.name,
+        )
 
     private fun Song.toSpec() = MediaItemSpec(
         id = id.toString(),

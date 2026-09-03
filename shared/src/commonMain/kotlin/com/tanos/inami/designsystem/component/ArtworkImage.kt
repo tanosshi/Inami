@@ -43,8 +43,9 @@ fun ArtworkImage(
         } else {
             val context = LocalPlatformContext.current
             val request = remember(model, context, crossfade, requestSizePx) {
+                val data = if (model is String && model.startsWith("//")) "https:$model" else model
                 ImageRequest.Builder(context)
-                    .data(model)
+                    .data(data)
                     .crossfade(crossfade)
                     // Keep decoder/cache keys in a small set of sizes. This prevents rows with
                     // nearly-identical dimensions from retaining separate full-resolution bitmaps.

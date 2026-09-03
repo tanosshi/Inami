@@ -566,7 +566,7 @@ fun YouTubeMusicPlaylistPresentation(
     loading: Boolean,
     error: String?,
     onBack: () -> Unit,
-    onPlayTrack: (RemoteTrack) -> Unit,
+    onPlayTrack: (RemoteTrack, List<RemoteTrack>) -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -633,7 +633,7 @@ fun YouTubeMusicPlaylistPresentation(
                         OnlineTrackRow(
                             index = index,
                             track = track,
-                            onClick = { onPlayTrack(track) },
+                            onClick = { onPlayTrack(track, tracks) },
                         )
                     }
                 }
@@ -731,7 +731,7 @@ private fun OnlineTrackList(
     tracks: List<RemoteTrack>,
     loading: Boolean,
     error: String?,
-    onPlayTrack: (RemoteTrack) -> Unit,
+    onPlayTrack: (RemoteTrack, List<RemoteTrack>) -> Unit,
     modifier: Modifier,
 ) {
     LazyColumn(modifier) {
@@ -746,7 +746,7 @@ private fun OnlineTrackList(
             OnlineTrackRow(
                 index = index,
                 track = track,
-                onClick = { onPlayTrack(track) },
+                onClick = { onPlayTrack(track, tracks) },
             )
         }
         if (loading) {

@@ -222,6 +222,10 @@ fun InamiShell(
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(backStack.topLevelRoute) {
+        showFullPlayer = false
+    }
+
     LaunchedEffect(activeDownloadIds) {
         seenDownloadIds = retainActiveDownloadIds(seenDownloadIds, activeDownloadIds)
     }
@@ -239,9 +243,24 @@ fun InamiShell(
         dismissLastFmConnect()
     }
 
-    LaunchedEffect(showSettings) { if (showSettings) haptic.screenTransition() }
-    LaunchedEffect(showSearch) { if (showSearch) haptic.screenTransition() }
-    LaunchedEffect(showProfileSheet) { if (showProfileSheet) haptic.screenTransition() }
+    LaunchedEffect(showSettings) { 
+        if (showSettings) {
+            haptic.screenTransition()
+            showFullPlayer = false
+        }
+    }
+    LaunchedEffect(showSearch) { 
+        if (showSearch) {
+            haptic.screenTransition()
+            showFullPlayer = false
+        }
+    }
+    LaunchedEffect(showProfileSheet) { 
+        if (showProfileSheet) {
+            haptic.screenTransition()
+            showFullPlayer = false
+        }
+    }
     LaunchedEffect(showLibrarySources) { if (showLibrarySources) haptic.screenTransition() }
     LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
     LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
@@ -616,7 +635,7 @@ fun InamiShell(
                 contentWindowInsets = { WindowInsets(0) },
                 dragHandle = null,
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = MaterialTheme.colorScheme.background,
             ) {
                 DefaultCommentsOverlay(
                     onBack = closeComments,

@@ -204,8 +204,10 @@ object YouTubeMusicParser {
     fun upscaleThumbnailUrl(url: String?): String? {
         if (url.isNullOrBlank()) return url
         return when {
-            "googleusercontent.com" in url ->
-                url.replace(Regex("=w\\d+-h\\d+[^&#]*$"), "=w544-h544-l90-rj")
+            "googleusercontent.com" in url || "ggpht.com" in url ->
+                url.replace(Regex("=s\\d+.*$"), "=s120-c-k-c0x00ffffff-no-rj")
+                    .replace(Regex("=w\\d+-h\\d+[^&#]*$"), "=w544-h544-l90-rj")
+                    .let { if (it.startsWith("//")) "https:$it" else it }
             "i.ytimg.com/vi/" in url ->
                 url.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
             else -> url

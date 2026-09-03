@@ -6,6 +6,7 @@ import com.tanos.inami.data.metadata.translation.LyricsTranslator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.tanos.inami.network.ArtistSearchService
@@ -16,6 +17,8 @@ import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.data.CommentProvider
+import com.tanos.inami.data.CommunityCommentsFetchResult
+import com.tanos.inami.data.CommentServiceAttempt
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
@@ -77,6 +80,13 @@ class MetadataFetcher(
     ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
         commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions)
     }
+
+    fun fetchSongCommentsIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): kotlinx.coroutines.flow.Flow<CommunityCommentsFetchResult> = commentsFetcher.fetchIncremental(artist, title, sourceUrl, enabledOptions)
 
     suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(Dispatchers.IO) {

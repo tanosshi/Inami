@@ -453,7 +453,15 @@ class SearchViewModel @Inject constructor(
             streamSoulseek(track)
             return
         }
-        resolveAndEnqueue(track, autoPlay = true)
+        
+        val currentResults = (uiState.value.phase as? SearchPhase.Results)?.tracks.orEmpty()
+        val queueTracks = if (currentResults.any { it.sourceId == track.sourceId }) {
+            currentResults.filter { it.backend != StreamSource.SOULSEEK }
+        } else {
+            listOf(track)
+        }
+        
+        resolveAndEnqueue(track, autoPlay = true, queue = queueTracks)
     }
 
     private fun streamSoulseek(track: RemoteTrack) {
@@ -502,7 +510,7 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    private fun resolveAndEnqueue(track: RemoteTrack, autoPlay: Boolean) {
+    private fun resolveAndEnqueue(track: RemoteTrack, autoPlay: Boolean, queue: List<RemoteTrack>? = null) {
         if (track.sourceId in resolvingIds.value) return
         if (autoPlay) {
             playJob?.cancel()
@@ -517,6 +525,15 @@ class SearchViewModel @Inject constructor(
         val startedAt = System.nanoTime()
         val job = viewModelScope.launch {
             val playbackSettings = async { settingsRepository.observeSettings().first() }
+            
+            if (autoPlay && queue != null && queue.size > 1) {
+                val start = queue.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
+                playerController.setPendingStreamQueue(
+                    items = queue.map { it.toPendingStreamSpec() },
+                    startIndex = start,
+                )
+            }
+
             val radio = if (autoPlay) {
                 async {
                     val enabled = playbackSettings.await().autoplaySimilarSongs
@@ -604,6 +621,18 @@ class SearchViewModel @Inject constructor(
         album = album,
         sourceUrl = sourceUrl,
     )
+
+    private fun RemoteTrack.toPendingStreamSpec(): MediaItemSpec =
+        MediaItemSpec(
+            id = sourceId,
+            uri = sourceUrl,
+            title = title,
+            artist = artist ?: "Unknown Artist",
+            artworkUri = thumbnailUrl,
+            source = SongSource.STREAM,
+            sourceUrl = sourceUrl,
+            sourceBackend = backend.name,
+        )
 
     private fun Song.toSpec() = MediaItemSpec(
         id = id.toString(),

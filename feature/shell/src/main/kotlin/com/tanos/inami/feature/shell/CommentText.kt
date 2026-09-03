@@ -15,6 +15,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -116,6 +117,7 @@ internal fun RichCommentText(
     color: Color,
     onTimestampClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
 ) {
     val parsed = remember(text) { parseCommentText(text) }
     val linkColor = MaterialTheme.colorScheme.primary
@@ -141,6 +143,8 @@ internal fun RichCommentText(
         color = color,
         modifier = timestampModifier,
         onTextLayout = { layoutResult = it },
+        maxLines = maxLines,
+        overflow = if (maxLines != Int.MAX_VALUE) TextOverflow.Ellipsis else TextOverflow.Clip,
     )
 }
 

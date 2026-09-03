@@ -144,6 +144,21 @@ data class EnrichedComment(
     val streamPositionMs: Long? = null,
 )
 
+data class CommentServiceAttempt(
+    val service: String,
+    val worked: Boolean,
+    val detail: String,
+)
+
+data class CommunityCommentsFetchResult(
+    val comments: List<EnrichedComment>,
+    val completed: Boolean,
+    val source: String? = null,
+    val attempts: List<CommentServiceAttempt> = emptyList(),
+    val providerComments: Map<CommentProvider, List<EnrichedComment>> = emptyMap(),
+    val isIncremental: Boolean = false,
+)
+
 enum class CommentProvider {
     YOUTUBE,
     SOUNDCLOUD,

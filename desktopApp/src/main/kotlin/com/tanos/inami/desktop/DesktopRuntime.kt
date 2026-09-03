@@ -81,18 +81,15 @@ class DesktopRuntime private constructor(
                 isLenient = true
                 encodeDefaults = true
             }
-            val playerController = DesktopPlaybackController(
-                favoritesRepository = favoritesRepository,
-                scope = applicationScope
-            )
+
             val sharedHttpClient = OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectionPool(ConnectionPool(3, 5, TimeUnit.MINUTES))
                 .build()
+
             val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
-            val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
-            log.write("VLC engine available=${playerController.engineAvailable}")
+            
             val musicRepository = DesktopMusicRepository(
                 songDao = database.songDao(),
                 albumDao = database.albumDao(),
@@ -138,6 +135,16 @@ class DesktopRuntime private constructor(
                 lyricsRepository = lyricsRepository,
                 settingsFlow = appearanceSettings.observeSettings(),
             )
+            val playerController = DesktopPlaybackController(
+                favoritesRepository = favoritesRepository,
+                streamingService = streamingService,
+                commentsRepository = metadataService,
+                scope = applicationScope
+            )
+
+            val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
+            log.write("VLC engine available=${playerController.engineAvailable}")
+
             val lyricsIndexService = DesktopLyricsIndexService(database.metadataCacheDao())
             val translationBatchService = DesktopTranslationBatchService(
                 dao = database.metadataCacheDao(),

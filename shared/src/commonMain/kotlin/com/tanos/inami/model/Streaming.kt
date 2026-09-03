@@ -10,6 +10,7 @@ enum class StreamSource {
     SOULSEEK,
 }
 
+@Serializable
 data class RemoteTrack(
     val sourceId: String,
     val sourceUrl: String,
@@ -23,6 +24,7 @@ data class RemoteTrack(
     val youtubeInfo: YouTubeMusicResultInfo? = null,
 )
 
+@Serializable
 data class YouTubeMusicResultInfo(
     val resultType: String? = null,
     val category: String? = null,
