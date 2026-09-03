@@ -329,6 +329,7 @@ fun InamiApp(
         if (route != Settings) previousDestination = route
         destination = route
         searchVisible = false
+        fullPlayerVisible = false
         libraryViewModel.setSearchQuery("")
         libraryViewModel.setSortOrder((sortFilters[route] ?: LibrarySortFilterState()).toSortOrder())
     }
@@ -425,6 +426,7 @@ fun InamiApp(
     }
     LaunchedEffect(searchVisible) {
         if (!searchVisible) rootFocusRequester.requestFocus()
+        if (searchVisible) fullPlayerVisible = false
     }
     LaunchedEffect(settings.lyricsPreIndexEnabled, dependencies.lyricsIndexService) {
         if (settings.lyricsPreIndexEnabled) dependencies.lyricsIndexService?.start()
@@ -1905,7 +1907,38 @@ private fun SharedDestinationContent(
                         loading = loading,
                         error = error,
                         onBack = { onNavigate(Playlists) },
-                        onPlayTrack = onActivateRemote,
+                        onPlayTrack = { clicked, allTracks ->
+                            if (allTracks.isEmpty()) return@YouTubeMusicPlaylistPresentation
+                            actionScope.launch {
+                                val service = dependencies.streamingService ?: return@launch
+                                val controller = dependencies.playerController ?: return@launch
+                                val settings = settingsState.settings
+                                val startIndex = allTracks
+                                    .indexOfFirst { it.backend == clicked.backend && it.sourceId == clicked.sourceId }
+                                    .coerceAtLeast(0)
+                                val pending = allTracks.map { track ->
+                                    MediaItemSpec(
+                                        id = track.sourceId,
+                                        uri = track.sourceUrl,
+                                        title = track.title,
+                                        artist = track.artist ?: "YouTube Music",
+                                        artworkUri = track.thumbnailUrl,
+                                        source = com.tanos.inami.model.SongSource.STREAM,
+                                        sourceUrl = track.sourceUrl,
+                                        sourceBackend = track.backend.name,
+                                        durationMs = track.durationMs,
+                                    )
+                                }
+                                controller.setPendingStreamQueue(pending, startIndex)
+                                val resolved = service.resolve(clicked, settings).getOrNull()
+                                if (resolved != null) {
+                                    controller.replaceCurrentIfStream(clicked.sourceId, resolved)
+                                    if (settings.resolveImportDownloadsEnabled && !settings.downloadTreeUri.isNullOrBlank()) {
+                                        service.download(clicked, settings.defaultDownloadFormat, settings)
+                                    }
+                                }
+                            }
+                        },
                         onPlayAll = {
                             if (tracks.isNotEmpty()) {
                                 actionScope.launch {

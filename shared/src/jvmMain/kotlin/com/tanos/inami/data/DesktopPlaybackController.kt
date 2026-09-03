@@ -9,12 +9,17 @@ import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +29,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
+import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil
@@ -37,6 +45,8 @@ import kotlin.random.Random
 
 class DesktopPlaybackController(
     private val favoritesRepository: FavoritesRepository? = null,
+    private val streamingService: StreamingService? = null,
+    private val commentsRepository: PlayerCommentsRepository? = null,
     private val scope: CoroutineScope,
 ) : PlayerController {
     private val lock = Any()
@@ -44,6 +54,12 @@ class DesktopPlaybackController(
     private val mutablePosition = MutableStateFlow(PlaybackPositionState())
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
     override val positionState: StateFlow<PlaybackPositionState> = mutablePosition.asStateFlow()
+
+    private val resolvedSpecs = ConcurrentHashMap<String, MediaItemSpec>()
+    private var resolutionJob: Job? = null
+    private var preloadJob: Job? = null
+    private var commentsJob: Job? = null
+    private var lastCommentSongId: String? = null
 
     init {
         favoritesRepository?.let { repo ->
@@ -113,6 +129,8 @@ class DesktopPlaybackController(
                 sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
             )
             maybeStartCrossfade(newTime)
+            maybePreloadNext(newTime)
+            maybeFetchComments(newTime)
         }
 
         override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
@@ -183,6 +201,9 @@ class DesktopPlaybackController(
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int): Unit = synchronized(lock) {
         cancelCrossfade()
+        resolutionJob?.cancel()
+        preloadJob?.cancel()
+        commentsJob?.cancel()
         queueSpecs = items
         currentIndex = if (items.isEmpty()) -1 else startIndex.coerceIn(items.indices)
         rebuildPlayOrder()
@@ -342,17 +363,108 @@ class DesktopPlaybackController(
 
     private fun prepareCurrent() {
         val spec = queueSpecs.getOrNull(currentIndex) ?: return
-        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.uri) == true }.getOrDefault(false)
+        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.toMrl()) == true }.getOrDefault(false)
         if (!prepared && engine != null) mutableState.update { it.copy(playbackError = "VLC could not open ${spec.title}.") }
     }
 
     private fun playCurrent() {
         val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) } ?: return
         preparedStandbyIndex = -1
-        val played = runCatching { engine?.activePlayer?.media()?.play(spec.uri) == true }.getOrDefault(false)
+        resolutionJob?.cancel()
+        commentsJob?.cancel()
+
+        if (needsResolution(spec)) {
+            engine?.activePlayer?.controls()?.stop()
+            resolutionJob = scope.launch {
+                mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true, playbackError = null) }
+                val resolved = resolveSpec(spec)
+                if (resolved != null) {
+                    synchronized(lock) {
+                        if (currentIndex in queueSpecs.indices && queueSpecs[currentIndex].id == spec.id) {
+                            queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = resolved }
+                            resolvedSpecs[spec.id] = resolved
+                            publishQueueState(resetPosition = false)
+                            val played = runCatching { engine?.activePlayer?.media()?.play(resolved.toMrl()) == true }.getOrDefault(false)
+                            if (!played) unavailable("VLC could not play ${resolved.title}.")
+                            applyCurrentVolume()
+                            prepareNext()
+                        }
+                    }
+                } else {
+                    println("Resolution failed for ${spec.title} (ID: ${spec.id})")
+                    mutableState.update { it.copy(isBuffering = false, isBufferingIndicatorVisible = false, playbackError = "Resolution failed for ${spec.title}") }
+                }
+            }
+            return
+        }
+
+        val played = runCatching { engine?.activePlayer?.media()?.play(spec.toMrl()) == true }.getOrDefault(false)
         if (!played) unavailable("VLC could not play ${spec.title}.")
         applyCurrentVolume()
         prepareNext()
+    }
+
+    private fun needsResolution(spec: MediaItemSpec): Boolean {
+        if (spec.source != SongSource.STREAM) return false
+        val uri = spec.uri
+        return uri.startsWith("https://music.youtube.com") || uri.startsWith("https://www.youtube.com") || uri.startsWith("https://youtube.com") || uri.startsWith("youtube://") || uri.startsWith("soulseek://")
+    }
+
+    private suspend fun resolveSpec(spec: MediaItemSpec): MediaItemSpec? {
+        resolvedSpecs[spec.id]?.let { return it }
+        val streaming = streamingService ?: return null
+        val backend = runCatching { StreamSource.valueOf(spec.sourceBackend ?: "") }.getOrNull() ?: StreamSource.NEWPIPE
+        val track = RemoteTrack(
+            sourceId = spec.id,
+            sourceUrl = spec.sourceUrl ?: spec.uri,
+            title = spec.title,
+            artist = spec.artist,
+            album = spec.album,
+            durationMs = spec.durationMs,
+            thumbnailUrl = spec.artworkUri,
+            backend = backend,
+        )
+        return streaming.resolve(track, playbackSettings).getOrNull()
+    }
+
+    private fun maybePreloadNext(positionMs: Long) {
+        val durationMs = mutableState.value.durationMs
+        if (durationMs <= 0) return
+        val thresholdReached = positionMs > 10_000L || positionMs > durationMs * 0.2
+        if (thresholdReached && preloadJob?.isActive != true) {
+            val next = synchronized(lock) { nextIndex(1) } ?: return
+            val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
+            if (needsResolution(spec) && !resolvedSpecs.containsKey(spec.id)) {
+                preloadJob = scope.launch {
+                    val resolved = resolveSpec(spec)
+                    if (resolved != null) {
+                        resolvedSpecs[spec.id] = resolved
+                        synchronized(lock) {
+                            if (next in queueSpecs.indices && queueSpecs[next].id == spec.id) {
+                                queueSpecs = queueSpecs.toMutableList().apply { this[next] = resolved }
+                                publishQueueState(resetPosition = false)
+                                prepareNext()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun maybeFetchComments(positionMs: Long) {
+        if (positionMs < 5_000L) return
+        val current = mutableState.value.currentSong ?: return
+        if (lastCommentSongId == current.id.toString()) return
+        
+        lastCommentSongId = current.id.toString()
+        commentsJob?.cancel()
+        commentsJob = scope.launch {
+            val repo = commentsRepository ?: return@launch
+            runCatching {
+                repo.refresh(current, playbackSettings)
+            }
+        }
     }
 
     private fun handleFinished(): Unit = synchronized(lock) {
@@ -506,7 +618,7 @@ class DesktopPlaybackController(
         scope.launch {
             val standby = engine?.getOrCreateStandby() ?: return@launch
             runCatching { standby.controls().stop() }
-            val prepared = runCatching { standby.media().prepare(spec.uri) == true }.getOrDefault(false)
+            val prepared = runCatching { standby.media().prepare(spec.toMrl()) == true }.getOrDefault(false)
             preparedStandbyIndex = if (prepared) next else -1
         }
     }
@@ -529,7 +641,7 @@ class DesktopPlaybackController(
         val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
         try {
             nextPlayer.audio().setVolume(0)
-            if (!nextPlayer.media().play(spec.uri)) return
+            if (!nextPlayer.media().play(spec.toMrl())) return
             delay(180L)
             val steps = (settings.crossfadeDurationMs / 75L).coerceIn(12L, 160L).toInt()
             val currentVolume = normalizedVolume(queueSpecs.getOrNull(currentIndex))
@@ -608,6 +720,16 @@ class DesktopPlaybackController(
         return result
     }
 
+    private fun MediaItemSpec.toMrl(): String {
+        return if (uri.startsWith("file:")) {
+            runCatching { 
+                Paths.get(URI(uri)).toAbsolutePath().toString() 
+            }.getOrDefault(uri)
+        } else {
+            uri
+        }
+    }
+
     private companion object {
         private val cachedVlcDir: Path? = vlcDirectory()
     }
@@ -643,10 +765,10 @@ private fun vlcDirectory(): Path? {
     val configured = sequenceOf(
         System.getProperty("inami.vlc.dir"),
         System.getenv("INAMI_VLC_HOME"),
-        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("common").resolve("vlc").toString() },
-        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("windows").resolve("vlc").toString() },
-        System.getProperty("compose.application.resources.dir")?.let { java.nio.file.Paths.get(it).resolve("vlc").toString() },
-        System.getenv("ProgramFiles")?.let { java.nio.file.Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
+        System.getProperty("compose.application.resources.dir")?.let { Paths.get(it).resolve("common").resolve("vlc").toString() },
+        System.getProperty("compose.application.resources.dir")?.let { Paths.get(it).resolve("windows").resolve("vlc").toString() },
+        System.getProperty("compose.application.resources.dir")?.let { Paths.get(it).resolve("vlc").toString() },
+        System.getenv("ProgramFiles")?.let { Paths.get(it).resolve("VideoLAN").resolve("VLC").toString() },
     )
     return configured
         .filterNotNull()
@@ -664,7 +786,7 @@ private fun MediaItemSpec.toSong() = Song(
     sourceUri = uri,
     source = source,
     streamSourceUrl = sourceUrl,
-    streamSourceBackend = sourceBackend?.let { runCatching { com.tanos.inami.model.StreamSource.valueOf(it) }.getOrNull() },
+    streamSourceBackend = sourceBackend?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() },
     mimeType = mimeType,
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,

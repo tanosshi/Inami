@@ -70,7 +70,8 @@ class DesktopTranslationBatchService(
                 }
                 if (current.autoTranslateComments) {
                     val providers = current.activeTranslationProviders().filterNot { it == com.tanos.inami.model.TranslationProvider.MUSIXMATCH }
-                    if (providers.isNotEmpty()) dao.allForBackup().forEach { row ->
+                    if (providers.isNotEmpty()) dao.all().forEach { row ->
+                        if (row.translatedCommentsLang == target && !row.translatedCommentsJson.isNullOrBlank()) return@forEach
                         val raw = row.commentsJson?.takeIf(String::isNotBlank) ?: return@forEach
                         val translatedJson = translateCommentJson(raw, target, providers) ?: return@forEach
                         dao.updateCommentTranslation(row.songId, translatedJson, target)

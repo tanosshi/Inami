@@ -71,8 +71,12 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
                 .joinToString("\n")
             val date = Regex("<time[^>]+datetime=\"([^\"]+)\"")
                 .find(block)?.groupValues?.getOrNull(1).orEmpty()
+            val formattedDate = if (date.contains('T') && (date.endsWith('Z') || date.contains('+'))) {
+                date.replace('-', '/').replace('T', ' ').substringBeforeLast(':').replace(Regex("\\+\\d+"), "").trim()
+            } else date
+
             if (text.isBlank() || user.length < 4) continue
-            results += EnrichedComment(provider = "Last.fm", user = user, text = text, profile = icon, date = date)
+            results += EnrichedComment(provider = "From Last.fm", user = user, text = text, profile = icon, date = formattedDate)
         }
         return results
     }
@@ -111,7 +115,7 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
     private companion object {
         val LAST_FM_HTML_HEADERS = mapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
             "Accept-Language" to "en-US,en;q=0.9",
             "Referer" to "https://www.last.fm/",

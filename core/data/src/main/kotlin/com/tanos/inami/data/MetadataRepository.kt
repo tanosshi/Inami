@@ -41,6 +41,13 @@ interface MetadataRepository {
         sourceUrl: String? = null,
     ): List<EnrichedComment>
 
+    fun fetchCommentsIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): Flow<CommunityCommentsFetchResult> = flowOf()
+
     suspend fun fetchArtistComments(name: String): List<EnrichedComment>
 
     fun triggerEnrichment()

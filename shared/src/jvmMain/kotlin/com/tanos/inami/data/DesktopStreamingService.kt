@@ -364,14 +364,21 @@ class DesktopStreamingService(
     }
 
     override suspend fun resolve(track: RemoteTrack, settings: AppSettings): Result<MediaItemSpec> = withContext(Dispatchers.IO) {
+        println("Resolving track: ${track.title} (${track.sourceId}) from ${track.backend}")
         runCatching {
             check(!settings.networking.offlineMode) { "Offline mode is enabled" }
             val enriched = enrichRemoteTrack(track, settings)
-            val stream = when (track.backend) {
-                StreamSource.NEWPIPE -> resolveNewPipe(track, ServiceList.YouTube)
-                StreamSource.SOUNDCLOUD -> resolveNewPipe(track, ServiceList.SoundCloud)
-                StreamSource.YT_DLP -> resolveYtDlp(track, settings)
-                StreamSource.SOULSEEK -> resolveSoulseek(track)
+            val stream = try {
+                when (track.backend) {
+                    StreamSource.NEWPIPE -> resolveNewPipe(track, ServiceList.YouTube)
+                    StreamSource.SOUNDCLOUD -> resolveNewPipe(track, ServiceList.SoundCloud)
+                    StreamSource.YT_DLP -> resolveYtDlp(track, settings)
+                    StreamSource.SOULSEEK -> resolveSoulseek(track)
+                }
+            } catch (error: Throwable) {
+                println("Resolution failed for ${track.title}: ${error.message}")
+                error.printStackTrace()
+                throw error
             }
             val spec = MediaItemSpec(
                 id = "${track.backend}:${track.sourceId}",
@@ -407,11 +414,18 @@ class DesktopStreamingService(
 
     private suspend fun resolveNewPipe(track: RemoteTrack, service: NewPipeService): StreamResult = withContext(Dispatchers.IO) {
         runInterruptible {
+            println("Resolving with NewPipe: ${track.sourceUrl}")
             DesktopNewPipe.ensureInitialized(client)
-            val info = StreamInfo.getInfo(service, track.sourceUrl)
+            val info = try {
+                StreamInfo.getInfo(service, track.sourceUrl)
+            } catch (error: Throwable) {
+                println("NewPipe extraction failed for ${track.sourceUrl}: ${error.message}")
+                throw error
+            }
             val best = info.audioStreams.mapNotNull(::audioCandidate).maxWithOrNull(
                 compareBy<AudioCandidate>({ it.lossless }, { it.bitrate ?: 0 }),
-            ) ?: error("No playable audio stream")
+            ) ?: error("No playable audio stream found for ${track.title}")
+            println("NewPipe resolution successful: ${best.url.take(64)}...")
             val videoId = track.sourceUrl.youtubeId()
             val thumb = info.thumbnails.maxByOrNull { it.width }?.url
                 ?: info.thumbnails.firstOrNull()?.url
@@ -747,7 +761,7 @@ class DesktopStreamingService(
         const val SOULSEEK_PASSWORD = "soulseek-password"
         val YT_DLP_DOWNLOAD_URI: URI = URI("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe")
         val YT_PROGRESS = Regex("\\[download]\\s+([0-9.]+)%")
-        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        const val DESKTOP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
 }
 

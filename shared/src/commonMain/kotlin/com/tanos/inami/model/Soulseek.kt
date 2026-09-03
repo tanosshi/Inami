@@ -1,10 +1,8 @@
 package com.tanos.inami.model
 
-data class SoulseekLoginResult(
-    val username: String,
-    val serverMessage: String,
-)
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class SoulseekSearchItem(
     val username: String,
     val fileName: String,
@@ -14,20 +12,29 @@ data class SoulseekSearchItem(
     val freeUploadSlot: Boolean = false,
 )
 
+@Serializable
+data class SoulseekLoginResult(
+    val username: String,
+    val serverMessage: String = "",
+)
+
+@Serializable
 data class SoulseekSearchResult(
     val items: List<SoulseekSearchItem>,
-    val respondingUsers: Int,
+    val userCount: Int = 0,
 )
 
+@Serializable
 data class SoulseekDownloadResult(
     val ok: Boolean,
-    val filePath: String?,
-    val bytes: Long,
-    val message: String?,
+    val localFile: String? = null,
+    val receivedBytes: Long = 0,
+    val message: String? = null,
 )
 
-data class SoulseekRanked(
-    val query: String,
-    val items: List<SoulseekSearchItem>,
-    val best: SoulseekSearchItem?,
+@Serializable
+data class SoulseekConnectionState(
+    val username: String? = null,
+    val connecting: Boolean = false,
+    val status: String? = null,
 )

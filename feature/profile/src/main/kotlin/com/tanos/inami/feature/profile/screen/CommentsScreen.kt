@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.profile.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ fun CommentsScreen(
         onSeekTo = viewModel::seekTo,
         modifier = modifier
             .fillMaxWidth()
+            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
             .padding(16.dp),
     )
 }

@@ -575,11 +575,21 @@ class PlaylistViewModel @Inject constructor(
     )
 
     private fun currentStreamingQueueFor(track: RemoteTrack): List<RemoteTrack> {
+        val targetId = track.sourceId
         val youtubeDetailTracks = _youtubeMusicDetail.value.tracks
-            .takeIf { tracks -> tracks.any { it.sourceId == track.sourceId } }
+            .takeIf { tracks -> tracks.any { it.sourceId == targetId } }
+        if (youtubeDetailTracks != null) return youtubeDetailTracks
+
         val playlistOnlineTracks = _detail.value.onlineTracks
-            .takeIf { tracks -> tracks.any { it.sourceId == track.sourceId } }
-        return youtubeDetailTracks ?: playlistOnlineTracks ?: listOf(track)
+            .takeIf { tracks -> tracks.any { it.sourceId == targetId } }
+        if (playlistOnlineTracks != null) return playlistOnlineTracks
+
+        // Fallback: search by URL if ID didn't match (sometimes happens with different extractors)
+        val youtubeDetailTracksByUrl = _youtubeMusicDetail.value.tracks
+            .takeIf { tracks -> tracks.any { it.sourceUrl == track.sourceUrl } }
+        if (youtubeDetailTracksByUrl != null) return youtubeDetailTracksByUrl
+
+        return listOf(track)
     }
 
     private fun RemoteTrack.toPendingStreamSpec(): MediaItemSpec =

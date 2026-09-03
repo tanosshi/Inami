@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.profile.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.profile.viewmodel.CommentsUiState
@@ -199,12 +201,31 @@ private fun CommentRow(
                     )
                 }
             }
+            
+            var expanded by remember(comment.body) { mutableStateOf(false) }
+            val lineCount = remember(comment.body) { comment.body.count { it == '\n' } + 1 }
+            val isLong = lineCount > 5
+            
             Text(
                 text = comment.body,
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
+                maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE,
+                overflow = if (isLong && !expanded) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
+            
+            if (isLong) {
+                Text(
+                    text = if (expanded) "collapse" else "show more",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clickable { expanded = !expanded }
+                )
+            }
         }
         IconButton(onClick = onDelete) {
             Icon(

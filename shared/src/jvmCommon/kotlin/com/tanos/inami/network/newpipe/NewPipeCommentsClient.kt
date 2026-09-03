@@ -7,6 +7,7 @@ import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import com.tanos.inami.data.YouTubeMusicParser
 
 enum class NewPipeCommentService {
     YOUTUBE,
@@ -86,11 +87,20 @@ private fun CommentsInfoItem.toExtractedComment(): NewPipeExtractedComment? {
     val positionMs = streamPosition
         .takeIf { it != CommentsInfoItem.NO_STREAM_POSITION && it >= 0 }
         ?.times(1_000L)
+    val avatarUrl = uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty()
+    val upscaledAvatarUrl = YouTubeMusicParser.upscaleThumbnailUrl(avatarUrl).orEmpty()
+    val fullAvatarUrl = if (upscaledAvatarUrl.startsWith("//")) "https:$upscaledAvatarUrl" else upscaledAvatarUrl
+    
+    val postedAt = uploadDate?.instant?.toString() ?: textualUploadDate.orEmpty()
+    val formattedDate = if (postedAt.contains('T') && postedAt.endsWith('Z')) {
+        postedAt.replace('-', '/').replace('T', ' ').substringBeforeLast(':').removeSuffix("Z").trim()
+    } else postedAt
+
     return NewPipeExtractedComment(
-        author = uploaderName?.trim().orEmpty().ifBlank { "Unknown" },
+        author = uploaderName?.trim()?.removePrefix("@").orEmpty().ifBlank { "Unknown" },
         text = body,
-        avatarUrl = uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
-        postedAt = uploadDate?.instant?.toString() ?: textualUploadDate.orEmpty(),
+        avatarUrl = fullAvatarUrl,
+        postedAt = formattedDate,
         streamPositionMs = positionMs,
     )
 }

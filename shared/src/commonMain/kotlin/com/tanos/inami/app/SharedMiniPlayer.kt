@@ -348,8 +348,8 @@ private fun CommentsLayout(
             color = MaterialTheme.colorScheme.surface,
             shape = if (isSidecard) RoundedCornerShape(topEnd = 32.dp, bottomEnd = 32.dp)
                     else RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            tonalElevation = 2.dp,
-            shadowElevation = 12.dp
+            tonalElevation = 0.dp,
+            shadowElevation = 8.dp
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(

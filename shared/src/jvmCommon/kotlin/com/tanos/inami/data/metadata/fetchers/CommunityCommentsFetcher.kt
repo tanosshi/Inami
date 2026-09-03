@@ -3,6 +3,8 @@ package com.tanos.inami.data.metadata.fetchers
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommentProvider
+import com.tanos.inami.data.CommunityCommentsFetchResult
+import com.tanos.inami.data.CommentServiceAttempt
 import com.tanos.inami.data.metadata.metaSimilarity
 import com.tanos.inami.network.newpipe.NewPipeCommentCandidate
 import com.tanos.inami.network.newpipe.NewPipeCommentService
@@ -10,20 +12,9 @@ import com.tanos.inami.network.newpipe.NewPipeCommentsClient
 import com.tanos.inami.network.newpipe.NewPipeCommentsPage
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.tanos.inami.model.MetadataEnricherOption
-
-data class CommentServiceAttempt(
-    val service: String,
-    val worked: Boolean,
-    val detail: String,
-)
-
-data class CommunityCommentsFetchResult(
-    val comments: List<EnrichedComment>,
-    val completed: Boolean,
-    val source: String? = null,
-    val attempts: List<CommentServiceAttempt> = emptyList(),
-    val providerComments: Map<CommentProvider, List<EnrichedComment>> = emptyMap(),
-)
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.launch
 
 internal interface NewPipeCommentGateway {
     fun search(
@@ -96,6 +87,64 @@ class CommunityCommentsFetcher internal constructor(
                 }
             },
         )
+    }
+
+    fun fetchIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): Flow<CommunityCommentsFetchResult> = channelFlow {
+        if (artist.isBlank() || title.isBlank()) {
+            send(
+                CommunityCommentsFetchResult(
+                    comments = emptyList(),
+                    completed = false,
+                    attempts = listOf(CommentServiceAttempt(COMMENTS_SERVICE, false, "artist or title was blank")),
+                )
+            )
+            return@channelFlow
+        }
+
+        val providers = mutableListOf<suspend () -> ProviderResult?>()
+        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions) {
+            providers.add { fetchYouTube(artist, title, sourceUrl) }
+        }
+        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions) {
+            providers.add { fetchSoundCloud(artist, title) }
+        }
+        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions) {
+            providers.add { fetchLastFm(artist, title) }
+        }
+
+        val accumulatedComments = mutableListOf<EnrichedComment>()
+        val accumulatedGroups = mutableMapOf<CommentProvider, List<EnrichedComment>>()
+        val accumulatedAttempts = mutableListOf<CommentServiceAttempt>()
+
+        providers.forEach { provider ->
+            launch {
+                val result = provider()
+                if (result != null) {
+                    synchronized(accumulatedComments) {
+                        accumulatedComments.addAll(result.comments)
+                        if (result.comments.isNotEmpty()) {
+                            accumulatedGroups[result.provider] = result.comments
+                        }
+                        accumulatedAttempts.add(result.attempt)
+                    }
+                    send(
+                        CommunityCommentsFetchResult(
+                            comments = accumulatedComments.distinctBy { it.user.lowercase() to it.text.lowercase().trim() },
+                            completed = true,
+                            source = "Community",
+                            attempts = accumulatedAttempts.toList(),
+                            providerComments = accumulatedGroups.toMap(),
+                            isIncremental = true
+                        )
+                    )
+                }
+            }
+        }
     }
 
     private fun fetchYouTube(artist: String, title: String, sourceUrl: String?): ProviderResult {
@@ -220,9 +269,9 @@ class CommunityCommentsFetcher internal constructor(
     }
 
     companion object {
-        const val YOUTUBE_SERVICE = "YouTube comments (NewPipe)"
-        const val SOUNDCLOUD_SERVICE = "SoundCloud comments (NewPipe)"
-        const val LAST_FM_SERVICE = "Last.fm shoutbox"
+        const val YOUTUBE_SERVICE = "From YouTube"
+        const val SOUNDCLOUD_SERVICE = "From SoundCloud"
+        const val LAST_FM_SERVICE = "From Last.fm"
         const val COMMENTS_SERVICE = "Comments"
         const val MINIMUM_MATCH_SCORE = 0.70
         const val SEARCH_RESULT_LIMIT = 2

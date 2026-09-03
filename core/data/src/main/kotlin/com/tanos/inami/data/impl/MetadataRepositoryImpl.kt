@@ -40,6 +40,7 @@ import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommentProvider
+import com.tanos.inami.data.CommunityCommentsFetchResult
 import com.tanos.inami.data.metadata.CommentsFetchException
 import com.tanos.inami.data.metadata.decodeComments
 import com.tanos.inami.data.metadata.diffFrom
@@ -72,6 +73,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
@@ -347,6 +349,16 @@ internal class MetadataRepositoryImpl @Inject constructor(
             }
             translateCommentsAndPersist(songId, comments, settings, targetLanguage)
         }
+
+    override fun fetchCommentsIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+        enabledOptions: Set<MetadataEnricherOption>?,
+    ): Flow<CommunityCommentsFetchResult> {
+        val options = enabledOptions ?: return flowOf()
+        return fetcher.fetchSongCommentsIncremental(artist, title, sourceUrl, options)
+    }
 
     override suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(ioDispatcher) {

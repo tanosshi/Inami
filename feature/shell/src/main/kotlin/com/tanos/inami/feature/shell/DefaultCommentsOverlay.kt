@@ -29,9 +29,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,10 +72,10 @@ internal fun DefaultCommentsOverlay(
 
     Surface(
         modifier = Modifier.fillMaxWidth().heightIn(min = 520.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.background,
     ) {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
                     title = {
@@ -104,7 +108,7 @@ internal fun DefaultCommentsOverlay(
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
             },
@@ -242,9 +246,13 @@ private fun MaterialCommentCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (comment.date.isNotBlank()) {
+                if (comment.date.isNotBlank() || comment.provider.isNotBlank()) {
                     Text(
-                        text = comment.date.take(10),
+                        text = buildString {
+                            if (comment.provider.isNotBlank()) append(comment.provider)
+                            if (comment.provider.isNotBlank() && comment.date.isNotBlank()) append(" • ")
+                            if (comment.date.isNotBlank()) append(comment.date)
+                        },
                         style = if (compact) {
                             MaterialTheme.typography.labelSmall
                         } else {
@@ -253,6 +261,11 @@ private fun MaterialCommentCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                
+                var expanded by remember(comment.text) { mutableStateOf(false) }
+                val lineCount = remember(comment.text) { comment.text.count { it == '\n' } + 1 }
+                val isLong = lineCount > 5
+                
                 RichCommentText(
                     text = comment.text,
                     style = if (compact) {
@@ -263,7 +276,22 @@ private fun MaterialCommentCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     onTimestampClick = onTimestampClick,
                     modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
+                    maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE
                 )
+                
+                if (isLong) {
+                    Text(
+                        text = if (expanded) "collapse" else "show more",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clickable { expanded = !expanded }
+                    )
+                }
             }
         }
     }

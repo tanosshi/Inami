@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.nav3.runtime)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
     implementation(libs.serialization.json)
 }

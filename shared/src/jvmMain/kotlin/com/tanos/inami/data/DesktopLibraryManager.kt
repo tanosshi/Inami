@@ -234,8 +234,11 @@ class DesktopLibraryManager(
         val attributes = Files.readAttributes(path, BasicFileAttributes::class.java)
         val tagged = try {
             AudioFileIO.read(path.toFile())
+        } catch (error: Exception) {
+            println("Skipping metadata for $fileName due to read error: ${error.message}")
+            null
         } catch (error: Throwable) {
-            println("Skipping metadata for $fileName: ${error.message}")
+            println("Skipping metadata for $fileName due to critical error: ${error.message}")
             null
         }
         val tag = tagged?.tag

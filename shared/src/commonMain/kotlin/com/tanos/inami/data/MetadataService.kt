@@ -38,6 +38,20 @@ interface MetadataService : AutoCloseable {
     suspend fun resetEnrichmentQueue() {}
     fun dismissEnrichmentRun() {}
     fun retryFailedEnrichment() {}
+
+    suspend fun fetchComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+    ): List<EnrichedComment> = emptyList()
+
+    fun fetchCommentsIncremental(
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): Flow<CommunityCommentsFetchResult> = flowOf()
     
     fun grantWriteAccess(treeUri: String) {}
     fun dismissCompletedFileApply() {}
