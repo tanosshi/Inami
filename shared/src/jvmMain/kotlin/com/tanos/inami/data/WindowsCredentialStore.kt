@@ -4,7 +4,7 @@ import com.sun.jna.platform.win32.Crypt32Util
 import java.util.Base64
 import java.util.prefs.Preferences
 
-internal class WindowsCredentialStore(
+class WindowsCredentialStore(
     private val preferences: Preferences,
 ) {
     fun put(name: String, value: String) {
@@ -18,6 +18,9 @@ internal class WindowsCredentialStore(
             Crypt32Util.cryptUnprotectData(Base64.getDecoder().decode(encoded)).decodeToString()
         }.getOrNull()
     }
+
+    operator fun get(name: String, default: String? = null): String? = get(name) ?: default
+    operator fun set(name: String, value: String) = put(name, value)
 
     fun remove(vararg names: String) {
         names.forEach(preferences::remove)

@@ -4,12 +4,15 @@ package com.tanos.inami.feature.library.browse
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -17,9 +20,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -32,10 +38,13 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,15 +58,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 
-private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete }
+private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete }
 
 private data class SongActionItem(
     val label: String,
@@ -76,44 +87,247 @@ fun SongActionsPresentation(
     onOpenArtist: () -> Unit,
     onOpenAlbum: () -> Unit,
     onSelect: (() -> Unit)?,
-    onDelete: () -> Unit,
+    onDelete: ((Boolean) -> Unit) -> Unit,
+    onForceDelete: () -> Unit,
     onShare: () -> Unit,
     selectionCount: Int = 1,
     onOpenProperties: (() -> Unit)? = null,
     useActionGrid: Boolean = true,
+    asDropdown: Boolean = false,
+    dropdownOffset: Offset = Offset.Zero,
 ) {
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     when (page) {
-        SongModalPage.Properties -> SongPropertiesModal(song, onDismiss) { page = SongModalPage.Actions }
+        SongModalPage.Properties -> {
+            if (asDropdown) {
+                SongPropertiesDialog(song = song, onDismiss = onDismiss)
+            } else {
+                SongPropertiesModal(song, onDismiss) { page = SongModalPage.Actions }
+            }
+        }
         SongModalPage.ConfirmDelete -> ConfirmDeleteModal(
             song = song,
             onDismiss = { page = SongModalPage.Actions },
-            onConfirm = { closeAfter(onDelete) },
+            onConfirm = {
+                onDelete { success ->
+                    if (success) onDismiss() else page = SongModalPage.ConfirmForceDelete
+                }
+            },
         )
-        SongModalPage.Playlists -> PlaylistPickerModal(
+        SongModalPage.ConfirmForceDelete -> ConfirmForceDeleteModal(
             song = song,
-            playlists = playlists,
             onDismiss = { page = SongModalPage.Actions },
-            onSelect = { playlistId -> closeAfter { onAddToPlaylist(playlistId) } },
+            onConfirm = { closeAfter(onForceDelete) },
         )
+        SongModalPage.Playlists -> {
+            if (asDropdown) {
+                PlaylistPickerDialog(
+                    song = song,
+                    playlists = playlists,
+                    onDismiss = { page = SongModalPage.Actions },
+                    onSelect = { playlistId -> closeAfter { onAddToPlaylist(playlistId) } },
+                )
+            } else {
+                PlaylistPickerModal(
+                    song = song,
+                    playlists = playlists,
+                    onDismiss = { page = SongModalPage.Actions },
+                    onSelect = { playlistId -> closeAfter { onAddToPlaylist(playlistId) } },
+                )
+            }
+        }
         SongModalPage.Actions -> {
-            val actions = listOf(
+            val mainActions = listOf(
                 SongActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
-                SongActionItem("Play next", Icons.Filled.QueueMusic) { closeAfter(onPlayNext) },
-                SongActionItem("Add to playlist", Icons.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
+                SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) },
+                SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
                 if (selectionCount == 1) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
                 if (selectionCount == 1) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
                 if (selectionCount == 1) SongActionItem("Show properties", Icons.Filled.Info) {
                     if (onOpenProperties == null) page = SongModalPage.Properties else closeAfter(onOpenProperties)
                 } else null,
                 if (selectionCount == 1 && onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
-                SongActionItem("Delete", Icons.Filled.DeleteOutline) { page = SongModalPage.ConfirmDelete },
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
             ).filterNotNull()
-            SongActionsModal(song, selectionCount, actions, onDismiss, useActionGrid)
+            val deleteAction = SongActionItem("Delete", Icons.Filled.DeleteOutline) { page = SongModalPage.ConfirmDelete }
+
+            if (asDropdown) {
+                SongActionsDropdown(
+                    actions = mainActions,
+                    deleteAction = deleteAction,
+                    onDismiss = onDismiss,
+                    offset = dropdownOffset,
+                )
+            } else {
+                SongActionsModal(
+                    song = song,
+                    selectionCount = selectionCount,
+                    actions = mainActions + deleteAction,
+                    onDismiss = onDismiss,
+                    useActionGrid = useActionGrid,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun SongActionsDropdown(
+    actions: List<SongActionItem>,
+    deleteAction: SongActionItem?,
+    onDismiss: () -> Unit,
+    offset: Offset,
+) {
+    // A zero-size Box positioned at the exact pixel click location acts as the anchor,
+    // so DropdownMenu opens precisely from the cursor without any Compose auto-centering.
+    Box(Modifier.offset { IntOffset(offset.x.toInt(), offset.y.toInt()) }) {
+        DropdownMenu(
+            expanded = true,
+            onDismissRequest = onDismiss,
+            modifier = Modifier.widthIn(min = 200.dp, max = 260.dp),
+            shape = RoundedCornerShape(14.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ) {
+            actions.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item.label, style = MaterialTheme.typography.bodyMedium) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    onClick = item.action,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp),
+                )
+            }
+            if (deleteAction != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            deleteAction.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = deleteAction.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = deleteAction.action,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaylistPickerDialog(
+    song: Song? = null,
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onSelect: (Long) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (song != null) "Add \"${song.title}\" to playlist" else "Add to playlist") },
+        text = {
+            if (playlists.isEmpty()) {
+                Text("No playlists yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                ) {
+                    items(playlists, key = Playlist::id) { playlist ->
+                        ListItem(
+                            modifier = Modifier.clickable { onSelect(playlist.id) },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                            headlineContent = { Text(playlist.name) },
+                            supportingContent = { Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}") },
+                            leadingContent = {
+                                ArtworkImage(
+                                    playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                                    null,
+                                    Modifier.size(44.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Song properties") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = RoundedCornerShape(8.dp))
+                        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                            Text(
+                                song.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                song.artist,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Text("Details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                SelectionContainer {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        song.detailRows().forEach { (label, value) -> PropertyRow(label, value) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 @Composable
@@ -240,6 +454,24 @@ private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () 
         title = { Text("Move song to recycling bin?") },
         text = { Text(song.title) },
         confirmButton = { Button(onClick = onConfirm) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Recycling failed", color = MaterialTheme.colorScheme.error) },
+        text = { Text("Could not move \"${song.title}\" to the recycling bin. Would you like to force delete it from the device permanently?") },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text("Force Delete")
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -8,3 +8,5 @@ actual fun Modifier.modifiedPrimaryClickable(
     onCtrlClick: () -> Unit,
     onShiftClick: () -> Unit,
 ): Modifier = this
+
+actual fun Modifier.trackPointerPosition(onPositionChanged: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = this

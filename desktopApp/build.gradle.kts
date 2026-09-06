@@ -73,7 +73,14 @@ compose.desktop {
                 "-XX:+UseG1GC",
                 "-XX:+UseStringDeduplication",
                 "-XX:TieredStopAtLevel=1",
-                "-Dskiko.fps.enabled=false"
+                "-Dskiko.fps.enabled=false",
+                "-Dskiko.renderApi=OPENGL",
+                "-Dskiko.rendering.subpixel=true",
+                "-Dsun.java2d.dpiaware=true",
+                "-Dsun.java2d.uiScale.enabled=true",
+                "-Dawt.useSystemAAFontSettings=lcd_hrgb",
+                "-Dswing.aatext=true",
+                "-Dsun.java2d.renderer=sun.java2d.marlin.MarlinRenderingEngine"
             )
         }
     }
@@ -97,6 +104,13 @@ tasks.withType<JavaExec> {
             "-XX:+UseStringDeduplication",
             "-XX:TieredStopAtLevel=1",
             "-Dskiko.fps.enabled=false",
+            "-Dskiko.renderApi=OPENGL",
+            "-Dskiko.rendering.subpixel=true",
+            "-Dsun.java2d.dpiaware=true",
+            "-Dsun.java2d.uiScale.enabled=true",
+            "-Dawt.useSystemAAFontSettings=lcd_hrgb",
+            "-Dswing.aatext=true",
+            "-Dsun.java2d.renderer=sun.java2d.marlin.MarlinRenderingEngine",
             "-Dcompose.application.resources.dir=${layout.buildDirectory.dir("packaging-resources").get().asFile.absolutePath}"
         )
     }

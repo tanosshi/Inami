@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,17 +23,19 @@ import org.junit.Test
 
 class DesktopPlaybackControllerTest {
     private lateinit var controller: DesktopPlaybackController
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Before
     fun createController() {
         packagedVlcDirectory()?.let { System.setProperty("inami.vlc.dir", it.toString()) }
-        controller = DesktopPlaybackController()
+        controller = DesktopPlaybackController(scope = scope)
         assumeTrue("VLC 3.x is required for the Windows playback integration test", controller.engineAvailable)
     }
 
     @After
     fun releaseController() {
         if (::controller.isInitialized) controller.release()
+        scope.cancel()
         System.clearProperty("inami.vlc.dir")
     }
 

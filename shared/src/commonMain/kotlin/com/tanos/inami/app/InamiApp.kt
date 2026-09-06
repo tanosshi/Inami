@@ -4,6 +4,7 @@ package com.tanos.inami.app
 
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Genre
+import com.tanos.inami.model.YouTubeMusicPlaylist
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Edit
@@ -113,9 +115,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.SharedInamiTheme
+import com.tanos.inami.designsystem.input.trackPointerPosition
 import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
@@ -124,6 +128,7 @@ import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.InamiAlbumsContent
 import com.tanos.inami.feature.library.browse.InamiArtistsContent
 import com.tanos.inami.feature.library.browse.InamiFavouritesContent
+import com.tanos.inami.feature.library.browse.CollectionActionsPresentation
 import com.tanos.inami.feature.library.browse.InamiPlaylistsContent
 import com.tanos.inami.feature.library.browse.InamiTracksContent
 import com.tanos.inami.feature.library.browse.LibraryEntityType
@@ -132,8 +137,12 @@ import com.tanos.inami.feature.library.browse.LibraryFilterOption
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibrarySortFilterState
+import com.tanos.inami.feature.library.browse.OnlinePlaylistActionsPresentation
+import com.tanos.inami.feature.library.browse.PlaylistActionsPresentation
 import com.tanos.inami.feature.library.browse.SongRow
 import com.tanos.inami.feature.library.browse.SongActionsPresentation
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import com.tanos.inami.data.YouTubeMusicConnection
 import kotlinx.coroutines.flow.flowOf
 import com.tanos.inami.feature.library.browse.filterLibrarySongs
@@ -159,6 +168,7 @@ import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
 import com.tanos.inami.feature.shell.nav.Playlists
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.RecentlyPlayed
 import com.tanos.inami.feature.shell.nav.Settings
@@ -298,16 +308,59 @@ fun InamiApp(
     var playlistAddMusicVisible by remember { mutableStateOf(false) }
     var playlistOptionsVisible by remember { mutableStateOf(false) }
     var playlistOptionsPlaylistId by remember { mutableStateOf<Long?>(null) }
+    var playlistRenameTarget by remember { mutableStateOf<Playlist?>(null) }
+    var playlistPickerTargetSongs by remember { mutableStateOf<List<Song>?>(null) }
     var albumOptionsVisible by remember { mutableStateOf(false) }
     var albumOptionsAlbumId by remember { mutableStateOf<Long?>(null) }
     var artistOptionsVisible by remember { mutableStateOf(false) }
     var artistOptionsArtistId by remember { mutableStateOf<Long?>(null) }
+    var onlinePlaylistOptionsVisible by remember { mutableStateOf(false) }
+    var onlinePlaylistOptionsPlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var actionSongs by remember { mutableStateOf(emptyList<Song>()) }
     var remoteActionTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     var selectedSongIds by remember { mutableStateOf(emptySet<Long>()) }
     var selectionAnchorId by remember { mutableStateOf<Long?>(null) }
+    var lastPointerPosition by remember { mutableStateOf(Offset.Zero) }
+    val isDesktopDropdown = platform.capabilities.supportsDesktopContextMenu && windowClass == InamiLayoutMode.Expanded
     val actionScope = rememberCoroutineScope()
     val rootFocusRequester = remember { FocusRequester() }
+    val clipboardManager = LocalClipboardManager.current
+    
+    val telemetry = dependencies.telemetryRepository
+    if (telemetry != null) {
+        LaunchedEffect(destination) {
+            val name = destination::class.simpleName ?: "Screen"
+            telemetry.record("pageOpen", name)
+            when (val route = destination) {
+                is ArtistLocalSongs -> telemetry.record("artistView", route.artistName)
+                is PlaylistDetail -> telemetry.record("playlistOpen", route.id.toString())
+                is AlbumDetail -> telemetry.record("pageOpen", "AlbumDetail")
+                else -> Unit
+            }
+        }
+        LaunchedEffect(searchVisible) {
+            if (searchVisible) telemetry.record("pageOpen", "Search")
+        }
+        LaunchedEffect(fullPlayerVisible) {
+            if (fullPlayerVisible) telemetry.record("pageOpen", "Player")
+        }
+        LaunchedEffect(Unit) {
+            var lastTab: String? = null
+            var lastAt = kotlin.time.TimeSource.Monotonic.markNow()
+            androidx.compose.runtime.snapshotFlow { destination }.collect { route ->
+                val now = kotlin.time.TimeSource.Monotonic.markNow()
+                lastTab?.let { telemetry.recordDuration("tabMs", it, (now - lastAt).inWholeMilliseconds) }
+                lastTab = route::class.simpleName ?: "Tab"
+                lastAt = now
+            }
+        }
+    }
+
+    val onOnlinePlaylistOptions: (YouTubeMusicPlaylist) -> Unit = { playlist ->
+        onlinePlaylistOptionsPlaylist = playlist
+        onlinePlaylistOptionsVisible = true
+    }
+
     val miniPlayer: @Composable (Boolean, Modifier) -> Unit = { compact, playerModifier ->
         dependencies.playerController?.let { controller ->
             SharedMiniPlayer(
@@ -325,8 +378,11 @@ fun InamiApp(
             selectionAnchorId = null
             actionSongs = emptyList()
             remoteActionTrack = null
+
+            if (destination != Settings) {
+                previousDestination = destination
+            }
         }
-        if (route != Settings) previousDestination = route
         destination = route
         searchVisible = false
         fullPlayerVisible = false
@@ -456,6 +512,7 @@ fun InamiApp(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .trackPointerPosition { lastPointerPosition = it }
                     .focusRequester(rootFocusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -500,7 +557,7 @@ fun InamiApp(
                                 true
                             }
                             event.key == Key.Escape && destination is ArtistLocalSongs -> {
-                                navigate(Artists)
+                                navigate(previousDestination)
                                 true
                             }
                             event.key == Key.Escape && destination is PlaylistDetail -> {
@@ -627,6 +684,7 @@ fun InamiApp(
                             playlistOptionsPlaylistId = playlistId
                             playlistOptionsVisible = true
                         },
+                        onOnlinePlaylistOptions = onOnlinePlaylistOptions,
                         onAlbumOptions = { albumId ->
                             albumOptionsAlbumId = albumId
                             albumOptionsVisible = true
@@ -698,6 +756,7 @@ fun InamiApp(
                             playlistOptionsPlaylistId = playlistId
                             playlistOptionsVisible = true
                         },
+                        onOnlinePlaylistOptions = onOnlinePlaylistOptions,
                         onAlbumOptions = { albumId ->
                             albumOptionsAlbumId = albumId
                             albumOptionsVisible = true
@@ -798,6 +857,7 @@ fun InamiApp(
                             playlistOptionsPlaylistId = playlistId
                             playlistOptionsVisible = true
                         },
+                        onOnlinePlaylistOptions = onOnlinePlaylistOptions,
                         onAlbumOptions = { albumId ->
                             albumOptionsAlbumId = albumId
                             albumOptionsVisible = true
@@ -861,6 +921,7 @@ fun InamiApp(
                         )
                     } else SharedDestinationContent(
                         destination = destination,
+                        backDestination = previousDestination,
                         libraryState = libraryState,
                         libraryViewModel = libraryViewModel,
                         homeStats = homeStats,
@@ -896,6 +957,7 @@ fun InamiApp(
                             playlistOptionsPlaylistId = playlistId
                             playlistOptionsVisible = true
                         },
+                        onOnlinePlaylistOptions = onOnlinePlaylistOptions,
                         onAlbumOptions = { albumId ->
                             albumOptionsAlbumId = albumId
                             albumOptionsVisible = true
@@ -998,27 +1060,123 @@ fun InamiApp(
                 playlists.firstOrNull { it.id == route.id }
             }
             playlist?.let { pl ->
-                PlaylistOptionsDialog(
-                    playlistId = pl.id,
-                    playlistName = pl.name,
-                    playlistTrackCount = pl.trackCount,
-                    playlistArtwork = pl.customArtworkUri ?: pl.artworkUris.firstOrNull(),
+                val crossSyncLinks by libraryViewModel.crossSyncLinks.collectAsState(emptyList())
+                val linked = crossSyncLinks.any { it.localPlaylistId == pl.id && !it.autoLinked }
+                PlaylistActionsPresentation(
+                    playlist = pl,
+                    crossSyncEnabled = linked,
+                    asDropdown = isDesktopDropdown,
+                    dropdownOffset = lastPointerPosition,
                     onDismiss = {
                         playlistOptionsVisible = false
                         playlistOptionsPlaylistId = null
                     },
-                    onRename = { newName ->
-                        libraryViewModel.renamePlaylist(pl.id, newName)
+                    onPlay = {
+                        actionScope.launch {
+                            val tracks = dependencies.playlistRepository?.observePlaylistTracks(pl.id)?.first()
+                            if (!tracks.isNullOrEmpty()) playSong(dependencies, tracks, tracks.first().id)
+                        }
+                    },
+                    onRename = { playlistRenameTarget = pl },
+                    onChangeCover = { /* Cover change requires file picker, not yet in shared */ },
+                    onCrossSync = { navigate(PlaylistCrossSync(pl.id)) },
+                    onShare = {
+                        actionScope.launch {
+                            val tracks = dependencies.playlistRepository?.observePlaylistTracks(pl.id)?.first()
+                            val text = buildString {
+                                appendLine(pl.name)
+                                tracks?.forEach { appendLine("${it.artist} - ${it.title}") }
+                            }
+                            clipboardManager.setText(AnnotatedString(text))
+                        }
                     },
                     onDelete = {
                         libraryViewModel.deletePlaylist(pl.id)
-                        navigate(Playlists)
+                        if (destination is PlaylistDetail && (destination as PlaylistDetail).id == pl.id) {
+                            navigate(Playlists)
+                        }
                     },
                 )
             } ?: run {
                 playlistOptionsVisible = false
                 playlistOptionsPlaylistId = null
             }
+        }
+
+        if (onlinePlaylistOptionsVisible) {
+            onlinePlaylistOptionsPlaylist?.let { pl ->
+                val crossSyncLinks by libraryViewModel.crossSyncLinks.collectAsState(emptyList())
+                val link = crossSyncLinks.firstOrNull {
+                    it.remotePlaylistId.removePrefix("VL") == pl.id.removePrefix("VL")
+                }
+                OnlinePlaylistActionsPresentation(
+                    title = pl.title,
+                    trackCount = pl.trackCount,
+                    artworkModel = pl.thumbnailUrl,
+                    downloadAvailable = (pl.trackCount ?: 0) > 0,
+                    crossSyncEnabled = link != null && !link.autoLinked,
+                    deleteAvailable = true,
+                    asDropdown = isDesktopDropdown,
+                    dropdownOffset = lastPointerPosition,
+                    onDismiss = {
+                        onlinePlaylistOptionsVisible = false
+                        onlinePlaylistOptionsPlaylist = null
+                    },
+                    onPlay = {
+                        actionScope.launch {
+                            dependencies.desktopSettingsActions?.getYouTubeMusicPlaylistTracks(pl.id)?.onSuccess { tracks ->
+                                if (tracks.isNotEmpty()) {
+                                    val controller = dependencies.playerController ?: return@onSuccess
+                                    val specs = tracks.map { it.toPendingStreamSpec() }
+                                    controller.setPendingStreamQueue(specs, 0)
+                                }
+                            }
+                        }
+                    },
+                    onDownload = {
+                        // TODO: Implement online playlist download in shared/desktop
+                    },
+                    onCrossSync = { link?.let { navigate(PlaylistCrossSync(it.localPlaylistId)) } },
+                    onShare = {
+                        val url = "https://music.youtube.com/playlist?list=${pl.id.removePrefix("VL")}"
+                        clipboardManager.setText(AnnotatedString("${pl.title}\n$url"))
+                    },
+                    onDelete = {
+                        // TODO: Implement online playlist deletion in shared/desktop if needed
+                        onlinePlaylistOptionsVisible = false
+                        onlinePlaylistOptionsPlaylist = null
+                    }
+                )
+            } ?: run {
+                onlinePlaylistOptionsVisible = false
+                onlinePlaylistOptionsPlaylist = null
+            }
+        }
+
+        playlistRenameTarget?.let { pl ->
+            var newName by remember(pl.id) { mutableStateOf(pl.name) }
+            AlertDialog(
+                onDismissRequest = { playlistRenameTarget = null },
+                title = { Text("Rename playlist") },
+                text = {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Playlist name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        libraryViewModel.renamePlaylist(pl.id, newName)
+                        playlistRenameTarget = null
+                    }, enabled = newName.isNotBlank()) {
+                        Text("Rename")
+                    }
+                },
+                dismissButton = { TextButton(onClick = { playlistRenameTarget = null }) { Text("Cancel") } },
+            )
         }
 
         if (albumOptionsVisible) {
@@ -1029,40 +1187,36 @@ fun InamiApp(
             }
             album?.let { al ->
                 val albumSongs = songs.filter { it.album == al.name && it.artist == al.artistName }
-                val playlists by libraryViewModel.playlists.collectAsState(emptyList())
-                CollectionOptionsDialog(
+                CollectionActionsPresentation(
                     title = al.name,
                     subtitle = al.artistName,
                     artworkUri = al.artworkUri,
                     artworkShape = RoundedCornerShape(8.dp),
-                    declaredTrackCount = al.trackCount,
-                    songs = albumSongs,
-                    playlists = playlists,
-                    deleteTitle = "Delete album?",
-                    deleteMessage = "All ${albumSongs.size} songs will be moved to the recycle bin.",
+                    trackCount = al.trackCount,
+                    asDropdown = isDesktopDropdown,
+                    dropdownOffset = lastPointerPosition,
                     onDismiss = {
                         albumOptionsVisible = false
                         albumOptionsAlbumId = null
                     },
                     onPlay = {
                         if (albumSongs.isNotEmpty()) playSong(dependencies, albumSongs, albumSongs.first().id)
-                        albumOptionsVisible = false
-                        albumOptionsAlbumId = null
                     },
                     onShuffle = {
                         if (albumSongs.isNotEmpty()) shuffleSongs(dependencies, albumSongs)
-                        albumOptionsVisible = false
-                        albumOptionsAlbumId = null
                     },
-                    onAddToPlaylist = { playlistId ->
-                        libraryViewModel.addToPlaylist(playlistId, albumSongs.map(Song::id))
-                        albumOptionsVisible = false
-                        albumOptionsAlbumId = null
+                    onAddToPlaylist = {
+                        playlistPickerTargetSongs = albumSongs
+                    },
+                    onShare = {
+                        val text = buildString {
+                            appendLine("${al.artistName} - ${al.name}")
+                            albumSongs.forEach { appendLine(it.title) }
+                        }
+                        clipboardManager.setText(AnnotatedString(text))
                     },
                     onDelete = {
                         libraryViewModel.recycleSongs(albumSongs.map(Song::id))
-                        albumOptionsVisible = false
-                        albumOptionsAlbumId = null
                     },
                 )
             } ?: run {
@@ -1079,47 +1233,55 @@ fun InamiApp(
             }
             artist?.let { ar ->
                 val artistSongs = songs.filter { it.artist == ar.name }
-                val playlists by libraryViewModel.playlists.collectAsState(emptyList())
-                CollectionOptionsDialog(
+                CollectionActionsPresentation(
                     title = ar.name,
                     subtitle = ar.country?.takeIf(String::isNotBlank)
                         ?: "${ar.albumCount} ${if (ar.albumCount == 1) "album" else "albums"}",
                     artworkUri = ar.imageUri,
                     artworkShape = CircleShape,
-                    declaredTrackCount = ar.trackCount,
-                    songs = artistSongs,
-                    playlists = playlists,
-                    deleteTitle = "Delete artist?",
-                    deleteMessage = "All ${artistSongs.size} songs by ${ar.name} will be moved to the recycle bin.",
+                    trackCount = ar.trackCount,
+                    asDropdown = isDesktopDropdown,
+                    dropdownOffset = lastPointerPosition,
                     onDismiss = {
                         artistOptionsVisible = false
                         artistOptionsArtistId = null
                     },
                     onPlay = {
                         if (artistSongs.isNotEmpty()) playSong(dependencies, artistSongs, artistSongs.first().id)
-                        artistOptionsVisible = false
-                        artistOptionsArtistId = null
                     },
                     onShuffle = {
                         if (artistSongs.isNotEmpty()) shuffleSongs(dependencies, artistSongs)
-                        artistOptionsVisible = false
-                        artistOptionsArtistId = null
                     },
-                    onAddToPlaylist = { playlistId ->
-                        libraryViewModel.addToPlaylist(playlistId, artistSongs.map(Song::id))
-                        artistOptionsVisible = false
-                        artistOptionsArtistId = null
+                    onAddToPlaylist = {
+                        playlistPickerTargetSongs = artistSongs
+                    },
+                    onShare = {
+                        val text = buildString {
+                            appendLine(ar.name)
+                            artistSongs.forEach { appendLine("${it.album} - ${it.title}") }
+                        }
+                        clipboardManager.setText(AnnotatedString(text))
                     },
                     onDelete = {
                         libraryViewModel.recycleSongs(artistSongs.map(Song::id))
-                        artistOptionsVisible = false
-                        artistOptionsArtistId = null
                     },
                 )
             } ?: run {
                 artistOptionsVisible = false
                 artistOptionsArtistId = null
             }
+        }
+
+        playlistPickerTargetSongs?.let { targetSongs ->
+            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+            PlaylistPickerDialog(
+                playlists = playlists,
+                onDismiss = { playlistPickerTargetSongs = null },
+                onSelect = { playlistId ->
+                    libraryViewModel.addToPlaylist(playlistId, targetSongs.map(Song::id))
+                    playlistPickerTargetSongs = null
+                }
+            )
         }
         sortFilterEntity?.let { entity ->
             LibrarySortFilterSheet(
@@ -1138,6 +1300,7 @@ fun InamiApp(
             val playlists by libraryViewModel.playlists.collectAsState(emptyList())
             val artists by libraryViewModel.artists.collectAsState(emptyList())
             val albums by libraryViewModel.albums.collectAsState(emptyList())
+            val dropdownOffset = lastPointerPosition
             SongActionsPresentation(
                 song = song,
                 playlists = playlists,
@@ -1155,9 +1318,16 @@ fun InamiApp(
                     if (album != null) navigate(AlbumDetail(album.id.toString()))
                 },
                 onSelect = { toggleSongSelection(song) },
-                onDelete = {
+                onDelete = { callback ->
                     val ids = modalSongs.map(Song::id).toSet()
                     libraryViewModel.recycleSongs(ids.toList())
+                    dependencies.playerController?.removeRecycledSongs(ids)
+                    selectedSongIds = selectedSongIds - ids
+                    callback(true)
+                },
+                onForceDelete = {
+                    val ids = modalSongs.map(Song::id).toSet()
+                    libraryViewModel.forceDeleteSongs(ids.toList())
                     dependencies.playerController?.removeRecycledSongs(ids)
                     selectedSongIds = selectedSongIds - ids
                 },
@@ -1169,6 +1339,8 @@ fun InamiApp(
                         )
                     }
                 },
+                asDropdown = isDesktopDropdown,
+                dropdownOffset = dropdownOffset,
             )
         }
         remoteActionTrack?.let { track ->
@@ -1514,6 +1686,7 @@ private fun SharedDestinationContent(
     onPlaylistAddMusic: () -> Unit,
     onPlaylistOptions: () -> Unit,
     onPlaylistOptionsForId: (Long) -> Unit,
+    onOnlinePlaylistOptions: (YouTubeMusicPlaylist) -> Unit,
     onAlbumOptions: (Long) -> Unit,
     onArtistOptions: (Long) -> Unit,
     lyricsIndexService: LyricsIndexService?,
@@ -1524,6 +1697,7 @@ private fun SharedDestinationContent(
     dependencies: AppDependencies,
     onActivateRemote: (RemoteTrack) -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
+    backDestination: NavKey = destination,
     onNavigate: (NavKey) -> Unit,
 ) {
     var repositoryDetailSongs by remember { mutableStateOf(emptyList<Song>()) }
@@ -1704,6 +1878,7 @@ private fun SharedDestinationContent(
                         },
                         onCreatePlaylist = onCreatePlaylist,
                         onPlaylistOptions = onPlaylistOptionsForId,
+                        onOnlinePlaylistOptions = onOnlinePlaylistOptions,
                         contentPadding = contentPadding,
                     )
                 }
@@ -1859,7 +2034,7 @@ private fun SharedDestinationContent(
                         onLoadMoreOnlineSongs = {},
                         contentPadding = contentPadding,
                         selectedSongIds = selectedSongIds,
-                        onNavigateUp = { onNavigate(Artists) },
+                        onNavigateUp = { onNavigate(backDestination) },
                     )
                 }
                 is PlaylistDetail -> {
@@ -1907,6 +2082,7 @@ private fun SharedDestinationContent(
                         loading = loading,
                         error = error,
                         onBack = { onNavigate(Playlists) },
+                        onCollectionOptions = { onOnlinePlaylistOptions(YouTubeMusicPlaylist(route.playlistId, route.title, tracks.size, route.thumbnailUrl)) },
                         onPlayTrack = { clicked, allTracks ->
                             if (allTracks.isEmpty()) return@YouTubeMusicPlaylistPresentation
                             actionScope.launch {
@@ -2941,7 +3117,7 @@ private fun CollectionOptionsDialog(
                         )
                         PlaylistSheetActionRow(
                             label = "Add to playlist",
-                            icon = Icons.Filled.PlaylistAdd,
+                            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                             onClick = { page = CollectionDialogPage.Playlists },
                         )
                         PlaylistSheetActionRow(
@@ -3059,4 +3235,58 @@ private fun Song.toMediaItemSpec() = MediaItemSpec(
     sourceBackend = streamSourceBackend?.name,
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,
+)
+
+@Composable
+private fun PlaylistPickerDialog(
+    playlists: List<Playlist>,
+    onDismiss: () -> Unit,
+    onSelect: (Long) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add to playlist") },
+        text = {
+            if (playlists.isEmpty()) {
+                Text("No playlists yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(playlists, key = Playlist::id) { playlist ->
+                        ListItem(
+                            modifier = Modifier.clickable { onSelect(playlist.id) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = { Text(playlist.name) },
+                            supportingContent = {
+                                Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}")
+                            },
+                            leadingContent = {
+                                com.tanos.inami.designsystem.component.ArtworkImage(
+                                    playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                                    null,
+                                    Modifier.size(48.dp),
+                                    crossfade = false,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private fun com.tanos.inami.model.RemoteTrack.toPendingStreamSpec() = MediaItemSpec(
+    id = sourceId,
+    uri = sourceUrl,
+    title = title,
+    artist = artist ?: "YouTube Music",
+    artworkUri = thumbnailUrl,
+    source = com.tanos.inami.model.SongSource.STREAM,
+    sourceUrl = sourceUrl,
+    sourceBackend = backend.name,
 )

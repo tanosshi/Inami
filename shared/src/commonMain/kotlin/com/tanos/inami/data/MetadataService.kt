@@ -3,6 +3,8 @@ package com.tanos.inami.data
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.Song
+import com.tanos.inami.data.EnrichedComment
+import com.tanos.inami.data.CommunityCommentsFetchResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

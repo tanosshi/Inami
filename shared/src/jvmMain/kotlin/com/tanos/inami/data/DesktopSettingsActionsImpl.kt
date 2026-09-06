@@ -54,11 +54,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -135,6 +135,9 @@ class DesktopSettingsActionsImpl(
                 val current = settingsFlow.first()
                 if (current.crossSyncEnabled && current.crossSyncTrigger == com.tanos.inami.model.CrossSyncTrigger.PERIODIC) syncNow(current)
                 if (current.networking.lastFmTrackingEnabled && !current.networking.offlineMode) refreshLastFm()
+                if (credentials.get(YTM_COOKIE)?.isNotBlank() == true && !current.networking.offlineMode) {
+                    runCatching { refreshYouTubeMusicNow() }
+                }
             }
         }
     }
@@ -160,7 +163,7 @@ class DesktopSettingsActionsImpl(
         openBrowser("https://music.youtube.com/")
         action.value = DesktopActionState(
             "YouTube Music login",
-            "Sign in in the browser, export its music.youtube.com cookies as a Netscape cookies.txt file, then choose ‘Choose cookies file’.",
+            "Sign in in the browser, export its music.youtube.com cookies as a Netscape cookies.txt file, then choose \u2018Choose cookies file\u2019.",
         )
     }
 
@@ -205,7 +208,12 @@ class DesktopSettingsActionsImpl(
     }
 
     private suspend fun refreshYouTubeMusicNow() {
-        val root = innertubeBrowse("FEmusic_liked_playlists")
+        val root = try {
+            innertubeBrowse("FEmusic_liked_playlists")
+        } catch (e: Throwable) {
+            log("FEmusic_liked_playlists failed (${e.message}), trying library corpus...")
+            innertubeBrowse("FEmusic_library_corpus_track_playlists")
+        }
         val remote = YouTubeMusicParser.parsePlaylists(root)
         val likedRemote = remote.firstOrNull { it.id.removePrefix("VL") == "LM" }
         val liked = YouTubeMusicPlaylist(
@@ -215,9 +223,10 @@ class DesktopSettingsActionsImpl(
             thumbnailUrl = likedRemote?.thumbnailUrl,
             isLikedSongs = true,
         )
-        val playlists = listOf(liked) + remote.filterNot {
+        val filtered = remote.filterNot {
             it.id.isBlank() || it.id.removePrefix("VL") == "LM"
         }
+        val playlists = listOf(liked) + filtered
         val library = YouTubeMusicLibrary(playlists)
         cacheLibrary(library)
         youtube.value = YouTubeMusicConnection.Connected(library, lastSuccessfulUpdateMillis = System.currentTimeMillis())
@@ -227,7 +236,6 @@ class DesktopSettingsActionsImpl(
                 .onFailure { action.value = DesktopActionState("YouTube Music auto-download", it.safeMessage(), error = true) }
         }
     }
-
 
     override fun disconnectYouTubeMusic() {
         credentials.remove(YTM_COOKIE)
@@ -326,7 +334,7 @@ class DesktopSettingsActionsImpl(
                 val token = pendingLastFmToken ?: lastFmCall(mapOf("method" to "auth.getToken", "api_key" to key), secret)["token"]?.jsonPrimitive?.content
                     ?.also { pendingLastFmToken = it; openBrowser("https://www.last.fm/api/auth/?api_key=$key&token=$it") }
                     ?: error("Last.fm did not issue an authentication token")
-                action.value = DesktopActionState("Last.fm", "Waiting for browser authorization…", running = true)
+                action.value = DesktopActionState("Last.fm", "Waiting for browser authorization\u2026", running = true)
                 repeat(40) {
                     delay(3_000)
                     val result = runCatching { lastFmCall(mapOf("method" to "auth.getSession", "api_key" to key, "token" to token), secret) }.getOrNull()
@@ -461,7 +469,7 @@ class DesktopSettingsActionsImpl(
     private fun restoreBackup(payload: BackupPayload) {
         currentJob?.cancel()
         currentJob = scope.launch {
-            action.value = DesktopActionState("Backup import", "Restoring transaction…", running = true)
+            action.value = DesktopActionState("Backup import", "Restoring transaction\u2026", running = true)
             val previousSettings = settingsFlow.first()
             runCatching {
                 settingsStore.setSettings(payload.settings)
@@ -497,7 +505,7 @@ class DesktopSettingsActionsImpl(
         action.value = DesktopActionState(
             "Downloads",
             if (items.isEmpty()) "No downloads queued." else "${items.size} downloads",
-            items.map { "${it.track.title} · ${it.state}" },
+            items.map { "${it.track.title} \u00b7 ${it.state}" },
         )
     }
 
@@ -513,8 +521,8 @@ class DesktopSettingsActionsImpl(
         val details = listOf(
             "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")}",
             "Java: ${System.getProperty("java.version")}",
-            "Songs: $songs · Playlists: ${playlists.value.size}",
-            "NewPipe: ready · yt-dlp: ${engine.version ?: "not installed"}",
+            "Songs: $songs \u00b7 Playlists: ${playlists.value.size}",
+            "NewPipe: ready \u00b7 yt-dlp: ${engine.version ?: "not installed"}",
             "Soulseek: ${streaming.soulseekState.value.status ?: if (streaming.soulseekState.value.username == null) "logged out" else "connected"}",
             "Offline: ${settings.networking.offlineMode}",
             "Downloads: ${streaming.downloads.value.size}",
@@ -532,7 +540,7 @@ class DesktopSettingsActionsImpl(
     override fun showBpmAnalysis() {
         currentJob = scope.launch {
             val selected = filePicker.pickFile(setOf("mp3", "flac", "wav", "m4a", "ogg", "opus"))?.value ?: return@launch
-            action.value = DesktopActionState("BPM predictor", "Decoding audio…", running = true)
+            action.value = DesktopActionState("BPM predictor", "Decoding audio\u2026", running = true)
             runCatching { predictBpm(Path.of(selected)) }.fold(
                 onSuccess = { bpm -> action.value = DesktopActionState("BPM predictor", "Estimated ${"%.1f".format(bpm)} BPM", listOf(selected)) },
                 onFailure = { action.value = DesktopActionState("BPM predictor", it.safeMessage(), error = true) },
@@ -555,13 +563,13 @@ class DesktopSettingsActionsImpl(
             "Recommendation analysis",
             when {
                 candidates.isEmpty() -> "No live-radio candidates are loaded. Run an online search, then analyse again."
-                !settings.lastFmRecommendationImprovementEnabled -> "${candidates.size} live-radio candidates · profile reordering disabled"
-                profileState.topArtists.isEmpty() -> "${candidates.size} live-radio candidates · no cached Last.fm artist signals"
-                else -> "${candidates.size} live-radio candidates · ${profileState.topArtists.size} cached Last.fm artist signals"
+                !settings.lastFmRecommendationImprovementEnabled -> "${candidates.size} live-radio candidates \u00b7 profile reordering disabled"
+                profileState.topArtists.isEmpty() -> "${candidates.size} live-radio candidates \u00b7 no cached Last.fm artist signals"
+                else -> "${candidates.size} live-radio candidates \u00b7 ${profileState.topArtists.size} cached Last.fm artist signals"
             },
             ranked.mapIndexed { index, track ->
                 val score = recommendationProfileScore(track, weights)
-                "${index + 1}. ${track.artist.orEmpty()} — ${track.title} · profile score $score"
+                "${index + 1}. ${track.artist.orEmpty()} \u2014 ${track.title} \u00b7 profile score $score"
             },
             canExport = true,
         )
@@ -607,7 +615,7 @@ class DesktopSettingsActionsImpl(
                 title = "True Songs",
                 message = if (mismatches.isEmpty()) "All comparable songs match online sources." else "${mismatches.size} possible duration mismatches found.",
                 details = mismatches.map { (song, remote) ->
-                    "${song.artist} — ${song.title}: ${song.durationMs / 1000}s local, ${remote.durationMs / 1000}s online"
+                    "${song.artist} \u2014 ${song.title}: ${song.durationMs / 1000}s local, ${remote.durationMs / 1000}s online"
                 } + if (unavailable > 0) listOf("$unavailable songs had no usable online reference") else emptyList(),
                 primaryActionLabel = if (mismatches.isEmpty()) null else "Download replacements",
             )
@@ -622,7 +630,7 @@ class DesktopSettingsActionsImpl(
         val replacements = trueSongReplacements
         currentJob?.cancel()
         currentJob = scope.launch {
-            action.value = DesktopActionState("True Songs", "Queueing ${replacements.size} replacements…", running = true)
+            action.value = DesktopActionState("True Songs", "Queueing ${replacements.size} replacements\u2026", running = true)
             val before = streaming.downloads.value.mapTo(hashSetOf()) { it.id }
             replacements.forEach { (_, remote) -> streaming.download(remote, settings.defaultDownloadFormat, settings) }
             val addedIds = streaming.downloads.value.map { it.id }.filterNot(before::contains).toSet()
@@ -689,7 +697,7 @@ class DesktopSettingsActionsImpl(
     private fun runAction(title: String, canExport: Boolean = false, block: suspend () -> String) {
         currentJob?.cancel()
         currentJob = scope.launch {
-            action.value = DesktopActionState(title, "Working…", running = true)
+            action.value = DesktopActionState(title, "Working\u2026", running = true)
             runCatching { block() }.fold(
                 onSuccess = { message -> if (message.isNotEmpty()) action.value = DesktopActionState(title, message, canExport = canExport) },
                 onFailure = { error -> action.value = DesktopActionState(title, error.safeMessage(), error = true) },
@@ -760,8 +768,8 @@ class DesktopSettingsActionsImpl(
         return try {
             executeJson(request)
         } catch (error: Throwable) {
-            if (error.message?.contains("404") == true && browseId == "FEmusic_liked_playlists") {
-                log("Retrying with fallback browseId...")
+            if (browseId == "FEmusic_liked_playlists") {
+                log("FEmusic_liked_playlists failed: ${error.message}; retrying with fallback...")
                 return innertubeBrowse("FEmusic_library_corpus_track_playlists")
             }
             throw error
@@ -981,7 +989,7 @@ private fun uniqueFile(folder: Path, name: String): Path {
     while (result.exists()) result = folder.resolve("$stem-$i$ext").also { i++ }
     return result
 }
-private fun mergeSetCookies(existing: String, setCookieHeaders: List<String>): String {
+fun mergeSetCookies(existing: String, setCookieHeaders: List<String>): String {
     if (setCookieHeaders.isEmpty()) return existing
     val jar = LinkedHashMap<String, String>()
     cookiePairs(existing).forEach { (name, value) -> jar[name] = value }
@@ -1004,7 +1012,7 @@ private fun cookiePairs(header: String): List<Pair<String, String>> =
         val value = part.substringAfter('=', "").trim()
         if (name.isBlank() || value.isBlank()) null else name to value
     }
-private fun authCookieValue(header: String): String? {
+fun authCookieValue(header: String): String? {
     val cookies = cookiePairs(header).associate { it.first to it.second }
     return cookies["__Secure-3PAPISID"] ?: cookies["SAPISID"]
 }

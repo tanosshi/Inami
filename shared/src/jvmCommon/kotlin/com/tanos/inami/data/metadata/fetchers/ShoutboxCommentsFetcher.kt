@@ -71,12 +71,19 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
                 .joinToString("\n")
             val date = Regex("<time[^>]+datetime=\"([^\"]+)\"")
                 .find(block)?.groupValues?.getOrNull(1).orEmpty()
-            val formattedDate = if (date.contains('T') && (date.endsWith('Z') || date.contains('+'))) {
-                date.replace('-', '/').replace('T', ' ').substringBeforeLast(':').replace(Regex("\\+\\d+"), "").trim()
-            } else date
+            val formattedDate = try {
+                if (date.contains('T')) {
+                    val instant = java.time.Instant.parse(date)
+                    val dateTime = java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault())
+                    val month = dateTime.month.name.lowercase()
+                    "${dateTime.year} ${dateTime.dayOfMonth} $month"
+                } else date
+            } catch (e: Exception) {
+                date
+            }
 
             if (text.isBlank() || user.length < 4) continue
-            results += EnrichedComment(provider = "From Last.fm", user = user, text = text, profile = icon, date = formattedDate)
+            results += EnrichedComment(provider = "Last.fm", user = user, text = text, profile = icon, date = formattedDate)
         }
         return results
     }

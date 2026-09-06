@@ -56,6 +56,9 @@ class DesktopStreamingService(
     private val json: Json,
     private val lyricsRepository: LyricsRepository? = null,
     settingsFlow: Flow<AppSettings>? = null,
+    private val ytmCookieProvider: (() -> String?)? = null,
+    private val ytmSetCookieConsumer: ((requestCookies: String, setCookieHeaders: List<String>) -> Unit)? = null,
+    private val playbackLogger: ((String) -> Unit)? = null,
 ) : StreamingService {
 
     private val credentials = WindowsCredentialStore(preferences)
@@ -74,6 +77,14 @@ class DesktopStreamingService(
     private var searchJob: Job? = null
     private var engineJob: Job? = null
     private var offlineMode = false
+    private var lastResolveLogMs = 0L
+
+    private fun plog(message: String) {
+        val ts = java.time.Instant.now().toString()
+        val line = "[$ts] [Streaming] $message"
+        println(line)
+        runCatching { playbackLogger?.invoke(line) }
+    }
 
     override val searchState: StateFlow<RemoteSearchState> = searchMutable.asStateFlow()
     override val engineState: StateFlow<StreamingEngineState> = engineMutable.asStateFlow()
@@ -267,7 +278,7 @@ class DesktopStreamingService(
         service: NewPipeService = ServiceList.YouTube,
     ): List<RemoteTrack> = withContext(Dispatchers.IO) {
         runInterruptible {
-            DesktopNewPipe.ensureInitialized(client)
+            DesktopNewPipe.ensureInitialized(client, ytmCookieProvider, ytmSetCookieConsumer)
             val extractor = service.getSearchExtractor(query)
             extractor.fetchPage()
             extractor.initialPage.items.asSequence()
@@ -364,22 +375,40 @@ class DesktopStreamingService(
     }
 
     override suspend fun resolve(track: RemoteTrack, settings: AppSettings): Result<MediaItemSpec> = withContext(Dispatchers.IO) {
-        println("Resolving track: ${track.title} (${track.sourceId}) from ${track.backend}")
+        val startNs = System.nanoTime()
+        plog("RESOLVE START title=\"${track.title.take(80)}\" sourceId=${track.sourceId} backend=${track.backend} durationMs=${track.durationMs}")
         runCatching {
             check(!settings.networking.offlineMode) { "Offline mode is enabled" }
             val enriched = enrichRemoteTrack(track, settings)
             val stream = try {
                 when (track.backend) {
-                    StreamSource.NEWPIPE -> resolveNewPipe(track, ServiceList.YouTube)
-                    StreamSource.SOUNDCLOUD -> resolveNewPipe(track, ServiceList.SoundCloud)
+                    StreamSource.NEWPIPE -> {
+                        val np = runCatching { resolveNewPipe(track, ServiceList.YouTube, settings) }
+                        np.getOrElse { npErr ->
+                            plog("RESOLVE FALLBACK NewPipe failed (${npErr.message?.take(120)}); trying yt-dlp for ${track.sourceId}")
+                            if (locateYtDlp() != null) resolveYtDlp(track, settings) else throw npErr
+                        }
+                    }
+                    StreamSource.SOUNDCLOUD -> resolveNewPipe(track, ServiceList.SoundCloud, settings)
                     StreamSource.YT_DLP -> resolveYtDlp(track, settings)
                     StreamSource.SOULSEEK -> resolveSoulseek(track)
                 }
             } catch (error: Throwable) {
-                println("Resolution failed for ${track.title}: ${error.message}")
-                error.printStackTrace()
+                plog("RESOLVE FAIL title=\"${track.title.take(60)}\" error=${error.message?.take(120)}")
                 throw error
             }
+
+            val expiryMs = stream.expiresAtMillis
+            if (expiryMs != null) {
+                val ttlSec = (expiryMs - System.currentTimeMillis()) / 1000L
+                if (ttlSec < 120L) {
+                    plog("RESOLVE WARN stream URL expiring soon (${ttlSec}s) for ${track.sourceId}; re-resolve recommended")
+                }
+            }
+
+            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+            plog("RESOLVE OK title=\"${track.title.take(60)}\" backend=${stream.backend} bitrate=${stream.bitrateKbps}kbps mime=${stream.mimeType} delivery=${stream.deliveryMethod} dur=${stream.durationMs?.div(1000)}s expirySec=${expiryMs?.let { (it - System.currentTimeMillis()) / 1000L }} took=${elapsedMs}ms urlPrefix=${stream.url.take(48)}...")
+
             val spec = MediaItemSpec(
                 id = "${track.backend}:${track.sourceId}",
                 uri = stream.url,
@@ -412,20 +441,31 @@ class DesktopStreamingService(
         }
     }
 
-    private suspend fun resolveNewPipe(track: RemoteTrack, service: NewPipeService): StreamResult = withContext(Dispatchers.IO) {
+    private suspend fun resolveNewPipe(track: RemoteTrack, service: NewPipeService, settings: AppSettings): StreamResult = withContext(Dispatchers.IO) {
         runInterruptible {
-            println("Resolving with NewPipe: ${track.sourceUrl}")
-            DesktopNewPipe.ensureInitialized(client)
+            plog("NewPipe EXTRACT url=${track.sourceUrl.take(80)}")
+            DesktopNewPipe.ensureInitialized(client, ytmCookieProvider, ytmSetCookieConsumer)
             val info = try {
                 StreamInfo.getInfo(service, track.sourceUrl)
             } catch (error: Throwable) {
-                println("NewPipe extraction failed for ${track.sourceUrl}: ${error.message}")
+                plog("NewPipe FAIL extract ${track.sourceUrl.take(60)}: ${error.message?.take(120)}")
+                if (error is org.schabi.newpipe.extractor.exceptions.ContentNotAvailableException) {
+                    plog("NewPipe INFO: Content not available (might be age-restricted or region-locked)")
+                }
                 throw error
             }
-            val best = info.audioStreams.mapNotNull(::audioCandidate).maxWithOrNull(
-                compareBy<AudioCandidate>({ it.lossless }, { it.bitrate ?: 0 }),
+            val allStreams = info.audioStreams.mapNotNull(::audioCandidate)
+            
+            plog("NewPipe STREAMS ${track.sourceId}: total=${allStreams.size}")
+            // Prefer progressive AAC (m4a/mp4) for VLC compatibility and stability
+            val best = allStreams.maxWithOrNull(
+                compareBy<AudioCandidate> { it.delivery == StreamDeliveryMethod.PROGRESSIVE_HTTP }
+                    .thenBy { it.mimeType?.contains("mp4", true) == true || it.mimeType?.contains("m4a", true) == true }
+                    .thenBy { it.bitrate ?: 0 }
             ) ?: error("No playable audio stream found for ${track.title}")
-            println("NewPipe resolution successful: ${best.url.take(64)}...")
+            
+            val expiryMs = expiryFromUrl(best.url)
+            plog("NewPipe SELECT ${track.sourceId}: delivery=${best.delivery} bitrate=${best.bitrate}kbps mime=${best.mimeType} ttlSec=${expiryMs?.let { (it - System.currentTimeMillis()) / 1000L }}")
             val videoId = track.sourceUrl.youtubeId()
             val thumb = info.thumbnails.maxByOrNull { it.width }?.url
                 ?: info.thumbnails.firstOrNull()?.url
@@ -437,8 +477,11 @@ class DesktopStreamingService(
                 deliveryMethod = best.delivery,
                 bitrateKbps = best.bitrate,
                 isLossless = best.lossless,
-                httpHeaders = mapOf("User-Agent" to DESKTOP_USER_AGENT),
-                expiresAtMillis = expiryFromUrl(best.url),
+                httpHeaders = mapOf(
+                    "User-Agent" to DESKTOP_USER_AGENT,
+                    "Referer" to "https://music.youtube.com/"
+                ),
+                expiresAtMillis = expiryMs,
                 backend = track.backend,
                 artist = info.uploaderName?.unescapeHtml(),
                 title = info.name?.unescapeHtml(),
@@ -449,21 +492,41 @@ class DesktopStreamingService(
     }
 
     private suspend fun resolveYtDlp(track: RemoteTrack, settings: AppSettings): StreamResult {
-        val result = runYtDlp(
-            listOf("--dump-single-json", "--no-playlist", "-f", "bestaudio") +
-                parseYtDlpArguments(settings.ytDlpCustomArguments) + track.sourceUrl,
-        )
+        plog("yt-dlp EXTRACT ${track.sourceId} url=${track.sourceUrl.take(80)}")
+        val format = if (track.backend == StreamSource.SOUNDCLOUD) "bestaudio[ext=m4a]/bestaudio" else "bestaudio[ext=m4a]/bestaudio"
+        val args = mutableListOf("--dump-single-json", "--no-playlist", "-f", format) +
+            parseYtDlpArguments(settings.ytDlpCustomArguments) +
+            track.sourceUrl
+        val result = runYtDlp(args)
         val objectValue = json.parseToJsonElement(result).jsonObject
         val url = objectValue.string("url") ?: error("yt-dlp returned no stream URL")
+        val protocol = objectValue.string("protocol")
+        val ext = objectValue.string("ext")
+        val delivery = when {
+            protocol?.contains("m3u8", true) == true || ext?.contains("m3u8", true) == true -> StreamDeliveryMethod.HLS
+            else -> StreamDeliveryMethod.PROGRESSIVE_HTTP
+        }
+        val ttlSec = objectValue.string("fragment_base_url")
+            ?.let { expiryFromUrl(it) }
+            ?.let { (it - System.currentTimeMillis()) / 1000L }
+            ?: expiryFromUrl(url)?.let { (it - System.currentTimeMillis()) / 1000L }
+        plog("yt-dlp OK ${track.sourceId}: abr=${objectValue.double("abr")} ext=$ext protocol=$protocol delivery=$delivery ttlSec=$ttlSec")
         return StreamResult(
             url = url,
-            mimeType = objectValue.string("ext"),
+            mimeType = ext,
             bitrateKbps = objectValue.double("abr")?.toInt(),
             isLossless = objectValue.string("acodec")?.contains("flac", true) == true,
-            httpHeaders = mapOf("User-Agent" to DESKTOP_USER_AGENT),
+            httpHeaders = mapOf(
+                "User-Agent" to DESKTOP_USER_AGENT,
+                "Referer" to "https://music.youtube.com/"
+            ),
             expiresAtMillis = expiryFromUrl(url),
             backend = StreamSource.YT_DLP,
+            deliveryMethod = delivery,
             artist = objectValue.string("artist") ?: objectValue.string("uploader"),
+            title = objectValue.string("title"),
+            durationMs = objectValue.double("duration")?.times(1_000L)?.toLong(),
+            thumbnailUrl = objectValue.string("thumbnail"),
         )
     }
 

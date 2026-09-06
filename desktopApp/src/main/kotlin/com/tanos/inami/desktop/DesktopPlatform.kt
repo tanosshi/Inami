@@ -14,7 +14,7 @@ object DesktopPlatform : PlatformInfo {
         supportsSystemMediaSession = false,
         supportsWidgets = false,
         supportsFileReveal = false,
-        supportsDesktopContextMenu = false,
+        supportsDesktopContextMenu = true,
     )
 
     override val inputCapabilities = InputCapabilities(

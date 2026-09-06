@@ -14,8 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +76,7 @@ fun RemoteSongActionsSheet(
                     }
                 }
                 HorizontalDivider()
-                ActionRow(Icons.Filled.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
+                ActionRow(Icons.AutoMirrored.Filled.QueueMusic, "Add to queue") { onAddToQueue(); onDismiss() }
                 ActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Download and add to playlist") { choosingPlaylist = true }
                 if (track.backend == StreamSource.NEWPIPE) {
                     ActionRow(Icons.Filled.Download, "Download MP3") { onDownload(DownloadFormat.MP3); onDismiss() }

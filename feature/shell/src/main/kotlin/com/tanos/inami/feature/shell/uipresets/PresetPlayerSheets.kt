@@ -1293,7 +1293,7 @@ private fun YtmCommentRow(
 
             var expanded by remember(comment.text) { mutableStateOf(false) }
             val lineCount = remember(comment.text) { comment.text.count { it == '\n' } + 1 }
-            val isLong = lineCount > 5
+            val isLong = lineCount > 5 || comment.text.length > 300
 
             RichCommentText(
                 text = comment.text,

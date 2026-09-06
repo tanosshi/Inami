@@ -33,3 +33,12 @@ actual fun Modifier.modifiedPrimaryClickable(
         }
     }
 }
+
+@OptIn(ExperimentalComposeUiApi::class)
+actual fun Modifier.trackPointerPosition(onPositionChanged: (androidx.compose.ui.geometry.Offset) -> Unit): Modifier = this
+    .onPointerEvent(PointerEventType.Move, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial) { event ->
+        event.changes.firstOrNull()?.position?.let(onPositionChanged)
+    }
+    .onPointerEvent(PointerEventType.Press, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial) { event ->
+        event.changes.firstOrNull()?.position?.let(onPositionChanged)
+    }

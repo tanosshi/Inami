@@ -269,9 +269,9 @@ class CommunityCommentsFetcher internal constructor(
     }
 
     companion object {
-        const val YOUTUBE_SERVICE = "From YouTube"
-        const val SOUNDCLOUD_SERVICE = "From SoundCloud"
-        const val LAST_FM_SERVICE = "From Last.fm"
+        const val YOUTUBE_SERVICE = "YouTube"
+        const val SOUNDCLOUD_SERVICE = "SoundCloud"
+        const val LAST_FM_SERVICE = "Last.fm"
         const val COMMENTS_SERVICE = "Comments"
         const val MINIMUM_MATCH_SCORE = 0.70
         const val SEARCH_RESULT_LIMIT = 2

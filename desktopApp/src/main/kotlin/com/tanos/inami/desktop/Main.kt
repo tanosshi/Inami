@@ -20,6 +20,23 @@ import com.tanos.inami.model.AppSettings
 import kotlinx.coroutines.flow.flowOf
 
 fun main() {
+    // Hardware acceleration & rendering engine (OpenGL renders at native device pixel scale on Windows without D3D swapchain blur)
+    if (System.getProperty("skiko.renderApi") == null) {
+        System.setProperty("skiko.renderApi", "OPENGL")
+    }
+    System.setProperty("skiko.vsync.enabled", "true")
+    System.setProperty("skiko.rendering.subpixel", "true")
+
+    // Text antialiasing & subpixel LCD rendering (ClearType equivalent)
+    System.setProperty("awt.useSystemAAFontSettings", "lcd_hrgb")
+    System.setProperty("swing.aatext", "true")
+    System.setProperty("sun.java2d.renderer", "sun.java2d.marlin.MarlinRenderingEngine")
+
+    // Windows DPI scaling awareness
+    System.setProperty("sun.java2d.dpiaware", "true")
+    System.setProperty("sun.java2d.uiScale.enabled", "true")
+
+    // Skiko memory & font cache
     System.setProperty("skiko.resource.cache.limit", "33554432")
     System.setProperty("skiko.font.cache.persistence", "false")
     val httpClient = OkHttpClient.Builder()
@@ -27,6 +44,7 @@ fun main() {
             chain.proceed(
                 chain.request().newBuilder()
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .header("Referer", "https://music.youtube.com/")
                     .build()
             )
         }
