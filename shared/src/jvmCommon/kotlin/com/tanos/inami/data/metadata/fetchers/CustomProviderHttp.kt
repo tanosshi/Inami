@@ -74,7 +74,7 @@ internal class CustomProviderHttp(
                 .url(currentUrl)
                 .apply {
                     currentHeaders.forEach { (name, value) -> header(name, value) }
-                    if (requestBody == null) get() else post(requestBody!!)
+                    if (requestBody == null) get() else post(requestBody)
                 }
                 .build()
             val call = client.newCall(request)

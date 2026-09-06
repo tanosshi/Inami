@@ -4,12 +4,11 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.activeTranslationProviders
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +31,7 @@ class DesktopTranslationBatchService(
     private val repository: LyricsRepository,
     private val settings: Flow<AppSettings>,
     private val client: OkHttpClient,
-    dispatcher: CoroutineDispatcher = Executors.newFixedThreadPool(3).asCoroutineDispatcher(),
+    dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3),
 ) : TranslationBatchService {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow<TranslationBatchState>(TranslationBatchState.Idle)

@@ -169,6 +169,7 @@ class SharedLibraryViewModel(
 
     val genres = musicRepository?.observeGenres() ?: flowOf(emptyList())
     val playlists = playlistRepository?.observePlaylists() ?: flowOf(emptyList())
+    val crossSyncLinks = playlistRepository?.observeCrossSyncLinks() ?: flowOf(emptyList())
     val favoriteSongs = favoritesRepository?.observeFavorites() ?: flowOf(emptySet())
     val favoriteAlbums = favoritesRepository?.observeFavoriteAlbums() ?: flowOf(emptySet())
     val favoritePlaylists = favoritesRepository?.observeFavoritePlaylists() ?: flowOf(emptySet())
@@ -289,12 +290,25 @@ class SharedLibraryViewModel(
         }
     }
 
-    fun recycleSongs(songIds: List<Long>) {
+    fun recycleSongs(songIds: List<Long>, onResult: (Boolean) -> Unit = {}) {
         val target = musicRepository ?: return
         if (songIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { target.recycleSongs(songIds.distinct()) }
-                .onFailure { repositoryError.value = it.message ?: "Songs could not be moved to the recycling bin" }
+            val result = runCatching { target.recycleSongs(songIds.distinct()) }
+            val success = result.getOrDefault(false)
+            if (!success) {
+                repositoryError.value = result.exceptionOrNull()?.message ?: "Songs could not be moved to the recycling bin"
+            }
+            onResult(success)
+        }
+    }
+
+    fun forceDeleteSongs(songIds: List<Long>) {
+        val target = musicRepository ?: return
+        if (songIds.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { target.deleteSongsFromDevice(songIds.distinct()) }
+                .onFailure { repositoryError.value = it.message ?: "Songs could not be deleted" }
         }
     }
 

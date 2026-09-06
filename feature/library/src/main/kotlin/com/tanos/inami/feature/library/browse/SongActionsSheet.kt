@@ -111,14 +111,24 @@ class SongActionsViewModel @Inject constructor(
 
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
-    fun recycle(song: Song) {
-        viewModelScope.launch { recyclingBinRepository.recycle(listOf(song.id)) }
+    fun recycle(song: Song, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = recyclingBinRepository.recycle(listOf(song.id))
+            onResult(success)
+        }
     }
 
-    fun recycle(songIds: Set<Long>) {
+    fun recycle(songIds: Set<Long>, onResult: (Boolean) -> Unit = {}) {
         if (songIds.isNotEmpty()) {
-            viewModelScope.launch { recyclingBinRepository.recycle(songIds.toList()) }
-        }
+            viewModelScope.launch {
+                val success = recyclingBinRepository.recycle(songIds.toList())
+                onResult(success)
+            }
+        } else onResult(false)
+    }
+
+    fun forceDelete(song: Song) {
+        viewModelScope.launch { musicRepository.deleteSongsFromDevice(listOf(song.id)) }
     }
 
     fun addToPlaylist(songId: Long, playlistId: Long) {
@@ -216,9 +226,13 @@ fun SongActionsSheet(
                 select()
             }
         },
-        onDelete = {
+        onDelete = { onResult ->
             haptic.screenTransition()
-            viewModel.recycle(song)
+            viewModel.recycle(song, onResult)
+        },
+        onForceDelete = {
+            haptic.screenTransition()
+            viewModel.forceDelete(song)
         },
         onShare = {
             haptic.screenTransition()

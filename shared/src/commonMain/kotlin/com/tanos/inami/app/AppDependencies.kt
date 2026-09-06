@@ -17,6 +17,7 @@ import com.tanos.inami.data.TranslationBatchService
 import com.tanos.inami.data.DesktopSettingsActions
 import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.PlayerCommentsRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.platform.ShareService
 import com.tanos.inami.platform.ArtworkColorExtractor
 
@@ -27,6 +28,7 @@ class AppDependencies(
     val playlistRepository: PlaylistRepository? = null,
     val favoritesRepository: FavoritesRepository? = null,
     val lyricsRepository: LyricsRepository? = null,
+    val telemetryRepository: TelemetryRepository? = null,
     val playerController: PlayerController? = null,
     val libraryManager: LibraryManager? = null,
     val shareService: ShareService? = null,

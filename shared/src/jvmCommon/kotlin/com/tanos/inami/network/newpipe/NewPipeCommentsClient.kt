@@ -82,19 +82,38 @@ private val NewPipeCommentService.extractor: StreamingService
     }
 
 private fun CommentsInfoItem.toExtractedComment(): NewPipeExtractedComment? {
-    val body = commentText?.content?.trim().orEmpty()
-    if (body.isBlank()) return null
+    val rawBody = commentText.content.trim()
+    if (rawBody.isBlank()) return null
+    val body = rawBody.replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
+        .replace(Regex("<[^>]+>"), " ")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+        .trim()
+
     val positionMs = streamPosition
         .takeIf { it != CommentsInfoItem.NO_STREAM_POSITION && it >= 0 }
         ?.times(1_000L)
     val avatarUrl = uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty()
     val upscaledAvatarUrl = YouTubeMusicParser.upscaleThumbnailUrl(avatarUrl).orEmpty()
-    val fullAvatarUrl = if (upscaledAvatarUrl.startsWith("//")) "https:$upscaledAvatarUrl" else upscaledAvatarUrl
+    val fullAvatarUrl = when {
+        upscaledAvatarUrl.isBlank() -> ""
+        upscaledAvatarUrl.startsWith("//") -> "https:$upscaledAvatarUrl"
+        !upscaledAvatarUrl.startsWith("http") -> "https://$upscaledAvatarUrl"
+        else -> upscaledAvatarUrl
+    }
     
     val postedAt = uploadDate?.instant?.toString() ?: textualUploadDate.orEmpty()
-    val formattedDate = if (postedAt.contains('T') && postedAt.endsWith('Z')) {
-        postedAt.replace('-', '/').replace('T', ' ').substringBeforeLast(':').removeSuffix("Z").trim()
-    } else postedAt
+    val formattedDate = try {
+        if (postedAt.contains('T')) {
+            val instant = java.time.Instant.parse(postedAt)
+            val dateTime = java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault())
+            val month = dateTime.month.name.lowercase()
+            "${dateTime.year} ${dateTime.dayOfMonth} $month"
+        } else postedAt
+    } catch (e: Exception) {
+        postedAt
+    }
 
     return NewPipeExtractedComment(
         author = uploaderName?.trim()?.removePrefix("@").orEmpty().ifBlank { "Unknown" },

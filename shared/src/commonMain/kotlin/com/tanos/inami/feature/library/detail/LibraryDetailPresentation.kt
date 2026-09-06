@@ -250,7 +250,8 @@ private fun CollectionHero(
             ArtworkImage(
                 model = artworkUri,
                 contentDescription = "$title artwork",
-                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp))
+                    .secondaryClickable { if (onCollectionOptions != null) onCollectionOptions() },
                 shape = RoundedCornerShape(12.dp),
                 contentScale = ContentScale.Crop,
             )
@@ -569,6 +570,7 @@ fun YouTubeMusicPlaylistPresentation(
     onPlayTrack: (RemoteTrack, List<RemoteTrack>) -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
+    onCollectionOptions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -592,6 +594,7 @@ fun YouTubeMusicPlaylistPresentation(
                     enabled = tracks.isNotEmpty(),
                     onPlay = onPlayAll,
                     onShuffle = onShuffle,
+                    onCollectionOptions = onCollectionOptions,
                     vertical = true,
                     modifier = Modifier.width(340.dp).fillMaxHeight(),
                 )
@@ -667,6 +670,7 @@ private fun OnlineCollectionHero(
     enabled: Boolean,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    onCollectionOptions: (() -> Unit)? = null,
     vertical: Boolean,
     modifier: Modifier,
 ) {
@@ -675,7 +679,8 @@ private fun OnlineCollectionHero(
             ArtworkImage(
                 model = artworkUri,
                 contentDescription = "$title artwork",
-                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp)),
+                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp))
+                    .secondaryClickable { if (onCollectionOptions != null) onCollectionOptions() },
                 shape = RoundedCornerShape(12.dp),
                 contentScale = ContentScale.Crop,
             )

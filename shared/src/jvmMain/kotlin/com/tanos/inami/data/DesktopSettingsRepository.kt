@@ -2,11 +2,28 @@ package com.tanos.inami.data
 
 import com.tanos.inami.model.*
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class DesktopSettingsRepository(
     private val store: AppearanceSettingsStore
 ) : SettingsRepository {
     override fun observeSettings(): Flow<AppSettings> = store.observeSettings()
+
+    override fun observeRawPreferences(): Flow<Map<String, Any?>> = store.observeSettings().map { settings ->
+        // Minimal mapping for telemetry tracking. 
+        // Inami Android's TelemetryRepositoryImpl diffs raw DataStore snapshots; 
+        // here we diff a projected map of the AppSettings model.
+        mapOf(
+            "telemetry_enabled" to settings.telemetryEnabled,
+            "theme_mode" to settings.themeMode.name,
+            "theme_preset" to settings.themePresetId.name,
+            "amoled_dark" to settings.amoledDark,
+            "app_font" to settings.appFont.name,
+            "nav_mode" to settings.navMode.name,
+            "streaming_enabled" to settings.streamingEnabled,
+            "scrobbling_enabled" to settings.scrobblingEnabled,
+        )
+    }
 
     override suspend fun setNavMode(mode: NavMode) {}
     override suspend fun setThemeMode(mode: ThemeMode) = store.setThemeMode(mode)

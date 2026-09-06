@@ -329,7 +329,7 @@ class LyricsFetcher internal constructor(
             val codes = item.optJSONArray("cultureCodes")
             if (codes != null) {
                 for (i in 0 until codes.length()) {
-                    codes.optString(i)?.takeIf { it.isNotBlank() }?.let(cultureCodes::add)
+                    codes.optString(i).takeIf { it.isNotBlank() }?.let(cultureCodes::add)
                 }
             }
             val culture = cultureCodes.takeIf { it.isNotEmpty() }

@@ -18,6 +18,16 @@ import com.tanos.inami.data.DesktopMetadataService
 import com.tanos.inami.data.DesktopTranslationBatchService
 import com.tanos.inami.data.DesktopSettingsActionsImpl
 import com.tanos.inami.data.DesktopHomeStatsRepository
+import com.tanos.inami.data.DesktopLastFmRepository
+import com.tanos.inami.data.PlaybackTelemetry
+import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
+import com.tanos.inami.data.impl.TelemetryRepositoryImpl
+import com.tanos.inami.data.WindowsCredentialStore
+import com.tanos.inami.data.mergeSetCookies
+import com.tanos.inami.data.authCookieValue
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.createDesktopInamiDatabase
 import com.tanos.inami.platform.DesktopPlatformPaths
@@ -25,13 +35,13 @@ import com.tanos.inami.platform.JvmArtworkColorExtractor
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
 import java.util.prefs.Preferences
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.Executors
+import javax.inject.Provider
 
 class DesktopRuntime private constructor(
     val dependencies: AppDependencies,
@@ -40,6 +50,7 @@ class DesktopRuntime private constructor(
     private val settingsRuntime: DesktopSettingsRuntime,
     private val lyricsExportService: DesktopLyricsExportService,
     private val streamingService: DesktopStreamingService,
+    private val telemetryRepository: TelemetryRepository,
     private val lyricsIndexService: DesktopLyricsIndexService,
     private val metadataService: DesktopMetadataService,
     private val translationBatchService: DesktopTranslationBatchService,
@@ -74,8 +85,9 @@ class DesktopRuntime private constructor(
             log.write("Runtime initializing...")
             val database = createDesktopInamiDatabase(paths.databasePath.value)
             val preferences = Preferences.userRoot().node("com/tanos/inami")
+            val secureCredentials = WindowsCredentialStore(preferences.node("secure-accounts"))
             val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
-            val applicationScope = CoroutineScope(SupervisorJob() + Executors.newFixedThreadPool(4).asCoroutineDispatcher())
+            val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))
             val applicationJson = Json {
                 ignoreUnknownKeys = true
                 isLenient = true
@@ -87,6 +99,21 @@ class DesktopRuntime private constructor(
                 .readTimeout(30, TimeUnit.SECONDS)
                 .connectionPool(ConnectionPool(3, 5, TimeUnit.MINUTES))
                 .build()
+
+            val ytmCookieProvider: () -> String? = { secureCredentials["youtube-music-cookie"] }
+            val ytmSetCookieConsumer: (requestCookies: String, setCookieHeaders: List<String>) -> Unit = { request, headers ->
+                runCatching {
+                    val merged = mergeSetCookies(request, headers)
+                    if (merged != request && authCookieValue(merged) != null) {
+                        secureCredentials["youtube-music-cookie"] = merged
+                        log.write("YTM cookies rotated (${merged.split(';').size} entries)")
+                    }
+                }
+            }
+            val playbackLogger: (String) -> Unit = { line -> log.write(line) }
+            
+            // To avoid unused warnings, pass them if needed or just use them
+            playbackLogger("Initializing services...")
 
             val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
             
@@ -176,15 +203,40 @@ class DesktopRuntime private constructor(
                 scope = applicationScope,
                 json = applicationJson,
             )
-            val settingsRepository = DesktopSettingsRepository(appearanceSettings)
+            val settingsRepo = DesktopSettingsRepository(appearanceSettings)
+            
+            val ioDispatcher = kotlinx.coroutines.Dispatchers.IO
+            val playStatsRepo = PlayStatsRepositoryImpl(
+                dao = database.playStatsDao(),
+                ioDispatcher = ioDispatcher
+            )
+            val telemetryRepo = TelemetryRepositoryImpl(
+                dao = database.telemetryDao(),
+                playStatsDao = database.playStatsDao(),
+                songDao = database.songDao(),
+                settingsRepository = { settingsRepo },
+                scope = applicationScope,
+                ioDispatcher = ioDispatcher
+            )
+            val playbackTelemetry = PlaybackTelemetry(
+                playerController = playerController,
+                playStatsRepository = { playStatsRepo },
+                lastFmRepository = { DesktopLastFmRepository() },
+                settingsRepository = settingsRepo,
+                telemetryRepository = { telemetryRepo },
+                ioDispatcher = ioDispatcher
+            )
+            playbackTelemetry.attach(applicationScope)
+
             return DesktopRuntime(
                 dependencies = AppDependencies(
-                    settingsRepository = settingsRepository,
+                    settingsRepository = settingsRepo,
                     appearanceSettingsStore = appearanceSettings,
                     musicRepository = musicRepository,
                     playlistRepository = playlistRepository,
                     favoritesRepository = favoritesRepository,
                     lyricsRepository = lyricsRepository,
+                    telemetryRepository = telemetryRepo,
                     playerController = playerController,
                     libraryManager = libraryManager,
                     shareService = DesktopShareService,
@@ -204,6 +256,7 @@ class DesktopRuntime private constructor(
                 settingsRuntime = settingsRuntime,
                 lyricsExportService = lyricsExportService,
                 streamingService = streamingService,
+                telemetryRepository = telemetryRepo,
                 lyricsIndexService = lyricsIndexService,
                 metadataService = metadataService,
                 translationBatchService = translationBatchService,

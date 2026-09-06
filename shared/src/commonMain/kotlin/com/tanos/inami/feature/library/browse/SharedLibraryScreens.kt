@@ -201,7 +201,13 @@ private fun LibraryManagementBar(
     onRescan: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(bottomStart = 16.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
@@ -309,7 +315,7 @@ fun AlbumTile(
     val haptic = LocalHapticController.current
     val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier = modifier.fillMaxWidth().aspectRatio(1f).clip(shape).combinedClickable(
+        modifier = modifier.fillMaxWidth().aspectRatio(1f).clip(shape).secondaryClickable(onLongClick).combinedClickable(
             onClick = {
                 haptic.microDialPrecision()
                 onClick()
@@ -378,7 +384,7 @@ fun InamiArtistsContent(
                     IconRow(
                         title = artist.name,
                         subtitle = artistSubtitle(artist),
-                        modifier = Modifier.combinedClickable(
+                        modifier = Modifier.secondaryClickable { onArtistLongClick(artist) }.combinedClickable(
                             onClick = {
                                 haptic.microDialPrecision()
                                 onArtistClick(artist.id)

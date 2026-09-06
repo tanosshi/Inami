@@ -26,7 +26,7 @@ interface RecyclingBinRepository {
     data class ExpiredCleanupResult(val purgedCount: Int, val pendingMediaStoreCount: Int)
 
     fun observeRecycled(): Flow<List<Song>>
-    suspend fun recycle(songIds: List<Long>)
+    suspend fun recycle(songIds: List<Long>): Boolean
     suspend fun restore(songIds: List<Long>)
 
     /** Remove rows from the database only — does not touch files on disk. */

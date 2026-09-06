@@ -231,7 +231,7 @@ private fun Any?.numberAt(path: String): Number? = when (val value = atPath(path
 }
 
 private fun Any?.stringsAt(path: String): List<String> = when (val value = atPath(path)) {
-    is JSONArray -> (0 until value.length()).mapNotNull { value.optString(it)?.trim()?.takeIf(String::isNotBlank) }
+    is JSONArray -> (0 until value.length()).mapNotNull { value.optString(it).trim().takeIf(String::isNotBlank) }
     is String -> value.split(',', ';').map(String::trim).filter(String::isNotBlank)
     else -> emptyList()
 }

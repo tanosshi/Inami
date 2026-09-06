@@ -31,7 +31,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.net.URI
-import java.util.concurrent.ConcurrentHashMap
+import java.util.Collections
+import java.util.LinkedHashMap
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
 import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.binding.support.runtime.RuntimeUtil
@@ -47,15 +48,20 @@ class DesktopPlaybackController(
     private val favoritesRepository: FavoritesRepository? = null,
     private val streamingService: StreamingService? = null,
     private val commentsRepository: PlayerCommentsRepository? = null,
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
 ) : PlayerController {
+    private val scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     private val lock = Any()
     private val mutableState = MutableStateFlow(PlaybackState())
     private val mutablePosition = MutableStateFlow(PlaybackPositionState())
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
     override val positionState: StateFlow<PlaybackPositionState> = mutablePosition.asStateFlow()
 
-    private val resolvedSpecs = ConcurrentHashMap<String, MediaItemSpec>()
+    private val resolvedSpecs = Collections.synchronizedMap(
+        object : LinkedHashMap<String, MediaItemSpec>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItemSpec>): Boolean = size > 64
+        }
+    )
     private var resolutionJob: Job? = null
     private var preloadJob: Job? = null
     private var commentsJob: Job? = null
@@ -65,23 +71,35 @@ class DesktopPlaybackController(
         favoritesRepository?.let { repo ->
             repo.observeFavorites().onEach { ids ->
                 mutableState.update { it.copy(favoriteSongIds = ids) }
-            }.launchIn(scope)
+            }.launchIn(this@DesktopPlaybackController.scope)
         }
     }
 
     private var queueSpecs: List<MediaItemSpec> = emptyList()
     private var currentIndex = -1
     private var playOrder: List<Int> = emptyList()
-    private val engine: Engine? by lazy { 
-        createEngine()?.also { e ->
-            e.players.filterNotNull().forEach { it.events().addMediaPlayerEventListener(createEventListener()) }
+    private val engineLock = Any()
+    private var engineInstance: DesktopPlayerPool<MediaPlayer>? = null
+    private var engineInitialized = false
+    @Volatile private var released = false
+    private val engine: DesktopPlayerPool<MediaPlayer>?
+        get() = synchronized(engineLock) {
+            if (released) null else {
+                if (!engineInitialized) {
+                    engineInitialized = true
+                    engineInstance = createEngine()
+                }
+                engineInstance
+            }
         }
-    }
     @Volatile private var playbackSettings = AppSettings()
     private var crossfadeJob: Job? = null
     private var preparedStandbyIndex = -1
     private var endOfTrackStopHandler: (() -> Boolean)? = null
     val engineAvailable: Boolean get() = cachedVlcDir != null
+
+    private enum class UserAction { PLAY, PAUSE }
+    @Volatile private var lastUserAction: UserAction? = null
 
     init {
         // Initialization moved to lazy engine and first play call
@@ -90,17 +108,36 @@ class DesktopPlaybackController(
     private fun createEventListener() = object : MediaPlayerEventAdapter() {
         override fun opening(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer)) return
+            println("VLC: Opening media...")
             mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
         }
 
         override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
             if (!isActivePlayer(mediaPlayer)) return
             val buffering = newCache < 100f
+            val percent = newCache.toInt()
+            if (buffering && percent % 10 == 0 && percent != lastLoggedBuffering) {
+                lastLoggedBuffering = percent
+                println("VLC: Buffering $percent%")
+            }
             mutableState.update { it.copy(isBuffering = buffering, isBufferingIndicatorVisible = buffering) }
         }
 
         override fun playing(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer)) return
+            if (lastUserAction == UserAction.PAUSE) {
+                println("VLC: Ignoring stale 'playing' event after pause action")
+                mediaPlayer.controls().setPause(true)
+                return
+            }
+            
+            val length = mediaPlayer.status().length()
+            val mrl = mediaPlayer.media().info()?.mrl()
+            println("VLC: Playing (length: ${length}ms, mrl=${mrl?.take(48)}...)")
+            
+            // Restore volume in case it was muted by pause()
+            applyCurrentVolume()
+            
             mutableState.update {
                 it.copy(
                     isPlaying = true,
@@ -113,11 +150,18 @@ class DesktopPlaybackController(
 
         override fun paused(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer)) return
+            if (lastUserAction == UserAction.PLAY) {
+                println("VLC: Ignoring stale 'paused' event after play action")
+                return
+            }
+            
+            println("VLC: Paused")
             mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
         }
 
         override fun stopped(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer)) return
+            println("VLC: Stopped")
             mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
         }
 
@@ -145,11 +189,14 @@ class DesktopPlaybackController(
 
         override fun finished(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer) || crossfadeJob?.isActive == true) return
-            mediaPlayer.submit { handleFinished() }
+            println("VLC: Finished")
+            mediaPlayer.submit { handleFinished(mediaPlayer) }
         }
 
         override fun error(mediaPlayer: MediaPlayer) {
             if (!isActivePlayer(mediaPlayer)) return
+            val lastMrl = mediaPlayer.media().info()?.mrl()
+            println("VLC PLAYER ERROR: mrl=$lastMrl")
             cancelCrossfade()
             mutableState.update {
                 it.copy(
@@ -227,19 +274,44 @@ class DesktopPlaybackController(
     override fun play() {
         val player = engine?.activePlayer ?: return unavailable()
         if (currentIndex !in queueSpecs.indices) return
-        if (player.status().isPlaying) return
+        
+        lastUserAction = UserAction.PLAY
+        val spec = queueSpecs[currentIndex]
+        if (needsResolution(spec)) {
+            playCurrent()
+            return
+        }
+
+        // Update UI state immediately for responsiveness
         mutableState.update { it.copy(isPlaying = true) }
-        if (player.media().isValid) {
-            player.controls().play()
+        
+        val status = player.status()
+        val playerState = status.state()
+        val isPaused = playerState == uk.co.caprica.vlcj.player.base.State.PAUSED
+        val isTransitioning = playerState == uk.co.caprica.vlcj.player.base.State.OPENING || 
+                             playerState == uk.co.caprica.vlcj.player.base.State.BUFFERING
+        val hasMedia = player.media().isValid
+        
+        if (hasMedia && (isPaused || status.isPlaying || isTransitioning)) {
+            // Already has the right media and is either playing, paused, or transitioning
+            player.controls().setPause(false)
             applyCurrentVolume()
         } else {
+            // Need to (re)load media
             playCurrent()
         }
     }
 
     override fun pause() {
+        lastUserAction = UserAction.PAUSE
         cancelCrossfade()
-        engine?.players?.forEach { it?.controls()?.setPause(true) }
+        engine?.let { currentEngine ->
+            // Mute and update the UI before pausing both owned players.
+            currentEngine.activePlayer?.audio()?.setVolume(0)
+            mutableState.update { it.copy(isPlaying = false) }
+            currentEngine.activePlayer?.controls()?.setPause(true)
+            currentEngine.standbyPlayer?.controls()?.setPause(true)
+        }
         mutableState.update { it.copy(isPlaying = false) }
     }
 
@@ -351,54 +423,98 @@ class DesktopPlaybackController(
     override fun dismissSongRadio() = Unit
 
     override fun release() {
-        cancelCrossfade()
-        engine?.players?.forEach { player ->
-            player?.let {
-                runCatching { it.controls().stop() }
-                runCatching { it.release() }
-            }
+        val previousEngine = synchronized(engineLock) {
+            if (released) return
+            released = true
+            engineInstance.also { engineInstance = null }
         }
-        runCatching { engine?.factory?.release() }
+        scope.cancel()
+        endOfTrackStopHandler = null
+        synchronized(lock) {
+            resolvedSpecs.clear()
+            queueSpecs = emptyList()
+            playOrder = emptyList()
+            currentIndex = -1
+            mutableState.value = PlaybackState()
+            mutablePosition.value = PlaybackPositionState()
+        }
+        runCatching { previousEngine?.close() }
     }
 
     private fun prepareCurrent() {
         val spec = queueSpecs.getOrNull(currentIndex) ?: return
-        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.toMrl()) == true }.getOrDefault(false)
+        if (needsResolution(spec)) return // Don't prepare unresolved URLs
+
+        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.toMrl(), *spec.toOptions()) == true }.getOrDefault(false)
         if (!prepared && engine != null) mutableState.update { it.copy(playbackError = "VLC could not open ${spec.title}.") }
     }
 
+    private var isResolving = false
+
     private fun playCurrent() {
         val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) } ?: return
+        lastUserAction = UserAction.PLAY
         preparedStandbyIndex = -1
         resolutionJob?.cancel()
         commentsJob?.cancel()
 
         if (needsResolution(spec)) {
+            // Stop any current playback immediately to clear stale finished events 
+            // only when we know we have to wait for resolution.
             engine?.activePlayer?.controls()?.stop()
+            
+            isResolving = true
             resolutionJob = scope.launch {
-                mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true, playbackError = null) }
-                val resolved = resolveSpec(spec)
-                if (resolved != null) {
-                    synchronized(lock) {
-                        if (currentIndex in queueSpecs.indices && queueSpecs[currentIndex].id == spec.id) {
-                            queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = resolved }
-                            resolvedSpecs[spec.id] = resolved
-                            publishQueueState(resetPosition = false)
-                            val played = runCatching { engine?.activePlayer?.media()?.play(resolved.toMrl()) == true }.getOrDefault(false)
-                            if (!played) unavailable("VLC could not play ${resolved.title}.")
-                            applyCurrentVolume()
-                            prepareNext()
+                try {
+                    mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true, playbackError = null) }
+                    val resolved = resolveSpec(spec)
+                    if (resolved != null) {
+                        synchronized(lock) {
+                            if (released) return@launch
+                            if (currentIndex in queueSpecs.indices && queueSpecs[currentIndex].id == spec.id) {
+                                queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = resolved }
+                                resolvedSpecs[spec.id] = resolved
+                                publishQueueState(resetPosition = false)
+
+                                val mrl = resolved.toMrl()
+                                val options = resolved.toOptions()
+                                println("VLC: Playing resolved track ${resolved.title} (MRL: ${mrl.take(100)}...)")
+
+                                val played = runCatching {
+                                    if (options.isEmpty()) {
+                                        engine?.activePlayer?.media()?.play(mrl) == true
+                                    } else {
+                                        engine?.activePlayer?.media()?.play(mrl, *options) == true
+                                    }
+                                }.getOrDefault(false)
+                                if (!played) unavailable("VLC could not play ${resolved.title}.")
+                                applyCurrentVolume()
+                                prepareNext()
+                            }
                         }
+                    } else {
+                        println("Resolution failed for ${spec.title} (ID: ${spec.id})")
+                        mutableState.update { it.copy(isBuffering = false, isBufferingIndicatorVisible = false, playbackError = "Resolution failed for ${spec.title}") }
                     }
-                } else {
-                    println("Resolution failed for ${spec.title} (ID: ${spec.id})")
-                    mutableState.update { it.copy(isBuffering = false, isBufferingIndicatorVisible = false, playbackError = "Resolution failed for ${spec.title}") }
+                } finally {
+                    isResolving = false
                 }
             }
             return
         }
 
-        val played = runCatching { engine?.activePlayer?.media()?.play(spec.toMrl()) == true }.getOrDefault(false)
+        val mrl = spec.toMrl()
+        val options = spec.toOptions()
+        println("VLC: Playing local track ${spec.title} (MRL: $mrl)")
+        
+        val played = runCatching { 
+            if (options.isEmpty()) {
+                engine?.activePlayer?.media()?.play(mrl) == true
+            } else {
+                engine?.activePlayer?.media()?.play(mrl, *options) == true 
+            }
+        }.getOrDefault(false)
+        
         if (!played) unavailable("VLC could not play ${spec.title}.")
         applyCurrentVolume()
         prepareNext()
@@ -438,8 +554,9 @@ class DesktopPlaybackController(
                 preloadJob = scope.launch {
                     val resolved = resolveSpec(spec)
                     if (resolved != null) {
-                        resolvedSpecs[spec.id] = resolved
                         synchronized(lock) {
+                            if (released) return@launch
+                            resolvedSpecs[spec.id] = resolved
                             if (next in queueSpecs.indices && queueSpecs[next].id == spec.id) {
                                 queueSpecs = queueSpecs.toMutableList().apply { this[next] = resolved }
                                 publishQueueState(resetPosition = false)
@@ -467,7 +584,14 @@ class DesktopPlaybackController(
         }
     }
 
-    private fun handleFinished(): Unit = synchronized(lock) {
+    private fun handleFinished(player: MediaPlayer): Unit = synchronized(lock) {
+        if (!isActivePlayer(player)) return@synchronized
+        
+        if (isResolving) {
+            println("VLC: Finished event ignored because resolution is in progress.")
+            return@synchronized
+        }
+        
         if (endOfTrackStopHandler?.invoke() == true) {
             mutableState.update { it.copy(isPlaying = false) }
             return
@@ -478,13 +602,27 @@ class DesktopPlaybackController(
         }
         val next = nextIndex(1)
         if (next == null) {
+            println("VLC: Finished (End of queue)")
             mutableState.update { it.copy(isPlaying = false) }
         } else {
+            val playTime = player.status().time()
+            val duration = player.status().length()
+            // If the song finished in less than 2 seconds, but its duration is reported as much longer,
+            // it's likely an error (stream closed early), so we show an error instead of skipping.
+            if (playTime < 2000 && duration > 5000) {
+                println("VLC: Finished too early (playTime=${playTime}ms, duration=${duration}ms). Treating as error.")
+                mutableState.update { it.copy(isPlaying = false, playbackError = "The stream was closed unexpectedly.") }
+                return@synchronized
+            }
+
+            val nextSpec = queueSpecs.getOrNull(next)
+            println("VLC: Finished (Skipping to next: ${nextSpec?.title})")
             currentIndex = next
             publishQueueState(resetPosition = true)
             val gaplessReady = playbackSettings.gaplessPlaybackEnabled &&
                 !playbackSettings.crossfadeEnabled && preparedStandbyIndex == next
             if (gaplessReady) {
+                lastUserAction = UserAction.PLAY
                 engine?.swapPlayers()
                 preparedStandbyIndex = -1
                 engine?.activePlayer?.controls()?.play()
@@ -537,7 +675,7 @@ class DesktopPlaybackController(
         mutableState.update { it.copy(isPlaying = false, playbackError = message) }
     }
 
-    private fun createEngine(): Engine? = runCatching {
+    private fun createEngine(): DesktopPlayerPool<MediaPlayer>? = runCatching {
         val vlcDirectory = cachedVlcDir
         if (vlcDirectory != null) {
             NativeLibrary.addSearchPath(RuntimeUtil.getLibVlcLibraryName(), vlcDirectory.toString())
@@ -560,10 +698,25 @@ class DesktopPlaybackController(
         )
         val listener = createEventListener()
         runCatching {
-            Engine(
-                factory,
-                arrayOf(factory.mediaPlayers().newMediaPlayer().also { it.events().addMediaPlayerEventListener(listener) }, null),
-                onPlayerCreated = { it.events().addMediaPlayerEventListener(listener) }
+            DesktopPlayerPool(
+                createPlayer = {
+                    val player = factory.mediaPlayers().newMediaPlayer()
+                    try {
+                        player.events().addMediaPlayerEventListener(listener)
+                        player
+                    } catch (error: Throwable) {
+                        player.release()
+                        throw error
+                    }
+                },
+                releasePlayer = { player ->
+                    try {
+                        player.controls().stop()
+                    } finally {
+                        player.release()
+                    }
+                },
+                releaseFactory = factory::release,
             )
         }
             .getOrElse { error ->
@@ -576,33 +729,6 @@ class DesktopPlaybackController(
         System.err.println("Failed to create VLC engine: ${error.message}")
         error.printStackTrace()
     }.getOrNull()
-
-    private class Engine(val factory: MediaPlayerFactory, val players: Array<MediaPlayer?>, val onPlayerCreated: (MediaPlayer) -> Unit) {
-        @Volatile private var activeIndex = 0
-        val activePlayer: MediaPlayer? get() = players[activeIndex]
-        val standbyPlayer: MediaPlayer? get() = players[1 - activeIndex]
-        
-        fun swapPlayers() {
-            activeIndex = 1 - activeIndex
-        }
-
-        fun getOrCreateStandby(): MediaPlayer? {
-            val standbyIndex = 1 - activeIndex
-            if (players[standbyIndex] == null) {
-                players[standbyIndex] = factory.mediaPlayers().newMediaPlayer().also(onPlayerCreated)
-            }
-            return players[standbyIndex]
-        }
-
-        fun releaseStandby() {
-            val standbyIndex = 1 - activeIndex
-            players[standbyIndex]?.let {
-                it.controls().stop()
-                it.release()
-            }
-            players[standbyIndex] = null
-        }
-    }
 
     private fun isActivePlayer(player: MediaPlayer): Boolean = engine?.activePlayer === player
 
@@ -618,7 +744,7 @@ class DesktopPlaybackController(
         scope.launch {
             val standby = engine?.getOrCreateStandby() ?: return@launch
             runCatching { standby.controls().stop() }
-            val prepared = runCatching { standby.media().prepare(spec.toMrl()) == true }.getOrDefault(false)
+            val prepared = runCatching { standby.media().prepare(spec.toMrl(), *spec.toOptions()) == true }.getOrDefault(false)
             preparedStandbyIndex = if (prepared) next else -1
         }
     }
@@ -641,7 +767,7 @@ class DesktopPlaybackController(
         val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
         try {
             nextPlayer.audio().setVolume(0)
-            if (!nextPlayer.media().play(spec.toMrl())) return
+            if (!nextPlayer.media().play(spec.toMrl(), *spec.toOptions())) return
             delay(180L)
             val steps = (settings.crossfadeDurationMs / 75L).coerceIn(12L, 160L).toInt()
             val currentVolume = normalizedVolume(queueSpecs.getOrNull(currentIndex))
@@ -660,6 +786,7 @@ class DesktopPlaybackController(
             }
             val targetPosition = nextPlayer.status().time().coerceAtLeast(0L)
             synchronized(lock) {
+                lastUserAction = UserAction.PLAY
                 activeEngine.swapPlayers()
                 currentPlayer.controls().stop()
                 currentPlayer.audio().setVolume(100)
@@ -685,8 +812,17 @@ class DesktopPlaybackController(
         applyCurrentVolume()
     }
 
+    private var lastSetVolume = -1
     private fun applyCurrentVolume() {
-        engine?.activePlayer?.audio()?.setVolume(normalizedVolume(queueSpecs.getOrNull(currentIndex)))
+        if (lastUserAction == UserAction.PAUSE) {
+            engine?.activePlayer?.audio()?.setVolume(0)
+            return
+        }
+        val target = normalizedVolume(queueSpecs.getOrNull(currentIndex))
+        if (target != lastSetVolume) {
+            engine?.activePlayer?.audio()?.setVolume(target)
+            lastSetVolume = target
+        }
     }
 
     private fun normalizedVolume(spec: MediaItemSpec?): Int {
@@ -723,11 +859,33 @@ class DesktopPlaybackController(
     private fun MediaItemSpec.toMrl(): String {
         return if (uri.startsWith("file:")) {
             runCatching { 
-                Paths.get(URI(uri)).toAbsolutePath().toString() 
+                val p = Paths.get(URI(uri))
+                if (Files.exists(p)) p.toAbsolutePath().toString() else uri
             }.getOrDefault(uri)
         } else {
             uri
         }
+    }
+
+    private var lastLoggedBuffering = -1
+
+    private fun MediaItemSpec.toOptions(): Array<String> {
+        val options = mutableListOf<String>()
+        httpHeaders.forEach { (name, value) ->
+            if (name.equals("User-Agent", ignoreCase = true)) {
+                options.add(":http-user-agent=$value")
+            }
+            if (name.equals("Referer", ignoreCase = true)) {
+                options.add(":http-referrer=$value")
+                options.add(":http-referer=$value") // Support both spellings
+            }
+        }
+        if (source == SongSource.STREAM) {
+            options.add(":network-caching=1500") 
+            options.add(":http-reconnect=true")
+            options.add(":no-http-forward-cookies")
+        }
+        return options.toTypedArray()
     }
 
     private companion object {

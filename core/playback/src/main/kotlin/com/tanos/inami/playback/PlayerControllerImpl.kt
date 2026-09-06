@@ -401,7 +401,7 @@ class PlayerControllerImpl @Inject constructor(
                 if (!timeline.isEmpty && currentIndex in 0 until timeline.windowCount) {
                     var index = timeline.getNextWindowIndex(
                         currentIndex,
-                        Player.REPEAT_MODE_OFF,
+                        if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode,
                         player.shuffleModeEnabled,
                     )
                     while (index != C.INDEX_UNSET && index !in this) {

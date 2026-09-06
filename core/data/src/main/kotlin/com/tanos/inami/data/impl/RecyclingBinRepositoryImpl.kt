@@ -46,12 +46,13 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
     override fun observeRecycled(): Flow<List<Song>> =
         songDao.observeRecycled().map { rows -> rows.map { it.toSong() } }
 
-    override suspend fun recycle(songIds: List<Long>): Unit = withContext(ioDispatcher) {
+    override suspend fun recycle(songIds: List<Long>): Boolean = withContext(ioDispatcher) {
         if (songIds.isNotEmpty()) {
             songDao.recycle(songIds, nowSec())
             playerController.get().removeRecycledSongs(songIds.toSet())
             SharedHaptics.playDeleteItem(context)
-        }
+            true
+        } else false
     }
 
     override suspend fun restore(songIds: List<Long>): Unit = withContext(ioDispatcher) {

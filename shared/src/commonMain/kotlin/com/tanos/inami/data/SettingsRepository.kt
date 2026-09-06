@@ -43,6 +43,9 @@ import kotlinx.coroutines.flow.Flow
 
 interface SettingsRepository {
     fun observeSettings(): Flow<AppSettings>
+    
+    /** Emits raw preference snapshots for telemetry and diagnostic tracking. */
+    fun observeRawPreferences(): Flow<Map<String, Any?>> = kotlinx.coroutines.flow.emptyFlow()
 
     suspend fun setNavMode(mode: NavMode)
     suspend fun setThemeMode(mode: ThemeMode)

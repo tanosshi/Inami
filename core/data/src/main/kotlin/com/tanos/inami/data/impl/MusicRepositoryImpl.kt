@@ -37,6 +37,7 @@ import com.tanos.inami.data.metadata.LrcParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import com.tanos.inami.data.RecyclingBinRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -56,6 +57,7 @@ internal class MusicRepositoryImpl @Inject constructor(
     private val metadataCacheDao: MetadataCacheDao,
     private val genreDao: GenreDao,
     private val settingsRepository: SettingsRepository,
+    private val recyclingBinRepository: RecyclingBinRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : MusicRepository {
@@ -214,6 +216,15 @@ internal class MusicRepositoryImpl @Inject constructor(
         songDao.getById(songId)?.toSong()
     }
 
+    override suspend fun recycleSongs(songIds: List<Long>): Boolean =
+        recyclingBinRepository.recycle(songIds)
+
+    override suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean {
+        return when (recyclingBinRepository.deleteFromDevice(songIds)) {
+            is RecyclingBinRepository.SystemDeleteOutcome.Completed -> true
+            is RecyclingBinRepository.SystemDeleteOutcome.RequiresConsent -> true // User will handle it
+        }
+    }
     override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = withContext(defaultDispatcher) {
         if (query.isBlank()) return@withContext emptyList()
 

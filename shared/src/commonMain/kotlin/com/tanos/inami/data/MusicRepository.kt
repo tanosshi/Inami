@@ -49,7 +49,9 @@ interface MusicRepository {
 
     suspend fun getSongs(songIds: List<Long>): List<Song>
 
-    suspend fun recycleSongs(songIds: List<Long>): Boolean = false
+    suspend fun recycleSongs(songIds: List<Long>): Boolean
+
+    suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean = false
 }
 
 data class SongWithMatchedLyrics(

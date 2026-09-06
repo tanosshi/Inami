@@ -14,6 +14,10 @@ ksp {
 kotlin {
     jvmToolchain(libs.versions.jvmTarget.get().toInt())
 
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.tanos.inami.shared"
         compileSdk = libs.versions.compileSdk.get().toInt()
@@ -53,7 +57,7 @@ kotlin {
             api(libs.room.runtime)
             api(libs.room.paging)
             api(libs.paging.common)
-            implementation(libs.javax.inject)
+            api(libs.javax.inject)
             implementation(libs.sqlite.bundled)
             implementation(libs.material.kolor)
             implementation(libs.serialization.json)
@@ -62,6 +66,10 @@ kotlin {
         jvmCommon.dependencies {
             implementation(libs.newpipe.extractor)
             api(libs.okhttp)
+        }
+
+        jvmTest.dependencies {
+            implementation(libs.junit4)
         }
 
         jvmMain.dependencies {
