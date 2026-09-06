@@ -116,7 +116,7 @@ class RealSoulseekClient @Inject constructor(
 
                 val result = SoulseekSearchResult(
                     items = items.distinctBy { "${it.username} ${it.fileName}" }.take(limit),
-                    respondingUsers = users.size,
+                    userCount = users.size,
                 )
                 Log.i(TAG, "search done respondingUsers=${users.size} items=${result.items.size}")
                 result
@@ -270,10 +270,10 @@ class RealSoulseekClient @Inject constructor(
         if (failure != null) {
             runCatching { if (destFile.exists()) destFile.delete() }
             Log.w(TAG, "download failed: $failure")
-            SoulseekDownloadResult(ok = false, filePath = null, bytes = received, message = failure)
+            SoulseekDownloadResult(ok = false, localFile = null, receivedBytes = received, message = failure)
         } else {
             Log.i(TAG, "download ok: ${destFile.absolutePath} ($received bytes)")
-            SoulseekDownloadResult(ok = true, filePath = destFile.absolutePath, bytes = received, message = null)
+            SoulseekDownloadResult(ok = true, localFile = destFile.absolutePath, receivedBytes = received, message = null)
         }
     }
 

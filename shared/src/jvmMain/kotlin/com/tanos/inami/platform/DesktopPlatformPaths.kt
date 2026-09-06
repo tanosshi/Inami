@@ -4,7 +4,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 class DesktopPlatformPaths : PlatformPaths {
-    private val root: Path = localAppDataDirectory().resolve("Inami")
+    private val root: Path = System.getProperty("inami.data.dir")?.takeIf(String::isNotBlank)?.let(Path::of)
+        ?: localAppDataDirectory().resolve("Inami")
     private val cache = root.resolve("cache")
 
     init {

@@ -1,0 +1,56 @@
+package com.tanos.inami.data.metadata
+
+import com.tanos.inami.database.AlbumDao
+import com.tanos.inami.database.ArtistDao
+import com.tanos.inami.database.GenreDao
+import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongEntity
+
+/** Applies enrichment to the library on Android and desktop, including online entries. */
+class LibraryMetadataApplier(
+    private val songDao: SongDao,
+    private val artistDao: ArtistDao,
+    private val albumDao: AlbumDao,
+    private val genreDao: GenreDao,
+) {
+    suspend fun apply(songId: Long, result: MetadataResult, trackNumber: Int? = null): SongEntity? {
+        val row = songDao.getById(songId) ?: return null
+        val title = result.title?.trim().takeUnless { it.isNullOrEmpty() } ?: row.title
+        val artist = result.artist?.trim().takeUnless { it.isNullOrEmpty() } ?: row.artist
+        val album = result.album?.trim().takeUnless { it.isNullOrEmpty() } ?: row.album
+        val year = result.releaseDate?.take(4)?.toIntOrNull()?.takeIf { it > 0 } ?: row.year
+        val artwork = result.artworkUrl?.takeIf(String::isNotBlank) ?: row.artworkUri
+        val artistId = if (artist == row.artist && row.artistId != null) row.artistId
+            else artistDao.getOrCreate(artist)
+        artistDao.getByName(artist)?.let { entity ->
+            val updated = entity.copy(
+                mbid = result.artistMbid?.takeIf(String::isNotBlank) ?: entity.mbid,
+                country = result.artistCountry?.takeIf(String::isNotBlank) ?: entity.country,
+                imageUri = result.artistImageUrl?.takeIf(String::isNotBlank) ?: entity.imageUri,
+            )
+            if (updated != entity) artistDao.update(updated)
+        }
+        val albumId = when {
+            album.isBlank() -> null
+            album == row.album && artistId == row.artistId && row.albumId != null -> row.albumId
+            else -> albumDao.getOrCreate(album, artistId, year, artwork)
+        }
+        if (albumId != null && !result.artworkUrl.isNullOrBlank() &&
+            albumDao.getByNameAndArtist(album, artistId)?.artworkUri != result.artworkUrl
+        ) albumDao.updateArtwork(albumId, result.artworkUrl)
+        val updated = row.copy(
+            title = title,
+            sortTitle = title,
+            artist = artist,
+            album = album,
+            artistId = artistId,
+            albumId = albumId,
+            year = year,
+            trackNumber = trackNumber?.takeIf { it > 0 } ?: row.trackNumber,
+            artworkUri = artwork,
+        )
+        if (updated != row) songDao.update(updated)
+        genreDao.tagAll(songId, result.genres)
+        return updated
+    }
+}

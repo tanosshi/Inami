@@ -20,25 +20,30 @@ import com.tanos.inami.model.AppSettings
 import kotlinx.coroutines.flow.flowOf
 
 fun main() {
-    // Hardware acceleration & rendering engine (OpenGL renders at native device pixel scale on Windows without D3D swapchain blur)
-    if (System.getProperty("skiko.renderApi") == null) {
-        System.setProperty("skiko.renderApi", "OPENGL")
+    // Windows graphics-driver allocations dominate an otherwise idle music window.
+    // Keep Skiko's environment/system-property override available for GPU-heavy setups.
+    if (System.getProperty("os.name").startsWith("Windows") &&
+        System.getProperty("skiko.renderApi") == null && System.getenv("SKIKO_RENDER_API").isNullOrBlank()
+    ) System.setProperty("skiko.renderApi", "SOFTWARE_FAST")
+    if (System.getProperty("skiko.gpu.resourceCacheLimit") == null) {
+        System.setProperty("skiko.gpu.resourceCacheLimit", "32M")
+    }
+    if (java.lang.Boolean.getBoolean("inami.benchmark.idle")) {
+        java.awt.Toolkit.getDefaultToolkit().addAWTEventListener({ event ->
+            if (event.id == java.awt.event.MouseEvent.MOUSE_PRESSED || event.id == java.awt.event.KeyEvent.KEY_PRESSED) {
+                println("INAMI_BENCH_INPUT: ${event.javaClass.simpleName} id=${event.id}")
+            }
+        }, java.awt.AWTEvent.MOUSE_EVENT_MASK or java.awt.AWTEvent.KEY_EVENT_MASK)
     }
     System.setProperty("skiko.vsync.enabled", "true")
     System.setProperty("skiko.rendering.subpixel", "true")
 
-    // Text antialiasing & subpixel LCD rendering (ClearType equivalent)
+    // Text antialiasing and native Windows DPI scaling.
     System.setProperty("awt.useSystemAAFontSettings", "lcd_hrgb")
     System.setProperty("swing.aatext", "true")
     System.setProperty("sun.java2d.renderer", "sun.java2d.marlin.MarlinRenderingEngine")
-
-    // Windows DPI scaling awareness
     System.setProperty("sun.java2d.dpiaware", "true")
     System.setProperty("sun.java2d.uiScale.enabled", "true")
-
-    // Skiko memory & font cache
-    System.setProperty("skiko.resource.cache.limit", "33554432")
-    System.setProperty("skiko.font.cache.persistence", "false")
     val httpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
             chain.proceed(
@@ -76,6 +81,7 @@ fun main() {
         title = "Inami",
         state = rememberWindowState(width = 1280.dp, height = 800.dp),
     ) {
+        if (java.lang.Boolean.getBoolean("inami.benchmark.idle")) window.isAutoRequestFocus = false
         DesktopViewModelStoreProvider {
             AdaptiveInamiApp(
                 dependencies = runtime.dependencies,

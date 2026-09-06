@@ -84,7 +84,7 @@ class DesktopRuntime private constructor(
             val log = DesktopLog(paths)
             log.write("Runtime initializing...")
             val database = createDesktopInamiDatabase(paths.databasePath.value)
-            val preferences = Preferences.userRoot().node("com/tanos/inami")
+            val preferences = Preferences.userRoot().node(System.getProperty("inami.preferences.node", "com/tanos/inami"))
             val secureCredentials = WindowsCredentialStore(preferences.node("secure-accounts"))
             val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
             val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))
@@ -136,8 +136,12 @@ class DesktopRuntime private constructor(
                 metadataCacheDao = database.metadataCacheDao(),
             )
             val lyricsExportService = DesktopLyricsExportService(database.metadataCacheDao(), DesktopFilePicker)
+            val artistSearchService = com.tanos.inami.network.deezer.SharedDeezerArtistSearchService(sharedHttpClient)
             val metadataService = DesktopMetadataService(
                 songDao = database.songDao(),
+                libraryMetadataApplier = com.tanos.inami.data.metadata.LibraryMetadataApplier(
+                    database.songDao(), database.artistDao(), database.albumDao(), database.genreDao(),
+                ),
                 metadataCacheDao = database.metadataCacheDao(),
                 settings = appearanceSettings.observeSettings(),
                 libraryState = libraryManager.state,
@@ -145,7 +149,7 @@ class DesktopRuntime private constructor(
                 client = sharedHttpClient,
                 scope = applicationScope,
                 json = applicationJson,
-                artistSearchService = null,
+                artistSearchService = artistSearchService,
             )
             val lyricsRepository = DesktopLyricsRepository(
                 metadataCacheDao = database.metadataCacheDao(),
@@ -154,6 +158,7 @@ class DesktopRuntime private constructor(
                 client = sharedHttpClient,
             )
             val streamingService = DesktopStreamingService(
+                artistSearchService = artistSearchService,
                 dataDirectory = java.nio.file.Path.of(paths.appDataDirectory.value).resolve("engines"),
                 preferences = preferences.node("providers"),
                 client = sharedHttpClient,

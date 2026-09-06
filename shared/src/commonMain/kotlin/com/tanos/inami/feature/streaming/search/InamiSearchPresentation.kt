@@ -8,9 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,15 +68,10 @@ fun InamiSearchPresentation(
     resultContent: @Composable (SearchFilter) -> Unit,
 ) {
     var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
-    var entered by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
-    val entranceProgress by animateFloatAsState(
-        targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(SEARCH_ENTRANCE_MILLIS, easing = FastOutSlowInEasing),
-        label = "search entrance",
-    )
     LaunchedEffect(Unit) {
-        entered = true
+        // Present the search field before focus/IME work on either platform.
+        androidx.compose.runtime.withFrameNanos { }
         focusRequester.requestFocus()
     }
     LaunchedEffect(filters, selectedFilter) {
@@ -99,12 +92,7 @@ fun InamiSearchPresentation(
     }
 
     Column(
-        modifier = modifier.graphicsLayer {
-            alpha = entranceProgress
-            val scale = 0.97f + (entranceProgress * 0.03f)
-            scaleX = scale
-            scaleY = scale
-        },
+        modifier = modifier,
     ) {
         OutlinedTextField(
             value = query,
@@ -206,5 +194,3 @@ private fun ActionStatusText(status: String) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
     )
 }
-
-private const val SEARCH_ENTRANCE_MILLIS = 220

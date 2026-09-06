@@ -32,6 +32,12 @@ data class SoulseekDownloadResult(
     val message: String? = null,
 )
 
+data class SoulseekRanked(
+    val query: String,
+    val items: List<SoulseekSearchItem>,
+    val best: SoulseekSearchItem?,
+)
+
 @Serializable
 data class SoulseekConnectionState(
     val username: String? = null,

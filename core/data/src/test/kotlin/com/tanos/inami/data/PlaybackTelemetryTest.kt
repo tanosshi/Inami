@@ -82,12 +82,12 @@ class PlaybackTelemetryTest {
         val playStats = mockk<PlayStatsRepository>(relaxed = true)
         val telemetry = PlaybackTelemetry(
             playerController = player,
-            playStatsRepository = dagger.Lazy { playStats },
-            lastFmRepository = dagger.Lazy { lastFm },
+            playStatsRepository = javax.inject.Provider { playStats },
+            lastFmRepository = javax.inject.Provider { lastFm },
             settingsRepository = mockk {
                 every { observeSettings() } returns settings
             },
-            telemetryRepository = dagger.Lazy { mockk(relaxed = true) },
+            telemetryRepository = javax.inject.Provider { mockk(relaxed = true) },
             ioDispatcher = dispatcher,
         )
         return Fixture(telemetry, playerState, positionState, lastFm, playStats)

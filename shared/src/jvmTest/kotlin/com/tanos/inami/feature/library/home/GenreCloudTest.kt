@@ -65,5 +65,28 @@ class GenreCloudTest {
         }
     }
 
+    @Test
+    fun `wide and narrow clouds keep every tag inside the layout without becoming uniform rows`() {
+        for (width in listOf(320, 900)) {
+            val sizes = List(24) { index -> CloudTagSize(60 + index % 5 * 18, 48) }
+            val layout = layoutGenreCloud(width, 180, sizes, gap = 5, edge = 10)
+            assertEquals(sizes.size, layout.positions.size)
+            assertTrue(layout.positions.map { it.y }.distinct().size > 8)
+            layout.positions.forEachIndexed { index, position ->
+                val size = sizes[index]
+                assertTrue(position.x >= 10 && position.x + size.width <= width - 10)
+                assertTrue(position.y >= 10 && position.y + size.height <= layout.height - 10)
+                for (otherIndex in 0 until index) {
+                    val other = layout.positions[otherIndex]
+                    val otherSize = sizes[otherIndex]
+                    assertTrue(position.x >= other.x + otherSize.width + 5 ||
+                        position.x + size.width + 5 <= other.x ||
+                        position.y >= other.y + otherSize.height + 5 ||
+                        position.y + size.height + 5 <= other.y)
+                }
+            }
+        }
+    }
+
     private fun genre(id: Long, name: String, trackCount: Int = 1) = Genre(id, name, trackCount)
 }

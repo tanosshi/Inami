@@ -168,10 +168,10 @@ class HigherQualitySongsViewModel @Inject constructor(
         val replacement = withTimeoutOrNull(REPLACEMENT_INDEX_TIMEOUT_MS) {
             musicRepository.observeSongs().first { songs ->
                 songs.any { song ->
-                    song.sourceUri == result.filePath || song.id !in beforeIds
+                    song.sourceUri == result.localFile || song.id !in beforeIds
                 }
             }.first { song ->
-                song.sourceUri == result.filePath || song.id !in beforeIds
+                song.sourceUri == result.localFile || song.id !in beforeIds
             }
         }
         if (replacement == null) {

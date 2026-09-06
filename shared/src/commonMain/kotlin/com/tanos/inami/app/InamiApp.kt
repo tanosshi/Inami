@@ -2342,7 +2342,7 @@ private fun HomeContent(
             recentSongs = recentSongs,
             suggestions = suggestions,
             topArtists = artists.sortedWith(compareByDescending<com.tanos.inami.model.Artist> { stats.artistPlayCounts[it.id] ?: 0 }.thenByDescending { it.trackCount }).take(8).map {
-                SharedHomeArtist(it.id, it.name, it.imageUri, stats.artistPlayCounts[it.id] ?: it.trackCount)
+                SharedHomeArtist(it.id, it.name, it.imageUri, stats.artistPlayCounts[it.id] ?: 0)
             },
             genres = genres.sortedWith(compareByDescending<com.tanos.inami.model.Genre> { stats.genrePlayCounts[it.name.lowercase()] ?: 0 }.thenByDescending { it.trackCount }).map {
                 SharedHomeGenre(it.id, it.name, stats.genrePlayCounts[it.name.lowercase()] ?: 0, it.trackCount)
@@ -2388,24 +2388,15 @@ private fun SearchOverlay(
     val visibleSongs by libraryViewModel.visibleSongs.collectAsState(emptyList())
     val artists by libraryViewModel.artists.collectAsState(emptyList())
 
-    val searchSongs = remember(visibleSongs, songs, lyricsSearchIds, settings.searchByLyricsEnabled) {
-        if (!settings.searchByLyricsEnabled || lyricsSearchIds.isEmpty()) {
-            visibleSongs
-        } else {
-            val lyricsMatches = if (songs.size > 400) {
-                val ids = lyricsSearchIds
-                songs.filter { it.id in ids }
-            } else {
-                songs.filter { it.id in lyricsSearchIds }
-            }
-            if (visibleSongs.isEmpty()) lyricsMatches else (visibleSongs + lyricsMatches).distinctBy(Song::id)
+    val searchSongs by androidx.compose.runtime.produceState(
+        visibleSongs, visibleSongs, songs, lyricsSearchIds, settings.searchByLyricsEnabled,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            if (!settings.searchByLyricsEnabled || lyricsSearchIds.isEmpty()) visibleSongs
+            else (visibleSongs + songs.filter { it.id in lyricsSearchIds }).distinctBy(Song::id)
         }
     }
 
-    var popped by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        popped = true
-    }
     val remoteState by streamingService?.searchState?.collectAsState()
         ?: remember { mutableStateOf(com.tanos.inami.data.RemoteSearchState()) }
     val filters = remember(settings.streamingEnabled, settings.soundCloudSearchEnabled, settings.soulseekSearchEnabled) {
@@ -2432,13 +2423,7 @@ private fun SearchOverlay(
             )
         },
     ) { padding ->
-        AnimatedVisibility(
-            visible = popped,
-            enter = fadeIn(tween(110)) + scaleIn(
-                initialScale = 0.965f,
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
-            ),
-        ) {
+        Box(Modifier.fillMaxSize()) {
             InamiSearchPresentation(
                 query = query,
                 onQueryChange = onQueryChange,

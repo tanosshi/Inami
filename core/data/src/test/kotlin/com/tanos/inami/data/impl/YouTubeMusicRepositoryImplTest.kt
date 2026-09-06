@@ -136,6 +136,18 @@ class YouTubeMusicRepositoryImplTest {
             "https://example.com/cover.jpg",
             YouTubeMusicParser.upscaleThumbnailUrl("https://example.com/cover.jpg"),
         )
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc/w544-h544-l90-rj",
+            YouTubeMusicParser.upscaleThumbnailUrl("//lh3.googleusercontent.com/abc/w60-h60-l90-rj"),
+        )
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc=s544-c-k-c0x00ffffff-no-rj",
+            YouTubeMusicParser.upscaleThumbnailUrl("//lh3.googleusercontent.com/abc=s60"),
+        )
+        assertEquals(
+            "https://lh3.googleusercontent.com/abc/s544-c-k-c0x00ffffff-no-rj",
+            YouTubeMusicParser.upscaleThumbnailUrl("https://lh3.googleusercontent.com/abc/s60"),
+        )
         assertEquals(null, YouTubeMusicParser.upscaleThumbnailUrl(null))
     }
 

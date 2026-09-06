@@ -56,6 +56,8 @@ class DesktopStreamingService(
     private val json: Json,
     private val lyricsRepository: LyricsRepository? = null,
     settingsFlow: Flow<AppSettings>? = null,
+    private val artistSearchService: com.tanos.inami.network.ArtistSearchService =
+        com.tanos.inami.network.deezer.SharedDeezerArtistSearchService(client),
     private val ytmCookieProvider: (() -> String?)? = null,
     private val ytmSetCookieConsumer: ((requestCookies: String, setCookieHeaders: List<String>) -> Unit)? = null,
     private val playbackLogger: ((String) -> Unit)? = null,
@@ -164,7 +166,7 @@ class DesktopStreamingService(
 
                 if (scope == RemoteSearchScope.ALL && settings.deezerArtistSearchEnabled) {
                     launch {
-                        runCatching { searchDeezerArtists(clean) }.onSuccess { found ->
+                        runCatching { artistSearchService.search(clean, limit = 20) }.onSuccess { found ->
                             artists.addAll(found)
                             updateSearchState(clean, scope, resultsMap, artists, false, settings)
                         }.onFailure { error ->
@@ -256,21 +258,6 @@ class DesktopStreamingService(
         }
     }
 
-    private fun searchDeezerArtists(query: String): List<RemoteArtist> {
-        val request = okhttp3.Request.Builder().url("https://api.deezer.com/search/artist?q=${URLEncoder.encode(query, "UTF-8")}&limit=20").build()
-        return client.newCall(request).execute().use { r ->
-            if (!r.isSuccessful) return@use emptyList()
-            val body = r.body?.string().orEmpty()
-            (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)?.mapNotNull { item ->
-                val obj = item as? JsonObject ?: return@mapNotNull null
-                RemoteArtist(
-                    sourceId = "deezer:${obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()}",
-                    name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                    imageUrl = obj["picture_medium"]?.jsonPrimitive?.contentOrNull.normalizedArtworkUrl(),
-                )
-            } ?: emptyList()
-        }
-    }
 
     private suspend fun searchNewPipe(
         query: String,

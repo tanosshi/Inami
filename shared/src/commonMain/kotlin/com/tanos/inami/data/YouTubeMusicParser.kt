@@ -206,8 +206,8 @@ object YouTubeMusicParser {
         val clean = if (url.startsWith("//")) "https:$url" else url
         return when {
             "googleusercontent.com" in clean || "ggpht.com" in clean ->
-                clean.replace(Regex("[/=]s\\d+.*$"), "/s544-c-k-c0x00ffffff-no-rj")
-                    .replace(Regex("[/=]w\\d+-h\\d+[^&#]*$"), "/w544-h544-l90-rj")
+                clean.replace(Regex("([/=])s\\d+.*$")) { "${it.groupValues[1]}s544-c-k-c0x00ffffff-no-rj" }
+                    .replace(Regex("([/=])w\\d+-h\\d+[^&#]*$")) { "${it.groupValues[1]}w544-h544-l90-rj" }
             "i.ytimg.com/vi/" in clean ->
                 clean.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
             else -> clean
