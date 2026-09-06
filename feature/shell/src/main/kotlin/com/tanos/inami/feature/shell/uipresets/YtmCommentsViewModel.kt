@@ -4,11 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.EnrichedComment
-import com.tanos.inami.data.PlayerCommentsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.MetadataRepository
-import com.tanos.inami.model.Song
-import com.tanos.inami.model.SongSource
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -30,7 +27,6 @@ data class YtmCommentsUi(
 @HiltViewModel
 class YtmCommentsViewModel @Inject constructor(
     private val metadataRepository: MetadataRepository,
-    private val playerCommentsRepository: PlayerCommentsRepository,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
@@ -39,6 +35,7 @@ class YtmCommentsViewModel @Inject constructor(
 
     private var lastKey: String? = null
     private var observeJob: Job? = null
+    private var fetchJob: Job? = null
 
     fun load(songId: Long?, artist: String?, title: String?, sourceUrl: String? = null) {
         val resolvedArtist = artist?.trim().orEmpty()
@@ -47,6 +44,7 @@ class YtmCommentsViewModel @Inject constructor(
             lastKey = null
             _state.value = YtmCommentsUi()
             observeJob?.cancel()
+            fetchJob?.cancel()
             return
         }
         val key = "${songId ?: 0L}|$resolvedArtist|$resolvedTitle|${sourceUrl.orEmpty()}"
@@ -57,31 +55,18 @@ class YtmCommentsViewModel @Inject constructor(
         observeJob?.cancel()
         if (songId != null) {
             observeJob = viewModelScope.launch {
-                playerCommentsRepository.observe(songId).collect { info ->
-                    _state.value = YtmCommentsUi(
-                        loading = info.loading && info.comments.isEmpty(),
-                        comments = info.comments,
-                        error = info.error,
-                    )
+                metadataRepository.observe(songId).collect { info ->
+                    _state.update { it.copy(comments = info?.comments.orEmpty()) }
                 }
             }
         }
 
-        viewModelScope.launch {
+        fetchJob?.cancel()
+        fetchJob = viewModelScope.launch {
             try {
                 if (songId != null) {
-                    val settings = settingsRepository.observeSettings().first()
-                    val fakeSong = Song(
-                        id = songId,
-                        title = resolvedTitle,
-                        artist = resolvedArtist,
-                        album = "",
-                        durationMs = 0,
-                        sourceUri = sourceUrl.orEmpty(),
-                        streamSourceUrl = sourceUrl,
-                        source = SongSource.STREAM // Default to stream for online lookups
-                    )
-                    playerCommentsRepository.refresh(fakeSong, settings, force = true)
+                    val comments = metadataRepository.fetchComments(songId, resolvedArtist, resolvedTitle, sourceUrl)
+                    _state.value = YtmCommentsUi(comments = comments)
                 } else {
                     val settings = settingsRepository.observeSettings().first()
                     val options = settings.metadataEnricherOptions intersect setOf(

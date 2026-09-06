@@ -9,7 +9,8 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
-import com.tanos.inami.database.SongWithLyricsRow
+import com.tanos.inami.database.MetadataWithSong
+import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.model.AppSettings
 import io.mockk.coEvery
 import io.mockk.every
@@ -69,9 +70,9 @@ class MusicSearchTest {
         )
         coEvery { songDao.getById(indexedSong.id) } returns indexedSong
         coEvery { metadataCacheDao.getAllWithLyrics() } returns listOf(
-            SongWithLyricsRow(
+            MetadataWithSong(
                 song = fallbackSong,
-                lyrics = "hello world from the fallback path",
+                metadata = MetadataCacheEntity(songId = fallbackSong.id, lyrics = "hello world from the fallback path"),
             ),
         )
 
@@ -84,6 +85,7 @@ class MusicSearchTest {
             settingsRepository = settingsRepository,
             defaultDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            recyclingBinRepository = mockk(relaxed = true),
         )
 
         val results = repository.searchByLyrics("hello world")

@@ -50,7 +50,7 @@ class MetadataFileApplyController @Inject constructor(
         applicationScope.launch {
             metadataRepository.observeEnrichedSongs().collect { songs ->
                 mutableState.value = mutableState.value.copy(
-                    availableSongs = songs.filter { it.source == SongSource.LOCAL },
+                    availableSongs = songs.filter { it.source == SongSource.LOCAL || it.sourceUri.isOnlineMediaUri() },
                 )
             }
         }
@@ -60,7 +60,7 @@ class MetadataFileApplyController @Inject constructor(
         if (applyJob?.isActive == true) return
         applyJob = applicationScope.launch {
             val songs = metadataRepository.observeEnrichedSongs().first()
-                .filter { it.source == SongSource.LOCAL }
+                .filter { it.source == SongSource.LOCAL || it.sourceUri.isOnlineMediaUri() }
             if (songs.isEmpty()) {
                 currentPhase = MetadataFileApplyPhase.Idle
                 return@launch
@@ -193,20 +193,3 @@ class MetadataFileApplyController @Inject constructor(
         const val NOTIFICATION_ID = 7317
     }
 }
-
-internal fun enrichedTagEditRequest(
-    song: Song,
-    metadata: MetadataResult?,
-    artworkPath: String?,
-): TagEditRequest = TagEditRequest(
-    songId = song.id,
-    newTitle = metadata?.title?.takeIf(String::isNotBlank) ?: song.title,
-    newArtist = metadata?.artist?.takeIf(String::isNotBlank) ?: song.artist,
-    newAlbum = metadata?.album?.takeIf(String::isNotBlank) ?: song.album,
-    newGenre = metadata?.genres?.takeIf(List<String>::isNotEmpty)?.joinToString(", ")
-        ?: song.genres.takeIf(List<String>::isNotEmpty)?.joinToString(", "),
-    newYear = song.year.takeIf { it > 0 },
-    newTrackNumber = song.trackNumber.takeIf { it > 0 },
-    newLyrics = metadata?.lyrics?.takeIf(String::isNotBlank),
-    newArtworkPath = artworkPath,
-)

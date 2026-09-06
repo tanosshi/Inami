@@ -92,6 +92,10 @@ class DesktopPlaybackController(
                 engineInstance
             }
         }
+    // Settings and cleanup must never allocate a native playback engine.
+    private val existingEngine: DesktopPlayerPool<MediaPlayer>?
+        get() = synchronized(engineLock) { engineInstance }
+
     @Volatile private var playbackSettings = AppSettings()
     private var crossfadeJob: Job? = null
     private var preparedStandbyIndex = -1
@@ -215,11 +219,11 @@ class DesktopPlaybackController(
         if (!settings.crossfadeEnabled && old.crossfadeEnabled) cancelCrossfade()
         if (settings.crossfadeEnabled && !old.crossfadeEnabled) {
             preparedStandbyIndex = -1
-            engine?.standbyPlayer?.controls()?.stop()
+            existingEngine?.standbyPlayer?.controls()?.stop()
         }
         if (!settings.gaplessPlaybackEnabled && old.gaplessPlaybackEnabled) {
             preparedStandbyIndex = -1
-            engine?.standbyPlayer?.controls()?.stop()
+            existingEngine?.standbyPlayer?.controls()?.stop()
         }
         if (mutableState.value.shuffleEnabled && old.smartShuffleEnabled != settings.smartShuffleEnabled) {
             synchronized(lock) {
@@ -735,7 +739,7 @@ class DesktopPlaybackController(
     private fun prepareNext() {
         val settings = playbackSettings
         if (!settings.gaplessPlaybackEnabled && !settings.crossfadeEnabled) {
-            engine?.releaseStandby()
+            existingEngine?.releaseStandby()
             return
         }
         val next = synchronized(lock) { nextIndex(1) } ?: return
@@ -805,24 +809,17 @@ class DesktopPlaybackController(
     private fun cancelCrossfade() {
         crossfadeJob?.cancel()
         crossfadeJob = null
-        engine?.standbyPlayer?.let { standby ->
+        existingEngine?.standbyPlayer?.let { standby ->
             runCatching { standby.controls().stop() }
             runCatching { standby.audio().setVolume(100) }
         }
         applyCurrentVolume()
     }
 
-    private var lastSetVolume = -1
     private fun applyCurrentVolume() {
-        if (lastUserAction == UserAction.PAUSE) {
-            engine?.activePlayer?.audio()?.setVolume(0)
-            return
-        }
-        val target = normalizedVolume(queueSpecs.getOrNull(currentIndex))
-        if (target != lastSetVolume) {
-            engine?.activePlayer?.audio()?.setVolume(target)
-            lastSetVolume = target
-        }
+        val player = existingEngine?.activePlayer ?: return
+        val target = if (lastUserAction == UserAction.PAUSE) 0 else normalizedVolume(queueSpecs.getOrNull(currentIndex))
+        player.audio().setVolume(target)
     }
 
     private fun normalizedVolume(spec: MediaItemSpec?): Int {

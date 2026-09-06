@@ -68,13 +68,12 @@ compose.desktop {
             appResourcesRootDir.set(layout.buildDirectory.dir("packaging-resources"))
             jvmArgs += listOf(
                 "-Xmx160m",
-                "-Xms48m",
+                "-Xms16m",
                 "-XX:MaxMetaspaceSize=96m",
-                "-XX:+UseG1GC",
-                "-XX:+UseStringDeduplication",
+                "-XX:+UseSerialGC",
+                "-XX:ActiveProcessorCount=4",
                 "-XX:TieredStopAtLevel=1",
                 "-Dskiko.fps.enabled=false",
-                "-Dskiko.renderApi=OPENGL",
                 "-Dskiko.rendering.subpixel=true",
                 "-Dsun.java2d.dpiaware=true",
                 "-Dsun.java2d.uiScale.enabled=true",
@@ -98,13 +97,12 @@ tasks.withType<JavaExec> {
     if (name == "run") {
         jvmArgs(
             "-Xmx160m",
-            "-Xms48m",
+            "-Xms16m",
             "-XX:MaxMetaspaceSize=96m",
-            "-XX:+UseG1GC",
-            "-XX:+UseStringDeduplication",
+            "-XX:+UseSerialGC",
+            "-XX:ActiveProcessorCount=4",
             "-XX:TieredStopAtLevel=1",
             "-Dskiko.fps.enabled=false",
-            "-Dskiko.renderApi=OPENGL",
             "-Dskiko.rendering.subpixel=true",
             "-Dsun.java2d.dpiaware=true",
             "-Dsun.java2d.uiScale.enabled=true",

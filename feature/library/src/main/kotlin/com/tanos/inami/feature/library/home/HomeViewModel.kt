@@ -136,7 +136,7 @@ private fun Artist.toHomeArtist(): HomeArtist = HomeArtist(
     id = id,
     name = name,
     artworkUri = imageUri,
-    playCount = trackCount,
+    playCount = 0,
 )
 
 private fun ArtistPlayCount.toHomeArtist(artist: Artist?): HomeArtist = HomeArtist(

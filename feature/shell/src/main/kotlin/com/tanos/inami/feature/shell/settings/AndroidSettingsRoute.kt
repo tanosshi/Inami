@@ -634,12 +634,12 @@ fun SettingsRoute(
                     }
                 } else {
                     Text(
-                        "Apply enrichment to files?",
+                        "Apply enriched metadata?",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "This will overwrite the embedded metadata in ${metadataFileApplyState.availableSongs.size} local music files. This cannot be undone.",
+                        "Apply metadata to ${metadataFileApplyState.availableSongs.size} tracks. Online entries are updated in your library; embedded tags in local music files will be overwritten.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

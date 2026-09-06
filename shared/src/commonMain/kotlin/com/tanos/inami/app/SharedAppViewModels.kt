@@ -21,6 +21,10 @@ import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.platform.PathRef
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -141,7 +145,7 @@ data class SharedLibraryUiState(
     val errorMessage: String? = null,
 )
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class SharedLibraryViewModel(
     private val musicRepository: MusicRepository?,
     private val playlistRepository: PlaylistRepository?,
@@ -155,17 +159,20 @@ class SharedLibraryViewModel(
 
     private val sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
     
-    val songs = musicRepository?.let { repository -> 
-        sortOrder.flatMapLatest(repository::observeSongs) 
-    } ?: flowOf(emptyList())
+    val songs = (musicRepository?.let { repository ->
+        sortOrder.flatMapLatest(repository::observeSongs)
+    } ?: flowOf(emptyList())).flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val albums = musicRepository?.let { repository -> 
-        sortOrder.flatMapLatest(repository::observeAlbums) 
-    } ?: flowOf(emptyList())
+    val albums = (musicRepository?.let { repository ->
+        sortOrder.flatMapLatest(repository::observeAlbums)
+    } ?: flowOf(emptyList())).flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val artists = musicRepository?.let { repository -> 
-        sortOrder.flatMapLatest(repository::observeArtists) 
-    } ?: flowOf(emptyList())
+    val artists = (musicRepository?.let { repository ->
+        sortOrder.flatMapLatest(repository::observeArtists)
+    } ?: flowOf(emptyList())).flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val genres = musicRepository?.observeGenres() ?: flowOf(emptyList())
     val playlists = playlistRepository?.observePlaylists() ?: flowOf(emptyList())
@@ -206,16 +213,16 @@ class SharedLibraryViewModel(
         }
     }
 
-    val visibleSongs: StateFlow<List<Song>> = searchQueryState.flatMapLatest { query ->
-        val normalized = query.trim()
-        if (normalized.length < 2) {
-            songs.map { all ->
-                if (all.size > 50) all.shuffled().take(50) else all
+    val visibleSongs: StateFlow<List<Song>> = searchQueryState
+        .debounce { if (it.isBlank()) 0L else 120L }
+        .flatMapLatest { query ->
+            val normalized = query.trim()
+            when {
+                normalized.isBlank() -> musicRepository?.observeRecentlyAddedSongs(50) ?: flowOf(emptyList())
+                normalized.length < 2 -> flowOf(emptyList())
+                else -> musicRepository?.search(normalized) ?: flowOf(emptyList())
             }
-        } else {
-            musicRepository?.search(normalized) ?: flowOf(emptyList())
-        }
-    }.stateIn(
+        }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),

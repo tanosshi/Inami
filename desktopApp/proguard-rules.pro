@@ -1,5 +1,9 @@
 -verbose
 
+# Retrofit suspend signatures and the shared Deezer API/serialization models.
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keep class com.tanos.inami.network.deezer.** { *; }
+
 # OkHttp platform-specific warnings
 -dontwarn okhttp3.internal.platform.**
 -dontwarn org.conscrypt.**
@@ -10,6 +14,15 @@
 # Android-specific classes not available on Desktop
 -dontwarn android.**
 -dontwarn dalvik.system.**
+
+# EnumMap and Enum.valueOf reflectively access these methods (including audio tags).
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+
+# ID3 frame bodies and constructors are selected by reflection during audio tag reads.
+-keep class org.jaudiotagger.** { *; }
 
 # jaudiotagger android support
 -dontwarn org.jaudiotagger.tag.images.AndroidArtwork
@@ -22,7 +35,13 @@
 -dontwarn com.google.protobuf.**
 -dontnote com.google.protobuf.**
 
-# JNA and dynamic access
+# JNA's native bridge and VLC structures are accessed through JNI/reflection.
+-keep class com.sun.jna.** { *; }
+-keep class * extends com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.Library { *; }
+-keep class * implements com.sun.jna.Callback { *; }
+# VLC discovers these implementations through META-INF/services.
+-keep class uk.co.caprica.vlcj.factory.discovery.** { *; }
 -dontnote com.sun.jna.**
 -dontnote uk.co.caprica.vlcj.**
 -dontwarn uk.co.caprica.vlcj.**

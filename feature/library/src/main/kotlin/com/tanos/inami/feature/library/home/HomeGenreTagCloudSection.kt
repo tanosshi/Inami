@@ -34,10 +34,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.feature.library.R
-import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 @Composable
 fun HomeGenreTagCloudSection(
@@ -145,12 +143,7 @@ private fun AdaptiveGenreTagCloud(
         val placeables = measurables.map { it.measure(childConstraints) }
         val sizes = placeables.map { CloudTagSize(it.width, it.height) }
         val requestedHeight = constraints.minHeight.coerceAtLeast(edgePx * 2)
-        val packed = packGenreCloud(width, requestedHeight, sizes, gapPx, edgePx)
-        val result = if (packed.size == sizes.size) {
-            CloudLayoutResult(packed, requestedHeight)
-        } else {
-            packGenreRows(width, sizes, gapPx, edgePx)
-        }
+        val result = layoutGenreCloud(width, requestedHeight, sizes, gapPx, edgePx, constraints.maxHeight)
         val layoutHeight = max(requestedHeight, result.height)
             .coerceIn(constraints.minHeight, constraints.maxHeight)
 
@@ -163,95 +156,6 @@ private fun AdaptiveGenreTagCloud(
     }
 }
 
-internal data class CloudTagSize(val width: Int, val height: Int)
-internal data class CloudTagPosition(val x: Int, val y: Int)
-internal data class CloudLayoutResult(val positions: List<CloudTagPosition>, val height: Int)
-
-internal fun packGenreCloud(
-    width: Int,
-    height: Int,
-    sizes: List<CloudTagSize>,
-    gap: Int,
-    edge: Int,
-    maxCandidates: Int = 900,
-): List<CloudTagPosition> {
-    if (width <= edge * 2 || height <= edge * 2) return emptyList()
-    val positions = ArrayList<CloudTagPosition>(sizes.size)
-    val rectangles = ArrayList<CloudRect>(sizes.size)
-    val centerX = width / 2f
-    val centerY = height / 2f
-
-    sizes.forEach { size ->
-        var accepted: CloudRect? = null
-        for (candidate in 0 until maxCandidates) {
-            val angle = candidate * SPIRAL_ANGLE_STEP
-            val radius = candidate * SPIRAL_RADIUS_STEP
-            val left = (centerX + radius * cos(angle) - size.width / 2f).roundToInt()
-            val top = (centerY + radius * sin(angle) - size.height / 2f).roundToInt()
-            val rectangle = CloudRect(left, top, left + size.width, top + size.height)
-            if (rectangle.left < edge || rectangle.top < edge ||
-                rectangle.right > width - edge || rectangle.bottom > height - edge
-            ) continue
-            if (rectangles.none { it.overlaps(rectangle, gap) }) {
-                accepted = rectangle
-                break
-            }
-        }
-        if (accepted == null) return positions
-        rectangles += accepted
-        positions += CloudTagPosition(accepted.left, accepted.top)
-    }
-    return positions
-}
-
-internal fun packGenreRows(
-    width: Int,
-    sizes: List<CloudTagSize>,
-    gap: Int,
-    edge: Int,
-): CloudLayoutResult {
-    val rows = mutableListOf<MutableList<Int>>()
-    val rowWidths = mutableListOf<Int>()
-    val rowHeights = mutableListOf<Int>()
-    val availableWidth = (width - edge * 2).coerceAtLeast(1)
-
-    sizes.forEachIndexed { index, size ->
-        val current = rows.lastOrNull()
-        val currentWidth = rowWidths.lastOrNull() ?: 0
-        val addedWidth = if (current.isNullOrEmpty()) size.width else gap + size.width
-        if (current == null || currentWidth + addedWidth > availableWidth) {
-            rows += mutableListOf(index)
-            rowWidths += size.width
-            rowHeights += size.height
-        } else {
-            current += index
-            rowWidths[rows.lastIndex] += addedWidth
-            rowHeights[rows.lastIndex] = max(rowHeights.last(), size.height)
-        }
-    }
-
-    val positions = MutableList(sizes.size) { CloudTagPosition(0, 0) }
-    var y = edge
-    rows.forEachIndexed { rowIndex, indices ->
-        var x = ((width - rowWidths[rowIndex]) / 2).coerceAtLeast(edge)
-        indices.forEach { itemIndex ->
-            val size = sizes[itemIndex]
-            positions[itemIndex] = CloudTagPosition(x, y + (rowHeights[rowIndex] - size.height) / 2)
-            x += size.width + gap
-        }
-        y += rowHeights[rowIndex] + gap
-    }
-    return CloudLayoutResult(positions, (y - gap + edge).coerceAtLeast(edge * 2))
-}
-
-private data class CloudRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
-    fun overlaps(other: CloudRect, gap: Int): Boolean =
-        left < other.right + gap && right + gap > other.left &&
-            top < other.bottom + gap && bottom + gap > other.top
-}
-
 private const val MINIMUM_GENRE_COUNT = 6
-private const val SPIRAL_ANGLE_STEP = 0.43f
-private const val SPIRAL_RADIUS_STEP = 0.72f
 private val TAG_GAP = 5.dp
 private val EDGE_PADDING = 10.dp

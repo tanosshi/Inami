@@ -17,6 +17,23 @@ import org.junit.Test
 
 class DesktopPlaybackLifetimeTest {
     @Test
+    fun `applying settings to an idle controller does not start VLC`() {
+        val application = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val controller = DesktopPlaybackController(scope = application)
+        try {
+            val settings = com.tanos.inami.model.AppSettings()
+            controller.applySettings(settings)
+            controller.applySettings(settings.copy(crossfadeEnabled = true))
+            controller.applySettings(settings.copy(crossfadeEnabled = false, gaplessPlaybackEnabled = false))
+            assertFalse(field(controller, "engineInitialized") as Boolean)
+            assertNull(field(controller, "engineInstance"))
+        } finally {
+            controller.release()
+            application.cancel()
+        }
+    }
+
+    @Test
     fun `release cancels controller work without cancelling the application or starting VLC`() {
         val application = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {

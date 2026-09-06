@@ -2,7 +2,6 @@ package com.tanos.inami.feature.library.home
 
 import com.tanos.inami.model.Genre
 import com.tanos.inami.model.GenrePlayCount
-import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.round
@@ -16,7 +15,7 @@ data class GenreCloudTag(
     val trackCount: Int,
 )
 
-internal fun buildHomeGenreCloudTags(
+fun buildHomeGenreCloudTags(
     genres: List<Genre>,
     histogram: List<GenrePlayCount>,
 ): List<GenreCloudTag> {
@@ -44,7 +43,7 @@ internal fun buildHomeGenreCloudTags(
         }
         .sortedWith(
             compareByDescending<WeightedGenre> { max(it.playCount, it.genre.trackCount) }
-                .thenBy { it.name.lowercase(Locale.ROOT) }
+                .thenBy { it.name.lowercase() }
                 .thenBy { it.genre.id },
         )
 
@@ -74,7 +73,7 @@ internal fun buildHomeGenreCloudTags(
     }
 }
 
-internal fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
+fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
     if (totalGenres <= 6) return 0
     val base = when {
         totalGenres <= 18 -> totalGenres
@@ -91,7 +90,7 @@ internal fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int
     return minOf(base, accessibilityCap)
 }
 
-internal fun genreCloudFontRange(tagCount: Int, availableWidthDp: Int): ClosedFloatingPointRange<Float> {
+fun genreCloudFontRange(tagCount: Int, availableWidthDp: Int): ClosedFloatingPointRange<Float> {
     val base = when (tagCount) {
         in 7..10 -> 18f..44f
         in 11..18 -> 15f..38f
@@ -107,7 +106,7 @@ internal fun genreCloudFontRange(tagCount: Int, availableWidthDp: Int): ClosedFl
     return max(11f, base.start * widthFactor)..(base.endInclusive * widthFactor)
 }
 
-internal fun genreCloudFontSizeSp(
+fun genreCloudFontSizeSp(
     visualScore: Float,
     nameLength: Int,
     range: ClosedFloatingPointRange<Float>,
@@ -124,7 +123,7 @@ internal fun genreCloudFontSizeSp(
     return (raw * lengthFactor).coerceIn(range.start, range.endInclusive)
 }
 
-internal fun genreCloudHeightDp(
+fun genreCloudHeightDp(
     tagCount: Int,
     availableWidthDp: Int,
     landscape: Boolean,
@@ -167,7 +166,7 @@ private fun String.usableName(): String? {
     return normalized
 }
 
-private fun String.genreKey(): String = lowercase(Locale.ROOT)
+private fun String.genreKey(): String = lowercase()
 
 private fun quantize(value: Double): Double = round(value.coerceIn(0.0, 1.0) / WEIGHT_QUANTUM) * WEIGHT_QUANTUM
 

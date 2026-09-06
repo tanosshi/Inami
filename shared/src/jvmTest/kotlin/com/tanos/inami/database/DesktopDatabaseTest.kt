@@ -10,7 +10,7 @@ import org.junit.Test
 class DesktopDatabaseTest {
 
     @Test
-    fun `desktop database creates version 25 schema and persists songs`() {
+    fun `desktop database creates version 27 schema and persists songs`() {
         val directory = Files.createTempDirectory("inami-room-")
         val databasePath = directory.resolve(InamiDatabase.NAME)
         val database = createDesktopInamiDatabase(databasePath.toString())
@@ -37,7 +37,7 @@ class DesktopDatabaseTest {
                         statement.getLong(0)
                     }
                 }
-                assertEquals(25L, schemaVersion)
+                assertEquals(27L, schemaVersion)
             }
         } finally {
             database.close()

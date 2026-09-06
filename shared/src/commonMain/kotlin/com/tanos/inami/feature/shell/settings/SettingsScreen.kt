@@ -1462,9 +1462,9 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Apply to files", style = MaterialTheme.typography.bodyLarge)
+                    Text("Apply metadata", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Write enriched artwork, lyrics, and tags into local music files.",
+                        text = "Update online library entries and write enriched artwork, lyrics, and tags into local music files.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -29,6 +29,7 @@ class SettingsCategoryTest {
                 "Last.fm",
                 "Backup & sync",
                 "Recycling bin",
+                "Enrichment progress",
                 "Advanced",
                 "Diagnostics",
             ),

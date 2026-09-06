@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -275,6 +276,7 @@ class SearchViewModel @Inject constructor(
                 else -> musicRepository.search(q)
             }
         }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     private val displayedLocalResults: StateFlow<List<Song>> = combine(
@@ -290,7 +292,8 @@ class SearchViewModel @Inject constructor(
             (lyricsSongs + local).distinctBy { it.id }
         }
         merged.mapNotNull { it.applyMinimalQuickFilter(minimalEnabled) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
         // Perform lyrics search when enabled and query changes

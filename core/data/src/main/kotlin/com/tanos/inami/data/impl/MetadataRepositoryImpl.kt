@@ -187,24 +187,15 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val finalResult = if (keepLocalLyrics) result.copy(lyrics = existing.lyrics) else result
             val lyricsChanged = finalResult.lyrics != existing?.lyrics
 
-            val commentsChanged = finalResult.comments.encodeComments() != existing?.commentsJson
             dao.upsert(
-                finalResult.toEntity(
-                    songId = songId,
-                    lyricsOrigin = if (keepLocalLyrics) "LOCAL" else finalResult.lyrics?.let { "ONLINE" },
-                ).copy(
-                    translatedLyrics = existing?.translatedLyrics.takeUnless { lyricsChanged },
-                    translatedLang = existing?.translatedLang.takeUnless { lyricsChanged },
-                    translationProvider = existing?.translationProvider.takeUnless { lyricsChanged },
-                    translatedCommentsJson = existing?.translatedCommentsJson.takeUnless { commentsChanged },
-                    translatedCommentsLang = existing?.translatedCommentsLang.takeUnless { commentsChanged },
-                ),
+                com.tanos.inami.data.metadata.mergeEnrichedMetadata(songId, existing, finalResult).let { cached ->
+                    if (keepLocalLyrics) cached.copy(lyricsOrigin = "LOCAL") else cached
+                },
             )
             if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
                 runCatching { lyricsIndexController.onLyricsChanged(songId) }
             }
             applyEnrichedLibraryMetadata(songId, finalResult)
-            genreDao.tagAll(songId, finalResult.genres)
             persistProviderComments(songId, finalResult.commentGroups)
             persistEnrichmentTranslations(songId, input, finalResult, appSettings)
             finalResult.artworkUrl?.let { prefetchArtwork(it) }
@@ -219,50 +210,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {
-        val row = songDao.getById(songId) ?: return
-        val title = result.title?.trim().takeUnless { it.isNullOrEmpty() } ?: row.title
-        val artist = result.artist?.trim().takeUnless { it.isNullOrEmpty() } ?: row.artist
-        val album = result.album?.trim().takeUnless { it.isNullOrEmpty() } ?: row.album
-        val year = result.releaseDate?.take(4)?.toIntOrNull() ?: row.year
-
-        val artistId = if (artist == row.artist && row.artistId != null) {
-            row.artistId
-        } else {
-            artistDao.getOrCreate(artist)
-        }
-        artistDao.getByName(artist)?.let { entity ->
-            val updated = entity.copy(
-                mbid = result.artistMbid ?: entity.mbid,
-                country = result.artistCountry ?: entity.country,
-                imageUri = result.artistImageUrl ?: entity.imageUri,
-            )
-            if (updated != entity) artistDao.update(updated)
-        }
-
-        val albumId = if (album.isBlank()) {
-            null
-        } else if (album == row.album && artistId == row.artistId && row.albumId != null) {
-            row.albumId
-        } else {
-            albumDao.getOrCreate(
-                name = album,
-                artistId = artistId,
-                year = year,
-                artworkUri = result.artworkUrl,
-            )
-        }
-
-        songDao.update(
-            row.copy(
-                title = title,
-                artist = artist,
-                album = album,
-                artistId = artistId,
-                albumId = albumId,
-                year = year,
-                artworkUri = result.artworkUrl ?: row.artworkUri,
-            ),
-        )
+        com.tanos.inami.data.metadata.LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao)
+            .apply(songId, result)
     }
 
     /**

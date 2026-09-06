@@ -82,8 +82,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             val result = withSoulseekAuthentication {
                 client.download(credentials.username, credentials.password, item, destFile)
             }
-            if (result.ok && result.filePath != null) {
-                MediaScannerConnection.scanFile(context, arrayOf(result.filePath), null, null)
+            if (result.ok && result.localFile != null) {
+                MediaScannerConnection.scanFile(context, arrayOf(result.localFile), null, null)
             }
             return result
         }
@@ -106,7 +106,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
         runCatching { libraryRepository.addSafTree(tree) }
         Log.i(TAG, "Soulseek saved $sanitized to $libraryUri")
-        return result.copy(filePath = libraryUri)
+        return result.copy(localFile = libraryUri)
     }
 
     override fun streamDownload(
@@ -262,7 +262,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             SoulseekMatching.isAcceptableFormat(item, preferLossless) &&
                 SoulseekMatching.matchRatio(item, tokens) >= SoulseekMatching.CONFIDENT_RATIO
         }
-        Log.i(TAG, "rankMatches query=\"$query\" items=${ranked.size} best=${best != null} users=${results.respondingUsers}")
+        Log.i(TAG, "rankMatches query=\"$query\" items=${ranked.size} best=${best != null} users=${results.userCount}")
         return SoulseekRanked(query = query, items = ranked, best = best)
     }
 

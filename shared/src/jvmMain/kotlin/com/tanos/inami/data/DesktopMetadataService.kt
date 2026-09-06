@@ -7,6 +7,9 @@ import com.tanos.inami.database.SongEntity
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.data.metadata.toResult
+import com.tanos.inami.data.metadata.decodeComments
+import com.tanos.inami.data.metadata.encodeComments
 import com.tanos.inami.data.metadata.MetadataSourceAttempt
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.model.AppSettings
@@ -51,6 +54,7 @@ import kotlin.io.path.isRegularFile
 
 class DesktopMetadataService(
     private val songDao: SongDao,
+    private val libraryMetadataApplier: com.tanos.inami.data.metadata.LibraryMetadataApplier,
     private val metadataCacheDao: MetadataCacheDao,
     private val settings: Flow<AppSettings>,
     private val libraryState: StateFlow<LibraryManagementState>,
@@ -147,7 +151,7 @@ class DesktopMetadataService(
                     
                     metadataCacheDao.upsert(
                         previous.copy(
-                            commentsJson = json.encodeToString(mergedComments),
+                            commentsJson = mergedComments.encodeComments(),
                             sources = (previous.sources.split(',').filter { it.isNotBlank() } + result.attempts.filter { it.worked }.map { it.service })
                                 .distinct().joinToString(","),
                             fetchedAtEpochMs = System.currentTimeMillis(),
@@ -241,9 +245,7 @@ class DesktopMetadataService(
             val outcome = runCatching {
                 val all = songDao.getAllActive().filterNot(SongEntity::isUnavailable)
                 val eligible = if (settings.autoEnrichOnlineOnly) {
-                    val root = settings.downloadTreeUri?.let { runCatching { Paths.get(it).toAbsolutePath().normalize() }.getOrNull() }
-                    check(root != null) { "Choose a download folder before using online-only enrichment" }
-                    all.filter { song -> song.filePath()?.startsWith(root) == true }
+                    all.filter { song -> song.mediaUri.isOnlineMediaUri() }
                 } else all
                 
                 var snapshot = newEnrichmentRun(runId, requestedNames, eligible.size, enrichmentRunMutable.value, System.currentTimeMillis())
@@ -308,28 +310,12 @@ class DesktopMetadataService(
     private suspend fun saveResult(song: SongEntity, result: MetadataResult, settings: AppSettings) {
         val previous = metadataCacheDao.get(song.id) ?: MetadataCacheEntity(songId = song.id, enriched = false)
         val commentsChanged = if (result.comments.isNotEmpty()) {
-            json.encodeToString(result.comments) != previous.commentsJson
+            result.comments != previous.commentsJson.decodeComments()
         } else false
         metadataCacheDao.upsert(
-            previous.copy(
-                title = result.title ?: previous.title,
-                artist = result.artist ?: previous.artist,
-                album = result.album ?: previous.album,
-                artworkUrl = result.artworkUrl ?: previous.artworkUrl,
-                lyrics = result.lyrics ?: previous.lyrics,
-                releaseDate = result.releaseDate ?: previous.releaseDate,
-                genres = result.genres.joinToString(", ").takeIf { it.isNotBlank() } ?: previous.genres,
-                artistImageUrl = result.artistImageUrl ?: previous.artistImageUrl,
-                artistImageSource = result.artistImageSource ?: previous.artistImageSource,
-                commentsJson = if (result.comments.isNotEmpty()) json.encodeToString(result.comments) else previous.commentsJson,
-                translatedCommentsJson = previous.translatedCommentsJson.takeUnless { commentsChanged },
-                translatedCommentsLang = previous.translatedCommentsLang.takeUnless { commentsChanged },
-                sources = (previous.sources.split(',').filter { it.isNotBlank() } + result.sources)
-                    .distinct().joinToString(","),
-                fetchedAtEpochMs = System.currentTimeMillis(),
-                enriched = true,
-            ),
+            com.tanos.inami.data.metadata.mergeEnrichedMetadata(song.id, previous, result),
         )
+        libraryMetadataApplier.apply(song.id, result)
         if (commentsChanged && settings.autoTranslateComments && result.comments.isNotEmpty()) {
             runCatching {
                 translateAndSaveComments(song.id, result.comments, settings)
@@ -360,6 +346,15 @@ class DesktopMetadataService(
             val failures = mutableListOf<String>()
             rows.forEachIndexed { index, row ->
                 runCatching {
+                    val song = checkNotNull(songDao.getById(row.songId)) { "Track not found" }
+                    val metadata = checkNotNull(metadataCacheDao.get(row.songId)).toResult()
+                    stateMutable.value = EnrichmentStatus.Processing(song.toSong(), "Applying metadata...", index, rows.size)
+                    if (song.mediaUri.isOnlineMediaUri()) {
+                        libraryMetadataApplier.apply(song.id, metadata)
+                        successful++
+                        return@runCatching
+                    }
+                    val request = enrichedTagEditRequest(song.toSong(), metadata, null)
                     val source = uriToPath(row.mediaUri)
                     check(source.isRegularFile()) { "Audio file is missing" }
                     val backup = uniqueBackup(source)
@@ -367,14 +362,21 @@ class DesktopMetadataService(
                     try {
                         val audio = AudioFileIO.read(source.toFile())
                         val tag = audio.tagOrCreateAndSetDefault
-                        row.title?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.TITLE, it) }
-                        row.artist?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.ARTIST, it) }
-                        row.album?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.ALBUM, it) }
-                        row.genres.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.GENRE, it) }
-                        row.lyrics?.takeIf { it.isNotBlank() }?.let { tag.setField(FieldKey.LYRICS, it) }
-                        row.releaseDate?.take(4)?.toIntOrNull()?.let { tag.setField(FieldKey.YEAR, it.toString()) }
+                        request.newTitle?.let { tag.setField(FieldKey.TITLE, it) }
+                        request.newArtist?.let { tag.setField(FieldKey.ARTIST, it) }
+                        request.newAlbum?.let { tag.setField(FieldKey.ALBUM, it) }
+                        request.newGenre?.let { tag.setField(FieldKey.GENRE, it) }
+                        request.newLyrics?.let { tag.setField(FieldKey.LYRICS, it) }
+                        request.newYear?.let { tag.setField(FieldKey.YEAR, it.toString()) }
+                        request.newTrackNumber?.let { tag.setField(FieldKey.TRACK, it.toString()) }
+                        metadata.artworkUrl?.takeIf(String::isNotBlank)?.let { url ->
+                            val artwork = readArtwork(url)
+                            tag.deleteArtworkField()
+                            tag.setField(artwork)
+                        }
                         AudioFileIO.write(audio)
                         check(source.isRegularFile() && Files.size(source) > 0L) { "Tag writer produced an empty file" }
+                        libraryMetadataApplier.apply(song.id, metadata)
                         successful++
                     } catch (error: Throwable) {
                         Files.copy(backup, source, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES)
@@ -385,7 +387,9 @@ class DesktopMetadataService(
                     failures += "${row.mediaUri.substringAfterLast('/').substringAfterLast('\\')}: ${error.message ?: "write failed"}"
                 }
             }
+            failures.forEach { addLog("Metadata applier", false, it) }
             stateMutable.value = EnrichmentStatus.Completed(successful, failures.size)
+            refreshInspector()
         }
     }
 
@@ -438,6 +442,28 @@ class DesktopMetadataService(
         retry()
     }
 
+    private fun readArtwork(url: String): org.jaudiotagger.tag.images.Artwork {
+        if (!url.isOnlineMediaUri()) {
+            return org.jaudiotagger.tag.images.ArtworkFactory.createArtworkFromFile(uriToPath(url).toFile())
+        }
+        val request = okhttp3.Request.Builder().url(url).build()
+        return client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "Artwork download failed: HTTP ${response.code}" }
+            val body = checkNotNull(response.body) { "Artwork download was empty" }
+            val maximumBytes = 8 * 1024 * 1024
+            val bytes = body.byteStream().readNBytes(maximumBytes + 1)
+            check(bytes.isNotEmpty() && bytes.size <= maximumBytes) { "Artwork must be between 1 byte and 8 MB" }
+            val suffix = if (body.contentType()?.subtype == "png") ".png" else ".jpg"
+            val temporary = Files.createTempFile(backupDirectory, "artwork-", suffix)
+            try {
+                Files.write(temporary, bytes)
+                org.jaudiotagger.tag.images.ArtworkFactory.createArtworkFromFile(temporary.toFile())
+            } finally {
+                Files.deleteIfExists(temporary)
+            }
+        }
+    }
+
     private fun uniqueBackup(source: Path): Path {
         val directory = backupDirectory.resolve(System.currentTimeMillis().toString()).also(Path::createDirectories)
         var target = directory.resolve(source.fileName.toString())
@@ -484,9 +510,6 @@ class DesktopMetadataService(
         latestResult
     }
 
-    private fun String?.decodeComments(): List<EnrichedComment> = this?.takeIf { it.isNotBlank() }?.let { raw ->
-        runCatching { json.decodeFromString<List<EnrichedComment>>(raw) }.getOrDefault(emptyList())
-    }.orEmpty()
 
     override fun fetchCommentsIncremental(
         artist: String,
@@ -529,7 +552,8 @@ private fun SongEntity.toSong() = Song(
     year = year ?: 0,
     artworkUri = artworkUri,
     sourceUri = mediaUri,
-    source = SongSource.LOCAL,
+    source = if (mediaUri.isOnlineMediaUri()) SongSource.STREAM else SongSource.LOCAL,
+    streamSourceUrl = mediaUri.takeIf(String::isOnlineMediaUri),
     trackGainDb = trackGainDb,
     albumGainDb = albumGainDb,
     mimeType = mimeType.takeIf { it.isNotBlank() },

@@ -69,6 +69,7 @@ class MusicRepositoryPagingTest {
         settingsRepository = mockk<SettingsRepository>(relaxed = true),
         defaultDispatcher = UnconfinedTestDispatcher(testScheduler),
         applicationScope = backgroundScope,
+        recyclingBinRepository = mockk(relaxed = true),
     )
 
     private fun songEntity(id: Long) = SongEntity(
