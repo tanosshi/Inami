@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -65,9 +66,13 @@ fun InamiSearchPresentation(
     modifier: Modifier = Modifier,
     activityStatus: String? = null,
     downloadActivityStatus: String? = null,
+    activeFilter: SearchFilter? = null,
+    onFilterChange: ((SearchFilter) -> Unit)? = null,
     resultContent: @Composable (SearchFilter) -> Unit,
 ) {
-    var selectedFilter by remember { mutableStateOf(SearchFilter.All) }
+    var rememberedFilter by remember { mutableStateOf(SearchFilter.All) }
+    val selectedFilter = activeFilter ?: rememberedFilter
+    val selectFilter: (SearchFilter) -> Unit = { rememberedFilter = it; onFilterChange?.invoke(it) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // Present the search field before focus/IME work on either platform.
@@ -75,7 +80,7 @@ fun InamiSearchPresentation(
         focusRequester.requestFocus()
     }
     LaunchedEffect(filters, selectedFilter) {
-        if (selectedFilter !in filters) selectedFilter = filters.firstOrNull() ?: SearchFilter.All
+        if (selectedFilter !in filters) selectFilter(filters.firstOrNull() ?: SearchFilter.All)
     }
     val searchTrailingIcon: (@Composable () -> Unit)? = when {
         query.isNotEmpty() -> {{
@@ -105,6 +110,7 @@ fun InamiSearchPresentation(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
+                .onFocusChanged { if (it.isFocused) com.tanos.inami.platform.traceInteraction("search-focused") }
                 .focusRequester(focusRequester),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -113,7 +119,7 @@ fun InamiSearchPresentation(
                 unfocusedBorderColor = Color.Transparent,
             ),
         )
-        SearchFilters(selectedFilter, { selectedFilter = it }, filters)
+        SearchFilters(selectedFilter, selectFilter, filters)
         activityStatus?.let { ActionStatusText(it) }
         downloadActivityStatus?.let { ActionStatusText(it) }
         Box(Modifier.weight(1f)) {

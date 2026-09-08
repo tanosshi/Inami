@@ -870,6 +870,9 @@ class SettingsViewModel @Inject constructor(
     fun setPlayerTopShowQueue(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerTopShowQueue(enabled) }
 
+    fun setImproveStreamedAlbumCovers(enabled: Boolean) =
+        launchUpdate { settingsRepository.setImproveStreamedAlbumCovers(enabled) }
+
     fun setAutoEnrichEnabled(enabled: Boolean) =
         launchUpdate {
             settingsRepository.setAutoEnrichEnabled(enabled)

@@ -67,6 +67,7 @@ data class AppSettings(
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
     val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
 
+    val improveStreamedAlbumCovers: Boolean = true,
     val autoEnrichEnabled: Boolean = false,
     val autoEnrichOnlineOnly: Boolean = false,
     val autoRescanOnPermissionGrant: Boolean = true,

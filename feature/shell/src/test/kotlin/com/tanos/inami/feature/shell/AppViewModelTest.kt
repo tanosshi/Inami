@@ -21,10 +21,12 @@ import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,7 +41,9 @@ class AppViewModelTest {
     @Test
     fun `two idle hours keep streaming checks without rescanning the library`() = runTest {
         val fixture = fixture()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { fixture.viewModel.settings.collect {} }
 
+        try {
         fixture.viewModel.onFirstFrameRendered()
         runCurrent()
         advanceTimeBy(TWO_HOURS_MS + 1)
@@ -51,13 +55,15 @@ class AppViewModelTest {
         coVerify(exactly = 0) { fixture.libraryRepository.rescan(null) }
         verify(exactly = 1) { fixture.libraryRepository.startWatchingForChanges() }
         coVerify(exactly = 1) { fixture.libraryRepository.refreshOnLaunch() }
-        fixture.viewModel.viewModelScope.cancel()
+        } finally { fixture.viewModel.viewModelScope.cancel() }
     }
 
     @Test
     fun `optional startup work runs independently with one settings snapshot and a timeout`() = runTest {
         val fixture = fixture()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { fixture.viewModel.settings.collect {} }
         val cacheWarmupCancelled = AtomicBoolean(false)
+        runCurrent() // Match the UI: the settings screen is ready before its first frame callback.
         mockkStatic(Log::class)
         every { Log.w(any(), any<String>()) } returns 0
         try {
@@ -74,7 +80,7 @@ class AppViewModelTest {
             runCurrent()
 
             coVerify(exactly = 1) { fixture.youtubeMusicRepository.warmPlaylistTracksCache() }
-            verify(exactly = 2) { fixture.settingsRepository.observeSettings() }
+            verify(exactly = 1) { fixture.settingsRepository.observeSettings() }
 
             advanceTimeBy(OPTIONAL_STARTUP_TIMEOUT_MS + 1)
             runCurrent()
@@ -90,12 +96,13 @@ class AppViewModelTest {
     fun `permission grant still starts a MediaStore scan`() = runTest {
         val fixture = fixture()
 
+        try {
         fixture.viewModel.onAudioPermissionGranted()
         runCurrent()
 
         coVerify(exactly = 1) { fixture.libraryRepository.onAudioPermissionState(granted = true) }
         coVerify(exactly = 1) { fixture.libraryRepository.rescan(ScanSource.MEDIA_STORE) }
-        fixture.viewModel.viewModelScope.cancel()
+        } finally { fixture.viewModel.viewModelScope.cancel() }
     }
 
     private fun fixture(): Fixture {

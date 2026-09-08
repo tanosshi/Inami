@@ -68,5 +68,6 @@ data class MediaItemSpec(
     val sourceBackend: String? = null,
     val durationMs: Long = 0L,
     val trackGainDb: Double? = null,
+    val streamExpiresAtMillis: Long? = null,
     val albumGainDb: Double? = null,
 )

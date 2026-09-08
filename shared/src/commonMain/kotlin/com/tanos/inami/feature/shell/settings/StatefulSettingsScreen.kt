@@ -326,6 +326,7 @@ fun StatefulSettingsScreen(
         onPlayerShowDownloadChange = mutations::showDownload,
         onPlayerShowLyricsChange = mutations::showLyrics,
         onSamsungShrinkCoverOnPauseChange = mutations::samsungShrink,
+        onImproveStreamedAlbumCoversChange = { onSettingsChange(settings.copy(improveStreamedAlbumCovers = it)) },
         onAutoEnrichChange = mutations::autoEnrich,
         onAutoEnrichOnlineOnlyChange = mutations::autoEnrichOnline,
         onMinimalQuickFilterChange = mutations::minimalFilter,

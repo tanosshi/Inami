@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.model.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 
 class DesktopSettingsRepository(
     private val store: AppearanceSettingsStore
@@ -72,6 +73,10 @@ class DesktopSettingsRepository(
     override suspend fun setCrossfadeDurationMs(ms: Int) {}
     override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) {}
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) {}
+    override suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) {
+        val settings = store.observeSettings().first()
+        store.setSettings(settings.copy(improveStreamedAlbumCovers = enabled))
+    }
     override suspend fun setAutoRescanOnPermissionGrant(enabled: Boolean) {}
     override suspend fun setMetadataEnricherOptions(options: Set<MetadataEnricherOption>) {}
     override suspend fun setCustomMetadataProviders(providers: List<CustomMetadataProvider>) {}

@@ -2,9 +2,9 @@ package com.tanos.inami.feature.shell
 
 import com.tanos.inami.model.Song
 
-internal const val ARTIST_PAGE_SIZE = 5
+const val ARTIST_PAGE_SIZE = 5
 
-internal fun List<Song>.rankedArtistSongs(favoriteSongIds: Set<Long>): List<Song> =
+fun List<Song>.rankedArtistSongs(favoriteSongIds: Set<Long>): List<Song> =
     sortedWith(
         compareByDescending<Song> { it.id in favoriteSongIds }
             .thenBy { it.album.lowercase() }
@@ -14,7 +14,7 @@ internal fun List<Song>.rankedArtistSongs(favoriteSongIds: Set<Long>): List<Song
             .thenBy { it.id },
     )
 
-internal fun List<Song>.artistSongPages(
+fun List<Song>.artistSongPages(
     favoriteSongIds: Set<Long>,
     pageSize: Int = ARTIST_PAGE_SIZE,
 ): List<List<Song>> =

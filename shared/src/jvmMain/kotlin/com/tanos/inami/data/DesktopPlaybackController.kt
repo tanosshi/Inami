@@ -27,6 +27,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import java.util.concurrent.atomic.AtomicLong
+import java.util.IdentityHashMap
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -52,6 +57,22 @@ class DesktopPlaybackController(
 ) : PlayerController {
     private val scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     private val lock = Any()
+    private val generation = AtomicLong()
+    private val nativeWorker = DesktopPlaybackWorker()
+    private data class Binding(val generation: Long, val id: String, val listener: MediaPlayerEventAdapter)
+    private val bindings = IdentityHashMap<MediaPlayer, Binding>()
+    private fun native(key: String, epoch: Long = generation.get(), action: () -> Unit) {
+        nativeWorker.post(key) {
+            if (!released && generation.get() == epoch) {
+                try { action() } catch (error: Exception) {
+                    synchronized(lock) {
+                        if (!released && generation.get() == epoch) unavailable(error.message ?: "Playback failed")
+                    }
+                }
+            }
+        }
+    }
+
     private val mutableState = MutableStateFlow(PlaybackState())
     private val mutablePosition = MutableStateFlow(PlaybackPositionState())
     override val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
@@ -62,6 +83,9 @@ class DesktopPlaybackController(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItemSpec>): Boolean = size > 64
         }
     )
+    private val artworkMatcher by lazy { com.tanos.inami.data.metadata.StreamArtworkMatcher() }
+    private var artworkJob: Job? = null
+    private var artworkEpoch: Long? = null
     private var resolutionJob: Job? = null
     private var preloadJob: Job? = null
     private var commentsJob: Job? = null
@@ -106,109 +130,71 @@ class DesktopPlaybackController(
     @Volatile private var lastUserAction: UserAction? = null
 
     init {
-        // Initialization moved to lazy engine and first play call
+        this.scope.coroutineContext[Job]?.invokeOnCompletion { release() }
     }
 
-    private fun createEventListener() = object : MediaPlayerEventAdapter() {
-        override fun opening(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer)) return
-            println("VLC: Opening media...")
-            mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
+    private fun createEventListener(epoch: Long, id: String) = object : MediaPlayerEventAdapter() {
+        private fun updateState(transform: (PlaybackState) -> PlaybackState) = synchronized(lock) {
+            if (!released && generation.get() == epoch) mutableState.update(transform)
         }
-
-        override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
-            if (!isActivePlayer(mediaPlayer)) return
-            val buffering = newCache < 100f
-            val percent = newCache.toInt()
-            if (buffering && percent % 10 == 0 && percent != lastLoggedBuffering) {
-                lastLoggedBuffering = percent
-                println("VLC: Buffering $percent%")
+        private fun event(name: String, player: MediaPlayer, action: () -> Unit) {
+            if (released || generation.get() != epoch) return
+            native("event-$name", epoch) {
+                if (isActivePlayer(player) && synchronized(lock) { queueSpecs.getOrNull(currentIndex)?.id == id }) {
+                    if (name != "position" && name != "buffering") com.tanos.inami.platform.traceInteraction("vlc-$name generation=$epoch id=$id")
+                    action()
+                }
             }
-            mutableState.update { it.copy(isBuffering = buffering, isBufferingIndicatorVisible = buffering) }
         }
-
-        override fun playing(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer)) return
+        override fun opening(mediaPlayer: MediaPlayer) = event("opening", mediaPlayer) {
+            val loading = lastUserAction == UserAction.PLAY
+            updateState { it.copy(isBuffering = loading, isBufferingIndicatorVisible = loading) }
+        }
+        override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) = event("buffering", mediaPlayer) {
+            val loading = newCache < 100f && lastUserAction == UserAction.PLAY
+            updateState { it.copy(isBuffering = loading, isBufferingIndicatorVisible = loading) }
+        }
+        override fun playing(mediaPlayer: MediaPlayer) = event("transport", mediaPlayer) {
             if (lastUserAction == UserAction.PAUSE) {
-                println("VLC: Ignoring stale 'playing' event after pause action")
                 mediaPlayer.controls().setPause(true)
-                return
+            } else {
+                applyCurrentVolume()
+                improveArtwork(epoch)
+                com.tanos.inami.platform.traceInteraction("audio-playing generation=$epoch id=$id")
+                updateState { it.copy(isPlaying = true, isBuffering = false, isBufferingIndicatorVisible = false, playbackError = null) }
             }
-            
-            val length = mediaPlayer.status().length()
-            val mrl = mediaPlayer.media().info()?.mrl()
-            println("VLC: Playing (length: ${length}ms, mrl=${mrl?.take(48)}...)")
-            
-            // Restore volume in case it was muted by pause()
-            applyCurrentVolume()
-            
-            mutableState.update {
-                it.copy(
-                    isPlaying = true,
-                    isBuffering = false,
-                    isBufferingIndicatorVisible = false,
-                    playbackError = null,
+        }
+        override fun paused(mediaPlayer: MediaPlayer) = event("transport", mediaPlayer) {
+            if (lastUserAction == UserAction.PLAY) mediaPlayer.controls().setPause(false)
+            else updateState { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false) }
+        }
+        override fun stopped(mediaPlayer: MediaPlayer) = event("stopped", mediaPlayer) {
+            updateState { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false) }
+        }
+        override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) = event("position", mediaPlayer) {
+            synchronized(lock) {
+                if (generation.get() != epoch) return@event
+                mutablePosition.value = PlaybackPositionState(
+                    positionMs = newTime.coerceAtLeast(0),
+                    bufferedPositionMs = newTime.coerceAtLeast(0),
+                    sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
                 )
             }
-        }
-
-        override fun paused(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer)) return
-            if (lastUserAction == UserAction.PLAY) {
-                println("VLC: Ignoring stale 'paused' event after play action")
-                return
-            }
-            
-            println("VLC: Paused")
-            mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
-        }
-
-        override fun stopped(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer)) return
-            println("VLC: Stopped")
-            mutableState.update { it.copy(isPlaying = false, isBuffering = false) }
-        }
-
-        override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
-            if (!isActivePlayer(mediaPlayer)) return
-            mutablePosition.value = PlaybackPositionState(
-                positionMs = newTime.coerceAtLeast(0),
-                bufferedPositionMs = newTime.coerceAtLeast(0),
-                sampledAtElapsedRealtimeMs = System.nanoTime() / 1_000_000L,
-            )
             maybeStartCrossfade(newTime)
             maybePreloadNext(newTime)
             maybeFetchComments(newTime)
         }
-
-        override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) {
-            if (!isActivePlayer(mediaPlayer)) return
-            mutableState.update { current ->
-                current.copy(
-                    durationMs = newLength.coerceAtLeast(0),
-                    currentSong = current.currentSong?.copy(durationMs = newLength.coerceAtLeast(0)),
-                )
-            }
+        override fun lengthChanged(mediaPlayer: MediaPlayer, newLength: Long) = event("length", mediaPlayer) {
+            updateState { it.copy(durationMs = newLength.coerceAtLeast(0), currentSong = it.currentSong?.copy(durationMs = newLength.coerceAtLeast(0))) }
         }
-
-        override fun finished(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer) || crossfadeJob?.isActive == true) return
-            println("VLC: Finished")
-            mediaPlayer.submit { handleFinished(mediaPlayer) }
+        override fun finished(mediaPlayer: MediaPlayer) = event("finished", mediaPlayer) {
+            if (crossfadeJob?.isActive != true) handleFinished(mediaPlayer, epoch)
         }
-
-        override fun error(mediaPlayer: MediaPlayer) {
-            if (!isActivePlayer(mediaPlayer)) return
-            val lastMrl = mediaPlayer.media().info()?.mrl()
-            println("VLC PLAYER ERROR: mrl=$lastMrl")
-            cancelCrossfade()
-            mutableState.update {
-                it.copy(
-                    isPlaying = false,
-                    isBuffering = false,
-                    isBufferingIndicatorVisible = false,
-                    playbackError = "VLC could not play this track.",
-                )
+        override fun error(mediaPlayer: MediaPlayer) = event("error", mediaPlayer) {
+            synchronized(lock) {
+                if (generation.get() != epoch) return@event
+                cancelCrossfade()
+                unavailable("VLC could not play this track.")
             }
         }
     }
@@ -216,14 +202,19 @@ class DesktopPlaybackController(
     fun applySettings(settings: AppSettings) {
         val old = playbackSettings
         playbackSettings = settings
+        val coversEnabled = com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(settings)
+        if (!coversEnabled) { artworkJob?.cancel(); artworkEpoch = null }
+        else if (!com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(old) && mutableState.value.isPlaying) {
+            native("artwork") { improveArtwork(generation.get()) }
+        }
         if (!settings.crossfadeEnabled && old.crossfadeEnabled) cancelCrossfade()
         if (settings.crossfadeEnabled && !old.crossfadeEnabled) {
             preparedStandbyIndex = -1
-            existingEngine?.standbyPlayer?.controls()?.stop()
+            native("standby-stop") { existingEngine?.standbyPlayer?.controls()?.stop() }
         }
         if (!settings.gaplessPlaybackEnabled && old.gaplessPlaybackEnabled) {
             preparedStandbyIndex = -1
-            existingEngine?.standbyPlayer?.controls()?.stop()
+            native("standby-stop") { existingEngine?.standbyPlayer?.controls()?.stop() }
         }
         if (mutableState.value.shuffleEnabled && old.smartShuffleEnabled != settings.smartShuffleEnabled) {
             synchronized(lock) {
@@ -239,10 +230,12 @@ class DesktopPlaybackController(
         endOfTrackStopHandler = handler
     }
 
-    suspend fun fadeAndPause() {
-        val player = engine?.activePlayer ?: return
+    suspend fun fadeAndPause() = withContext(nativeWorker.dispatcher) {
+        val player = existingEngine?.activePlayer ?: return@withContext
+        val epoch = generation.get()
         val startVolume = player.audio().volume().coerceAtLeast(0)
         repeat(20) { step ->
+            if (released || generation.get() != epoch) return@withContext
             player.audio().setVolume((startVolume * (19 - step) / 20f).toInt())
             delay(100L)
         }
@@ -251,15 +244,16 @@ class DesktopPlaybackController(
     }
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int): Unit = synchronized(lock) {
-        cancelCrossfade()
-        resolutionJob?.cancel()
-        preloadJob?.cancel()
-        commentsJob?.cancel()
-        queueSpecs = items
+        if (released) return
+        com.tanos.inami.platform.traceInteraction("playback-selection")
+        val epoch = invalidateSelection()
+        lastUserAction = UserAction.PAUSE
+        queueSpecs = items.toList()
         currentIndex = if (items.isEmpty()) -1 else startIndex.coerceIn(items.indices)
         rebuildPlayOrder()
         publishQueueState(resetPosition = true)
-        prepareCurrent()
+        mutableState.update { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false, playbackError = null) }
+        native("selection", epoch) { stopPlayers() }
     }
 
     override fun playNext(spec: MediaItemSpec): Unit = synchronized(lock) {
@@ -276,52 +270,39 @@ class DesktopPlaybackController(
     }
 
     override fun play() {
-        val player = engine?.activePlayer ?: return unavailable()
-        if (currentIndex !in queueSpecs.indices) return
-        
+        val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) } ?: return
         lastUserAction = UserAction.PLAY
-        val spec = queueSpecs[currentIndex]
-        if (needsResolution(spec)) {
-            playCurrent()
+        val epoch = generation.get()
+        if (resolutionJob?.isActive == true) {
+            mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true) }
             return
         }
-
-        // Update UI state immediately for responsiveness
-        mutableState.update { it.copy(isPlaying = true) }
-        
-        val status = player.status()
-        val playerState = status.state()
-        val isPaused = playerState == uk.co.caprica.vlcj.player.base.State.PAUSED
-        val isTransitioning = playerState == uk.co.caprica.vlcj.player.base.State.OPENING || 
-                             playerState == uk.co.caprica.vlcj.player.base.State.BUFFERING
-        val hasMedia = player.media().isValid
-        
-        if (hasMedia && (isPaused || status.isPlaying || isTransitioning)) {
-            // Already has the right media and is either playing, paused, or transitioning
-            player.controls().setPause(false)
-            applyCurrentVolume()
-        } else {
-            // Need to (re)load media
-            playCurrent()
+        native("transport", epoch) {
+            val player = existingEngine?.activePlayer
+            val binding = player?.let(bindings::get)
+            if (player != null && binding?.generation == epoch && binding.id == spec.id && player.media().isValid) {
+                player.controls().setPause(false)
+                applyCurrentVolume()
+            } else playCurrent(autoPlay = lastUserAction == UserAction.PLAY)
         }
     }
 
     override fun pause() {
         lastUserAction = UserAction.PAUSE
-        cancelCrossfade()
-        engine?.let { currentEngine ->
-            // Mute and update the UI before pausing both owned players.
-            currentEngine.activePlayer?.audio()?.setVolume(0)
-            mutableState.update { it.copy(isPlaying = false) }
-            currentEngine.activePlayer?.controls()?.setPause(true)
-            currentEngine.standbyPlayer?.controls()?.setPause(true)
+        crossfadeJob?.cancel()
+        mutableState.update { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false) }
+        native("transport") {
+            existingEngine?.let { pool ->
+                pool.activePlayer?.controls()?.setPause(true)
+                pool.standbyPlayer?.controls()?.setPause(true)
+            }
+            applyCurrentVolume()
         }
-        mutableState.update { it.copy(isPlaying = false) }
     }
 
     override fun seekTo(positionMs: Long) {
         cancelCrossfade()
-        engine?.activePlayer?.controls()?.setTime(positionMs.coerceAtLeast(0))
+        native("seek") { existingEngine?.activePlayer?.controls()?.setTime(positionMs.coerceAtLeast(0)) }
         mutablePosition.update { it.copy(positionMs = positionMs.coerceAtLeast(0)) }
     }
 
@@ -344,26 +325,38 @@ class DesktopPlaybackController(
 
     override fun removeQueueItem(index: Int): Unit = synchronized(lock) {
         if (index !in queueSpecs.indices) return
-        val removedCurrent = index == currentIndex
-        queueSpecs = queueSpecs.toMutableList().apply { removeAt(index) }
-        currentIndex = when {
-            queueSpecs.isEmpty() -> -1
-            index < currentIndex -> currentIndex - 1
-            currentIndex >= queueSpecs.size -> queueSpecs.lastIndex
-            else -> currentIndex
-        }
-        rebuildPlayOrder()
-        publishQueueState(resetPosition = removedCurrent)
-        if (removedCurrent && currentIndex >= 0) playCurrent()
+        removeItems(setOf(index))
     }
 
     override fun removeRecycledSongs(songIds: Set<Long>): Unit = synchronized(lock) {
-        if (songIds.isEmpty()) return
-        val currentId = queueSpecs.getOrNull(currentIndex)?.id
-        queueSpecs = queueSpecs.filterNot { it.id.toLongOrNull() in songIds }
-        currentIndex = queueSpecs.indexOfFirst { it.id == currentId }
-        rebuildPlayOrder()
-        publishQueueState()
+        val removed = queueSpecs.indices.filter { queueSpecs[it].id.toLongOrNull() in songIds }.toSet()
+        if (removed.isNotEmpty()) removeItems(removed)
+    }
+
+    private fun removeItems(removed: Set<Int>) {
+        val oldIndex = currentIndex
+        val order = playOrder.ifEmpty { queueSpecs.indices.toList() }
+        val position = order.indexOf(oldIndex)
+        val following = order.drop(position + 1) +
+            if (state.value.repeatMode == RepeatMode.ALL) order.take(position.coerceAtLeast(0)) else emptyList()
+        val successor = following.firstOrNull { it !in removed }
+        val kept = queueSpecs.indices.filterNot { it in removed }
+        queueSpecs = kept.map(queueSpecs::get)
+        currentIndex = kept.indexOf(if (oldIndex in removed) successor else oldIndex)
+        playOrder = order.filterNot { it in removed }.map(kept::indexOf)
+        publishQueueState(resetPosition = oldIndex in removed)
+        if (oldIndex in removed) {
+            if (currentIndex >= 0) playCurrent(autoPlay = lastUserAction == UserAction.PLAY)
+            else {
+                val epoch = invalidateSelection()
+                lastUserAction = UserAction.PAUSE
+                mutableState.update { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false) }
+                native("selection", epoch) { stopPlayers() }
+            }
+        } else {
+            preparedStandbyIndex = -1
+            prepareNext()
+        }
     }
 
     override fun skipToNext() {
@@ -412,7 +405,15 @@ class DesktopPlaybackController(
         publishQueueState()
     }
 
-    override fun reResolveCurrentStream() = Unit
+    override fun reResolveCurrentStream() {
+        synchronized(lock) {
+            val spec = queueSpecs.getOrNull(currentIndex) ?: return
+            if (spec.source != SongSource.STREAM || spec.sourceUrl.isNullOrBlank()) return
+            resolvedSpecs.remove(spec.id)
+            queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = spec.copy(uri = spec.sourceUrl) }
+        }
+        playCurrent(autoPlay = lastUserAction == UserAction.PLAY)
+    }
 
     override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec): Unit = synchronized(lock) {
         if (currentIndex !in queueSpecs.indices || queueSpecs[currentIndex].id != mediaId) return
@@ -427,115 +428,150 @@ class DesktopPlaybackController(
     override fun dismissSongRadio() = Unit
 
     override fun release() {
-        val previousEngine = synchronized(engineLock) {
+        synchronized(lock) {
             if (released) return
             released = true
-            engineInstance.also { engineInstance = null }
-        }
-        scope.cancel()
-        endOfTrackStopHandler = null
-        synchronized(lock) {
-            resolvedSpecs.clear()
+            generation.incrementAndGet()
             queueSpecs = emptyList()
             playOrder = emptyList()
             currentIndex = -1
+            resolvedSpecs.clear()
             mutableState.value = PlaybackState()
             mutablePosition.value = PlaybackPositionState()
         }
-        runCatching { previousEngine?.close() }
+        scope.cancel()
+        endOfTrackStopHandler = null
+        nativeWorker.close {
+            val previousEngine = synchronized(engineLock) { engineInstance.also { engineInstance = null } }
+            previousEngine?.close()
+            bindings.clear()
+        }
     }
 
-    private fun prepareCurrent() {
-        val spec = queueSpecs.getOrNull(currentIndex) ?: return
-        if (needsResolution(spec)) return // Don't prepare unresolved URLs
-
-        val prepared = runCatching { engine?.activePlayer?.media()?.prepare(spec.toMrl(), *spec.toOptions()) == true }.getOrDefault(false)
-        if (!prepared && engine != null) mutableState.update { it.copy(playbackError = "VLC could not open ${spec.title}.") }
-    }
-
-    private var isResolving = false
-
-    private fun playCurrent() {
+    private fun improveArtwork(epoch: Long) {
+        if (artworkEpoch == epoch) return
         val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) } ?: return
-        lastUserAction = UserAction.PLAY
-        preparedStandbyIndex = -1
-        resolutionJob?.cancel()
-        commentsJob?.cancel()
+        if (spec.source != SongSource.STREAM) return
+        artworkEpoch = epoch
+        artworkJob = scope.launch {
+            val artwork = artworkMatcher.match(spec.artist, spec.title, spec.album, spec.durationMs, playbackSettings) ?: return@launch
+            synchronized(lock) {
+                if (released || generation.get() != epoch ||
+                    !com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(playbackSettings) ||
+                    queueSpecs.getOrNull(currentIndex)?.id != spec.id) return@synchronized
+                queueSpecs = queueSpecs.map { if (it.id == spec.id) it.copy(artworkUri = artwork) else it }
+                resolvedSpecs[spec.id]?.let { resolvedSpecs[spec.id] = it.copy(artworkUri = artwork) }
+                publishQueueState()
+            }
+        }
+    }
 
+    private fun invalidateSelection(): Long {
+        val epoch = generation.incrementAndGet()
+        resolutionJob?.cancel()
+        artworkJob?.cancel()
+        artworkEpoch = null
+        preloadJob?.cancel()
+        commentsJob?.cancel()
+        lastCommentSongId = null
+        preparedStandbyIndex = -1
+        cancelCrossfade()
+        return epoch
+    }
+
+    private fun stopPlayers() {
+        existingEngine?.let { pool ->
+            listOfNotNull(pool.activePlayer, pool.standbyPlayer).forEach { player ->
+                bindings.remove(player)?.let { player.events().removeMediaPlayerEventListener(it.listener) }
+                player.controls().stop()
+            }
+        }
+    }
+
+    private fun playCurrent(autoPlay: Boolean = true) {
+        val (spec, epoch) = synchronized(lock) {
+            val selected = queueSpecs.getOrNull(currentIndex) ?: return
+            lastUserAction = if (autoPlay) UserAction.PLAY else UserAction.PAUSE
+            val epoch = invalidateSelection()
+            mutableState.update { it.copy(isPlaying = false, isBuffering = autoPlay, isBufferingIndicatorVisible = autoPlay, playbackError = null) }
+            selected to epoch
+        }
+        // Stop the previous session while a remote URL is being resolved.
+        native("selection", epoch) { stopPlayers() }
         if (needsResolution(spec)) {
-            // Stop any current playback immediately to clear stale finished events 
-            // only when we know we have to wait for resolution.
-            engine?.activePlayer?.controls()?.stop()
-            
-            isResolving = true
             resolutionJob = scope.launch {
                 try {
-                    mutableState.update { it.copy(isBuffering = true, isBufferingIndicatorVisible = true, playbackError = null) }
-                    val resolved = resolveSpec(spec)
-                    if (resolved != null) {
-                        synchronized(lock) {
-                            if (released) return@launch
-                            if (currentIndex in queueSpecs.indices && queueSpecs[currentIndex].id == spec.id) {
-                                queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = resolved }
-                                resolvedSpecs[spec.id] = resolved
-                                publishQueueState(resetPosition = false)
-
-                                val mrl = resolved.toMrl()
-                                val options = resolved.toOptions()
-                                println("VLC: Playing resolved track ${resolved.title} (MRL: ${mrl.take(100)}...)")
-
-                                val played = runCatching {
-                                    if (options.isEmpty()) {
-                                        engine?.activePlayer?.media()?.play(mrl) == true
-                                    } else {
-                                        engine?.activePlayer?.media()?.play(mrl, *options) == true
-                                    }
-                                }.getOrDefault(false)
-                                if (!played) unavailable("VLC could not play ${resolved.title}.")
-                                applyCurrentVolume()
-                                prepareNext()
-                            }
-                        }
-                    } else {
-                        println("Resolution failed for ${spec.title} (ID: ${spec.id})")
-                        mutableState.update { it.copy(isBuffering = false, isBufferingIndicatorVisible = false, playbackError = "Resolution failed for ${spec.title}") }
+                    val resolved = resolveSpec(spec) ?: error("Could not resolve ${spec.title}")
+                    ensureActive()
+                    synchronized(lock) {
+                        if (released || generation.get() != epoch) return@launch
+                        queueSpecs = queueSpecs.map { if (it.id == spec.id) resolved.copy(id = it.id) else it }
+                        resolvedSpecs[spec.id] = resolved
+                        publishQueueState()
                     }
-                } finally {
-                    isResolving = false
+                    loadNative(resolved.copy(id = spec.id), epoch)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    synchronized(lock) {
+                        if (generation.get() == epoch && !released) unavailable(error.message ?: "Stream resolution failed")
+                    }
                 }
             }
-            return
-        }
-
-        val mrl = spec.toMrl()
-        val options = spec.toOptions()
-        println("VLC: Playing local track ${spec.title} (MRL: $mrl)")
-        
-        val played = runCatching { 
-            if (options.isEmpty()) {
-                engine?.activePlayer?.media()?.play(mrl) == true
-            } else {
-                engine?.activePlayer?.media()?.play(mrl, *options) == true 
-            }
-        }.getOrDefault(false)
-        
-        if (!played) unavailable("VLC could not play ${spec.title}.")
-        applyCurrentVolume()
-        prepareNext()
+        } else loadNative(spec, epoch)
     }
+
+    private fun loadNative(spec: MediaItemSpec, epoch: Long) {
+        native("selection", epoch) {
+            com.tanos.inami.platform.traceInteraction("vlc-load generation=$epoch id=${spec.id} desired=$lastUserAction")
+            if (lastUserAction != UserAction.PLAY) {
+                stopPlayers()
+                return@native
+            }
+            val player = engine?.activePlayer ?: return@native unavailable()
+            if (generation.get() != epoch) return@native
+            bindPlayer(player, spec, epoch)
+            if (generation.get() != epoch) return@native
+            val success = if (lastUserAction == UserAction.PLAY) {
+                player.media().play(spec.toMrl(), *spec.toOptions())
+            } else {
+                player.media().prepare(spec.toMrl(), *spec.toOptions())
+            }
+            if (!success && generation.get() == epoch) unavailable("VLC could not open ${spec.title}.")
+            applyCurrentVolume()
+            prepareNext()
+        }
+    }
+
+    private fun bindPlayer(player: MediaPlayer, spec: MediaItemSpec, epoch: Long) {
+        bindings.remove(player)?.let { player.events().removeMediaPlayerEventListener(it.listener) }
+        player.controls().stop()
+        attachListener(player, spec, epoch)
+    }
+
+    private fun attachListener(player: MediaPlayer, spec: MediaItemSpec, epoch: Long) {
+        bindings.remove(player)?.let { player.events().removeMediaPlayerEventListener(it.listener) }
+        val listener = createEventListener(epoch, spec.id)
+        bindings[player] = Binding(epoch, spec.id, listener)
+        player.events().addMediaPlayerEventListener(listener)
+    }
+
+    private fun MediaItemSpec.isExpiredStream(): Boolean =
+        streamExpiresAtMillis?.let { it <= System.currentTimeMillis() + 60_000 } == true
 
     private fun needsResolution(spec: MediaItemSpec): Boolean {
         if (spec.source != SongSource.STREAM) return false
-        val uri = spec.uri
-        return uri.startsWith("https://music.youtube.com") || uri.startsWith("https://www.youtube.com") || uri.startsWith("https://youtube.com") || uri.startsWith("youtube://") || uri.startsWith("soulseek://")
+        return spec.isExpiredStream() || (spec.sourceBackend != null && spec.uri == spec.sourceUrl) || spec.uri.startsWith("youtube://") ||
+            spec.uri.startsWith("soulseek://") || spec.uri.contains("soundcloud.com/") ||
+            spec.uri.contains("youtube.com/") || spec.uri.contains("youtu.be/")
     }
 
     private suspend fun resolveSpec(spec: MediaItemSpec): MediaItemSpec? {
-        resolvedSpecs[spec.id]?.let { return it }
+        resolvedSpecs[spec.id]?.takeUnless { it.isExpiredStream() }?.let { return it.copy(id = spec.id) }
         val streaming = streamingService ?: return null
         val backend = runCatching { StreamSource.valueOf(spec.sourceBackend ?: "") }.getOrNull() ?: StreamSource.NEWPIPE
         val track = RemoteTrack(
-            sourceId = spec.id,
+            sourceId = spec.id.removePrefix("${backend.name}:"),
             sourceUrl = spec.sourceUrl ?: spec.uri,
             title = spec.title,
             artist = spec.artist,
@@ -544,7 +580,7 @@ class DesktopPlaybackController(
             thumbnailUrl = spec.artworkUri,
             backend = backend,
         )
-        return streaming.resolve(track, playbackSettings).getOrNull()
+        return streaming.resolve(track, playbackSettings).getOrThrow().copy(id = spec.id)
     }
 
     private fun maybePreloadNext(positionMs: Long) {
@@ -555,11 +591,13 @@ class DesktopPlaybackController(
             val next = synchronized(lock) { nextIndex(1) } ?: return
             val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
             if (needsResolution(spec) && !resolvedSpecs.containsKey(spec.id)) {
+                val epoch = generation.get()
                 preloadJob = scope.launch {
                     val resolved = resolveSpec(spec)
+                    ensureActive()
                     if (resolved != null) {
                         synchronized(lock) {
-                            if (released) return@launch
+                            if (released || generation.get() != epoch) return@launch
                             resolvedSpecs[spec.id] = resolved
                             if (next in queueSpecs.indices && queueSpecs[next].id == spec.id) {
                                 queueSpecs = queueSpecs.toMutableList().apply { this[next] = resolved }
@@ -588,54 +626,52 @@ class DesktopPlaybackController(
         }
     }
 
-    private fun handleFinished(player: MediaPlayer): Unit = synchronized(lock) {
-        if (!isActivePlayer(player)) return@synchronized
-        
-        if (isResolving) {
-            println("VLC: Finished event ignored because resolution is in progress.")
-            return@synchronized
-        }
-        
-        if (endOfTrackStopHandler?.invoke() == true) {
-            mutableState.update { it.copy(isPlaying = false) }
-            return
-        }
-        if (mutableState.value.repeatMode == RepeatMode.ONE) {
-            playCurrent()
-            return
-        }
-        val next = nextIndex(1)
-        if (next == null) {
-            println("VLC: Finished (End of queue)")
-            mutableState.update { it.copy(isPlaying = false) }
-        } else {
-            val playTime = player.status().time()
-            val duration = player.status().length()
-            // If the song finished in less than 2 seconds, but its duration is reported as much longer,
-            // it's likely an error (stream closed early), so we show an error instead of skipping.
-            if (playTime < 2000 && duration > 5000) {
-                println("VLC: Finished too early (playTime=${playTime}ms, duration=${duration}ms). Treating as error.")
-                mutableState.update { it.copy(isPlaying = false, playbackError = "The stream was closed unexpectedly.") }
-                return@synchronized
+    private fun handleFinished(player: MediaPlayer, epoch: Long) {
+        if (!isActivePlayer(player) || generation.get() != epoch || lastUserAction != UserAction.PLAY) return
+        val playTime = player.status().time()
+        val duration = player.status().length()
+        val handoff = synchronized(lock) {
+            if (generation.get() != epoch || lastUserAction != UserAction.PLAY) return
+            if (endOfTrackStopHandler?.invoke() == true) {
+                lastUserAction = UserAction.PAUSE
+                mutableState.update { it.copy(isPlaying = false) }
+                return
             }
-
-            val nextSpec = queueSpecs.getOrNull(next)
-            println("VLC: Finished (Skipping to next: ${nextSpec?.title})")
-            currentIndex = next
-            publishQueueState(resetPosition = true)
+            if (mutableState.value.repeatMode == RepeatMode.ONE) {
+                playCurrent()
+                return
+            }
+            if (playTime < 2_000 && duration > 5_000) {
+                unavailable("The stream was closed unexpectedly.")
+                return
+            }
+            val next = nextIndex(1)
+            if (next == null) {
+                lastUserAction = UserAction.PAUSE
+                mutableState.update { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false) }
+                return
+            }
             val gaplessReady = playbackSettings.gaplessPlaybackEnabled &&
                 !playbackSettings.crossfadeEnabled && preparedStandbyIndex == next
-            if (gaplessReady) {
-                lastUserAction = UserAction.PLAY
-                engine?.swapPlayers()
-                preparedStandbyIndex = -1
-                engine?.activePlayer?.controls()?.play()
-                applyCurrentVolume()
-                prepareNext()
-            } else {
+            currentIndex = next
+            publishQueueState(resetPosition = true)
+            if (!gaplessReady) {
                 playCurrent()
+                return
             }
+            val pool = existingEngine ?: return
+            val spec = queueSpecs.getOrNull(currentIndex) ?: return
+            pool.swapPlayers()
+            Triple(pool, spec, invalidateSelection())
         }
+        val (pool, spec, nextEpoch) = handoff
+        if (generation.get() != nextEpoch) return
+        pool.activePlayer?.let { active ->
+            attachListener(active, spec, nextEpoch)
+            active.controls().play()
+        }
+        applyCurrentVolume()
+        prepareNext()
     }
 
     private fun nextIndex(step: Int): Int? {
@@ -676,7 +712,7 @@ class DesktopPlaybackController(
     }
 
     private fun unavailable(message: String = "Desktop playback engine unavailable. Install VLC 3.x to enable playback.") {
-        mutableState.update { it.copy(isPlaying = false, playbackError = message) }
+        mutableState.update { it.copy(isPlaying = false, isBuffering = false, isBufferingIndicatorVisible = false, playbackError = message) }
     }
 
     private fun createEngine(): DesktopPlayerPool<MediaPlayer>? = runCatching {
@@ -700,13 +736,11 @@ class DesktopPlaybackController(
             "--file-caching=1000",
             "--network-caching=1500"
         )
-        val listener = createEventListener()
         runCatching {
             DesktopPlayerPool(
                 createPlayer = {
                     val player = factory.mediaPlayers().newMediaPlayer()
                     try {
-                        player.events().addMediaPlayerEventListener(listener)
                         player
                     } catch (error: Throwable) {
                         player.release()
@@ -715,6 +749,7 @@ class DesktopPlaybackController(
                 },
                 releasePlayer = { player ->
                     try {
+                        bindings.remove(player)?.let { player.events().removeMediaPlayerEventListener(it.listener) }
                         player.controls().stop()
                     } finally {
                         player.release()
@@ -734,22 +769,25 @@ class DesktopPlaybackController(
         error.printStackTrace()
     }.getOrNull()
 
-    private fun isActivePlayer(player: MediaPlayer): Boolean = engine?.activePlayer === player
+    private fun isActivePlayer(player: MediaPlayer): Boolean = !released && existingEngine?.activePlayer === player
 
     private fun prepareNext() {
-        val settings = playbackSettings
-        if (!settings.gaplessPlaybackEnabled && !settings.crossfadeEnabled) {
-            existingEngine?.releaseStandby()
-            return
-        }
-        val next = synchronized(lock) { nextIndex(1) } ?: return
-        if (preparedStandbyIndex == next) return
-        val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
-        scope.launch {
-            val standby = engine?.getOrCreateStandby() ?: return@launch
-            runCatching { standby.controls().stop() }
-            val prepared = runCatching { standby.media().prepare(spec.toMrl(), *spec.toOptions()) == true }.getOrDefault(false)
-            preparedStandbyIndex = if (prepared) next else -1
+        val epoch = generation.get()
+        native("prepare-next", epoch) {
+            val settings = playbackSettings
+            if (!settings.gaplessPlaybackEnabled && !settings.crossfadeEnabled) {
+                existingEngine?.releaseStandby()
+                return@native
+            }
+            val nextAndSpec = synchronized(lock) {
+                nextIndex(1)?.let { index -> queueSpecs.getOrNull(index)?.let { index to it } }
+            } ?: return@native
+            val (next, spec) = nextAndSpec
+            if (preparedStandbyIndex == next || needsResolution(spec)) return@native
+            val standby = existingEngine?.getOrCreateStandby() ?: return@native
+            bindPlayer(standby, spec, epoch)
+            val prepared = standby.media().prepare(spec.toMrl(), *spec.toOptions())
+            if (generation.get() == epoch) preparedStandbyIndex = if (prepared) next else -1
         }
     }
 
@@ -761,15 +799,22 @@ class DesktopPlaybackController(
         if (durationMs <= settings.crossfadeDurationMs + 1_000L) return
         if (durationMs - positionMs > settings.crossfadeDurationMs) return
         val next = synchronized(lock) { nextIndex(1) } ?: return
-        crossfadeJob = scope.launch { crossfadeTo(next, settings) }
+        crossfadeJob = scope.launch(nativeWorker.dispatcher) { crossfadeTo(next, settings) }
     }
 
     private suspend fun crossfadeTo(next: Int, settings: AppSettings) {
         val activeEngine = engine ?: return
         val currentPlayer = activeEngine.activePlayer ?: return
         val nextPlayer = activeEngine.getOrCreateStandby() ?: return
-        val spec = synchronized(lock) { queueSpecs.getOrNull(next) } ?: return
+        val (spec, epoch) = synchronized(lock) {
+            val spec = queueSpecs.getOrNull(next) ?: return
+            spec to generation.get()
+        }
+        if (needsResolution(spec)) return
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (generation.get() != epoch) return
         try {
+            bindPlayer(nextPlayer, spec, epoch)
             nextPlayer.audio().setVolume(0)
             if (!nextPlayer.media().play(spec.toMrl(), *spec.toOptions())) return
             delay(180L)
@@ -777,7 +822,8 @@ class DesktopPlaybackController(
             val currentVolume = normalizedVolume(queueSpecs.getOrNull(currentIndex))
             val nextVolume = normalizedVolume(spec)
             repeat(steps) { step ->
-                if (!scope.isActive) return
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (generation.get() != epoch) return
                 val progress = (step + 1f) / steps
                 val (fadeOut, fadeIn) = desktopCrossfadeLevels(
                     progress = progress,
@@ -788,37 +834,45 @@ class DesktopPlaybackController(
                 nextPlayer.audio().setVolume((nextVolume * fadeIn).toInt().coerceAtLeast(0))
                 delay(settings.crossfadeDurationMs / steps.toLong())
             }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val targetPosition = nextPlayer.status().time().coerceAtLeast(0L)
-            synchronized(lock) {
+            val nextEpoch = synchronized(lock) {
+                if (generation.get() != epoch || queueSpecs.getOrNull(next)?.id != spec.id) return
                 lastUserAction = UserAction.PLAY
                 activeEngine.swapPlayers()
-                currentPlayer.controls().stop()
-                currentPlayer.audio().setVolume(100)
                 currentIndex = next
-                preparedStandbyIndex = -1
+                val nextEpoch = invalidateSelection()
                 publishQueueState(resetPosition = true, positionMs = targetPosition)
                 mutableState.update { it.copy(isPlaying = true) }
+                nextEpoch
             }
+            attachListener(nextPlayer, spec, nextEpoch)
+            improveArtwork(nextEpoch)
+            currentPlayer.controls().stop()
+            currentPlayer.audio().setVolume(100)
             applyCurrentVolume()
             prepareNext()
         } finally {
-            crossfadeJob = null
+            if (crossfadeJob === kotlinx.coroutines.currentCoroutineContext()[Job]) crossfadeJob = null
         }
     }
 
     private fun cancelCrossfade() {
         crossfadeJob?.cancel()
         crossfadeJob = null
-        existingEngine?.standbyPlayer?.let { standby ->
-            runCatching { standby.controls().stop() }
-            runCatching { standby.audio().setVolume(100) }
+        native("crossfade-stop") {
+            existingEngine?.standbyPlayer?.let { standby ->
+                runCatching { standby.controls().stop() }
+                runCatching { standby.audio().setVolume(100) }
+            }
         }
         applyCurrentVolume()
     }
 
-    private fun applyCurrentVolume() {
-        val player = existingEngine?.activePlayer ?: return
-        val target = if (lastUserAction == UserAction.PAUSE) 0 else normalizedVolume(queueSpecs.getOrNull(currentIndex))
+    private fun applyCurrentVolume() = native("volume") {
+        val player = existingEngine?.activePlayer ?: return@native
+        val spec = synchronized(lock) { queueSpecs.getOrNull(currentIndex) }
+        val target = if (lastUserAction == UserAction.PAUSE) 0 else normalizedVolume(spec)
         player.audio().setVolume(target)
     }
 

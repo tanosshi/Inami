@@ -27,6 +27,7 @@ class DesktopMusicRepository(
     private val artistDao: ArtistDao,
     private val genreDao: GenreDao,
     private val metadataCacheDao: com.tanos.inami.database.MetadataCacheDao? = null,
+    private val onSongsRemoved: (Set<Long>) -> Unit = {},
 ) : MusicRepository {
 
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
@@ -103,6 +104,7 @@ class DesktopMusicRepository(
     override suspend fun recycleSongs(songIds: List<Long>): Boolean {
         if (songIds.isEmpty()) return false
         songDao.recycle(songIds, Clock.System.now().epochSeconds)
+        onSongsRemoved(songIds.toSet())
         return true
     }
 }

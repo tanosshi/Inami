@@ -9,4 +9,16 @@ gradle.projectsEvaluated {
         mainClass = 'com.tanos.inami.tools.GenerateDesktopFixtureKt'
         args rootProject.layout.buildDirectory.dir('desktop-parity-fixture').get().asFile.absolutePath
     }
+    sharedProject.tasks.register('probeSoundCloud', JavaExec) {
+        dependsOn sharedProject.tasks.named('jvmTestClasses')
+        classpath = compilation.runtimeDependencyFiles + compilation.output.allOutputs
+        mainClass = 'com.tanos.inami.tools.ProbeSoundCloudKt'
+        args rootProject.layout.buildDirectory.dir('soundcloud-probe/engines').get().asFile.absolutePath
+    }
+    sharedProject.tasks.register('generatePlaybackStressFixture', JavaExec) {
+        dependsOn sharedProject.tasks.named('jvmTestClasses')
+        classpath = compilation.runtimeDependencyFiles + compilation.output.allOutputs
+        mainClass = 'com.tanos.inami.tools.GeneratePlaybackStressFixtureKt'
+        args rootProject.layout.buildDirectory.dir('desktop-playback-stress-fixture').get().asFile.absolutePath
+    }
 }

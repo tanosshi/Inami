@@ -7,6 +7,8 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import io.mockk.coVerify
+import io.mockk.coEvery
+import io.mockk.verify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -15,6 +17,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -23,6 +26,35 @@ class ArtistDetailViewModelTest {
 
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `shared artist controller filters pages and queues pending songs without resolving on the caller`() = runTest {
+        val streaming = mockk<StreamingRepository>(relaxed = true)
+        val settings = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings(streamingEnabled = true))
+        }
+        fun tracks(count: Int) = (1..count).map {
+            com.tanos.inami.model.RemoteTrack(sourceId = it.toString(), sourceUrl = "https://test/$it",
+                title = "Track $it", artist = "Artist", backend = com.tanos.inami.model.StreamSource.NEWPIPE)
+        }
+        every { streaming.search("Artist", 5) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(5)))
+        every { streaming.search("Artist", 10) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(10)))
+        every { streaming.searchArtists(any(), any()) } returns flowOf(com.tanos.inami.common.InamiResult.Success(emptyList()))
+        coEvery { streaming.cleanTrackMetadata(any()) } answers { firstArg() }
+        val player = mockk<PlayerController>(relaxed = true)
+        val model = SharedArtistDetailViewModel(streaming, settings, player, {}, playerResolvesPending = true)
+        advanceUntilIdle()
+        model.load("Artist")
+        advanceUntilIdle()
+        assertEquals(5, model.state.value.songs.size)
+        assertTrue(model.state.value.hasMoreSongs)
+        model.loadMoreOnlineSongs()
+        advanceUntilIdle()
+        assertEquals(10, model.state.value.songs.size)
+        model.play(model.state.value.songs[2])
+        verify { player.setPendingStreamQueue(match { it.size == 10 && it[2].sourceUrl == "https://test/3" }, 2) }
+        coVerify(exactly = 0) { streaming.resolveToSpec(any(), any()) }
+    }
 
     @Test
     fun `offline mode disables online artist content and lookups`() = runTest {

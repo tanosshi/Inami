@@ -25,6 +25,7 @@ class SettingsDataStoreTest {
             produceFile = { file },
         )
         val store = SettingsDataStore(dataStore)
+        assertTrue(store.settings.first().improveStreamedAlbumCovers)
 
         store.edit { preferences ->
             preferences.setThemeMode(ThemeMode.DARK)
@@ -41,6 +42,7 @@ class SettingsDataStoreTest {
                 ),
             )
             preferences.setAutoEnrich(true)
+            preferences.setImproveStreamedAlbumCovers(false)
             preferences.setAutoEnrichOnlineOnly(true)
             preferences.setSmartShuffleEnabled(true)
             preferences.setNetworking(
@@ -63,6 +65,7 @@ class SettingsDataStoreTest {
         assertFalse(saved.amoledDark)
         assertFalse(saved.playerTopShowSongProperties)
         assertTrue(saved.autoEnrichEnabled)
+        assertFalse(saved.improveStreamedAlbumCovers)
         assertTrue(saved.autoEnrichOnlineOnly)
         assertTrue(saved.smartShuffleEnabled)
         assertEquals(

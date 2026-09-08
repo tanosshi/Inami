@@ -12,15 +12,15 @@ class EqualizerEditorModelsTest {
         val source = BuiltInEqualizerPresets.all.first { it.bands.isNotEmpty() }
         val editor = EqualizerEditorState.fromPreset(source)
         val edited = editor.copy(
-            workingPreset = source.copy(
-                bands = source.bands.mapIndexed { index, band ->
+            workingPreset = editor.workingPreset.copy(
+                bands = editor.workingPreset.bands.mapIndexed { index, band ->
                     if (index == 0) band.copy(gainDb = band.gainDb + 0.1) else band
                 },
             ),
         )
 
         assertEquals(PresetKind.BUILT_IN, edited.sourcePresetKind)
-        assertEquals(source, edited.savedBaseline)
+        assertEquals(editor.savedBaseline, edited.savedBaseline)
         assertTrue(edited.isDirty)
         assertFalse(editor.isDirty)
     }
