@@ -423,6 +423,7 @@ fun SettingsScreen(
     onPlayerShowDownloadChange: (Boolean) -> Unit = {},
     onPlayerShowLyricsChange: (Boolean) -> Unit = {},
     onSamsungShrinkCoverOnPauseChange: (Boolean) -> Unit = {},
+    onImproveStreamedAlbumCoversChange: (Boolean) -> Unit = {},
     onAutoEnrichChange: (Boolean) -> Unit = {},
     onAutoEnrichOnlineOnlyChange: (Boolean) -> Unit = {},
     onMinimalQuickFilterChange: (Boolean) -> Unit = {},
@@ -1358,6 +1359,12 @@ fun SettingsScreen(
                 subtitle = "Hide corrupted artists and remove release suffixes such as '- EP'",
                 checked = settings.minimalQuickFilterEnabled,
                 onCheckedChange = onMinimalQuickFilterChange,
+            )
+            SwitchRow(
+                title = "Improve streamed album covers",
+                subtitle = "Match album artwork after playback starts, without changing titles or tags.",
+                checked = settings.improveStreamedAlbumCovers,
+                onCheckedChange = onImproveStreamedAlbumCoversChange,
             )
             SwitchRow(
                 title = "Auto-enrich metadata",

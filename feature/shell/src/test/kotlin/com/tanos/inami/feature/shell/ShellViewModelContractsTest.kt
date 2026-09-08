@@ -220,8 +220,11 @@ class ShellViewModelContractsTest {
     fun `comments normalize inputs cache successful loads and surface failures`() = runTest {
         val comment = EnrichedComment("YouTube", "user", "text", "profile", "today")
         val repository = mockk<MetadataRepository>()
+        every { repository.observe(any()) } returns kotlinx.coroutines.flow.emptyFlow()
         coEvery { repository.fetchComments(1, "Artist", "Title", null) } returns listOf(comment)
-        val viewModel = YtmCommentsViewModel(repository)
+        val viewModel = YtmCommentsViewModel(repository, mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        })
 
         viewModel.load(1, " ", "Title")
         assertFalse(viewModel.state.value.loading)
@@ -232,8 +235,9 @@ class ShellViewModelContractsTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { repository.fetchComments(1, "Artist", "Title", null) }
 
-        coEvery { repository.fetchComments(2, "Artist", "Broken", null) } throws IllegalStateException("offline")
-        viewModel.load(2, "Artist", "Broken")
+        every { repository.fetchCommentsIncremental("Artist", "Broken", null, any()) } returns
+            kotlinx.coroutines.flow.flow { throw IllegalStateException("offline") }
+        viewModel.load(null, "Artist", "Broken")
         advanceUntilIdle()
         assertEquals("Couldn't load comments", viewModel.state.value.error)
         assertTrue(viewModel.state.value.comments.isEmpty())

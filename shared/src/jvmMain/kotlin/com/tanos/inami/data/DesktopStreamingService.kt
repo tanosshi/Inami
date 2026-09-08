@@ -95,13 +95,13 @@ class DesktopStreamingService(
 
     init {
         restoreInterruptedDownloads()
-        updateEngine()
+        refreshEngineState()
         settingsFlow?.let { flow ->
             scope.launch {
                 flow.map { it.networking.offlineMode }.distinctUntilChanged().collectLatest { offline ->
                     offlineMode = offline
                     if (offline) cancelSearch()
-                    updateEngine()
+                    refreshEngineState()
                 }
             }
         }
@@ -213,6 +213,27 @@ class DesktopStreamingService(
         )
     }
 
+    /** Independent searches used by artist pages; never publish into global searchState. */
+    suspend fun artistTracks(query: String, limit: Int, settings: AppSettings): List<RemoteTrack> = coroutineScope {
+        check(!settings.networking.offlineMode) { "Offline mode is enabled" }
+        suspend fun attempt(search: suspend () -> List<RemoteTrack>): Result<List<RemoteTrack>> = try {
+            Result.success(search())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) { Result.failure(error) }
+        val searches = buildList {
+            if (settings.streamingEnabled) add(async { attempt { searchNewPipe(query, limit) } })
+            if (settings.soundCloudSearchEnabled) add(async { attempt { searchNewPipe(query, limit, ServiceList.SoundCloud) } })
+            if (settings.soulseekSearchEnabled) add(async { attempt { searchSoulseek(query, limit) } })
+        }.awaitAll()
+        if (searches.isNotEmpty() && searches.all { it.isFailure }) throw searches.first().exceptionOrNull()!!
+        searches.flatMap { it.getOrDefault(emptyList()) }
+            .mapNotNull { it.applyMinimalQuickFilter(settings.minimalQuickFilterEnabled) }
+    }
+
+    suspend fun artistProfiles(query: String, limit: Int): List<RemoteArtist> =
+        artistSearchService.search(query, limit)
+
     override fun cancelSearch() {
         searchJob?.cancel()
         searchJob = null
@@ -268,7 +289,16 @@ class DesktopStreamingService(
             DesktopNewPipe.ensureInitialized(client, ytmCookieProvider, ytmSetCookieConsumer)
             val extractor = service.getSearchExtractor(query)
             extractor.fetchPage()
-            extractor.initialPage.items.asSequence()
+            var page = extractor.initialPage
+            val items = page.items.toMutableList()
+            var pages = 1
+            while (items.count { it is StreamInfoItem } < limit && page.hasNextPage() && pages < 5) {
+                if (Thread.currentThread().isInterrupted) throw CancellationException("Artist search cancelled")
+                page = extractor.getPage(page.nextPage)
+                items.addAll(page.items)
+                pages++
+            }
+            items.asSequence()
                 .filterIsInstance<StreamInfoItem>()
                 .filter { it.infoType == InfoItem.InfoType.STREAM }
                 .take(limit)
@@ -366,17 +396,14 @@ class DesktopStreamingService(
         plog("RESOLVE START title=\"${track.title.take(80)}\" sourceId=${track.sourceId} backend=${track.backend} durationMs=${track.durationMs}")
         runCatching {
             check(!settings.networking.offlineMode) { "Offline mode is enabled" }
-            val enriched = enrichRemoteTrack(track, settings)
+            val enriched = track // Metadata and cover lookup must not delay audio preparation.
             val stream = try {
                 when (track.backend) {
-                    StreamSource.NEWPIPE -> {
-                        val np = runCatching { resolveNewPipe(track, ServiceList.YouTube, settings) }
-                        np.getOrElse { npErr ->
-                            plog("RESOLVE FALLBACK NewPipe failed (${npErr.message?.take(120)}); trying yt-dlp for ${track.sourceId}")
-                            if (locateYtDlp() != null) resolveYtDlp(track, settings) else throw npErr
-                        }
-                    }
-                    StreamSource.SOUNDCLOUD -> resolveNewPipe(track, ServiceList.SoundCloud, settings)
+                    StreamSource.NEWPIPE, StreamSource.SOUNDCLOUD -> resolveWithFallback(
+                        primary = { resolveNewPipe(track, if (track.backend == StreamSource.SOUNDCLOUD) ServiceList.SoundCloud else ServiceList.YouTube, settings) },
+                        fallbackAvailable = { locateYtDlp() != null },
+                        fallback = { resolveYtDlp(track, settings) },
+                    )
                     StreamSource.YT_DLP -> resolveYtDlp(track, settings)
                     StreamSource.SOULSEEK -> resolveSoulseek(track)
                 }
@@ -402,13 +429,14 @@ class DesktopStreamingService(
                 title = enriched.title.ifBlank { stream.title ?: track.title },
                 artist = enriched.artist?.ifBlank { null } ?: stream.artist ?: track.artist.orEmpty(),
                 album = enriched.album.orEmpty().ifBlank { track.album.orEmpty() },
-                artworkUri = (enriched.thumbnailUrl ?: stream.thumbnailUrl ?: track.thumbnailUrl).normalizedArtworkUrl(),
+                artworkUri = (stream.thumbnailUrl ?: track.thumbnailUrl).normalizedArtworkUrl(),
                 source = SongSource.STREAM,
                 httpHeaders = stream.httpHeaders,
                 mimeType = stream.mimeType,
                 deliveryMethod = stream.deliveryMethod,
                 sourceUrl = track.sourceUrl,
-                sourceBackend = stream.backend.name,
+                sourceBackend = track.backend.name,
+                streamExpiresAtMillis = expiryMs ?: (System.currentTimeMillis() + 15 * 60_000L),
                 durationMs = stream.durationMs?.takeIf { it > 0 } ?: track.durationMs,
             )
 
@@ -425,7 +453,7 @@ class DesktopStreamingService(
             }
 
             spec
-        }
+        }.also { result -> result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it } }
     }
 
     private suspend fun resolveNewPipe(track: RemoteTrack, service: NewPipeService, settings: AppSettings): StreamResult = withContext(Dispatchers.IO) {
@@ -466,7 +494,7 @@ class DesktopStreamingService(
                 isLossless = best.lossless,
                 httpHeaders = mapOf(
                     "User-Agent" to DESKTOP_USER_AGENT,
-                    "Referer" to "https://music.youtube.com/"
+                    "Referer" to if (track.backend == StreamSource.SOUNDCLOUD) "https://soundcloud.com/" else "https://music.youtube.com/"
                 ),
                 expiresAtMillis = expiryMs,
                 backend = track.backend,
@@ -485,7 +513,9 @@ class DesktopStreamingService(
             parseYtDlpArguments(settings.ytDlpCustomArguments) +
             track.sourceUrl
         val result = runYtDlp(args)
-        val objectValue = json.parseToJsonElement(result).jsonObject
+        val payload = result.lineSequence().lastOrNull { it.trimStart().startsWith("{") }
+            ?: error("yt-dlp returned no stream metadata: ${result.takeLast(500)}")
+        val objectValue = json.parseToJsonElement(payload).jsonObject
         val url = objectValue.string("url") ?: error("yt-dlp returned no stream URL")
         val protocol = objectValue.string("protocol")
         val ext = objectValue.string("ext")
@@ -505,7 +535,7 @@ class DesktopStreamingService(
             isLossless = objectValue.string("acodec")?.contains("flac", true) == true,
             httpHeaders = mapOf(
                 "User-Agent" to DESKTOP_USER_AGENT,
-                "Referer" to "https://music.youtube.com/"
+                "Referer" to if (track.backend == StreamSource.SOUNDCLOUD) "https://soundcloud.com/" else "https://music.youtube.com/"
             ),
             expiresAtMillis = expiryFromUrl(url),
             backend = StreamSource.YT_DLP,
@@ -526,6 +556,13 @@ class DesktopStreamingService(
         val result = soulseek.download(user, pass, item, target) { _, _ -> }
         check(result.ok) { result.message ?: "Soulseek transfer failed" }
         return StreamResult(target.toURI().toString(), backend = StreamSource.SOULSEEK, isLossless = target.extension.equals("flac", true))
+    }
+
+    private fun refreshEngineState() {
+        scope.launch(Dispatchers.IO) {
+            engineMutable.value = if (offlineMode) StreamingEngineState(status = "Offline mode is enabled")
+                else detectEngine()
+        }
     }
 
     override fun updateEngine() {
@@ -769,25 +806,10 @@ class DesktopStreamingService(
 
     private fun bundledEnginePath(): Path = dataDirectory.resolve(if (isWindows()) "yt-dlp.exe" else "yt-dlp")
 
-    private suspend fun runYtDlp(args: List<String>, executable: Path? = null, onLine: (String) -> Unit = {}): String =
-        runInterruptible {
-            val engine = executable ?: locateYtDlp() ?: error("yt-dlp is not installed; use Update yt-dlp in Settings")
-            val process = ProcessBuilder(listOf(engine.toAbsolutePath().toString()) + args)
-                .redirectErrorStream(true)
-                .start()
-            try {
-                val output = buildString {
-                    process.inputStream.bufferedReader().useLines { lines ->
-                        lines.forEach { line -> appendLine(line); onLine(line) }
-                    }
-                }
-                check(process.waitFor() == 0) { output.lineSequence().toList().takeLast(8).joinToString("\n") }
-                output
-            } catch (error: Throwable) {
-                process.destroyForcibly()
-                throw error
-            }
-        }
+    private suspend fun runYtDlp(args: List<String>, executable: Path? = null, onLine: (String) -> Unit = {}): String {
+        val engine = executable ?: locateYtDlp() ?: error("yt-dlp is not installed; use Update yt-dlp in Settings")
+        return runDesktopExtractor(listOf(engine.toAbsolutePath().toString()) + args, onLine)
+    }
 
     private fun runYtDlpBlocking(args: List<String>, executable: Path): String {
         val process = ProcessBuilder(listOf(executable.toAbsolutePath().toString()) + args).redirectErrorStream(true).start()

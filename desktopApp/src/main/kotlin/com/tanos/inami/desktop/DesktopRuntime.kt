@@ -117,13 +117,6 @@ class DesktopRuntime private constructor(
 
             val appearanceSettings = DesktopAppearanceSettingsStore(preferences.node("appearance"))
             
-            val musicRepository = DesktopMusicRepository(
-                songDao = database.songDao(),
-                albumDao = database.albumDao(),
-                artistDao = database.artistDao(),
-                genreDao = database.genreDao(),
-                metadataCacheDao = database.metadataCacheDao(),
-            )
             val libraryManager = DesktopLibraryManager(
                 scanner = DesktopLibraryScanner(),
                 filePicker = DesktopFilePicker,
@@ -175,6 +168,14 @@ class DesktopRuntime private constructor(
             )
 
             val settingsRuntime = DesktopSettingsRuntime(playerController, appearanceSettings.observeSettings())
+            val musicRepository = DesktopMusicRepository(
+                songDao = database.songDao(),
+                albumDao = database.albumDao(),
+                artistDao = database.artistDao(),
+                genreDao = database.genreDao(),
+                metadataCacheDao = database.metadataCacheDao(),
+                onSongsRemoved = playerController::removeRecycledSongs,
+            )
             log.write("VLC engine available=${playerController.engineAvailable}")
 
             val lyricsIndexService = DesktopLyricsIndexService(database.metadataCacheDao())
@@ -249,6 +250,7 @@ class DesktopRuntime private constructor(
                     settingsRuntime = settingsRuntime,
                     lyricsExportService = lyricsExportService,
                     streamingService = streamingService,
+                    artistStreamingRepository = com.tanos.inami.data.DesktopArtistStreamingRepository(streamingService, settingsRepo),
                     lyricsIndexService = lyricsIndexService,
                     metadataService = metadataService,
                     translationBatchService = translationBatchService,

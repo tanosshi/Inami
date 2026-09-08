@@ -84,6 +84,10 @@ class PlayerControllerImpl @Inject constructor(
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     override val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
+    private val artworkMatcher by lazy { com.tanos.inami.data.metadata.StreamArtworkMatcher() }
+    private var artworkJob: Job? = null
+    private var artworkItem: MediaItem? = null
+    private var artworkSettings = com.tanos.inami.model.AppSettings()
     private var controller: MediaController? = null
     private var connectJob: Job? = null
     private var tickerJob: Job? = null
@@ -124,6 +128,14 @@ class PlayerControllerImpl @Inject constructor(
             .launchIn(scope)
         settingsRepository.observeSettings()
             .onEach { settings ->
+                val coversWereEnabled = com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings)
+                artworkSettings = settings
+                if (!com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(settings)) {
+                    artworkJob?.cancel()
+                    artworkJob = null
+                } else if (!coversWereEnabled) {
+                    controller?.let(::improveStreamArtwork)
+                }
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
                 autoEnrichMetadataEnabled = settings.autoEnrichEnabled
                 smartShuffleEnabled = settings.smartShuffleEnabled
@@ -144,6 +156,7 @@ class PlayerControllerImpl @Inject constructor(
         override fun onEvents(player: Player, events: Player.Events) {
             if (player.playbackState == Player.STATE_READY) streamRecoveryMediaId = null
             pushState(player)
+            improveStreamArtwork(player)
             manageTicker(player)
         }
 
@@ -760,6 +773,29 @@ class PlayerControllerImpl @Inject constructor(
             playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
         )
         publishPosition(player)
+    }
+
+    private fun improveStreamArtwork(player: Player) {
+        val item = player.currentMediaItem
+        if (item !== artworkItem) {
+            artworkJob?.cancel()
+            artworkJob = null
+            artworkItem = item
+        }
+        if (!player.isPlaying || item == null || artworkJob != null ||
+            MediaItemMapper.sourceOf(item) != SongSource.STREAM) return
+        artworkJob = scope.launch {
+            val song = item.toSong()
+            val artwork = artworkMatcher.match(song.artist, song.title, song.album, song.durationMs, artworkSettings) ?: return@launch
+            if (player.currentMediaItem !== item ||
+                !com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings) ||
+                item.mediaMetadata.artworkUri?.toString() == artwork) return@launch
+            val replacement = item.buildUpon().setMediaMetadata(
+                item.mediaMetadata.buildUpon().setArtworkUri(android.net.Uri.parse(artwork)).build()
+            ).build()
+            artworkItem = replacement
+            player.replaceMediaItem(player.currentMediaItemIndex, replacement)
+        }
     }
 
     private fun updateBufferingIndicator(

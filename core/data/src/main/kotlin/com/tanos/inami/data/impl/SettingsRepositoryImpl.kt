@@ -165,6 +165,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger) = store.edit { it.setCrossSyncTrigger(trigger) }
     override suspend fun setCrossSyncMethod(method: CrossSyncMethod) = store.edit { it.setCrossSyncMethod(method) }
 
+    override suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) = store.edit { it.setImproveStreamedAlbumCovers(enabled) }
+
     override suspend fun setAutoEnrichEnabled(enabled: Boolean) = store.edit { it.setAutoEnrich(enabled) }
 
     override suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) =

@@ -9,8 +9,11 @@ import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 
 @OptIn(ExperimentalComposeUiApi::class)
-actual fun Modifier.secondaryClickable(onSecondaryClick: () -> Unit): Modifier = onPointerEvent(PointerEventType.Press) { event ->
-    if (event.button == PointerButton.Secondary) {
+actual fun Modifier.secondaryClickable(onSecondaryClick: () -> Unit): Modifier = onPointerEvent(
+    PointerEventType.Press,
+    pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial,
+) { event ->
+    if (event.button == PointerButton.Secondary && event.changes.none { it.isConsumed }) {
         event.changes.forEach { it.consume() }
         onSecondaryClick()
     }

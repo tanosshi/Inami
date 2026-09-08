@@ -36,6 +36,7 @@ class AppDependencies(
     val settingsRuntime: SettingsRuntime? = null,
     val lyricsExportService: LyricsExportService? = null,
     val streamingService: StreamingService? = null,
+    val artistStreamingRepository: com.tanos.inami.data.StreamingRepository? = null,
     val lyricsIndexService: LyricsIndexService? = null,
     val metadataService: MetadataService? = null,
     val translationBatchService: TranslationBatchService? = null,

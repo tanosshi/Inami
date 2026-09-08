@@ -66,8 +66,8 @@ class HigherQualitySongsViewModelTest {
                 songs.value = listOf(original, replacement)
                 SoulseekDownloadResult(
                     ok = true,
-                    filePath = replacement.sourceUri,
-                    bytes = 10_000_000,
+                    localFile = replacement.sourceUri,
+                    receivedBytes = 10_000_000,
                     message = null,
                 )
             }

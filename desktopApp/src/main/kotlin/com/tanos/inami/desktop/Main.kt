@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.useLegacyRenderNodeLayers
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -19,7 +20,25 @@ import com.tanos.inami.app.AdaptiveInamiApp
 import com.tanos.inami.model.AppSettings
 import kotlinx.coroutines.flow.flowOf
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 fun main() {
+    // Compose 1.11 graphics-layer caching can lose unchanged Windows content after
+    // rapid updates. Legacy layers retain it without requiring continuous redraws.
+    if (System.getProperty("inami.render.legacyLayers", System.getProperty("os.name").startsWith("Windows").toString()).toBoolean()) {
+        androidx.compose.ui.ComposeUiFlags.useLegacyRenderNodeLayers = true
+    }
+    if (java.lang.Boolean.getBoolean("inami.benchmark.interactions")) {
+        java.awt.Toolkit.getDefaultToolkit().systemEventQueue.push(object : java.awt.EventQueue() {
+            override fun dispatchEvent(event: java.awt.AWTEvent) {
+                val start = System.nanoTime()
+                try { super.dispatchEvent(event) }
+                finally {
+                    val elapsed = (System.nanoTime() - start) / 1_000_000
+                    if (elapsed >= 50) println("INAMI_UI_DISPATCH ${event.javaClass.simpleName} ${elapsed}ms")
+                }
+            }
+        })
+    }
     // Windows graphics-driver allocations dominate an otherwise idle music window.
     // Keep Skiko's environment/system-property override available for GPU-heavy setups.
     if (System.getProperty("os.name").startsWith("Windows") &&

@@ -98,6 +98,8 @@ interface SettingsRepository {
     suspend fun setCrossfadeCurve(curve: CrossfadeCurve)
     suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
 
+    suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) = Unit
+
     suspend fun setAutoEnrichEnabled(enabled: Boolean)
 
     suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) = Unit

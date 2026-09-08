@@ -560,6 +560,7 @@ fun SettingsRoute(
             onPlayerShowDownloadChange = viewModel::setPlayerShowDownload,
             onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
             onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
+            onImproveStreamedAlbumCoversChange = viewModel::setImproveStreamedAlbumCovers,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onAutoEnrichOnlineOnlyChange = viewModel::setAutoEnrichOnlineOnly,
             onMinimalQuickFilterChange = viewModel::setMinimalQuickFilterEnabled,

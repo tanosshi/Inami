@@ -159,6 +159,7 @@ import com.tanos.inami.feature.library.home.SharedHomeUiState
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.Artists
+import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.ArtistLocalSongs
 import com.tanos.inami.feature.shell.nav.Favourites
 import com.tanos.inami.feature.shell.nav.Folders
@@ -300,6 +301,7 @@ fun InamiApp(
     var destination by remember { mutableStateOf<NavKey>(enabledDestinations.firstOrNull() ?: Settings) }
     var previousDestination by remember { mutableStateOf<NavKey>(destination) }
     var searchVisible by remember { mutableStateOf(false) }
+    var artistSearchReturn by remember { mutableStateOf<Pair<NavKey, String>?>(null) }
     var sortFilters by remember { mutableStateOf<Map<NavKey, LibrarySortFilterState>>(emptyMap()) }
     var sortFilterEntity by remember { mutableStateOf<LibraryEntityType?>(null) }
     var settingsCategory by remember { mutableStateOf<SettingsCategory?>(null) }
@@ -373,6 +375,18 @@ fun InamiApp(
     }
 
     fun navigate(route: NavKey) {
+        if (route is ArtistDetail && searchVisible) {
+            artistSearchReturn = destination to libraryViewModel.searchQuery.value
+        } else if (destination is ArtistDetail && artistSearchReturn?.first == route) {
+            val saved = artistSearchReturn!!
+            artistSearchReturn = null
+            destination = saved.first
+            searchVisible = true
+            libraryViewModel.setSearchQuery(saved.second)
+            return
+        } else if (route !is ArtistDetail) {
+            artistSearchReturn = null
+        }
         if (route != destination) {
             selectedSongIds = emptySet()
             selectionAnchorId = null
@@ -386,7 +400,7 @@ fun InamiApp(
         destination = route
         searchVisible = false
         fullPlayerVisible = false
-        libraryViewModel.setSearchQuery("")
+        if (route !is ArtistDetail) libraryViewModel.setSearchQuery("")
         libraryViewModel.setSortOrder((sortFilters[route] ?: LibrarySortFilterState()).toSortOrder())
     }
 
@@ -417,36 +431,16 @@ fun InamiApp(
     fun activateRemote(track: RemoteTrack) {
         val service = dependencies.streamingService ?: return
         val controller = dependencies.playerController ?: return
-        actionScope.launch {
-            // 1. Resolve and play the selected song immediately
-            val selected = service.resolve(track, settings).getOrNull() ?: return@launch
-            controller.setPendingStreamQueue(listOf(selected), 0)
-
-            if (settings.resolveImportDownloadsEnabled && !settings.downloadTreeUri.isNullOrBlank()) {
-                service.download(track, settings.defaultDownloadFormat, settings)
-            }
-
-            // 2. Preload remaining candidates in background if enabled
-            val preload = settings.networking.onlineSongPreloadingEnabled || settings.autoplaySimilarSongs
-            if (preload) {
-                val related = service.searchState.value.results
-                    .distinctBy { "${it.backend}:${it.sourceId}" }
-                val ranked = rankRemoteRecommendations(
-                    candidates = related,
-                    profile = profile,
-                    improvementEnabled = settings.lastFmRecommendationImprovementEnabled,
-                )
-                val candidates = ranked.filterNot { it.backend == track.backend && it.sourceId == track.sourceId }
-                    .take(settings.newPipeResolveAmount.coerceIn(1, 24))
-                if (candidates.isNotEmpty()) {
-                    val resolved = coroutineScope {
-                        candidates.map { candidate -> async { service.resolve(candidate, settings).getOrNull() } }.awaitAll()
-                    }.filterNotNull()
-                    if (resolved.isNotEmpty()) {
-                        controller.setPendingStreamQueue(listOf(selected) + resolved, 0)
-                    }
-                }
-            }
+        val preload = settings.networking.onlineSongPreloadingEnabled || settings.autoplaySimilarSongs
+        val candidates = if (preload) rankRemoteRecommendations(
+            service.searchState.value.results.distinctBy { "${it.backend}:${it.sourceId}" },
+            profile, settings.lastFmRecommendationImprovementEnabled,
+        ).filterNot { it.backend == track.backend && it.sourceId == track.sourceId }
+            .take(settings.newPipeResolveAmount.coerceIn(1, 24)) else emptyList()
+        // Publish selection immediately. The player owns resolution and cancels it on a new selection.
+        controller.setPendingStreamQueue((listOf(track) + candidates).map { it.toPendingStreamSpec() }, 0)
+        if (settings.resolveImportDownloadsEnabled && !settings.downloadTreeUri.isNullOrBlank()) {
+            service.download(track, settings.defaultDownloadFormat, settings)
         }
     }
 
@@ -519,6 +513,7 @@ fun InamiApp(
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when {
                             event.isCtrlPressed && event.key == Key.F -> {
+                                com.tanos.inami.platform.traceInteraction("search-open")
                                 searchVisible = true
                                 true
                             }
@@ -556,7 +551,7 @@ fun InamiApp(
                                 navigate(Albums)
                                 true
                             }
-                            event.key == Key.Escape && destination is ArtistLocalSongs -> {
+                            event.key == Key.Escape && (destination is ArtistLocalSongs || destination is ArtistDetail) -> {
                                 navigate(previousDestination)
                                 true
                             }
@@ -1026,7 +1021,7 @@ fun InamiApp(
         }
 
         if (playlistAddMusicVisible) {
-            val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+            val allSongs by libraryViewModel.songs.collectAsState()
             var addMusicSelectedIds by remember { mutableStateOf(emptySet<Long>()) }
             PlaylistAddMusicDialog(
                 librarySongs = allSongs,
@@ -1053,7 +1048,7 @@ fun InamiApp(
         }
 
         if (playlistOptionsVisible) {
-            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+            val playlists by libraryViewModel.playlists.collectAsState()
             val playlist = playlistOptionsPlaylistId?.let { playlistId ->
                 playlists.firstOrNull { it.id == playlistId }
             } ?: (destination as? PlaylistDetail)?.let { route ->
@@ -1180,8 +1175,8 @@ fun InamiApp(
         }
 
         if (albumOptionsVisible) {
-            val albums by libraryViewModel.albums.collectAsState(emptyList())
-            val songs by libraryViewModel.songs.collectAsState(emptyList())
+            val albums by libraryViewModel.albums.collectAsState()
+            val songs by libraryViewModel.songs.collectAsState()
             val album = albumOptionsAlbumId?.let { albumId ->
                 albums.firstOrNull { it.id == albumId }
             }
@@ -1226,8 +1221,8 @@ fun InamiApp(
         }
 
         if (artistOptionsVisible) {
-            val artists by libraryViewModel.artists.collectAsState(emptyList())
-            val songs by libraryViewModel.songs.collectAsState(emptyList())
+            val artists by libraryViewModel.artists.collectAsState()
+            val songs by libraryViewModel.songs.collectAsState()
             val artist = artistOptionsArtistId?.let { artistId ->
                 artists.firstOrNull { it.id == artistId }
             }
@@ -1273,7 +1268,7 @@ fun InamiApp(
         }
 
         playlistPickerTargetSongs?.let { targetSongs ->
-            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+            val playlists by libraryViewModel.playlists.collectAsState()
             PlaylistPickerDialog(
                 playlists = playlists,
                 onDismiss = { playlistPickerTargetSongs = null },
@@ -1297,9 +1292,9 @@ fun InamiApp(
         }
         actionSongs.firstOrNull()?.let { song ->
             val modalSongs = actionSongs
-            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
-            val artists by libraryViewModel.artists.collectAsState(emptyList())
-            val albums by libraryViewModel.albums.collectAsState(emptyList())
+            val playlists by libraryViewModel.playlists.collectAsState()
+            val artists by libraryViewModel.artists.collectAsState()
+            val albums by libraryViewModel.albums.collectAsState()
             val dropdownOffset = lastPointerPosition
             SongActionsPresentation(
                 song = song,
@@ -1320,16 +1315,16 @@ fun InamiApp(
                 onSelect = { toggleSongSelection(song) },
                 onDelete = { callback ->
                     val ids = modalSongs.map(Song::id).toSet()
-                    libraryViewModel.recycleSongs(ids.toList())
-                    dependencies.playerController?.removeRecycledSongs(ids)
-                    selectedSongIds = selectedSongIds - ids
-                    callback(true)
+                    libraryViewModel.recycleSongs(ids.toList()) { success ->
+                        if (success) selectedSongIds = selectedSongIds - ids
+                        callback(success)
+                    }
                 },
                 onForceDelete = {
                     val ids = modalSongs.map(Song::id).toSet()
-                    libraryViewModel.forceDeleteSongs(ids.toList())
-                    dependencies.playerController?.removeRecycledSongs(ids)
-                    selectedSongIds = selectedSongIds - ids
+                    libraryViewModel.forceDeleteSongs(ids.toList()) { success ->
+                        if (success) selectedSongIds = selectedSongIds - ids
+                    }
                 },
                 onShare = {
                     actionScope.launch {
@@ -1344,7 +1339,7 @@ fun InamiApp(
             )
         }
         remoteActionTrack?.let { track ->
-            val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+            val playlists by libraryViewModel.playlists.collectAsState()
             RemoteSongActionsSheet(
                 track = track,
                 playlists = playlists,
@@ -1771,8 +1766,8 @@ private fun SharedDestinationContent(
         ScreenLifecycleOwner(key = route.toString()) {
             when (route) {
                 Home -> {
-                    val songs by libraryViewModel.songs.collectAsState(emptyList())
-                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    val songs by libraryViewModel.songs.collectAsState()
+                    val artists by libraryViewModel.artists.collectAsState()
                     val genres by libraryViewModel.genres.collectAsState(emptyList())
                     HomeContent(
                         songs = songs,
@@ -1787,7 +1782,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 Tracks -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
                     val songs = remember(allSongs, sortFilterState, libraryState.favoriteSongIds) {
                         filterLibrarySongs(
                             songs = allSongs,
@@ -1816,7 +1811,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 Albums -> {
-                    val albums by libraryViewModel.albums.collectAsState(emptyList())
+                    val albums by libraryViewModel.albums.collectAsState()
                     val filtered = remember(albums, sortFilterState, libraryState.favoriteAlbumIds) {
                         albums.filter {
                             LibraryFilterOption.LIKED !in sortFilterState.filters || it.id in libraryState.favoriteAlbumIds
@@ -1831,7 +1826,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 Artists -> {
-                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    val artists by libraryViewModel.artists.collectAsState()
                     InamiArtistsContent(
                         state = libraryUiState(artists, libraryState.hasLibraryRepository, libraryState.errorMessage),
                         onArtistClick = { id ->
@@ -1844,7 +1839,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 Playlists -> {
-                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val playlists by libraryViewModel.playlists.collectAsState()
                     val connection by (libraryViewModel.youtubeMusicConnection ?: flowOf(YouTubeMusicConnection.Disconnected)).collectAsState(YouTubeMusicConnection.Disconnected)
                     val onlinePlaylists = (connection as? YouTubeMusicConnection.Connected)?.library?.playlists ?: emptyList()
 
@@ -1883,9 +1878,9 @@ private fun SharedDestinationContent(
                     )
                 }
                 Favourites -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
-                    val albums by libraryViewModel.albums.collectAsState(emptyList())
-                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
+                    val albums by libraryViewModel.albums.collectAsState()
+                    val playlists by libraryViewModel.playlists.collectAsState()
                     val favoriteSongs = allSongs.filter { it.id in libraryState.favoriteSongIds }
                     InamiFavouritesContent(
                         songs = favoriteSongs,
@@ -1904,7 +1899,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 RecentlyPlayed -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
                     val songs = remember(allSongs, homeStats.recentSongIds) {
                         homeStats.recentSongIds.mapNotNull(allSongs.associateBy(Song::id)::get)
                     }
@@ -1922,7 +1917,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 MostPlayed -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
                     val songs = remember(allSongs, homeStats.topSongIds) {
                         homeStats.topSongIds.mapNotNull(allSongs.associateBy(Song::id)::get)
                     }
@@ -1974,8 +1969,8 @@ private fun SharedDestinationContent(
                     contentPadding = contentPadding,
                 )
                 is AlbumDetail -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
-                    val albums by libraryViewModel.albums.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
+                    val albums by libraryViewModel.albums.collectAsState()
                     val album = albums.firstOrNull { it.id.toString() == route.albumId }
                     val albumSongs = album?.let { target ->
                             allSongs.filter { song ->
@@ -2009,9 +2004,51 @@ private fun SharedDestinationContent(
                         onNavigateUp = { onNavigate(Albums) },
                     )
                 }
+                is ArtistDetail -> {
+                    val repository = dependencies.artistStreamingRepository
+                    val settingsRepository = dependencies.settingsRepository
+                    val player = dependencies.playerController
+                    if (repository != null && settingsRepository != null && player != null) {
+                        val artistModel = viewModel(key = "remote-artist-detail") {
+                            com.tanos.inami.feature.shell.SharedArtistDetailViewModel(
+                                repository, settingsRepository, player,
+                                playSoulseek = { onActivateRemote(it) }, playerResolvesPending = true,
+                            )
+                        }
+                        val online by artistModel.state.collectAsState()
+                        val artists by libraryViewModel.artists.collectAsState()
+                        val localArtist = artists.firstOrNull { it.name.equals(route.artistName ?: online.displayName, ignoreCase = true) }
+                        val localTracksFlow = remember(localArtist?.id, dependencies.musicRepository) {
+                            localArtist?.let { dependencies.musicRepository?.observeArtistTracks(it.id) }
+                                ?: kotlinx.coroutines.flow.flowOf(emptyList<Song>())
+                        }
+                        val localTracks by localTracksFlow.collectAsState(emptyList())
+                        LaunchedEffect(route.artistId, route.artistName) {
+                            artistModel.load(route.artistName ?: route.artistId)
+                        }
+                        ArtistDetailPresentation(
+                            backdropUri = online.imageUrl ?: route.imageUrl,
+                            title = online.displayName ?: route.artistName ?: "Artist",
+                            subtitle = online.message ?: if (online.offlineMode) "Offline mode" else "${online.songs.size} online tracks",
+                            songs = localTracks,
+                            favoriteSongIds = libraryState.favoriteSongIds,
+                            onlineSongs = online.songs,
+                            onlineLoading = online.isLoading,
+                            onlineHasMore = online.hasMoreSongs,
+                            onPlay = { artistModel.playAll(localTracks) },
+                            onRadio = { artistModel.playAll(localTracks, shuffle = true) },
+                            onSongClick = { onSongClick(it.id, localTracks) }, onSongSelect = onSongSelect,
+                            onSongOptions = { onSongOptions(it, localTracks) }, onOpenLocalSongs = null,
+                            onOnlineSongClick = artistModel::play,
+                            onLoadMoreOnlineSongs = artistModel::loadMoreOnlineSongs,
+                            contentPadding = contentPadding,
+                            onNavigateUp = { onNavigate(backDestination) },
+                        )
+                    }
+                }
                 is ArtistLocalSongs -> {
-                    val allSongs by libraryViewModel.songs.collectAsState(emptyList())
-                    val artists by libraryViewModel.artists.collectAsState(emptyList())
+                    val allSongs by libraryViewModel.songs.collectAsState()
+                    val artists by libraryViewModel.artists.collectAsState()
                     val artist = artists.firstOrNull { it.id == route.artistId }
                     val artistSongs = allSongs.filter { it.artist == route.artistName }
                     ArtistDetailPresentation(
@@ -2038,7 +2075,7 @@ private fun SharedDestinationContent(
                     )
                 }
                 is PlaylistDetail -> {
-                    val playlists by libraryViewModel.playlists.collectAsState(emptyList())
+                    val playlists by libraryViewModel.playlists.collectAsState()
                     val playlist = playlists.firstOrNull { it.id == route.id }
                     CollectionDetailPresentation(
                         kind = CollectionDetailKind.Playlist,
@@ -2384,9 +2421,15 @@ private fun SearchOverlay(
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
     lyricsSearchIds: Set<Long> = emptySet(),
 ) {
-    val songs by libraryViewModel.songs.collectAsState(emptyList())
+    val songs = if (settings.searchByLyricsEnabled && lyricsSearchIds.isNotEmpty()) {
+        libraryViewModel.songs.collectAsState().value
+    } else emptyList()
+    val selectedSearchFilter by libraryViewModel.searchFilter.collectAsState()
     val visibleSongs by libraryViewModel.visibleSongs.collectAsState(emptyList())
-    val artists by libraryViewModel.artists.collectAsState(emptyList())
+    val artists by libraryViewModel.searchArtists.collectAsState(emptyList())
+    val openArtist: (RemoteArtist) -> Unit = { artist ->
+        onNavigate(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+    }
 
     val searchSongs by androidx.compose.runtime.produceState(
         visibleSongs, visibleSongs, songs, lyricsSearchIds, settings.searchByLyricsEnabled,
@@ -2432,6 +2475,8 @@ private fun SearchOverlay(
                 filters = filters,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 activityStatus = remoteState.message,
+                activeFilter = selectedSearchFilter,
+                onFilterChange = { libraryViewModel.searchFilter.value = it },
             ) { filter ->
                 val remoteScope = when (filter) {
                     SearchFilter.All -> RemoteSearchScope.ALL
@@ -2450,7 +2495,7 @@ private fun SearchOverlay(
                 }
                 when (filter) {
                     SearchFilter.Artists -> {
-                        val matches = artists.filter { it.name.contains(query, ignoreCase = true) }
+                        val matches = artists
                         Column(Modifier.fillMaxSize()) {
                             if (matches.isNotEmpty()) {
                                 Text("Library", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -2465,7 +2510,7 @@ private fun SearchOverlay(
                             }
                             if (remoteState.artists.isNotEmpty()) {
                                 Text("Deezer", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                                RemoteArtistResults(remoteState.artists, onQueryChange, Modifier.weight(1f))
+                                RemoteArtistResults(remoteState.artists, openArtist, Modifier.weight(1f))
                             } else if (matches.isEmpty() && !remoteState.searching) {
                                 EmptyState("No artists", Modifier.fillMaxSize(), "Try another artist name")
                             }
@@ -2481,7 +2526,7 @@ private fun SearchOverlay(
                         onSongOptions = { song -> onSongOptions(song, searchSongs) },
                         onRemoteClick = onRemoteClick,
                         onRemoteActions = onRemoteActions,
-                        onRemoteArtistClick = onQueryChange,
+                        onRemoteArtistClick = openArtist,
                         showExtraInformation = settings.showExtraSearchInformation,
                         query = query,
                         matchedLyrics = matchedLyrics,
@@ -2524,7 +2569,7 @@ private fun SearchAllResults(
     onSongOptions: (Song) -> Unit,
     onRemoteClick: (RemoteTrack) -> Unit,
     onRemoteActions: (RemoteTrack) -> Unit,
-    onRemoteArtistClick: (String) -> Unit,
+    onRemoteArtistClick: (RemoteArtist) -> Unit,
     showExtraInformation: Boolean,
     query: String = "",
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
@@ -2557,7 +2602,7 @@ private fun SearchAllResults(
         }
         if (remoteArtists.isNotEmpty()) item { SearchResultHeader("Artists · Deezer", Modifier.animateItem()) }
         items(remoteArtists, key = { "artist:${it.sourceId}" }) { artist ->
-            RemoteArtistRow(artist, Modifier.animateItem()) { onRemoteArtistClick(artist.name) }
+            RemoteArtistRow(artist, Modifier.animateItem()) { onRemoteArtistClick(artist) }
         }
         if (remoteLoading) item {
             Box(Modifier.fillMaxWidth().animateItem().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -2628,12 +2673,12 @@ private fun RemoteSearchRow(
 @Composable
 private fun RemoteArtistResults(
     artists: List<RemoteArtist>,
-    onClick: (String) -> Unit,
+    onClick: (RemoteArtist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 96.dp)) {
         items(artists, key = { it.sourceId }) { artist ->
-            RemoteArtistRow(artist, Modifier.animateItem()) { onClick(artist.name) }
+            RemoteArtistRow(artist, Modifier.animateItem()) { onClick(artist) }
         }
     }
 }
@@ -3266,10 +3311,12 @@ private fun PlaylistPickerDialog(
 }
 
 private fun com.tanos.inami.model.RemoteTrack.toPendingStreamSpec() = MediaItemSpec(
-    id = sourceId,
+    id = "${backend.name}:$sourceId",
     uri = sourceUrl,
     title = title,
-    artist = artist ?: "YouTube Music",
+    artist = artist.orEmpty(),
+    album = album.orEmpty(),
+    durationMs = durationMs,
     artworkUri = thumbnailUrl,
     source = com.tanos.inami.model.SongSource.STREAM,
     sourceUrl = sourceUrl,

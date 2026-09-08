@@ -155,6 +155,7 @@ class SharedLibraryViewModel(
 ) : ViewModel() {
     private val repositoryError = MutableStateFlow<String?>(null)
     private val searchQueryState = MutableStateFlow("")
+    val searchFilter = MutableStateFlow(com.tanos.inami.feature.streaming.search.SearchFilter.All)
     val searchQuery: StateFlow<String> = searchQueryState.asStateFlow()
 
     private val sortOrder = MutableStateFlow(SortOrder.TITLE_ASC)
@@ -175,7 +176,9 @@ class SharedLibraryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val genres = musicRepository?.observeGenres() ?: flowOf(emptyList())
-    val playlists = playlistRepository?.observePlaylists() ?: flowOf(emptyList())
+    val playlists = (playlistRepository?.observePlaylists() ?: flowOf(emptyList()))
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val crossSyncLinks = playlistRepository?.observeCrossSyncLinks() ?: flowOf(emptyList())
     val favoriteSongs = favoritesRepository?.observeFavorites() ?: flowOf(emptySet())
     val favoriteAlbums = favoritesRepository?.observeFavoriteAlbums() ?: flowOf(emptySet())
@@ -231,6 +234,13 @@ class SharedLibraryViewModel(
     fun setSearchQuery(value: String) {
         searchQueryState.value = value
     }
+
+    val searchArtists: StateFlow<List<Artist>> = combine(
+        artists, searchQueryState.debounce { if (it.isBlank()) 0L else 120L },
+    ) { artists, query ->
+        artists.filter { it.name.contains(query.trim(), ignoreCase = true) }.take(50)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setSortOrder(order: SortOrder) {
         sortOrder.value = order
@@ -310,12 +320,14 @@ class SharedLibraryViewModel(
         }
     }
 
-    fun forceDeleteSongs(songIds: List<Long>) {
+    fun forceDeleteSongs(songIds: List<Long>, onResult: (Boolean) -> Unit = {}) {
         val target = musicRepository ?: return
         if (songIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { target.deleteSongsFromDevice(songIds.distinct()) }
-                .onFailure { repositoryError.value = it.message ?: "Songs could not be deleted" }
+            val result = runCatching { target.deleteSongsFromDevice(songIds.distinct()) }
+            val success = result.getOrDefault(false)
+            if (!success) repositoryError.value = result.exceptionOrNull()?.message ?: "Songs could not be deleted"
+            onResult(success)
         }
     }
 

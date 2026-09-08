@@ -176,6 +176,7 @@ internal class SettingsDataStore(
             prefs[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH] = strength.coerceIn(0.25f, 4f)
         }
 
+        fun setImproveStreamedAlbumCovers(enabled: Boolean) { prefs[Keys.IMPROVE_STREAMED_COVERS] = enabled }
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setAutoEnrichOnlineOnly(enabled: Boolean) { prefs[Keys.AUTO_ENRICH_ONLINE_ONLY] = enabled }
         fun setAutoRescanOnPermissionGrant(enabled: Boolean) { prefs[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT] = enabled }
@@ -381,6 +382,7 @@ internal class SettingsDataStore(
         val CROSS_SYNC_MAIN_SOURCE = stringPreferencesKey("cross_sync_main_source")
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
         val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
+        val IMPROVE_STREAMED_COVERS = booleanPreferencesKey("improve_streamed_covers")
         val AUTO_ENRICH = booleanPreferencesKey("auto_enrich")
         val AUTO_ENRICH_ONLINE_ONLY = booleanPreferencesKey("auto_enrich_online_only")
         val AUTO_RESCAN_ON_PERMISSION_GRANT = booleanPreferencesKey("auto_rescan_on_permission_grant")
@@ -598,6 +600,7 @@ internal class SettingsDataStore(
             crossSyncMainSource = enumOrDefault(this[Keys.CROSS_SYNC_MAIN_SOURCE], defaults.crossSyncMainSource),
             crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
             crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
+            improveStreamedAlbumCovers = this[Keys.IMPROVE_STREAMED_COVERS] ?: defaults.improveStreamedAlbumCovers,
             autoEnrichEnabled = this[Keys.AUTO_ENRICH] ?: defaults.autoEnrichEnabled,
             autoEnrichOnlineOnly = this[Keys.AUTO_ENRICH_ONLINE_ONLY] ?: defaults.autoEnrichOnlineOnly,
             autoRescanOnPermissionGrant = this[Keys.AUTO_RESCAN_ON_PERMISSION_GRANT]

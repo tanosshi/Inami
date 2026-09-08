@@ -13,6 +13,23 @@ data class ArtworkResult(
 
 class ArtworkFetcher(private val http: MetadataHttp) {
 
+    fun fetchMatchedTrack(artist: String, title: String, album: String, durationMs: Long): String? {
+        if (artist.isMetaUnknownArtist() || title.isBlank()) return null
+        val json = http.getJson(
+            "https://itunes.apple.com/search?term=${"$artist $title".metaEncoded()}&entity=song&limit=12",
+        ) ?: return null
+        val results = json.optJSONArray("results") ?: return null
+        return (0 until results.length()).mapNotNull { results.optJSONObject(it) }
+            .filter { candidate ->
+                val actualArtist = candidate.optStr("artistName").orEmpty()
+                val actualTitle = candidate.optStr("trackName").orEmpty()
+                val actualAlbum = candidate.optStr("collectionName").orEmpty()
+                val actualDuration = candidate.optLong("trackTimeMillis", 0)
+                matchesTrackArtwork(artist, title, album, durationMs, actualArtist, actualTitle, actualAlbum, actualDuration)
+            }
+            .firstNotNullOfOrNull { it.optStr("artworkUrl100")?.replace("100x100", "1400x1400") }
+    }
+
     fun fetch(artist: String, album: String, useItunes: Boolean = true, useBandcamp: Boolean = true): ArtworkResult {
         val itunes = if (useItunes) fetchItunesAlbumCover(artist, album) else null
         if (itunes != null) {
@@ -75,4 +92,20 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         if (html.contains("bio-pic placeholder")) return null
         return Regex("<meta property=\"og:image\" content=\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
     }
+}
+
+internal fun matchesTrackArtwork(
+    artist: String, title: String, album: String, durationMs: Long,
+    actualArtist: String, actualTitle: String, actualAlbum: String, actualDurationMs: Long,
+): Boolean {
+    fun normalize(value: String) = value.lowercase()
+        .replace(Regex("""\s*[\[(](?:official (?:music )?video|official audio|lyrics?|audio|video)[\])]\s*"""), " ")
+        .replace(Regex("(?i)\\s*[-–]?\\s*(official (music )?video|official audio|lyrics|vevo|topic)\\s*$"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    fun close(a: String, b: String) =
+        a.isNotBlank() && b.isNotBlank() &&
+            com.tanos.inami.data.metadata.metaSimilarity(normalize(a), normalize(b)) >= 0.9
+    return close(artist, actualArtist) && close(title, actualTitle) &&
+        (album.isBlank() || close(album, actualAlbum)) &&
+        (durationMs <= 0 || actualDurationMs <= 0 || kotlin.math.abs(durationMs - actualDurationMs) <= 12_000)
 }
