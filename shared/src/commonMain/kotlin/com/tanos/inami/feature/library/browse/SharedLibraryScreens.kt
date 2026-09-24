@@ -428,7 +428,7 @@ fun InamiPlaylistsContent(
     Scaffold(
         modifier = modifier,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            if (com.tanos.inami.app.LocalBackendUiPolicy.current.playlistEditing) ExtendedFloatingActionButton(
                 onClick = onCreatePlaylist,
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                 text = { Text("New playlist") },
@@ -444,7 +444,7 @@ fun InamiPlaylistsContent(
             EmptyState(
                 message = "No playlists yet",
                 hint = "Collect songs into playlists to find them faster.",
-                actionLabel = "Create new playlist",
+                actionLabel = if (com.tanos.inami.app.LocalBackendUiPolicy.current.playlistEditing) "Create new playlist" else null,
                 onAction = onCreatePlaylist,
                 modifier = Modifier.padding(innerPadding).fillMaxSize(),
             )

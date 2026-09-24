@@ -187,6 +187,7 @@ fun NowPlayingScreen(
 ) {
     val haptic = LocalHapticController.current
 
+    val backendPolicy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val bottomPrefLayout = defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
     val currentSongId = state.currentSong?.id
     var metadataDensity by remember { mutableStateOf(PlayerMetadataDensity.NORMAL) }
@@ -219,13 +220,13 @@ fun NowPlayingScreen(
     platformBackHandler(showLyrics && !bottomPrefLayout) { showLyrics = false }
     var topActionsExpanded by rememberSaveable { mutableStateOf(false) }
     val configuredActions = buildList {
-        if (showLike) add(PlayerCustomAction.LIKE to likePosition)
-        if (showSleepTimer) add(PlayerCustomAction.SLEEP_TIMER to sleepTimerPosition)
-        if (showLyricsAction) add(PlayerCustomAction.LYRICS to lyricsPosition)
+        if (showLike && backendPolicy.favoritesEditing) add(PlayerCustomAction.LIKE to likePosition)
+        if (showSleepTimer && backendPolicy.localFiles) add(PlayerCustomAction.SLEEP_TIMER to sleepTimerPosition)
+        if (showLyricsAction && backendPolicy.capabilities.lyrics) add(PlayerCustomAction.LYRICS to lyricsPosition)
         if (showQueue) add(PlayerCustomAction.QUEUE to queuePosition)
-        if (showShuffle) add(PlayerCustomAction.SHUFFLE to shufflePosition)
-        if (showRepeat) add(PlayerCustomAction.REPEAT to repeatPosition)
-        if (commentButtonEnabled) add(PlayerCustomAction.COMMENTS to commentsPosition)
+        if (showShuffle && backendPolicy.playback) add(PlayerCustomAction.SHUFFLE to shufflePosition)
+        if (showRepeat && backendPolicy.playback) add(PlayerCustomAction.REPEAT to repeatPosition)
+        if (commentButtonEnabled && backendPolicy.localFiles) add(PlayerCustomAction.COMMENTS to commentsPosition)
     }.sortedBy { (action, _) -> actionOrder.indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     val topActions = configuredActions.filter { it.second == PlayerActionPosition.TOP_BAR }.map { it.first }
     val actionClick: (PlayerCustomAction) -> Unit = { action ->
@@ -274,6 +275,8 @@ fun NowPlayingScreen(
                     },
                     navigationIcon = Icons.Filled.ExpandMore,
                     actions = {
+                        com.tanos.inami.app.DeviceTargetChip()
+                        com.tanos.inami.app.DeviceControlOverflow()
                         val sleepLabel = state.sleepTimer.remainingLabel()
                         if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) {
                             topActions.forEach { actionButton(it) }
@@ -342,6 +345,7 @@ fun NowPlayingScreen(
                 { active, wrapModifier, renderedSong, inheritedPreview, inner ->
                     if (active) {
                         SongSwipeContainer(
+                            enabled = backendPolicy.playback,
                             nextSong = swipeNext,
                             previousSong = swipePrevious,
                             currentSong = renderedSong,

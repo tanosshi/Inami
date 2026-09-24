@@ -55,6 +55,10 @@ enum class SettingsCategory(
         title = "Networking",
         description = "Offline mode, background fetching, translations and preloading",
     ),
+    REMOTE(
+        title = "Remote",
+        description = "Control other Inami devices or let them control this one",
+    ),
     CROSS_SYNCING(
         title = "Cross-syncing",
         description = "Keep local and YouTube Music playlists in step",

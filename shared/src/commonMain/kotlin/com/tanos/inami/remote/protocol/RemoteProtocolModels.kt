@@ -77,6 +77,8 @@ enum class RemoteErrorCode {
     LOW_MATCH_CONFIDENCE,
     CACHE_FULL,
     CACHE_WRITE_FAILED,
+    PROTOCOL_UNSUPPORTED,
+    HOST_OFFLINE,
 }
 
 @Serializable

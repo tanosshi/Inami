@@ -259,19 +259,23 @@ fun AdaptiveInamiApp(
     dependencies: AppDependencies,
     platform: PlatformInfo,
     modifier: Modifier = Modifier,
+    remoteClientSettings: com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController? = null,
+    remoteInitializationError: String? = null,
 ) {
     BoxWithConstraints(modifier) {
         val layoutMode = inamiLayoutModeForWidth(maxWidth.value)
-        InamiApp(dependencies, platform, layoutMode, Modifier.fillMaxSize())
+        InamiApp(dependencies, platform, layoutMode, Modifier.fillMaxSize(), remoteClientSettings, remoteInitializationError)
     }
 }
 
 @Composable
-fun InamiApp(
+internal fun BackendInamiApp(
     dependencies: AppDependencies,
     platform: PlatformInfo,
     windowClass: InamiLayoutMode,
     modifier: Modifier = Modifier,
+    initialDestination: NavKey? = null,
+    onRootDestinationChanged: (NavKey) -> Unit = {},
 ) {
     val settingsViewModel = viewModel {
         SharedSettingsViewModel(dependencies.settingsRepository, dependencies.appearanceSettingsStore)
@@ -296,9 +300,14 @@ fun InamiApp(
     val playbackState = dependencies.playerController?.state?.collectAsState()?.value
     val currentArtworkUri = playbackState?.currentSong?.artworkUri
     var albumThemeSeed by remember { mutableStateOf<Long?>(null) }
-    val enabledDestinations = topNavRoutes(settings.enabledTabs).distinct()
+    val backendPolicy = LocalBackendUiPolicy.current
+    val enabledDestinations = topNavRoutes(settings.enabledTabs).distinct().filter { backendSupports(it, backendPolicy) }
 
-    var destination by remember { mutableStateOf<NavKey>(enabledDestinations.firstOrNull() ?: Settings) }
+    var destination by remember { mutableStateOf<NavKey>(initialDestination ?: enabledDestinations.firstOrNull() ?: Home) }
+    LaunchedEffect(destination) { onRootDestinationChanged(destination) }
+    LaunchedEffect(backendPolicy) {
+        if (!backendSupports(destination, backendPolicy)) destination = Home
+    }
     var previousDestination by remember { mutableStateOf<NavKey>(destination) }
     var searchVisible by remember { mutableStateOf(false) }
     var artistSearchReturn by remember { mutableStateOf<Pair<NavKey, String>?>(null) }
@@ -318,6 +327,7 @@ fun InamiApp(
     var artistOptionsArtistId by remember { mutableStateOf<Long?>(null) }
     var onlinePlaylistOptionsVisible by remember { mutableStateOf(false) }
     var onlinePlaylistOptionsPlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
+    var remoteCollectionError by remember { mutableStateOf<String?>(null) }
     var actionSongs by remember { mutableStateOf(emptyList<Song>()) }
     var remoteActionTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     var selectedSongIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -375,6 +385,7 @@ fun InamiApp(
     }
 
     fun navigate(route: NavKey) {
+        if (!backendSupports(route, backendPolicy)) return
         if (route is ArtistDetail && searchVisible) {
             artistSearchReturn = destination to libraryViewModel.searchQuery.value
         } else if (destination is ArtistDetail && artistSearchReturn?.first == route) {
@@ -421,6 +432,22 @@ fun InamiApp(
     fun openSongActions(song: Song, areaSongs: List<Song>) {
         val selected = areaSongs.filter { it.id in selectedSongIds }
         actionSongs = if (song.id in selectedSongIds && selected.size > 1) selected else listOf(song)
+    }
+
+    fun withRemoteCollection(
+        request: com.tanos.inami.data.SongPagingRequest,
+        action: (List<Song>) -> Unit,
+    ) {
+        val repository = dependencies.musicRepository as? com.tanos.inami.remote.backend.RemoteMusicRepository ?: return
+        actionScope.launch {
+            try {
+                action(repository.collectionSongs(request))
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                remoteCollectionError = "Couldn't load this collection. Sync the device, or choose up to 10,000 songs."
+            }
+        }
     }
 
     fun activateSong(songId: Long, songs: List<Song>) {
@@ -1174,6 +1201,11 @@ fun InamiApp(
             )
         }
 
+        remoteCollectionError?.let { message ->
+            AlertDialog(onDismissRequest = { remoteCollectionError = null },
+                title = { Text("Collection unavailable") }, text = { Text(message) },
+                confirmButton = { TextButton(onClick = { remoteCollectionError = null }) { Text("OK") } })
+        }
         if (albumOptionsVisible) {
             val albums by libraryViewModel.albums.collectAsState()
             val songs by libraryViewModel.songs.collectAsState()
@@ -1195,13 +1227,20 @@ fun InamiApp(
                         albumOptionsAlbumId = null
                     },
                     onPlay = {
-                        if (albumSongs.isNotEmpty()) playSong(dependencies, albumSongs, albumSongs.first().id)
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(albumId = al.id)) { tracks ->
+                            tracks.firstOrNull()?.let { playSong(dependencies, tracks, it.id) }
+                        } else if (albumSongs.isNotEmpty()) playSong(dependencies, albumSongs, albumSongs.first().id)
                     },
                     onShuffle = {
-                        if (albumSongs.isNotEmpty()) shuffleSongs(dependencies, albumSongs)
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(albumId = al.id)) { tracks ->
+                            val shuffled = tracks.shuffled()
+                            shuffled.firstOrNull()?.let { playSong(dependencies, shuffled, it.id) }
+                        } else if (albumSongs.isNotEmpty()) shuffleSongs(dependencies, albumSongs)
                     },
                     onAddToPlaylist = {
-                        playlistPickerTargetSongs = albumSongs
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(albumId = al.id)) {
+                            playlistPickerTargetSongs = it
+                        } else playlistPickerTargetSongs = albumSongs
                     },
                     onShare = {
                         val text = buildString {
@@ -1242,13 +1281,20 @@ fun InamiApp(
                         artistOptionsArtistId = null
                     },
                     onPlay = {
-                        if (artistSongs.isNotEmpty()) playSong(dependencies, artistSongs, artistSongs.first().id)
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(artistId = ar.id)) { tracks ->
+                            tracks.firstOrNull()?.let { playSong(dependencies, tracks, it.id) }
+                        } else if (artistSongs.isNotEmpty()) playSong(dependencies, artistSongs, artistSongs.first().id)
                     },
                     onShuffle = {
-                        if (artistSongs.isNotEmpty()) shuffleSongs(dependencies, artistSongs)
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(artistId = ar.id)) { tracks ->
+                            val shuffled = tracks.shuffled()
+                            shuffled.firstOrNull()?.let { playSong(dependencies, shuffled, it.id) }
+                        } else if (artistSongs.isNotEmpty()) shuffleSongs(dependencies, artistSongs)
                     },
                     onAddToPlaylist = {
-                        playlistPickerTargetSongs = artistSongs
+                        if (backendPolicy.remote) withRemoteCollection(com.tanos.inami.data.SongPagingRequest(artistId = ar.id)) {
+                            playlistPickerTargetSongs = it
+                        } else playlistPickerTargetSongs = artistSongs
                     },
                     onShare = {
                         val text = buildString {
@@ -1695,6 +1741,66 @@ private fun SharedDestinationContent(
     backDestination: NavKey = destination,
     onNavigate: (NavKey) -> Unit,
 ) {
+    val currentBackendPolicy = LocalBackendUiPolicy.current
+    val remoteMusic = dependencies.musicRepository as? com.tanos.inami.remote.backend.RemoteMusicRepository
+    if (remoteMusic != null) {
+        if (destination == Folders) {
+            val folderRequest = remember(sortFilterState) {
+                com.tanos.inami.data.SongPagingRequest(
+                    sortOrder = sortFilterState.toSortOrder(),
+                    filters = sortFilterState.filters.map { com.tanos.inami.data.SongLibraryFilter.valueOf(it.name) }.toSet(),
+                    matchAllFilters = sortFilterState.filterMode == com.tanos.inami.feature.library.browse.LibraryFilterMode.AND,
+                )
+            }
+            RemoteFolderBrowserContent(
+                remoteMusic, folderRequest, libraryState.favoriteSongIds, selectedSongIds,
+                onSongClick, onSongSelect, onSongOptions, onFavoriteChange, contentPadding,
+            )
+            return
+        }
+        val request = remember(destination, sortFilterState) {
+            val base = com.tanos.inami.data.SongPagingRequest(
+                sortOrder = sortFilterState.toSortOrder(),
+                filters = sortFilterState.filters.map { com.tanos.inami.data.SongLibraryFilter.valueOf(it.name) }.toSet(),
+                matchAllFilters = sortFilterState.filterMode == com.tanos.inami.feature.library.browse.LibraryFilterMode.AND,
+            )
+            when (val route = destination) {
+                Tracks -> base
+                Favourites -> base.copy(filters = base.filters + com.tanos.inami.data.SongLibraryFilter.LIKED)
+                is AlbumDetail -> base.copy(albumId = route.albumId.toLongOrNull() ?: -1,
+                    sortOrder = com.tanos.inami.model.SortOrder.TRACK_NUMBER_ASC)
+                is ArtistLocalSongs -> base.copy(artistId = route.artistId)
+                is ArtistDetail -> base.copy(artistId = route.artistId.toLongOrNull() ?: -1)
+                is GenreDetail -> base.copy(genreId = route.genreId)
+                else -> null
+            }
+        }
+        if (request != null) {
+            val title = when (val route = destination) {
+                Tracks -> "Tracks"
+                Favourites -> "Favourites"
+                is AlbumDetail -> {
+                    val albums by libraryViewModel.albums.collectAsState()
+                    albums.firstOrNull { it.id == request.albumId }?.name ?: "Album"
+                }
+                is ArtistLocalSongs -> route.artistName
+                is ArtistDetail -> route.artistName ?: "Artist"
+                is GenreDetail -> route.genreName
+                else -> "Tracks"
+            }
+            InamiPagedTracksContent(
+                repository = remoteMusic, request = request, title = title,
+                favoriteIds = libraryState.favoriteSongIds, selectedSongIds = selectedSongIds,
+                onSongClick = onSongClick, onSongSelect = onSongSelect, onSongOptions = onSongOptions,
+                onFavoriteChange = onFavoriteChange, contentPadding = contentPadding,
+                onBack = if (destination is AlbumDetail || destination is ArtistLocalSongs ||
+                    destination is ArtistDetail || destination is GenreDetail) {
+                    { onNavigate(backendRoot(destination, currentBackendPolicy)) }
+                } else null,
+            )
+            return
+        }
+    }
     var repositoryDetailSongs by remember { mutableStateOf(emptyList<Song>()) }
     var missingAlbumSongs by remember { mutableStateOf(emptyList<CatalogTrack>()) }
     var missingAlbumLoading by remember { mutableStateOf(false) }
@@ -2421,6 +2527,28 @@ private fun SearchOverlay(
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
     lyricsSearchIds: Set<Long> = emptySet(),
 ) {
+    val remoteMusic = LocalActiveDependencies.current?.musicRepository as? com.tanos.inami.remote.backend.RemoteMusicRepository
+    if (remoteMusic != null) {
+        Scaffold(bottomBar = bottomBar, topBar = {
+            TopAppBar(title = { Text("Search") }, navigationIcon = { TextButton(onClick = onBack) { Text("Back") } })
+        }) { padding ->
+            InamiSearchPresentation(
+                query = query, onQueryChange = onQueryChange, onClearQuery = { onQueryChange("") },
+                onOpenDownloads = null, filters = listOf(SearchFilter.Library),
+                activeFilter = SearchFilter.Library, onFilterChange = {},
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) {
+                if (query.isNotBlank()) InamiPagedTracksContent(
+                    repository = remoteMusic,
+                    request = remember(query) { com.tanos.inami.data.SongPagingRequest(query = query) },
+                    title = "Library", favoriteIds = favoriteIds, selectedSongIds = selectedSongIds,
+                    onSongClick = onSongClick, onSongSelect = onSongSelect, onSongOptions = onSongOptions,
+                    onFavoriteChange = onFavoriteChange,
+                )
+            }
+        }
+        return
+    }
     val songs = if (settings.searchByLyricsEnabled && lyricsSearchIds.isNotEmpty()) {
         libraryViewModel.songs.collectAsState().value
     } else emptyList()
@@ -2839,7 +2967,11 @@ private fun SettingsDestination(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
             )
         }
+        val local = LocalSettingsDependencies.current
+        val localLibrary = local?.libraryManager?.state?.collectAsState()?.value
+        val localSettingsScope = rememberCoroutineScope()
         StatefulSettingsScreen(
+            remoteClientSettings = LocalDeviceControls.current?.client,
             settings = state.settings,
             onSettingsChange = viewModel::setSettings,
             selectedCategory = selectedCategory,
@@ -2849,19 +2981,25 @@ private fun SettingsDestination(
             searchActive = searchActive,
             onSearchActiveChange = onSearchActiveChange,
             allowTwoPane = twoPane,
-            settingsRuntime = settingsRuntime,
-            lyricsExportService = lyricsExportService,
-            streamingService = streamingService,
-            lyricsIndexService = lyricsIndexService,
-            metadataService = metadataService,
-            translationBatchService = translationBatchService,
-            desktopSettingsActions = desktopSettingsActions,
-            libraryManagement = libraryManagement,
-            settingsRepository = settingsRepository,
-            libraryRepository = libraryRepository,
-            onAddLibraryRoot = onAddLibraryRoot,
-            onRemoveLibraryRoot = onRemoveLibraryRoot,
-            onRescanLibrary = onRescanLibrary,
+            settingsRuntime = local?.settingsRuntime ?: settingsRuntime,
+            lyricsExportService = local?.lyricsExportService ?: lyricsExportService,
+            streamingService = local?.streamingService ?: streamingService,
+            lyricsIndexService = local?.lyricsIndexService ?: lyricsIndexService,
+            metadataService = local?.metadataService ?: metadataService,
+            translationBatchService = local?.translationBatchService ?: translationBatchService,
+            desktopSettingsActions = local?.desktopSettingsActions ?: desktopSettingsActions,
+            libraryManagement = localLibrary ?: libraryManagement,
+            settingsRepository = local?.settingsRepository ?: settingsRepository,
+            libraryRepository = local?.musicRepository as? com.tanos.inami.data.LibraryRepository ?: libraryRepository,
+            onAddLibraryRoot = if (local?.libraryManager != null) {
+                { localSettingsScope.launch { if (local.libraryManager.chooseAndAddRoot()) local.libraryManager.scan() }; Unit }
+            } else onAddLibraryRoot,
+            onRemoveLibraryRoot = if (local?.libraryManager != null) {
+                { root -> localSettingsScope.launch { local.libraryManager.removeRoot(root); local.libraryManager.scan() }; Unit }
+            } else onRemoveLibraryRoot,
+            onRescanLibrary = if (local?.libraryManager != null) {
+                { localSettingsScope.launch { local.libraryManager.scan() }; Unit }
+            } else onRescanLibrary,
         )
     }
 }
@@ -3241,7 +3379,7 @@ private fun playSong(dependencies: AppDependencies, songs: List<Song>, songId: L
     val index = songs.indexOfFirst { it.id == songId }
     if (index < 0) return
     controller.setQueue(songs.map(Song::toMediaItemSpec), index)
-    controller.play()
+    if (dependencies.backendServices?.key !is com.tanos.inami.remote.session.BackendKey.Remote) controller.play()
 }
 
 private fun shuffleSongs(dependencies: AppDependencies, songs: List<Song>) {

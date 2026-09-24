@@ -43,4 +43,26 @@ class AppDependencies(
     val desktopSettingsActions: DesktopSettingsActions? = null,
     val homeStatsRepository: HomeStatsRepository? = null,
     val commentsRepository: PlayerCommentsRepository? = null,
-)
+    val backendServices: com.tanos.inami.remote.session.InamiBackendServices? = null,
+    /** Device preferences always belong to this installation, even while controlling a host. */
+    val localSettingsDependencies: AppDependencies? = null,
+) {
+    fun forBackend(services: com.tanos.inami.remote.session.InamiBackendServices): AppDependencies {
+        if (services === backendServices) return this
+        require(services.key is com.tanos.inami.remote.session.BackendKey.Remote) {
+            "The local backend must be the installation's original services"
+        }
+        return AppDependencies(
+            settingsRepository = settingsRepository,
+            appearanceSettingsStore = appearanceSettingsStore,
+            musicRepository = services.music,
+            playlistRepository = services.playlists,
+            favoritesRepository = services.favorites,
+            lyricsRepository = services.lyrics,
+            playerController = services.playback,
+            homeStatsRepository = services.homeStats,
+            backendServices = services,
+            localSettingsDependencies = this,
+        )
+    }
+}

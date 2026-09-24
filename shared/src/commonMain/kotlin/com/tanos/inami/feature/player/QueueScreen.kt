@@ -109,7 +109,7 @@ fun QueueScreen(
             }
             itemsIndexed(
                 items = queue,
-                key = { _, song -> song.id },
+                key = { index, _ -> "queue-occurrence-$index" },
             ) { index, song ->
                 QueueRow(
                     song = song,
@@ -148,7 +148,7 @@ internal fun QueueRow(
                 selected = isCurrent
                 if (isCurrent) stateDescription = "Currently playing"
             }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback, role = Role.Button, onClick = onClick),
     ) {
         Row(
             modifier = Modifier

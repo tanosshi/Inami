@@ -1,0 +1,109 @@
+package com.tanos.inami.remote.host
+
+import com.tanos.inami.model.RemoteAccessLevel
+import com.tanos.inami.remote.host.RemoteHostTestFixtures.access
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RemoteRoutePermissionsTest {
+    @Test
+    fun everyFocusSection96RouteHasAPermissionEntry() {
+        val designed = listOf(
+            RemoteHttpMethod.GET to "/api/v1/bootstrap",
+            RemoteHttpMethod.GET to "/api/v1/songs",
+            RemoteHttpMethod.GET to "/api/v1/albums",
+            RemoteHttpMethod.GET to "/api/v1/artists",
+            RemoteHttpMethod.GET to "/api/v1/genres",
+            RemoteHttpMethod.GET to "/api/v1/folders",
+            RemoteHttpMethod.GET to "/api/v1/playlists",
+            RemoteHttpMethod.GET to "/api/v1/history",
+            RemoteHttpMethod.GET to "/api/v1/stats",
+            RemoteHttpMethod.GET to "/api/v1/sync/changes",
+            RemoteHttpMethod.GET to "/api/v1/lyrics/{songId}",
+            RemoteHttpMethod.GET to "/api/v1/artwork/song/{id}",
+            RemoteHttpMethod.GET to "/api/v1/artwork/album/{id}",
+            RemoteHttpMethod.GET to "/api/v1/artwork/artist/{id}",
+            RemoteHttpMethod.GET to "/api/v1/artwork/playlist/{id}",
+            RemoteHttpMethod.POST to "/api/v1/player/play",
+            RemoteHttpMethod.POST to "/api/v1/player/pause",
+            RemoteHttpMethod.POST to "/api/v1/player/toggle",
+            RemoteHttpMethod.POST to "/api/v1/player/next",
+            RemoteHttpMethod.POST to "/api/v1/player/previous",
+            RemoteHttpMethod.POST to "/api/v1/player/seek",
+            RemoteHttpMethod.POST to "/api/v1/player/shuffle",
+            RemoteHttpMethod.POST to "/api/v1/player/repeat",
+            RemoteHttpMethod.POST to "/api/v1/player/play-item",
+            RemoteHttpMethod.POST to "/api/v1/queue/add",
+            RemoteHttpMethod.POST to "/api/v1/queue/play-next",
+            RemoteHttpMethod.POST to "/api/v1/queue/remove",
+            RemoteHttpMethod.POST to "/api/v1/queue/move",
+            RemoteHttpMethod.POST to "/api/v1/playlists",
+            RemoteHttpMethod.PATCH to "/api/v1/playlists/{playlistId}",
+            RemoteHttpMethod.DELETE to "/api/v1/playlists/{playlistId}",
+            RemoteHttpMethod.POST to "/api/v1/pairing",
+        )
+        designed.forEach { (method, path) -> assertNotNull("$method $path missing", RemoteRoute.find(method, path)) }
+    }
+
+    @Test
+    fun routesAreUniqueVersionedAndCarryNoQuery() {
+        val keys = RemoteRoute.entries.map { it.method to it.path }
+        assertEquals(keys.size, keys.toSet().size)
+        RemoteRoute.entries.forEach {
+            assertTrue(it.path, it.path.startsWith("/api/v1/"))
+            assertFalse(it.path, '?' in it.path)
+        }
+    }
+
+    @Test
+    fun onlyPairingIsPublicAndEveryMutationNeedsARight() {
+        val publicRoutes = RemoteRoute.entries.filter { it.isPublic }.toSet()
+        assertEquals(setOf(RemoteRoute.PAIRING_START, RemoteRoute.PAIRING_STATUS), publicRoutes)
+        publicRoutes.forEach { assertTrue(it.required.isEmpty()) }
+
+        RemoteRoute.entries
+            .filter { !it.isPublic && it.method != RemoteHttpMethod.GET }
+            .forEach { assertTrue("${it.name} mutates without a right", it.required.isNotEmpty()) }
+    }
+
+    @Test
+    fun unauthenticatedClientsReachOnlyPairing() {
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.PAIRING_START, access = null))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.BOOTSTRAP, access = null))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYER_PLAY, access = null))
+    }
+
+    @Test
+    fun rightsGateRoutesPerAccessLevel() {
+        val playbackOnly = access(RemoteAccessLevel.PLAYBACK_ONLY)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.BOOTSTRAP, playbackOnly))
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYER_SEEK, playbackOnly))
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.QUEUE_MOVE, playbackOnly))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS, playbackOnly))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.HISTORY, playbackOnly))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYLIST_CREATE, playbackOnly))
+
+        val library = access(RemoteAccessLevel.LIBRARY)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS, library))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYLISTS, library))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.FAVORITE_SET, library))
+
+        val full = access(RemoteAccessLevel.FULL_CONTROL)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYLIST_MOVE_ITEM, full))
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.ARTWORK_PLAYLIST, full))
+    }
+
+    @Test
+    fun libraryScopedRoutesRejectArbitraryIdsWithoutLibraryAccess() {
+        val playbackOnly = access(RemoteAccessLevel.PLAYBACK_ONLY)
+        assertFalse(RemoteRoutePermissions.canTarget(RemoteRoute.QUEUE_ADD, playbackOnly, targetIsVisible = false))
+        assertTrue(RemoteRoutePermissions.canTarget(RemoteRoute.QUEUE_ADD, playbackOnly, targetIsVisible = true))
+        assertTrue(RemoteRoutePermissions.canTarget(RemoteRoute.QUEUE_MOVE, playbackOnly, targetIsVisible = false))
+
+        val library = access(RemoteAccessLevel.LIBRARY)
+        assertTrue(RemoteRoutePermissions.canTarget(RemoteRoute.QUEUE_ADD, library, targetIsVisible = false))
+    }
+}

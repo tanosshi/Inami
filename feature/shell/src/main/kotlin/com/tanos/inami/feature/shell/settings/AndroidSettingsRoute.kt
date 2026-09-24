@@ -205,6 +205,7 @@ import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
+import com.tanos.inami.feature.shell.settings.remote.AndroidRemoteSettings
 import kotlin.math.roundToInt
 import kotlin.math.pow
 import kotlinx.coroutines.Dispatchers
@@ -425,6 +426,9 @@ fun SettingsRoute(
             deviceLanguage = deviceLanguageCode(context),
             crossSyncingContent = {
                 CrossSyncingSettingsContent(modifier = Modifier.fillMaxWidth())
+            },
+            remoteContent = {
+                AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
             },
             lastFmHistoryContent = {
                 LastFmHistorySettings(

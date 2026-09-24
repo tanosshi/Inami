@@ -100,14 +100,18 @@ fun SharedMiniPlayer(
     val song = state.currentSong
     if (song == null && state.playbackError == null) return
 
+    Column(modifier) {
+    DeviceTargetChip(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
     MiniPlayerBar(
+        playbackEnabled = LocalBackendUiPolicy.current.playback,
         state = state.copy(positionMs = position.positionMs),
         onPlayPause = { if (state.isPlaying) controller.pause() else controller.play() },
         onSkipNext = controller::skipToNext,
         onSkipPrevious = controller::skipToPrevious,
         onClick = onOpenPlayer,
-        modifier = modifier,
+        modifier = Modifier,
     )
+    }
 }
 
 @Composable

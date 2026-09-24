@@ -1,0 +1,188 @@
+package com.tanos.inami.remote.okhttp
+
+import com.tanos.inami.remote.protocol.*
+import com.tanos.inami.remote.session.RemoteTarget
+import com.tanos.inami.remote.transport.*
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+
+class OkHttpRemoteTransportTest {
+    private val server = MockWebServer().apply { start() }
+    private val transport = OkHttpRemoteTransport(maxJsonBytes = 1024, timeoutMs = 2000)
+    private val target get() = RemoteTarget("127.0.0.1", server.port)
+    private val credential = RemoteCredential("phone", "a".repeat(43))
+    private val bootstrap = """{"protocolVersion":1,"serverVersion":"test","deviceId":"phone","deviceName":"Phone"}"""
+    private fun json(body: String, status: Int = 200) =
+        MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
+
+    private suspend fun connect(listener: WebSocketListener = object : WebSocketListener() {}) {
+        server.enqueue(json(bootstrap))
+        server.enqueue(MockResponse().withWebSocketUpgrade(listener))
+        assertTrue(transport.connect(target, credential) is RemoteResult.Success)
+    }
+
+    @After fun cleanup() {
+        runBlocking { transport.disconnect() }
+        server.shutdown()
+    }
+
+    @Test fun bearerIsOnlyInHttpAndWebSocketHeaders() = runBlocking<Unit> {
+        connect()
+        repeat(2) { index ->
+            val request = server.takeRequest(2, TimeUnit.SECONDS)!!
+            assertEquals("Bearer ${credential.token}", request.getHeader("Authorization"))
+            assertFalse(request.path!!.contains(credential.token))
+            assertEquals(if (index == 0) "/api/v1/bootstrap" else "/api/v1/events", request.path)
+        }
+        server.enqueue(json("""{"playing":true}"""))
+        assertTrue(transport.play() is RemoteResult.Success)
+        val command = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST", command.method)
+        assertEquals("/api/v1/player/play", command.path)
+        assertEquals("Bearer ${credential.token}", command.getHeader("Authorization"))
+    }
+
+    @Test fun conflictAndErrorTextBecomeSafeCodes() = runBlocking<Unit> {
+        connect()
+        server.enqueue(json("""{"error":{"code":"CONFLICT","message":"Bearer ${credential.token}"}}""", 409))
+        val result = transport.moveQueueItem("item-1", 0, 4)
+        assertEquals(RemoteErrorCode.CONFLICT, result.failureCode())
+        assertEquals(409, (result as RemoteResult.Failure).httpStatus)
+        assertFalse(result.toString().contains(credential.token))
+        assertTrue(transport.connectionState.value is RemoteConnectionState.Connected)
+    }
+
+    @Test fun bareHttpFailuresKeepTheirProtocolMeaning() = runBlocking<Unit> {
+        connect()
+        for ((status, code) in listOf(400 to RemoteErrorCode.INVALID_REQUEST,
+            413 to RemoteErrorCode.INVALID_REQUEST, 426 to RemoteErrorCode.PROTOCOL_UNSUPPORTED)) {
+            server.enqueue(MockResponse().setResponseCode(status))
+            assertEquals(code, transport.queue().failureCode())
+            server.enqueue(json("""{"error":{"code":"FUTURE_UNKNOWN"}}""", status))
+            assertEquals(code, transport.queue().failureCode())
+        }
+    }
+
+    @Test fun revokedUpgradeIsReportedAsRevoked() = runBlocking<Unit> {
+        server.enqueue(json(bootstrap))
+        server.enqueue(json("""{"error":{"code":"AUTH_REVOKED","message":"revoked"}}""", 403))
+        assertEquals(RemoteErrorCode.AUTH_REVOKED, transport.connect(target, credential).failureCode())
+        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.AUTH_REVOKED), transport.connectionState.value)
+        assertEquals(RemoteErrorCode.AUTH_REVOKED, transport.play().failureCode())
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun subsequentBootstrapRejectsAChangedDeviceIdentity() = runBlocking<Unit> {
+        connect()
+        server.enqueue(json(bootstrap.replace("phone", "other-device")))
+        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.bootstrap().failureCode())
+        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.AUTH_DENIED), transport.connectionState.value)
+        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.play().failureCode())
+        assertEquals(3, server.requestCount)
+    }
+
+    @Test fun malformedAndOversizedResponsesFailSafely() = runBlocking<Unit> {
+        connect()
+        server.enqueue(json("{not-json"))
+        assertEquals(RemoteErrorCode.INVALID_REQUEST, transport.queue().failureCode())
+        server.enqueue(json("x".repeat(2048)))
+        assertEquals(RemoteErrorCode.INVALID_REQUEST, transport.queue().failureCode())
+        server.enqueue(MockResponse().setChunkedBody("x".repeat(2048), 100))
+        assertEquals(RemoteErrorCode.INVALID_REQUEST, transport.queue().failureCode())
+        assertTrue(transport.connectionState.value is RemoteConnectionState.Connected)
+    }
+
+    @Test fun incompatibleAndWrongDeviceHostsAreRejected() = runBlocking<Unit> {
+        server.enqueue(json("""{"protocolVersion":99}"""))
+        assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, transport.connect(target, credential).failureCode())
+        server.enqueue(json(bootstrap.replace("phone", "other-device")))
+        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.connect(target, credential).failureCode())
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun unknownEventsAreForwardCompatibleAndRevocationStopsCommands() = runBlocking<Unit> {
+        val firstListener = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(2000) { transport.events.first() } }
+        val secondListener = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(2000) { transport.events.first() } }
+        connect(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"type":"future.event","payload":{"new":true}}""")
+            }
+        })
+        assertEquals("future.event", firstListener.await().type)
+        assertEquals("future.event", secondListener.await().type)
+        server.enqueue(json("""{"error":{"code":"AUTH_REVOKED","message":"revoked"}}""", 403))
+        assertEquals(RemoteErrorCode.AUTH_REVOKED, transport.queue().failureCode())
+        assertEquals(RemoteErrorCode.AUTH_REVOKED, transport.play().failureCode())
+        assertEquals(3, server.requestCount)
+        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.AUTH_REVOKED), transport.connectionState.value)
+    }
+
+    @Test fun refusedConnectionBecomesOffline() = runBlocking<Unit> {
+        val stopped = MockWebServer()
+        stopped.start()
+        val deadTarget = RemoteTarget("127.0.0.1", stopped.port)
+        stopped.shutdown()
+        assertEquals(RemoteErrorCode.HOST_OFFLINE, transport.connect(deadTarget, credential).failureCode())
+        assertEquals(RemoteErrorCode.HOST_OFFLINE, transport.play().failureCode())
+    }
+
+    @Test fun publicPairingCarriesSecretOnlyInBody() = runBlocking<Unit> {
+        server.enqueue(json("""{"requestId":"req","code":"123456","expiresAtEpochMs":999}"""))
+        val secret = "b".repeat(43)
+        assertTrue(transport.startPairing(target, RemotePairingRequest(RemoteClientInfo("pc", "PC"), clientSecret = secret)) is RemoteResult.Success)
+        val start = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertNull(start.getHeader("Authorization"))
+        assertFalse(start.path!!.contains(secret))
+        assertTrue(start.body.readUtf8().contains(secret))
+        server.enqueue(json("""{"requestId":"req","status":"PENDING"}"""))
+        transport.pollPairing(target, "req", secret)
+        val poll = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/pairing/req/status", poll.path)
+        assertTrue(poll.body.readUtf8().contains(secret))
+    }
+
+    @Test fun redirectsNeverForwardCredentials() = runBlocking<Unit> {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", server.url("/leak")))
+        assertEquals(RemoteErrorCode.INTERNAL_ERROR, transport.connect(target, credential).failureCode())
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun artworkUsesEtagAndNoLocalLocation() = runBlocking<Unit> {
+        connect()
+        repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }
+        server.enqueue(MockResponse().setResponseCode(304))
+        assertEquals(RemoteArtworkResponse.NotModified,
+            transport.artwork(RemoteArtworkRef("song", "42", "r1"), 160, "r1").getOrNull())
+        val request = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("/api/v1/artwork/song/42?size=small", request.path)
+        assertEquals("r1", request.getHeader("If-None-Match"))
+    }
+
+    @Test fun cancellationCancelsHttpWithoutClosingSession() = runBlocking<Unit> {
+        connect()
+        repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val pending = async(Dispatchers.Default) { transport.bootstrap() }
+        withContext(Dispatchers.IO) { assertNotNull(server.takeRequest(2, TimeUnit.SECONDS)) }
+        pending.cancelAndJoin()
+        assertTrue(pending.isCancelled)
+        assertTrue(transport.connectionState.value is RemoteConnectionState.Connected)
+    }
+
+    @Test fun invalidCommandsAndDisconnectedMutationsDoNotHitNetwork() = runBlocking<Unit> {
+        assertEquals(RemoteErrorCode.AUTH_REQUIRED, transport.play().failureCode())
+        assertEquals(RemoteErrorCode.INVALID_REQUEST, transport.seek(-1).failureCode())
+        assertEquals(RemoteErrorCode.INVALID_REQUEST, transport.addToQueue(emptyList(), 0).failureCode())
+        assertEquals(0, server.requestCount)
+    }
+}

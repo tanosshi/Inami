@@ -53,6 +53,7 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier,
     onSkipPrevious: () -> Unit = {},
     selectionActive: Boolean = false,
+    playbackEnabled: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -81,6 +82,7 @@ fun MiniPlayerBar(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SongSwipeContainer(
+                    enabled = playbackEnabled,
                     nextSong = state.visualNextSong(),
                     previousSong = state.visualPreviousSong(),
                     currentSong = song,
@@ -121,6 +123,7 @@ fun MiniPlayerBar(
                     }
                 }
                 IconButton(
+                    enabled = playbackEnabled,
                     onClick = { 
                         haptic.raindropSplashClean()
                         onPlayPause() 
@@ -142,6 +145,7 @@ fun MiniPlayerBar(
                 }
                 IconButton(
                     onClick = onSkipNext,
+                    enabled = playbackEnabled,
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(

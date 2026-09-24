@@ -69,16 +69,24 @@ fun CollectionActionsPresentation(
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
 ) {
+    val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = listOf(
         CollectionActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
         CollectionActionItem("Shuffle", Icons.Filled.Shuffle) { closeAfter(onShuffle) },
         CollectionActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { closeAfter(onAddToPlaylist) },
         CollectionActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
-    )
-    val deleteAction = CollectionActionItem("Delete", Icons.Filled.DeleteOutline, isDestructive = true) {
-        closeAfter(onDelete)
+    ).filter { action ->
+        when (action.label) {
+            "Play", "Shuffle" -> policy.playback && policy.queueEditing
+            "Add to playlist" -> policy.playlistEditing
+            "Share" -> policy.localFiles
+            else -> true
+        }
     }
+    val deleteAction = if (policy.localFiles) CollectionActionItem("Delete", Icons.Filled.DeleteOutline, isDestructive = true) {
+        closeAfter(onDelete)
+    } else null
 
     if (asDropdown) {
         CollectionActionsDropdown(
@@ -95,7 +103,7 @@ fun CollectionActionsPresentation(
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
                 CollectionModalHeader(title, subtitle, trackCount, artworkUri, artworkShape, onDismiss)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                (actions + deleteAction).forEach { item ->
+                (actions + listOfNotNull(deleteAction)).forEach { item ->
                     val color = if (item.isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified
                     Row(
                         modifier = Modifier

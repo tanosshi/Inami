@@ -1,0 +1,250 @@
+package com.tanos.inami.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.feature.shell.nav.*
+import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
+import com.tanos.inami.platform.InamiLayoutMode
+import com.tanos.inami.platform.PlatformInfo
+import com.tanos.inami.remote.protocol.RemoteCapabilities
+import com.tanos.inami.remote.session.*
+import com.tanos.inami.remote.ui.*
+import kotlinx.coroutines.launch
+
+/** A new services object replaces the store even when the device ID is unchanged. */
+internal class BackendLifetimeKey(val services: InamiBackendServices) {
+    override fun equals(other: Any?) = other is BackendLifetimeKey && services === other.services
+    override fun hashCode() = services.key.hashCode()
+}
+
+internal class BackendViewModelOwner : ViewModelStoreOwner {
+    override val viewModelStore = ViewModelStore()
+    fun close() = viewModelStore.clear()
+}
+
+data class BackendUiPolicy(
+    val remote: Boolean = false,
+    val capabilities: RemoteCapabilities = LocalBackendServices.LOCAL_CAPABILITIES,
+    val connected: Boolean = true,
+    val artworkAllowed: Boolean = capabilities.artwork,
+) {
+    val playback get() = connected && capabilities.playback
+    val queueEditing get() = connected && capabilities.queueEditing
+    val favoritesEditing get() = connected && capabilities.favoritesEditing
+    val playlistEditing get() = connected && capabilities.playlistEditing
+    val localFiles get() = !remote
+}
+
+internal val LocalActiveDependencies = staticCompositionLocalOf<AppDependencies?> { null }
+val LocalBackendUiPolicy = staticCompositionLocalOf { BackendUiPolicy() }
+val LocalDeviceControls = staticCompositionLocalOf<DeviceControls?> { null }
+internal val LocalSettingsDependencies = staticCompositionLocalOf<AppDependencies?> { null }
+
+class DeviceControls(
+    val client: RemoteClientSettingsController,
+    val showSelector: () -> Unit,
+    val connect: (InamiDevice?) -> Unit,
+)
+
+internal fun backendRoot(route: NavKey, policy: BackendUiPolicy): NavKey {
+    val root = when (route) {
+        is AlbumDetail -> Albums
+        is ArtistDetail, is ArtistLocalSongs, is ArtistOnlineSongs -> Artists
+        is GenreDetail -> Genres
+        is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is SmartPlaylistEditor -> Playlists
+        is SettingsCategoryDetail -> Settings
+        is SongProperties, is TagEditor -> Tracks
+        else -> route
+    }
+    return if (backendSupports(root, policy)) root else Home
+}
+
+internal fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
+    if (!policy.remote) return true
+    return when (route) {
+        Home, Settings, Help -> true
+        Tracks, Albums, Artists, Genres, Folders, Favourites, Search,
+        is AlbumDetail, is ArtistDetail, is ArtistLocalSongs, is GenreDetail, is SongProperties ->
+            policy.capabilities.libraryBrowsing
+        Playlists, is PlaylistDetail -> policy.capabilities.playlistBrowsing
+        MostPlayed, RecentlyPlayed -> policy.capabilities.history
+        Lyrics -> policy.capabilities.lyrics
+        else -> false
+    }
+}
+
+/** Device dialogs and root navigation outlive the backend's entire feature/ViewModel subtree. */
+@Composable
+fun InamiApp(
+    dependencies: AppDependencies,
+    platform: PlatformInfo,
+    windowClass: InamiLayoutMode,
+    modifier: Modifier = Modifier,
+    remoteClientSettings: RemoteClientSettingsController? = null,
+    remoteInitializationError: String? = null,
+) {
+    val manager = remoteClientSettings?.sessionManager
+    val services = manager?.activeServices?.collectAsState()?.value ?: dependencies.backendServices
+    val caps = services?.capabilities?.collectAsState()?.value ?: LocalBackendServices.LOCAL_CAPABILITIES
+    val session = manager?.activeSession?.collectAsState()?.value
+    val transportState = (services as? RemoteBackendServices)?.context?.transport?.connectionState?.collectAsState()?.value
+    val sharedAccessDenied = transportState is com.tanos.inami.remote.transport.RemoteConnectionState.Lost &&
+        transportState.code in com.tanos.inami.remote.backend.RemoteBackendContext.ACCESS_DENIED
+    val policy = BackendUiPolicy(services?.key is BackendKey.Remote, caps,
+        session?.let { it.backendKey == services?.key && it.allowsCommands } ?: true,
+        caps.artwork && !sharedAccessDenied)
+    val active = remember(dependencies, services?.let(::BackendLifetimeKey)) {
+        services?.let(dependencies::forBackend) ?: dependencies
+    }
+    var root by remember { mutableStateOf<NavKey?>(null) }
+    var selector by remember { mutableStateOf(false) }
+    var connecting by remember { mutableStateOf(false) }
+    var initialDevice by remember { mutableStateOf<InamiDevice?>(null) }
+    var details by remember { mutableStateOf<String?>(null) }
+    var actionError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val controls = remoteClientSettings?.let { client ->
+        remember(client) {
+            DeviceControls(client, { selector = true }) { device ->
+                initialDevice = device
+                selector = false
+                connecting = true
+            }
+        }
+    }
+    val appearance = remember(dependencies) {
+        dependencies.appearanceSettingsStore?.observeSettings() ?: kotlinx.coroutines.flow.flowOf(com.tanos.inami.model.AppSettings())
+    }
+    val settings by appearance.collectAsState(com.tanos.inami.model.AppSettings())
+    com.tanos.inami.designsystem.SharedInamiTheme(
+        preset = com.tanos.inami.designsystem.theme.ThemePresets.builtIn(settings.themePresetId),
+        darkTheme = when (settings.themeMode) {
+            com.tanos.inami.model.ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
+            com.tanos.inami.model.ThemeMode.DARK -> true
+            com.tanos.inami.model.ThemeMode.LIGHT -> false
+        },
+        customSeedColor = settings.customSeedColor, amoledDark = settings.amoledDark,
+        cornerRadiusDp = settings.cornerRadiusDp, appFont = settings.appFont,
+        uiPreset = settings.uiPreset, animationSpeed = settings.animationSpeed,
+    ) {
+    CompositionLocalProvider(
+        LocalActiveDependencies provides active,
+        LocalBackendUiPolicy provides policy,
+        LocalDeviceControls provides controls,
+        LocalSettingsDependencies provides dependencies,
+    ) {
+        Column(modifier) {
+            remoteInitializationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
+            if (controls != null && session != null) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Box {
+                            DeviceTargetChip()
+                            if (selector && manager != null) {
+                                val devices by manager.knownDevices.collectAsState()
+                                DisposableEffect(controls.client) {
+                                    controls.client.setDiscoveryActive(true)
+                                    onDispose { controls.client.setDiscoveryActive(false) }
+                                }
+                                DeviceSelector(
+                                    model = deviceSelectorModel(controls.client.thisDeviceName, session, devices),
+                                    layoutMode = windowClass,
+                                    onSelectThisDevice = {
+                                        scope.launch {
+                                            actionError = runSessionAction(RemoteSessionAction.USE_THIS_DEVICE) { manager.useLocalDevice() }
+                                            if (actionError == null) selector = false
+                                        }
+                                    },
+                                    onSelectDevice = { controls.connect(it) },
+                                    onDeviceDetails = { selector = false; details = it.id },
+                                    onConnectManually = { controls.connect(null) },
+                                    onDismiss = { selector = false },
+                                    error = actionError,
+                                )
+                            }
+                        }
+                        val progress = (manager as? DefaultInamiSessionManager)?.syncProgress?.collectAsState()?.value
+                        if (progress != null) RemoteSyncStatus(session, progress)
+                    }
+                }
+            }
+            BackendScope(dependencies, services, active) { scoped ->
+                BackendInamiApp(
+                    dependencies = scoped, platform = platform, windowClass = windowClass,
+                    modifier = Modifier.weight(1f),
+                    initialDestination = root?.let { backendRoot(it, policy) },
+                    onRootDestinationChanged = { root = backendRoot(it, policy) },
+                )
+            }
+        }
+        if (manager != null) {
+            details?.let { id ->
+                RemoteDeviceDetailHost(manager, id, windowClass, onDismiss = { details = null })
+            }
+            if (connecting) {
+                // This dialog belongs to the root. Pairing can replace activeServices without removing it.
+                Dialog(onDismissRequest = { connecting = false }) {
+                    Surface(shape = RoundedCornerShape(28.dp)) {
+                        com.tanos.inami.feature.shell.settings.remote.SettingsConnectionFlow(
+                            sessionManager = manager, initialDevice = initialDevice,
+                            onDone = { connecting = false },
+                            modifier = Modifier.widthIn(min = 320.dp, max = 460.dp)
+                                .verticalScroll(rememberScrollState()).padding(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+fun DeviceTargetChip(modifier: Modifier = Modifier) {
+    val controls = LocalDeviceControls.current ?: return
+    val session by controls.client.sessionManager.activeSession.collectAsState()
+    RemoteTargetLabel(session, controls.showSelector, modifier, controls.client.thisDeviceName)
+}
+
+/** The player overflow uses the same root-owned selector as the app bar. */
+@Composable
+fun DeviceControlOverflow() {
+    val controls = LocalDeviceControls.current ?: return
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) { Text("More") }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Control device") }, onClick = {
+                expanded = false
+                controls.showSelector()
+            })
+        }
+    }
+}
+
+/** Disposing a backend clears actual ViewModels, not just remember values. Playback belongs to the manager. */
+@Composable
+internal fun BackendScope(
+    local: AppDependencies,
+    services: InamiBackendServices?,
+    resolved: AppDependencies? = null,
+    content: @Composable (AppDependencies) -> Unit,
+) {
+    key(services?.let(::BackendLifetimeKey) ?: local) {
+        val owner = remember { BackendViewModelOwner() }
+        val dependencies = remember(local, resolved) { resolved ?: services?.let(local::forBackend) ?: local }
+        DisposableEffect(owner) { onDispose(owner::close) }
+        CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content(dependencies) }
+    }
+}

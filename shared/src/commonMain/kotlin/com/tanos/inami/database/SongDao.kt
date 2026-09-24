@@ -14,6 +14,27 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SongDao {
+    /** Bounded keyset pages for Remote; never materializes the entire local library. */
+    @Query("""SELECT s.*,
+        (SELECT COUNT(*) FROM play_events e WHERE e.songId=s.id AND e.completed=1) AS playCount,
+        (SELECT MAX(playedAtSec) FROM play_events e WHERE e.songId=s.id AND e.completed=1) AS lastPlayedSec
+        FROM songs s WHERE s.isDeleted=0 AND s.id > :afterId ORDER BY s.id LIMIT :limit""")
+    suspend fun remotePage(afterId: Long, limit: Int): List<RemoteHostSongRow>
+
+    @Query("""SELECT s.*,
+        (SELECT COUNT(*) FROM play_events e WHERE e.songId=s.id AND e.completed=1) AS playCount,
+        (SELECT MAX(playedAtSec) FROM play_events e WHERE e.songId=s.id AND e.completed=1) AS lastPlayedSec
+        FROM songs s WHERE s.isDeleted=0 AND s.id IN (:ids) ORDER BY s.id""")
+    suspend fun remoteByIds(ids: List<Long>): List<RemoteHostSongRow>
+
+    @Query("""SELECT sg.songId, g.id AS genreId, g.name FROM song_genres sg
+        JOIN genres g ON g.id=sg.genreId WHERE sg.songId IN (:ids) ORDER BY sg.songId,g.id""")
+    suspend fun remoteGenres(ids: List<Long>): List<RemoteHostGenreLink>
+
+    /** Bounded host folder-resolution input; no URI-to-path arithmetic and no history joins. */
+    @Query("SELECT * FROM songs WHERE isDeleted=0 AND id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun remoteFolderSongs(afterId: Long, limit: Int): List<SongEntity>
+
 
 
     @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY sortTitle ASC, id ASC")
@@ -217,3 +238,10 @@ data class FolderRow(
     val path: String,
     val trackCount: Int,
 )
+
+data class RemoteHostSongRow(
+    @androidx.room.Embedded val song: SongEntity,
+    val playCount: Long,
+    val lastPlayedSec: Long?,
+)
+data class RemoteHostGenreLink(val songId: Long, val genreId: Long, val name: String)

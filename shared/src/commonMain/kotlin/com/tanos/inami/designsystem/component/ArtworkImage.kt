@@ -37,8 +37,10 @@ fun ArtworkImage(
     requestSizePx: Int? = null,
     fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
 ) {
+    val remoteUri = (model as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
+    val allowArtwork = com.tanos.inami.app.LocalBackendUiPolicy.current.artworkAllowed
     Box(modifier = modifier.clip(shape), contentAlignment = Alignment.Center) {
-        if (model == null) {
+        if (model == null || (remoteUri && !allowArtwork)) {
             fallbackIcon()
         } else {
             val context = LocalPlatformContext.current

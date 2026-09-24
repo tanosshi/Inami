@@ -66,6 +66,7 @@ fun PlaybackProgressBar(
     waveform: WaveformData? = null,
     modifier: Modifier = Modifier,
 ) {
+    val enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
     val fraction = progress.coerceIn(0f, 1f)
     val interactionHeight = maxOf(canvasHeight, MinimumProgressBarTouchHeight)
     var isPointerHeld by remember { mutableStateOf(false) }
@@ -125,7 +126,7 @@ fun PlaybackProgressBar(
                     current = renderedTarget,
                     range = 0f..1f,
                 )
-                setProgress { target ->
+                if (enabled) setProgress { target ->
                     val selected = target.coerceIn(0f, 1f)
                     interactionFraction = selected
                     onProgressChange(selected)
@@ -133,7 +134,8 @@ fun PlaybackProgressBar(
                     true
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         isPointerHeld = true
@@ -152,7 +154,8 @@ fun PlaybackProgressBar(
                     },
                 )
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
                         isPointerHeld = true

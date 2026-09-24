@@ -52,6 +52,10 @@ import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.app.FolderContent
 import com.tanos.inami.feature.player.SleepTimerSheet
+import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
+import com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsController
+import com.tanos.inami.feature.shell.settings.remote.RemoteSettingsContent
+import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.ProfileUiState
@@ -88,6 +92,11 @@ fun StatefulSettingsScreen(
     onAddLibraryRoot: () -> Unit = {},
     onRemoveLibraryRoot: (PathRef) -> Unit = {},
     onRescanLibrary: () -> Unit = {},
+    /** "Control other devices"; null where this app cannot control others. */
+    remoteClientSettings: RemoteClientSettingsController? = null,
+    /** "Allow this device to be controlled"; null where hosting is not available (Windows today). */
+    remoteHostSettings: RemoteHostSettingsController? = null,
+    layoutMode: InamiLayoutMode = InamiLayoutMode.Expanded,
 ) {
     var sleepTimerVisible by remember { mutableStateOf(false) }
     var floatingLyricsCustomizerVisible by remember { mutableStateOf(false) }
@@ -181,6 +190,9 @@ fun StatefulSettingsScreen(
         },
         lastFmHistoryContent = {
             DesktopLastFmHistory(profile = profile, onRefresh = { desktopSettingsActions?.refreshLastFm() })
+        },
+        remoteContent = {
+            RemoteSettingsContent(client = remoteClientSettings, host = remoteHostSettings, layoutMode = layoutMode)
         },
         translationBatchState = translationBatchState,
         onOpenSleepTimer = { if (settingsRuntime != null) sleepTimerVisible = true },

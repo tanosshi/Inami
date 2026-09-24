@@ -75,19 +75,20 @@ fun PlaylistActionsPresentation(
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
 ) {
+    val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
-        add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
-        add(PlaylistActionItem("Rename playlist", Icons.Filled.Edit) { closeAfter(onRename) })
-        add(PlaylistActionItem("Change Cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
-        if (crossSyncEnabled) {
+        if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
+        if (policy.playlistEditing) add(PlaylistActionItem("Rename playlist", Icons.Filled.Edit) { closeAfter(onRename) })
+        if (policy.localFiles) add(PlaylistActionItem("Change Cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
+        if (crossSyncEnabled && policy.localFiles) {
             add(PlaylistActionItem("Cross-sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }
-        add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
+        if (policy.localFiles) add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
     }
-    val deleteAction = PlaylistActionItem("Delete playlist", Icons.Filled.DeleteOutline, isDestructive = true) {
+    val deleteAction = if (policy.playlistEditing) PlaylistActionItem("Delete playlist", Icons.Filled.DeleteOutline, isDestructive = true) {
         closeAfter(onDelete)
-    }
+    } else null
 
     if (asDropdown) {
         ActionsDropdown(
@@ -104,7 +105,7 @@ fun PlaylistActionsPresentation(
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
                 PlaylistModalHeader(playlist, onDismiss)
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                (actions + deleteAction).forEach { item ->
+                (actions + listOfNotNull(deleteAction)).forEach { item ->
                     val color = if (item.isDestructive) MaterialTheme.colorScheme.error else Color.Unspecified
                     Row(
                         modifier = Modifier
@@ -145,16 +146,17 @@ fun OnlinePlaylistActionsPresentation(
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
 ) {
+    val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
-        add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
+        if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
         if (downloadAvailable) {
             add(PlaylistActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
         }
-        if (crossSyncEnabled) {
+        if (crossSyncEnabled && policy.localFiles) {
             add(PlaylistActionItem("Cross-sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }
-        add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
+        if (policy.localFiles) add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
     }
     val deleteAction = if (deleteAvailable) {
         PlaylistActionItem("Delete playlist", Icons.Filled.DeleteOutline, isDestructive = true) {

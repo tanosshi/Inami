@@ -96,6 +96,7 @@ fun SongActionsPresentation(
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
 ) {
+    val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     when (page) {
@@ -149,8 +150,19 @@ fun SongActionsPresentation(
                 } else null,
                 if (selectionCount == 1 && onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
-            ).filterNotNull()
-            val deleteAction = SongActionItem("Delete", Icons.Filled.DeleteOutline) { page = SongModalPage.ConfirmDelete }
+            ).filterNotNull().filter { action ->
+                when (action.label) {
+                    "Play" -> policy.playback && policy.queueEditing
+                    "Play next" -> policy.queueEditing
+                    "Add to playlist" -> policy.playlistEditing
+                    "Share" -> policy.localFiles
+                    "Go to artist", "Go to album" -> policy.capabilities.libraryBrowsing
+                    else -> true
+                }
+            }
+            val deleteAction = if (policy.localFiles) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
+                page = SongModalPage.ConfirmDelete
+            } else null
 
             if (asDropdown) {
                 SongActionsDropdown(
@@ -163,7 +175,7 @@ fun SongActionsPresentation(
                 SongActionsModal(
                     song = song,
                     selectionCount = selectionCount,
-                    actions = mainActions + deleteAction,
+                    actions = mainActions + listOfNotNull(deleteAction),
                     onDismiss = onDismiss,
                     useActionGrid = useActionGrid,
                 )
