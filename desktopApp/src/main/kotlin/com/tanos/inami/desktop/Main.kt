@@ -2,6 +2,8 @@ package com.tanos.inami.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -74,9 +76,15 @@ fun main() {
         }
         .build()
 
+    val artworkRuntime = java.util.concurrent.atomic.AtomicReference<DesktopRuntime?>(null)
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
             .components {
+                add(RemoteArtworkInterceptor {
+                    artworkRuntime.get()?.let { runtime ->
+                        runtime.remoteSettings.value?.sessionManager?.activeServices?.value ?: runtime.dependencies.backendServices
+                    }
+                })
                 add(OkHttpNetworkFetcherFactory(httpClient))
             }
             .memoryCache {
@@ -88,8 +96,19 @@ fun main() {
     }
     application {
     val runtime = remember { DesktopRuntime.create() }
+    val remoteSettings by runtime.remoteSettings.collectAsState()
+    val remoteInitializationError by runtime.remoteInitializationError.collectAsState()
+    val activeServices = remoteSettings?.sessionManager?.activeServices?.collectAsState()?.value
+        ?: runtime.dependencies.backendServices
+    artworkRuntime.set(runtime)
+    val activeDependencies = remember(runtime, activeServices) {
+        activeServices?.let(runtime.dependencies::forBackend) ?: runtime.dependencies
+    }
     DisposableEffect(runtime) {
-        onDispose(runtime::close)
+        onDispose {
+            artworkRuntime.compareAndSet(runtime, null)
+            runtime.close()
+        }
     }
     val settingsFlow = remember(runtime) {
         runtime.dependencies.appearanceSettingsStore?.observeSettings() ?: flowOf(AppSettings())
@@ -101,16 +120,22 @@ fun main() {
         state = rememberWindowState(width = 1280.dp, height = 800.dp),
     ) {
         if (java.lang.Boolean.getBoolean("inami.benchmark.idle")) window.isAutoRequestFocus = false
+        LaunchedEffect(runtime) {
+            withFrameNanos { }
+            runtime.startRemoteAfterFirstFrame()
+        }
         DesktopViewModelStoreProvider {
             AdaptiveInamiApp(
                 dependencies = runtime.dependencies,
+                remoteClientSettings = remoteSettings,
+                remoteInitializationError = remoteInitializationError,
                 platform = DesktopPlatform,
                 modifier = Modifier.fillMaxSize(),
             )
         }
     }
     DesktopFloatingLyricsWindow(
-        dependencies = runtime.dependencies,
+        dependencies = activeDependencies,
         settings = settings,
     )
     }

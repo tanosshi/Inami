@@ -51,6 +51,10 @@ internal enum class SettingsSearchId {
     AUTO_TRANSLATE_LYRICS,
     ONLINE_SONG_PRELOADING,
     TELEMETRY,
+    REMOTE_CONTROL_DEVICES,
+    REMOTE_RECONNECT,
+    REMOTE_ACCESS,
+    REMOTE_PAIRED_DEVICES,
 }
 
 internal data class SettingsSearchEntry(
@@ -361,6 +365,30 @@ internal val settingsSearchEntries = listOf(
         "Telemetry",
         "Extend local-only listening logs used for stats; nothing leaves the device.",
     ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_CONTROL_DEVICES,
+        "Remote",
+        "Control other devices",
+        "Connect to paired or nearby Inami devices and manage their saved connections.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_RECONNECT,
+        "Remote",
+        "Reconnect automatically",
+        "Reopen the last controlled device at startup and retry when a connection drops.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_ACCESS,
+        "Remote",
+        "Remote access",
+        "Allow other Inami devices on this local network to control this device.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_PAIRED_DEVICES,
+        "Remote",
+        "Paired devices",
+        "Rename, change access, revoke or forget devices that can control this one.",
+    ),
 )
 
 private val defaultSettingsSearchIds = listOf(
@@ -430,6 +458,9 @@ internal val windowsExcludedSettingTitles = setOf(
     "Equalizer",
     "Notification style",
     "Select preset",
+    // Hosting is not available on Windows yet (FOCUS §125).
+    "Remote access",
+    "Paired devices",
 )
 
 internal val windowsExcludedSettingSections = setOf("External Audio", "Recycling bin")

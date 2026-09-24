@@ -311,6 +311,8 @@ fun SettingsScreen(
     allowAutomaticFont: Boolean = true,
     deviceLanguage: String = "en",
     crossSyncingContent: @Composable () -> Unit = {},
+    /** The Remote page (FOCUS §125-126); platforms pass their client/host controllers into it. */
+    remoteContent: @Composable () -> Unit = {},
     lastFmHistoryContent: @Composable () -> Unit = {},
     enrichmentProgressContent: @Composable () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
@@ -1763,6 +1765,10 @@ fun SettingsScreen(
                 enabled = onlineControlsEnabled,
                 onCheckedChange = onOnlineSongPreloadingChange,
             )
+        }
+
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
+            remoteContent()
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {

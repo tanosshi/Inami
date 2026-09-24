@@ -11,6 +11,24 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ArtistDao {
+    @Query("""SELECT a.id,a.name,a.mbid,a.country,COALESCE(NULLIF(trim(a.imageUri),''),
+        (SELECT NULLIF(trim(m.artistImageUrl),'') FROM metadata_cache m JOIN songs ms ON ms.id=m.songId
+         WHERE lower(trim(ms.artist))=lower(trim(a.name)) AND NULLIF(trim(m.artistImageUrl),'') IS NOT NULL
+         ORDER BY m.fetchedAtEpochMs DESC LIMIT 1),MAX(s.artworkUri)) AS imageUri,
+        COUNT(DISTINCT s.albumId) AS albumCount,COUNT(s.id) AS trackCount
+        FROM artists a JOIN songs s ON s.artistId=a.id AND s.isDeleted=0
+        WHERE a.id > :afterId GROUP BY a.id ORDER BY a.id LIMIT :limit""")
+    suspend fun remotePage(afterId: Long, limit: Int): List<ArtistWithCountsRow>
+
+    @Query("""SELECT a.id,a.name,a.mbid,a.country,COALESCE(NULLIF(trim(a.imageUri),''),
+        (SELECT NULLIF(trim(m.artistImageUrl),'') FROM metadata_cache m JOIN songs ms ON ms.id=m.songId
+         WHERE lower(trim(ms.artist))=lower(trim(a.name)) AND NULLIF(trim(m.artistImageUrl),'') IS NOT NULL
+         ORDER BY m.fetchedAtEpochMs DESC LIMIT 1),MAX(s.artworkUri)) AS imageUri,
+        COUNT(DISTINCT s.albumId) AS albumCount,COUNT(s.id) AS trackCount
+        FROM artists a JOIN songs s ON s.artistId=a.id AND s.isDeleted=0
+        WHERE a.id IN (:ids) GROUP BY a.id ORDER BY a.id""")
+    suspend fun remoteByIds(ids: List<Long>): List<ArtistWithCountsRow>
+
 
     @Query(
         """
@@ -122,6 +140,18 @@ interface ArtistDao {
 
 @Dao
 interface AlbumDao {
+    @Query("""SELECT a.id,a.name,a.artistId,COALESCE(ar.name,'') AS artistName,a.year,
+        COALESCE(a.artworkUri,MAX(s.artworkUri)) AS artworkUri,COUNT(s.id) AS trackCount
+        FROM albums a LEFT JOIN artists ar ON ar.id=a.artistId JOIN songs s ON s.albumId=a.id AND s.isDeleted=0
+        WHERE a.id > :afterId GROUP BY a.id ORDER BY a.id LIMIT :limit""")
+    suspend fun remotePage(afterId: Long, limit: Int): List<AlbumWithCountsRow>
+
+    @Query("""SELECT a.id,a.name,a.artistId,COALESCE(ar.name,'') AS artistName,a.year,
+        COALESCE(a.artworkUri,MAX(s.artworkUri)) AS artworkUri,COUNT(s.id) AS trackCount
+        FROM albums a LEFT JOIN artists ar ON ar.id=a.artistId JOIN songs s ON s.albumId=a.id AND s.isDeleted=0
+        WHERE a.id IN (:ids) GROUP BY a.id ORDER BY a.id""")
+    suspend fun remoteByIds(ids: List<Long>): List<AlbumWithCountsRow>
+
 
     @Query(
         """
@@ -194,6 +224,16 @@ interface AlbumDao {
 
 @Dao
 interface GenreDao {
+    @Query("""SELECT g.id,g.name,COUNT(DISTINCT s.id) AS trackCount FROM genres g
+        JOIN song_genres sg ON sg.genreId=g.id JOIN songs s ON s.id=sg.songId AND s.isDeleted=0
+        WHERE g.id > :afterId GROUP BY g.id ORDER BY g.id LIMIT :limit""")
+    suspend fun remotePage(afterId: Long, limit: Int): List<GenreWithCountRow>
+
+    @Query("""SELECT g.id,g.name,COUNT(DISTINCT s.id) AS trackCount FROM genres g
+        JOIN song_genres sg ON sg.genreId=g.id JOIN songs s ON s.id=sg.songId AND s.isDeleted=0
+        WHERE g.id IN (:ids) GROUP BY g.id ORDER BY g.id""")
+    suspend fun remoteByIds(ids: List<Long>): List<GenreWithCountRow>
+
 
     @Query(
         """

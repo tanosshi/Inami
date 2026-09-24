@@ -20,6 +20,11 @@ data class SongPagingRequest(
     val excludeUnknownArtist: Boolean = false,
     val nowEpochSeconds: Long = currentEpochSeconds(),
     val shuffleSeed: Long = nowEpochSeconds,
+    val query: String? = null,
+    val albumId: Long? = null,
+    val artistId: Long? = null,
+    val genreId: Long? = null,
+    val folderId: Long? = null,
 )
 
 private fun currentEpochSeconds(): Long = Clock.System.now().epochSeconds

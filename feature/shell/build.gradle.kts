@@ -20,6 +20,8 @@ dependencies {
     implementation(project(":core:playback"))
     implementation(project(":core:external-audio"))
     implementation(project(":core:metadata"))
+    // Remote host settings state (controller, settings and paired-device stores).
+    implementation(project(":core:remote"))
 
     implementation(project(":feature:library"))
     implementation(project(":feature:lyrics"))

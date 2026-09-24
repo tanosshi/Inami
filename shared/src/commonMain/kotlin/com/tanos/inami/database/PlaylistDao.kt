@@ -11,6 +11,56 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Query("SELECT * FROM smart_playlists WHERE id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun remoteSmartPage(afterId: Long, limit: Int): List<SmartPlaylistEntity>
+
+    @Query("SELECT * FROM smart_playlists WHERE id IN (:ids) ORDER BY id")
+    suspend fun remoteSmartByIds(ids: List<Long>): List<SmartPlaylistEntity>
+
+    @androidx.room.RawQuery
+    suspend fun remoteSmartSongs(query: androidx.room.RoomRawQuery): List<SongEntity>
+
+    @androidx.room.RawQuery
+    suspend fun remoteSmartSummary(query: androidx.room.RoomRawQuery): RemoteHostPlaylistSummary
+
+    @androidx.room.RawQuery
+    suspend fun remoteSmartExists(query: androidx.room.RoomRawQuery): Boolean
+
+    @Query("""SELECT p.*,COUNT(ps.songId) AS trackCount,COALESCE(SUM(s.durationMs),0) AS durationMs,
+        CASE WHEN EXISTS(SELECT 1 FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id AND c.provider='YOUTUBE_MUSIC') THEN 'YOUTUBE_MUSIC'
+             WHEN EXISTS(SELECT 1 FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id) THEN 'LINKED'
+             WHEN EXISTS(SELECT 1 FROM playlist_import_logs i WHERE i.playlistId=p.id) THEN 'IMPORTED' ELSE 'LOCAL' END AS source,
+        (SELECT CASE WHEN c.lastSyncedAtSec IS NULL THEN 'PENDING' ELSE 'SYNCED' END
+         FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id ORDER BY c.provider LIMIT 1) AS syncState
+        FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlistId=p.id LEFT JOIN songs s ON s.id=ps.songId
+        WHERE p.id > :afterId GROUP BY p.id ORDER BY p.id LIMIT :limit""")
+    suspend fun remotePage(afterId: Long, limit: Int): List<RemoteHostPlaylistRow>
+
+    @Query("""SELECT p.*,COUNT(ps.songId) AS trackCount,COALESCE(SUM(s.durationMs),0) AS durationMs,
+        CASE WHEN EXISTS(SELECT 1 FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id AND c.provider='YOUTUBE_MUSIC') THEN 'YOUTUBE_MUSIC'
+             WHEN EXISTS(SELECT 1 FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id) THEN 'LINKED'
+             WHEN EXISTS(SELECT 1 FROM playlist_import_logs i WHERE i.playlistId=p.id) THEN 'IMPORTED' ELSE 'LOCAL' END AS source,
+        (SELECT CASE WHEN c.lastSyncedAtSec IS NULL THEN 'PENDING' ELSE 'SYNCED' END
+         FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id ORDER BY c.provider LIMIT 1) AS syncState
+        FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlistId=p.id LEFT JOIN songs s ON s.id=ps.songId
+        WHERE p.id IN (:ids) GROUP BY p.id ORDER BY p.id""")
+    suspend fun remoteByIds(ids: List<Long>): List<RemoteHostPlaylistRow>
+
+    @Query("""SELECT * FROM playlist_songs WHERE playlistId=:playlistId
+        AND (position > :afterPosition OR (position=:afterPosition AND songId > :afterSongId))
+        ORDER BY position,songId LIMIT :limit""")
+    suspend fun remoteItems(playlistId: Long, afterPosition: Int, afterSongId: Long, limit: Int): List<PlaylistSongEntity>
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM playlists p WHERE p.id=:id AND
+        (p.isSmart=1 OR EXISTS(SELECT 1 FROM cross_sync_playlist_links c WHERE c.localPlaylistId=p.id)
+        OR EXISTS(SELECT 1 FROM playlist_import_logs i WHERE i.playlistId=p.id)))""")
+    suspend fun remoteReadOnly(id: Long): Boolean
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM playlist_songs ps JOIN songs s ON s.id=ps.songId
+        WHERE s.isDeleted=0 AND ((:entity='song' AND s.id=:id) OR (:entity='album' AND s.albumId=:id)
+        OR (:entity='artist' AND s.artistId=:id)))""")
+    suspend fun remoteContains(entity: String, id: Long): Boolean
+
     @Query("SELECT * FROM playlists WHERE isSmart = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
@@ -464,3 +514,12 @@ internal fun planRemotePlaylistItems(
         )
     }
 }
+
+data class RemoteHostPlaylistRow(
+    @androidx.room.Embedded val playlist: PlaylistEntity,
+    val trackCount: Int,
+    val durationMs: Long,
+    val source: String,
+    val syncState: String?,
+)
+data class RemoteHostPlaylistSummary(val trackCount: Int, val durationMs: Long)

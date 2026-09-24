@@ -9,6 +9,7 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
+import com.tanos.inami.remote.android.RemoteHostController
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
@@ -45,6 +46,9 @@ class InamiApplication : Application(), Configuration.Provider {
             .setWorkerFactory(workerFactory)
             .build()
 
+    @Inject
+    lateinit var remoteHostController: Lazy<RemoteHostController>
+
     private val postFrameMaintenanceStarted = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -71,6 +75,7 @@ class InamiApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             supervisorScope {
                 launch {
+                    runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
                     runStartupTask("Recycling bin cleanup") {
                         recyclingBin.get().scheduleCleanup()
                     }

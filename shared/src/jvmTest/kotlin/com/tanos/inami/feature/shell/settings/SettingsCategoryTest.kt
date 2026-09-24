@@ -1,7 +1,14 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsUiState
+import com.tanos.inami.feature.shell.settings.remote.RemotePairedDeviceUi
+import com.tanos.inami.feature.shell.settings.remote.RemotePairingRequestUi
+import com.tanos.inami.feature.shell.settings.remote.RemoteSettingsText
+import com.tanos.inami.model.RemoteAccessLevel
+import com.tanos.inami.model.RemotePermission
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +30,7 @@ class SettingsCategoryTest {
                 "Playlists",
                 "Providers",
                 "Networking",
+                "Remote",
                 "Cross-syncing",
                 "Downloads",
                 "YouTube Music",
@@ -62,10 +70,80 @@ class SettingsCategoryTest {
             "change player buttons" to SettingsCategory.PLAYER,
             "hide duplicate songs" to SettingsCategory.LIBRARY,
             "translate lyrics automatically" to SettingsCategory.TRANSLATION,
+            "control my phone from my pc" to SettingsCategory.REMOTE,
+            "let my computer control this phone" to SettingsCategory.REMOTE,
+            "revoke a device" to SettingsCategory.REMOTE,
         )
 
         cases.forEach { (query, category) ->
-            assertEquals(category, searchSettings(query).first().category)
+            assertEquals(query, category, searchSettings(query).first().category)
         }
+    }
+
+    @Test
+    fun `remote search finds both sides and windows hides hosting`() {
+        assertEquals(SettingsSearchId.REMOTE_ACCESS, searchSettings("remote access").first().id)
+        assertEquals(SettingsSearchId.REMOTE_PAIRED_DEVICES, searchSettings("forget paired controller").first().id)
+        assertEquals(SettingsSearchId.REMOTE_RECONNECT, searchSettings("reconnect automatically").first().id)
+
+        val windows = searchWindowsSettings("remote", Int.MAX_VALUE)
+        assertTrue(windows.any { it.id == SettingsSearchId.REMOTE_CONTROL_DEVICES })
+        assertFalse(windows.any { it.id == SettingsSearchId.REMOTE_ACCESS || it.id == SettingsSearchId.REMOTE_PAIRED_DEVICES })
+    }
+
+    @Test
+    fun `remote settings models never carry credentials`() {
+        listOf(RemoteHostSettingsUiState::class.java, RemotePairedDeviceUi::class.java, RemotePairingRequestUi::class.java)
+            .flatMap { type -> type.declaredFields.map { "${type.simpleName}.${it.name}" } }
+            .forEach { field ->
+                assertFalse(field, CREDENTIAL_FIELD.containsMatchIn(field))
+            }
+    }
+
+    @Test
+    fun `remote settings labels and input checks`() {
+        assertEquals(
+            listOf("Playback only", "Library", "Library & playlists", "Full control", "Custom"),
+            RemoteAccessLevel.entries.map { RemoteSettingsText.accessLevel(it) },
+        )
+        RemotePermission.entries.forEach { assertTrue(RemoteSettingsText.permission(it).isNotBlank()) }
+        assertFalse(RemotePermission.SETTINGS_CHANGE in RemoteSettingsText.CUSTOM_PERMISSIONS)
+        assertFalse(RemotePermission.AUDIO_DOWNLOAD in RemoteSettingsText.CUSTOM_PERMISSIONS)
+
+        assertEquals("192.168.1.82:3001\n10.0.0.4:3001", RemoteSettingsText.addresses(listOf("192.168.1.82", "10.0.0.4"), 3001))
+        assertEquals("Port 3001", RemoteSettingsText.addresses(emptyList(), 3001))
+        assertNull(RemoteSettingsText.addresses(listOf("192.168.1.82"), null))
+
+        assertEquals(3001, RemoteSettingsText.parsePort(" 3001 "))
+        assertNull(RemoteSettingsText.parsePort("0"))
+        assertNull(RemoteSettingsText.parsePort("70000"))
+        assertNull(RemoteSettingsText.parsePort("30a1"))
+        assertNull(RemoteSettingsText.deviceNameError("Galaxy S24+"))
+        assertTrue(RemoteSettingsText.deviceNameError("  ") != null)
+        assertTrue(RemoteSettingsText.deviceNameError("x".repeat(129)) != null)
+        assertTrue(RemoteSettingsText.deviceNameError("bad\nname") != null)
+
+        val now = 10_000_000L
+        val device = RemotePairedDeviceUi(
+            id = "pc",
+            name = "Windows PC",
+            platform = "WINDOWS",
+            accessLevel = RemoteAccessLevel.LIBRARY_AND_PLAYLISTS,
+            permissions = emptySet(),
+            lastConnectedEpochMs = now - 5 * 60_000,
+            revoked = false,
+        )
+        assertEquals("Windows · Library & playlists · Last connected 5 min ago", RemoteSettingsText.pairedDeviceSummary(device, now))
+        assertEquals("Windows · Library & playlists · Connected now",
+            RemoteSettingsText.pairedDeviceSummary(device.copy(connected = true), now))
+        assertEquals("Windows · Access revoked", RemoteSettingsText.pairedDeviceSummary(device.copy(revoked = true, connected = true), now))
+        assertEquals(
+            "Windows · Library & playlists · Never connected",
+            RemoteSettingsText.pairedDeviceSummary(device.copy(lastConnectedEpochMs = null), now),
+        )
+    }
+
+    private companion object {
+        val CREDENTIAL_FIELD = Regex("token|secret|hash|bearer|password|credential", RegexOption.IGNORE_CASE)
     }
 }

@@ -1,20 +1,53 @@
 package com.tanos.inami
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.tanos.inami.feature.shell.InamiAppContent
-import com.tanos.inami.shared.SharedScaffoldCheckpoint
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.feature.shell.InamiAppContent
+import com.tanos.inami.remote.android.RemoteHostController
+import com.tanos.inami.remote.android.pairingAccessDescription
+import com.tanos.inami.shared.SharedScaffoldCheckpoint
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var remoteHostController: Lazy<RemoteHostController>
     private val notificationAction = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,12 +62,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         notificationAction.value = intent?.action
         setContent {
+            var firstFrameReady by remember { mutableStateOf(false) }
             SharedScaffoldCheckpoint(visible = false)
             InamiAppContent(
                 notificationAction = notificationAction.value,
                 onNotificationActionConsumed = { notificationAction.value = null },
-                onFirstFrameRendered = (application as InamiApplication)::onFirstFrameRendered,
+                onFirstFrameRendered = {
+                    (application as InamiApplication).onFirstFrameRendered()
+                    firstFrameReady = true
+                },
             )
+            if (firstFrameReady) {
+                val controller by produceState<RemoteHostController?>(null) {
+                    value = withContext(Dispatchers.IO) {
+                        // Optional Remote storage must not block rendering or crash the local app.
+                        try { remoteHostController.get() }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
+                    }
+                }
+                controller?.let { RemotePairingApproval(it) }
+            }
         }
     }
 
@@ -42,5 +90,86 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         notificationAction.value = intent.action
+    }
+
+    @Composable
+    private fun RemotePairingApproval(controller: RemoteHostController) {
+        val settings by controller.settingsStore.settings.collectAsState()
+        val prompt by controller.pendingPairing.collectAsState()
+        val scope = rememberCoroutineScope()
+        var permissionHandled by rememberSaveable { mutableStateOf(false) }
+        var explainNotifications by rememberSaveable { mutableStateOf(false) }
+        val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            controller.refreshPairingNotification()
+        }
+        LaunchedEffect(settings.enabled) {
+            if (settings.enabled && !permissionHandled && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissionHandled = true
+                val firstExplanation = withContext(Dispatchers.IO) {
+                    val preferences = getSharedPreferences("inami_remote_pairing_ui", MODE_PRIVATE)
+                    if (preferences.getBoolean("notifications_explained", false)) false
+                    else {
+                        // Remember the explanation across cold starts, including Later or a denial.
+                        preferences.edit().putBoolean("notifications_explained", true).commit()
+                        true
+                    }
+                }
+                explainNotifications = firstExplanation
+            }
+            if (!settings.enabled) explainNotifications = false
+        }
+        // The prompt also works when notifications are unavailable or declined.
+        MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            val request = prompt
+            if (request != null && settings.enabled) {
+                key(request.challenge.requestId) {
+                    var busy by remember { mutableStateOf(false) }
+                    var error by remember { mutableStateOf<String?>(null) }
+                    val deny = { if (!busy) controller.deny(request.challenge.requestId); Unit }
+                    AlertDialog(
+                        onDismissRequest = deny,
+                        title = { Text("Allow this device to connect?") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(request.client.name.filterNot(Char::isISOControl))
+                                Text(request.client.platform.name.lowercase().replaceFirstChar(Char::uppercase))
+                                Text("Access: " + pairingAccessDescription(request))
+                                Text("Compare this code on both devices:")
+                                Text(request.challenge.code.chunked(3).joinToString(" "), style = MaterialTheme.typography.headlineMedium)
+                                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(enabled = !busy, onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        if (!controller.approveRequested(request.challenge.requestId, request.challenge.code))
+                                            error = "This request has expired. Connect again from the other device."
+                                    } catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { error = "Could not save pairing. Please try again." }
+                                    finally { busy = false }
+                                }
+                            }) { Text("Allow") }
+                        },
+                        dismissButton = { TextButton(enabled = !busy, onClick = deny) { Text("Deny") } },
+                    )
+                }
+            } else if (explainNotifications && settings.enabled) {
+                AlertDialog(
+                    onDismissRequest = { explainNotifications = false },
+                    title = { Text("Show pairing requests?") },
+                    text = { Text("Notifications let you approve nearby devices while Inami is in the background. You can also approve requests inside Inami.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            explainNotifications = false
+                            if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }) { Text("Enable notifications") }
+                    },
+                    dismissButton = { TextButton(onClick = { explainNotifications = false }) { Text("Later") } },
+                )
+            }
+        }
     }
 }

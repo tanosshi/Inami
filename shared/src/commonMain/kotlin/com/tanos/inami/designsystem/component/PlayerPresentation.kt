@@ -87,6 +87,7 @@ fun InamiTransportControls(
     endActionContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val playbackEnabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
     val playButtonSize = if (isBottomPref) 66.dp else 72.dp
     val effectiveRadiusDp = if (playButtonAnimateRadius && isPlaying) {
         playButtonPlayingRadiusDp
@@ -104,7 +105,7 @@ fun InamiTransportControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (startActionContent != null) startActionContent() else Spacer(Modifier.size(48.dp))
-        IconButton(onClick = onSkipPrevious, enabled = hasPrevious) {
+        IconButton(onClick = onSkipPrevious, enabled = playbackEnabled && hasPrevious) {
             Icon(
                 imageVector = Icons.Filled.SkipPrevious,
                 contentDescription = "Previous",
@@ -113,6 +114,7 @@ fun InamiTransportControls(
         }
         FilledIconButton(
             onClick = onPlayPause,
+            enabled = playbackEnabled,
             modifier = if (playButtonWide) {
                 Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
             } else {
@@ -138,7 +140,7 @@ fun InamiTransportControls(
                 MorphingPlayPauseIcon(isPlaying = isPlaying, modifier = Modifier.size(40.dp))
             }
         }
-        IconButton(onClick = onSkipNext, enabled = hasNext) {
+        IconButton(onClick = onSkipNext, enabled = playbackEnabled && hasNext) {
             Icon(
                 imageVector = Icons.Filled.SkipNext,
                 contentDescription = "Next",

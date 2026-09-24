@@ -192,7 +192,7 @@ fun CollectionDetailPresentation(
                 if (songs.isEmpty() && missingSongs.isEmpty() && !missingSongsLoading) {
                     item { EmptyCollection(kind) }
                 } else {
-                    itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    itemsIndexed(songs, key = { index, song -> "${song.id}:$index" }) { index, song ->
                         CollectionSongRow(
                             index = index,
                             song = song,
@@ -285,7 +285,7 @@ private fun CollectionHero(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onPlay,
-                enabled = enabled,
+                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
                 modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 shape = RoundedCornerShape(23.dp),
             ) {
@@ -295,7 +295,7 @@ private fun CollectionHero(
             }
             OutlinedButton(
                 onClick = onShuffle,
-                enabled = enabled,
+                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
                 modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 shape = RoundedCornerShape(23.dp),
             ) {
@@ -338,13 +338,13 @@ private fun CollectionMetadata(
         Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row {
-            IconButton(onClick = onToggleLiked, enabled = enabled) {
+            IconButton(onClick = onToggleLiked, enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.favoritesEditing) {
                 Icon(
                     if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (liked) "Unlike" else "Like",
                 )
             }
-            if (onAddMusic != null) {
+            if (onAddMusic != null && com.tanos.inami.app.LocalBackendUiPolicy.current.playlistEditing) {
                 IconButton(onClick = onAddMusic) { Icon(Icons.Filled.Add, contentDescription = "Add music") }
             }
             if (onCollectionOptions != null) {
@@ -377,7 +377,7 @@ private fun SongDetailList(
 ) {
     LazyColumn(modifier) {
         if (songs.isEmpty() && missingSongs.isEmpty() && !missingSongsLoading) item { EmptyCollection(kind) }
-        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+        itemsIndexed(songs, key = { index, song -> "${song.id}:$index" }) { index, song ->
             CollectionSongRow(
                 index = index,
                 song = song,
@@ -709,7 +709,7 @@ private fun OnlineCollectionHero(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(
                 onClick = onPlay,
-                enabled = enabled,
+                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
                 modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 shape = RoundedCornerShape(23.dp),
             ) {
@@ -719,7 +719,7 @@ private fun OnlineCollectionHero(
             }
             OutlinedButton(
                 onClick = onShuffle,
-                enabled = enabled,
+                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
                 modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 shape = RoundedCornerShape(23.dp),
             ) {

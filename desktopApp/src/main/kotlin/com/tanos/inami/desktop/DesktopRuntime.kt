@@ -40,6 +40,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
 import java.util.prefs.Preferences
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import com.tanos.inami.remote.desktop.DesktopRemoteClient
+import com.tanos.inami.remote.desktop.DesktopRemoteSettingsController
+import com.tanos.inami.remote.discovery.DesktopRemoteDiscovery
+import com.tanos.inami.remote.session.BackendKey
+import com.tanos.inami.remote.session.LocalBackendServices
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.TimeUnit
 import javax.inject.Provider
 
@@ -59,8 +72,76 @@ class DesktopRuntime private constructor(
     private val log: DesktopLog,
     private val sharedHttpClient: OkHttpClient,
     private val applicationScope: CoroutineScope,
+    private val remotePreferences: Preferences,
+    private val remoteCredentials: WindowsCredentialStore,
+    private val appDataDirectory: Path,
 ) : AutoCloseable {
+    private val remoteLock = Any()
+    private val closed = AtomicBoolean(false)
+    private val remoteStarted = AtomicBoolean(false)
+    private var remoteClient: DesktopRemoteClient? = null
+    private var discovery: DesktopRemoteDiscovery? = null
+    private val remoteController = MutableStateFlow<DesktopRemoteSettingsController?>(null)
+    val remoteSettings = remoteController.asStateFlow()
+    private val remoteFailure = MutableStateFlow<String?>(null)
+    val remoteInitializationError = remoteFailure.asStateFlow()
+
+    /** Called by Main only after the first local frame. No Remote cache or discovery exists before it. */
+    fun startRemoteAfterFirstFrame() {
+        if (closed.get() || !remoteStarted.compareAndSet(false, true)) return
+        applicationScope.launch {
+            // Ownership and cleanup happen inside this block, even if exit cancels the parent.
+            withContext(NonCancellable) {
+                var createdDiscovery: DesktopRemoteDiscovery? = null
+                var createdClient: DesktopRemoteClient? = null
+                try {
+                    if (closed.get()) return@withContext
+                    val id = remotePreferences.get("installation-id", null)
+                        ?: UUID.randomUUID().toString().also { remotePreferences.put("installation-id", it) }
+                    val name = remotePreferences.get("device-name", null)
+                        ?: (System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() } ?: "Windows PC")
+                            .also { remotePreferences.put("device-name", it) }
+                    createdDiscovery = DesktopRemoteDiscovery()
+                    createdClient = DesktopRemoteClient.create(
+                        appDataDirectory = appDataDirectory,
+                        local = dependencies.backendServices as LocalBackendServices,
+                        credentials = remoteCredentials,
+                        installationId = id,
+                        deviceName = name,
+                        discovery = createdDiscovery,
+                    )
+                    val controller = DesktopRemoteSettingsController(createdClient.sessions, name, remotePreferences, createdClient.sessions::setDiscoveryActive)
+                    synchronized(remoteLock) {
+                        if (!closed.get()) {
+                            remoteClient = createdClient
+                            discovery = createdDiscovery
+                            remoteController.value = controller
+                            // The controller applied the retry preference before startup restore.
+                            createdClient.sessions.start(controller.restoreLastDevice.value)
+                            createdClient = null
+                            createdDiscovery = null
+                        }
+                    }
+                } catch (failure: Exception) {
+                    log.write("Remote initialization failed: ${failure.javaClass.simpleName}")
+                    if (!closed.get()) remoteFailure.value = "Remote could not start. Restart Inami to try again."
+                } finally {
+                    createdClient?.close()
+                    createdDiscovery?.close()
+                }
+            }
+        }
+    }
+
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        synchronized(remoteLock) {
+            remoteController.value = null
+            remoteClient?.close()
+            discovery?.close()
+            remoteClient = null
+            discovery = null
+        }
         applicationScope.cancel()
         settingsRuntime.close()
         lyricsExportService.close()
@@ -257,6 +338,15 @@ class DesktopRuntime private constructor(
                     desktopSettingsActions = desktopSettingsActions,
                     homeStatsRepository = homeStatsRepository,
                     commentsRepository = metadataService,
+                    backendServices = LocalBackendServices(
+                        key = BackendKey.Local("this-device"),
+                        playback = playerController,
+                        music = musicRepository,
+                        playlists = playlistRepository,
+                        favorites = favoritesRepository,
+                        lyrics = lyricsRepository,
+                        homeStats = homeStatsRepository,
+                    ),
                 ),
                 database = database,
                 playerController = playerController,
@@ -272,6 +362,9 @@ class DesktopRuntime private constructor(
                 log = log,
                 sharedHttpClient = sharedHttpClient,
                 applicationScope = applicationScope,
+                remotePreferences = preferences.node("remote"),
+                remoteCredentials = secureCredentials,
+                appDataDirectory = Path.of(paths.appDataDirectory.value),
             )
         }
     }

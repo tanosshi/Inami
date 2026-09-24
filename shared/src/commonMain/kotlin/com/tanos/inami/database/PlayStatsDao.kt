@@ -7,6 +7,26 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlayStatsDao {
+    @Query("SELECT COALESCE(MAX(id),0) AS maxId,COUNT(*) AS eventCount FROM play_events")
+    suspend fun remoteEventState(): RemoteHostEventState
+
+    @Query("SELECT * FROM play_events WHERE id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun remoteEventsAfter(afterId: Long, limit: Int): List<PlayEventEntity>
+
+    @Query("""SELECT p.* FROM play_events p JOIN songs s ON s.id=p.songId AND s.isDeleted=0
+        WHERE p.playedAtSec < :beforeTime OR (p.playedAtSec=:beforeTime AND p.id < :beforeId)
+        ORDER BY p.playedAtSec DESC,p.id DESC LIMIT :limit""")
+    suspend fun remoteHistory(beforeTime: Long, beforeId: Long, limit: Int): List<PlayEventEntity>
+
+    @Query("""SELECT p.songId FROM play_events p JOIN songs s ON s.id=p.songId AND s.isDeleted=0
+        GROUP BY p.songId ORDER BY MAX(p.playedAtSec) DESC LIMIT :limit""")
+    suspend fun remoteRecentSongIds(limit: Int): List<Long>
+
+    @Query("""SELECT g.id AS genreId,COUNT(p.id) AS playCount FROM play_events p
+        JOIN songs s ON s.id=p.songId AND s.isDeleted=0 JOIN song_genres sg ON sg.songId=s.id
+        JOIN genres g ON g.id=sg.genreId WHERE p.completed=1 GROUP BY g.id ORDER BY playCount DESC LIMIT :limit""")
+    suspend fun remoteGenreCounts(limit: Int): List<RemoteHostGenreCount>
+
 
     @Insert
     suspend fun record(event: PlayEventEntity): Long
@@ -195,3 +215,7 @@ data class GenreStaleRow(
     val lastPlayedSec: Long,
     val playCount: Int,
 )
+
+data class RemoteHostGenreCount(val genreId: Long, val playCount: Long)
+
+data class RemoteHostEventState(val maxId: Long, val eventCount: Long)

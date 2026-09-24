@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Backup
@@ -166,6 +167,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.TRANSLATION -> Icons.Filled.Translate
     SettingsCategory.LAST_FM -> Icons.Filled.Person
     SettingsCategory.PROVIDERS -> Icons.Filled.Cloud
+    SettingsCategory.REMOTE -> Icons.Filled.Devices
     SettingsCategory.NETWORKING -> Icons.Filled.Wifi
     SettingsCategory.DOWNLOADS -> Icons.Filled.Download
     SettingsCategory.YOUTUBE_MUSIC -> Icons.Filled.PlayCircle

@@ -57,6 +57,7 @@ dependencies {
     implementation(project(":core:database"))
     implementation(project(":core:data"))
     implementation(project(":core:playback"))
+    implementation(project(":core:remote"))
     implementation(project(":core:metadata"))
     implementation(project(":core:network"))
 
