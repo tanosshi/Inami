@@ -47,6 +47,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiSessionManager
+import com.tanos.inami.remote.session.RemoteSessionMode
 import kotlinx.coroutines.launch
 
 /**
@@ -65,6 +66,8 @@ fun DeviceSelector(
     onConnectManually: () -> Unit,
     onDismiss: () -> Unit,
     error: String? = null,
+    /** Plays a paired device's library on this device instead of controlling its player (D1). */
+    onPlayHere: ((InamiDevice) -> Unit)? = null,
 ) {
     if (layoutMode == InamiLayoutMode.Compact) {
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
@@ -75,6 +78,7 @@ fun DeviceSelector(
                 onSelectDevice = onSelectDevice,
                 onDeviceDetails = onDeviceDetails,
                 onConnectManually = onConnectManually,
+                onPlayHere = onPlayHere,
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
@@ -91,6 +95,7 @@ fun DeviceSelector(
                 onSelectDevice = onSelectDevice,
                 onDeviceDetails = onDeviceDetails,
                 onConnectManually = onConnectManually,
+                onPlayHere = onPlayHere,
                 modifier = Modifier.widthIn(min = 300.dp, max = 380.dp).padding(horizontal = 8.dp),
             )
         }
@@ -107,6 +112,7 @@ fun DeviceSelectorContent(
     onConnectManually: () -> Unit,
     modifier: Modifier = Modifier,
     error: String? = null,
+    onPlayHere: ((InamiDevice) -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -155,18 +161,21 @@ fun DeviceSelectorContent(
             SectionDivider()
             SectionHeader("Paired")
             model.paired.forEach { entry ->
+                // Tapping a device controls it; "Play here" plays its library on this device instead.
+                val playHere = onPlayHere?.takeIf { entry.device.paired && !entry.playingHere }
                 DeviceRow(
                     icon = platformIcon(entry.device.platform),
                     title = entry.device.displayName,
                     subtitle = entry.status,
-                    active = entry.active,
+                    active = entry.active && !entry.playingHere,
                     playing = entry.playing,
-                    action = entry.action,
+                    action = entry.action ?: if (entry.playingHere) "Control" else null,
                     onClick = {
                         haptic.quickClick()
                         onSelectDevice(entry.device)
                     },
                     onDetails = { onDeviceDetails(entry.device) },
+                    secondaryAction = playHere?.let { callback -> "Play here" to { callback(entry.device) } },
                 )
             }
         }
@@ -217,6 +226,9 @@ fun RemoteDeviceSelectorHost(
         error = error,
         onSelectThisDevice = { choose(RemoteSessionAction.USE_THIS_DEVICE) { sessionManager.useLocalDevice() } },
         onSelectDevice = { device -> choose(RemoteSessionAction.CONNECT) { sessionManager.connect(device.id) } },
+        onPlayHere = { device ->
+            choose(RemoteSessionAction.CONNECT) { sessionManager.connect(device.id, RemoteSessionMode.PLAY_HERE) }
+        },
         onDeviceDetails = { device ->
             onDismiss()
             onDeviceDetails(device)
@@ -254,6 +266,7 @@ private fun DeviceRow(
     action: String?,
     onClick: () -> Unit,
     onDetails: (() -> Unit)?,
+    secondaryAction: Pair<String, () -> Unit>? = null,
 ) {
     Row(
         modifier = Modifier
@@ -307,6 +320,7 @@ private fun DeviceRow(
             )
             action != null -> TextButton(onClick = onClick) { Text(action) }
         }
+        secondaryAction?.let { (label, run) -> TextButton(onClick = run) { Text(label) } }
         if (onDetails != null) {
             IconButton(onClick = onDetails) {
                 Icon(Icons.Outlined.Info, contentDescription = "Device details", tint = MaterialTheme.colorScheme.onSurfaceVariant)

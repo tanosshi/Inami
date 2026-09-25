@@ -559,7 +559,40 @@ class DesktopPlaybackController(
     private fun MediaItemSpec.isExpiredStream(): Boolean =
         streamExpiresAtMillis?.let { it <= System.currentTimeMillis() + 60_000 } == true
 
+    /** Play here's resolver; remote songs never open without it (I01). */
+    @Volatile private var remoteSources: PlaybackSourceResolver? = null
+    /** The `inami-remote://` spec behind each resolved remote item, so an expired stream re-resolves remotely. */
+    private val remoteOrigins = java.util.concurrent.ConcurrentHashMap<String, MediaItemSpec>()
+
+    override fun setRemoteSourceResolver(resolver: PlaybackSourceResolver?) {
+        remoteSources = resolver
+        if (resolver == null) remoteOrigins.clear()
+    }
+
+    /** Where the next load of a song starts, so a source switch or a handover keeps the position. */
+    @Volatile private var startAt: Pair<String, Long>? = null
+
+    override fun reloadCurrentRemote() {
+        val positionMs = mutablePosition.value.positionMs
+        synchronized(lock) {
+            val spec = queueSpecs.getOrNull(currentIndex) ?: return
+            if (spec.source != SongSource.REMOTE) return
+            val origin = remoteOrigins[spec.id] ?: return
+            resolvedSpecs.remove(spec.id)
+            queueSpecs = queueSpecs.toMutableList().apply { this[currentIndex] = origin }
+            startAt = spec.id to positionMs
+        }
+        playCurrent(autoPlay = lastUserAction == UserAction.PLAY)
+    }
+
+    override fun setQueueAt(items: List<MediaItemSpec>, startIndex: Int, startPositionMs: Long) {
+        startAt = items.getOrNull(startIndex)?.takeIf { startPositionMs > 0 }?.let { it.id to startPositionMs }
+        setQueue(items, startIndex)
+    }
+
     private fun needsResolution(spec: MediaItemSpec): Boolean {
+        // Remote songs route by their own marker, never to online resolution (I03).
+        if (spec.source == SongSource.REMOTE) return com.tanos.inami.remote.backend.RemoteUris.isRemote(spec.uri) || spec.isExpiredStream()
         if (spec.source != SongSource.STREAM) return false
         return spec.isExpiredStream() || (spec.sourceBackend != null && spec.uri == spec.sourceUrl) || spec.uri.startsWith("youtube://") ||
             spec.uri.startsWith("soulseek://") || spec.uri.contains("soundcloud.com/") ||
@@ -568,6 +601,12 @@ class DesktopPlaybackController(
 
     private suspend fun resolveSpec(spec: MediaItemSpec): MediaItemSpec? {
         resolvedSpecs[spec.id]?.takeUnless { it.isExpiredStream() }?.let { return it.copy(id = spec.id) }
+        if (spec.source == SongSource.REMOTE) {
+            val origin = remoteOrigins.getOrPut(spec.id) { spec }
+            val resolver = remoteSources
+                ?: throw RemotePlaybackUnavailableException("Choose Play here on the other device to play its songs")
+            return resolver.resolve(origin).copy(id = spec.id, source = SongSource.REMOTE)
+        }
         val streaming = streamingService ?: return null
         val backend = runCatching { StreamSource.valueOf(spec.sourceBackend ?: "") }.getOrNull() ?: StreamSource.NEWPIPE
         val track = RemoteTrack(
@@ -932,9 +971,13 @@ class DesktopPlaybackController(
             }
         }
         if (source == SongSource.STREAM) {
-            options.add(":network-caching=1500") 
+            options.add(":network-caching=1500")
             options.add(":http-reconnect=true")
             options.add(":no-http-forward-cookies")
+        }
+        startAt?.takeIf { it.first == id }?.let { (_, positionMs) ->
+            startAt = null
+            options.add(":start-time=${positionMs / 1000.0}")
         }
         return options.toTypedArray()
     }

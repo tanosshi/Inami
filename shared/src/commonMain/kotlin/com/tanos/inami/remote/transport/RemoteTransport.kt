@@ -3,6 +3,10 @@ package com.tanos.inami.remote.transport
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
 import com.tanos.inami.remote.protocol.RemoteArtistDto
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
+import com.tanos.inami.remote.protocol.RemoteAudioMode
+import com.tanos.inami.remote.protocol.RemoteAudioSessionDto
+import com.tanos.inami.remote.protocol.RemotePlayReport
+import com.tanos.inami.remote.protocol.RemotePlayReportResult
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteChanges
 import com.tanos.inami.remote.protocol.RemoteEventEnvelope
@@ -130,6 +134,18 @@ interface RemoteTransport {
     // Playback commands: executed on the host player, never locally (FOCUS §11, §32).
 
     suspend fun playback(): RemoteResult<RemotePlaybackSnapshot>
+
+    // Audio on this device (D2, D8): sessions, their read URL and play reports.
+
+    suspend fun createAudioSession(songId: String, mode: RemoteAudioMode): RemoteResult<RemoteAudioSessionDto>
+
+    /**
+     * The URL a player reads a session from. It carries only the session ID, never the pairing token, so
+     * handing it to VLC or Media3 is safe. Null while not connected.
+     */
+    fun audioUrl(sessionId: String): String?
+
+    suspend fun reportPlay(report: RemotePlayReport): RemoteResult<RemotePlayReportResult>
 
     suspend fun play(): RemoteResult<RemotePlaybackSnapshot>
 

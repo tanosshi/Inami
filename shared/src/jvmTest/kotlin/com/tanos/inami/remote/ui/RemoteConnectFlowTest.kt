@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.ui
 
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.LyricsRepository
@@ -219,7 +220,7 @@ class RemoteConnectFlowTest {
 
         override suspend fun useLocalDevice() = call("useLocal")
 
-        override suspend fun connect(deviceId: String) = call("connect:$deviceId")
+        override suspend fun connect(deviceId: String, mode: RemoteSessionMode) = call("connect:$deviceId")
 
         override suspend fun connect(target: RemoteTarget) = call("connectTarget:${target.authority}")
 

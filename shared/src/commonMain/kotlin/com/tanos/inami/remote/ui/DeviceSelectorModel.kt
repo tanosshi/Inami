@@ -3,6 +3,7 @@ package com.tanos.inami.remote.ui
 import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiDeviceStatus
 import com.tanos.inami.remote.session.InamiSession
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.session.RemoteTargetError
 import com.tanos.inami.remote.session.RemoteTargetValidation
@@ -15,6 +16,8 @@ data class DeviceSelectorEntry(
     val status: String,
     val playing: Boolean,
     val action: String?,
+    /** This device is playing the entry's library right now (Play here). */
+    val playingHere: Boolean = false,
 )
 
 /** The device selector's sections (FOCUS §29): this device, nearby unpaired hosts, paired devices. */
@@ -38,12 +41,14 @@ fun deviceSelectorModel(
     thisDevicePlaying: Boolean = false,
 ): DeviceSelectorModel {
     val activeId = (session as? InamiSession.Remote)?.device?.id
+    val playingHereId = activeId?.takeIf { (session as InamiSession.Remote).mode == RemoteSessionMode.PLAY_HERE }
     fun entry(device: InamiDevice, action: String?): DeviceSelectorEntry = DeviceSelectorEntry(
         device = device,
         active = device.id == activeId,
-        status = RemoteUiText.status(device.status),
+        status = if (device.id == playingHereId) "Playing here" else RemoteUiText.status(device.status),
         playing = device.knownPlaying,
         action = action,
+        playingHere = device.id == playingHereId,
     )
     val (paired, nearby) = devices.distinctBy { it.id }.partition { it.paired || it.status == InamiDeviceStatus.REVOKED }
     return DeviceSelectorModel(

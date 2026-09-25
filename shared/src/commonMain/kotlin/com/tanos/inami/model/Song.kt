@@ -27,4 +27,9 @@ data class Song(
 enum class SongSource {
     LOCAL,
     STREAM,
+    /**
+     * A song another Inami device shares. Its URI names the device and song, never a file; only a
+     * [com.tanos.inami.data.PlaybackSourceResolver] may turn it into audio (D3, I01, I03).
+     */
+    REMOTE,
 }

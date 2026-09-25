@@ -1,0 +1,114 @@
+package com.tanos.inami.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.remote.backend.playhere.OnlineMatchChoice
+import com.tanos.inami.remote.backend.playhere.PlayHereControls
+
+/** Play here's player actions for the active backend; null outside Play here. */
+val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
+
+/** Where the current song's audio comes from ("Streaming from Galaxy · FLAC"); opens "Play from…". */
+@Composable
+fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
+    val playHere = LocalPlayHere.current ?: return
+    val current by playHere.current.collectAsState(null)
+    val state = current ?: return
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TextButton(onClick = { expanded = true }) {
+            Text(state.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            PlayFromItems(playHere, onDone = { expanded = false })
+        }
+    }
+}
+
+/** "Play from…" choices for the current song, then "Save to this device". */
+@Composable
+internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
+    val current by playHere.current.collectAsState(null)
+    playHere.sources.forEach { source ->
+        DropdownMenuItem(
+            text = { Text(playHere.sourceName(source)) },
+            leadingIcon = { if (current?.source == source) Icon(Icons.Filled.Check, contentDescription = "Playing from here") },
+            onClick = {
+                onDone()
+                playHere.playFrom(source)
+            },
+        )
+    }
+    if (playHere.canSave) {
+        HorizontalDivider()
+        DropdownMenuItem(text = { Text("Save to this device") }, onClick = {
+            onDone()
+            playHere.saveCurrent()
+        })
+    }
+}
+
+/** D6: online matches too uncertain to play automatically; the user picks one or streams instead. */
+@Composable
+internal fun OnlineMatchDialog(playHere: PlayHereControls, deviceName: String) {
+    val choice by playHere.onlineChoice.collectAsState()
+    val open: OnlineMatchChoice = choice ?: return
+    AlertDialog(
+        onDismissRequest = playHere::dismissOnlineChoice,
+        title = { Text("Choose an online match") },
+        text = {
+            Column {
+                Text("No online match for ${open.title} · ${open.artist} was certain. Pick one to play:",
+                    style = MaterialTheme.typography.bodyMedium)
+                open.candidates.forEach { track ->
+                    CandidateRow(track) { playHere.chooseOnline(track) }
+                }
+            }
+        },
+        confirmButton = {
+            if (playHere.canStream) {
+                TextButton(onClick = playHere::streamInstead) { Text("Stream from ${deviceName.ifBlank { "the device" }} instead") }
+            }
+        },
+        dismissButton = { TextButton(onClick = playHere::dismissOnlineChoice) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun CandidateRow(track: RemoteTrack, onChoose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onChoose).padding(vertical = 8.dp)) {
+        Text(track.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val details = listOfNotNull(track.artist?.takeIf { it.isNotBlank() }, track.durationMs.takeIf { it > 0 }?.let(::duration))
+        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun duration(ms: Long): String {
+    val seconds = ms / 1000
+    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+}

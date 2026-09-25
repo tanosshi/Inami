@@ -30,8 +30,11 @@ interface InamiSessionManager {
 
     suspend fun useLocalDevice()
 
-    /** Connects to a known device by its installation ID. */
-    suspend fun connect(deviceId: String)
+    /**
+     * Connects to a known device by its installation ID: [RemoteSessionMode.CONTROL] drives its player,
+     * [RemoteSessionMode.PLAY_HERE] plays its library on this device (D1).
+     */
+    suspend fun connect(deviceId: String, mode: RemoteSessionMode = RemoteSessionMode.CONTROL)
 
     /** Manual connection to a validated host/port (FOCUS §57, §92). */
     suspend fun connect(target: RemoteTarget)

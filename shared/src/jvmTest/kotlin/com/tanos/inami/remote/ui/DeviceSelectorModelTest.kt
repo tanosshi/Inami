@@ -62,6 +62,17 @@ class DeviceSelectorModelTest {
     }
 
     @Test
+    fun aDeviceWhoseLibraryPlaysHereSaysSoInTheSelectorAndTheChip() {
+        val session = InamiSession.RemoteConnected(galaxy, mode = com.tanos.inami.remote.session.RemoteSessionMode.PLAY_HERE)
+        val entry = deviceSelectorModel("Desk", session, listOf(galaxy)).paired.single()
+        assertTrue(entry.playingHere)
+        assertEquals("Playing here", entry.status)
+        assertEquals("Playing here · Galaxy S24+'s library", RemoteUiText.targetLabel(session))
+        assertEquals("Galaxy S24+ · Remote", RemoteUiText.targetLabel(InamiSession.RemoteConnected(galaxy)))
+        assertFalse(deviceSelectorModel("Desk", InamiSession.RemoteConnected(galaxy), listOf(galaxy)).paired.single().playingHere)
+    }
+
+    @Test
     fun manualTargetFieldsAreValidatedWithoutAddresses() {
         assertEquals(RemoteTargetValidation.Invalid(RemoteTargetError.EMPTY), validateManualTarget(" ", "3001"))
         assertEquals(RemoteTargetValidation.Invalid(RemoteTargetError.MISSING_PORT), validateManualTarget("192.168.1.82", ""))

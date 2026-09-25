@@ -3,6 +3,7 @@ package com.tanos.inami.remote.ui
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.session.InamiDeviceStatus
 import com.tanos.inami.remote.session.InamiSession
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.remote.sync.RemoteSyncCollection
 import com.tanos.inami.remote.sync.RemoteSyncProgress
 
@@ -37,8 +38,10 @@ object RemoteUiText {
     }
 
     /** The subtle Remote indicator, e.g. `Galaxy S24+ · Remote` (FOCUS §31); null while local. */
-    fun targetLabel(session: InamiSession): String? =
-        (session as? InamiSession.Remote)?.let { "${it.device.displayName} · Remote" }
+    fun targetLabel(session: InamiSession): String? = (session as? InamiSession.Remote)?.let {
+        if (it.mode == RemoteSessionMode.PLAY_HERE) "Playing here · ${it.device.displayName}'s library"
+        else "${it.device.displayName} · Remote"
+    }
 
     /** Closest predefined access level for what the host currently shares (FOCUS §61). */
     fun access(capabilities: RemoteCapabilities): String = when {

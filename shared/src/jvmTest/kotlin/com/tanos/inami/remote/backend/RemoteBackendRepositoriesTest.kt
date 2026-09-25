@@ -436,7 +436,7 @@ class RemoteBackendRepositoriesTest {
         val file = directory.resolve("local-song.mp3")
         Files.writeString(file, "local sentinel")
         try {
-            val localFavorites = com.tanos.inami.data.DesktopFavoritesRepository(preferences)
+            val localFavorites = com.tanos.inami.data.DesktopFavoritesRepository(directory.resolve("favorites.json"), preferences)
             localFavorites.setFavorite(Long.MAX_VALUE, true)
             val localPlaylists = com.tanos.inami.data.DesktopPlaylistRepository(localDatabase.playlistDao(), localDatabase.songDao())
             localPlaylists.createPlaylist("Local sentinel")

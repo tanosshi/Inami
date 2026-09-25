@@ -1,5 +1,12 @@
 package com.tanos.inami.remote.desktop
 
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.remote.backend.playhere.OnlineProvider
+import com.tanos.inami.remote.backend.playhere.OnlineTrackSearch
+import com.tanos.inami.remote.backend.playhere.PlaybackSource
+import com.tanos.inami.remote.backend.playhere.RemoteAudioCache
+import com.tanos.inami.remote.backend.playhere.ThisDeviceCopyProvider
 import com.tanos.inami.data.WindowsCredentialStore
 import com.tanos.inami.remote.backend.FileRemoteArtworkStore
 import com.tanos.inami.remote.cache.InamiRemoteCacheDatabase
@@ -38,6 +45,9 @@ class DesktopRemoteClient(
     companion object {
         const val DEVICES_FILE = "remote_devices.json"
         const val ARTWORK_DIRECTORY = "remote_artwork"
+        const val AUDIO_DIRECTORY = "remote-audio"
+        /** Q5 default for saved audio on desktop: 10 GB. */
+        const val SAVED_AUDIO_MAX_BYTES = 10L * 1024 * 1024 * 1024
         private const val CLOSE_TIMEOUT_MS = 3_000L
 
         /**
@@ -52,8 +62,11 @@ class DesktopRemoteClient(
             deviceName: String,
             discovery: RemoteDiscovery? = null,
             targetLanguage: Flow<String> = flowOf(""),
+            /** This PC's online search and resolver, for Play here's online source (D6); null turns it off. */
+            online: Pair<OnlineTrackSearch, suspend (RemoteTrack) -> MediaItemSpec>? = null,
         ): DesktopRemoteClient {
             val database = createDesktopRemoteCacheDatabase(appDataDirectory)
+            val savedCopies = RemoteAudioCache(appDataDirectory.resolve(AUDIO_DIRECTORY), database.remoteDao(), { SAVED_AUDIO_MAX_BYTES })
             val random = SecureRandom()
             val sessions = DefaultInamiSessionManager(
                 local = local,
@@ -68,6 +81,13 @@ class DesktopRemoteClient(
                 monotonicClockMs = { System.nanoTime() / 1_000_000L },
                 discovery = discovery,
                 targetLanguage = targetLanguage,
+                playHereProviders = { context, deviceName ->
+                    buildMap {
+                        put(PlaybackSource.THIS_DEVICE_COPY, ThisDeviceCopyProvider(context, local.music))
+                        if (online != null) put(PlaybackSource.ONLINE, OnlineProvider(context, online.first, online.second, deviceName))
+                    }
+                },
+                savedCopies = savedCopies,
             )
             return DesktopRemoteClient(sessions, database)
         }

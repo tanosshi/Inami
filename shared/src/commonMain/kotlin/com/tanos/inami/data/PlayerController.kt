@@ -52,5 +52,23 @@ interface PlayerController {
 
     fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec)
 
+    /**
+     * Songs from another device ([com.tanos.inami.model.SongSource.REMOTE]) play only through [resolver]
+     * (Play here, D1); null makes them fail closed. Players that cannot play them ignore this.
+     */
+    fun setRemoteSourceResolver(resolver: PlaybackSourceResolver?) = Unit
+
+    /**
+     * Resolves the current song from another device again, for example after the user picked another source,
+     * and carries on from the same position (D3).
+     */
+    fun reloadCurrentRemote() = Unit
+
+    /** [setQueue], starting the first song at [startPositionMs] ("Continue here", D1). */
+    fun setQueueAt(items: List<MediaItemSpec>, startIndex: Int, startPositionMs: Long) {
+        setQueue(items, startIndex)
+        if (startPositionMs > 0) seekTo(startPositionMs)
+    }
+
     fun release()
 }

@@ -370,6 +370,18 @@ class OkHttpRemoteTransport(
 
     override suspend fun playback(): RemoteResult<RemotePlaybackSnapshot> = safely { api("GET", listOf("player")) }
 
+    override suspend fun createAudioSession(songId: String, mode: RemoteAudioMode): RemoteResult<RemoteAudioSessionDto> =
+        safely { api("POST", listOf("audio", "sessions"), body = encode(RemoteAudioSessionRequest(songId, mode))) }
+
+    override fun audioUrl(sessionId: String): String? {
+        val connection = active?.takeIf { it.connected } ?: return null
+        if (!sessionId.all { it.isLetterOrDigit() || it == '-' || it == '_' }) return null
+        return url(connection.target, listOf("audio", "sessions", sessionId), emptyMap()).toString()
+    }
+
+    override suspend fun reportPlay(report: RemotePlayReport): RemoteResult<RemotePlayReportResult> =
+        safely { api("POST", listOf("history", "plays"), body = encode(report)) }
+
     override suspend fun peekPlayback(target: RemoteTarget, credential: RemoteCredential, pinnedKey: String):
         RemoteResult<RemotePlaybackSnapshot> =
         when (val identity = identify(target, credential.deviceId, pinnedKey)) {
