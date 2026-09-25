@@ -70,4 +70,21 @@ class RemoteFolderTreeTest {
         assertTrue(rows.map { RemoteRedactor.folder(it, access) }.all { it.name == null })
         assertTrue(json.contains(tree.folderId(location)))
     }
+
+    @Test fun foldersOnSeveralVolumesAreGroupedUnderNamedVolumeRoots() {
+        val tree = RemoteFolderTree(ByteArray(32) { 7 })
+        val internal = RemoteFolderLocations.mediaStore("external_primary", "Music/")
+        val card = RemoteFolderLocations.mediaStore("1a2b-3c4d", "Music/")
+        val single = tree.builder().apply { add(internal) }.build(1)
+        assertEquals(listOf("Music"), single.map { it.name })
+        assertNull(single.single().parentId)
+
+        val both = tree.builder().apply { add(internal); add(card); add(RemoteFolderLocations.unknown()) }.build(1)
+        val roots = both.filter { it.parentId == null }.associateBy { it.name }
+        assertEquals(setOf("Internal storage", "SD card", "Other music"), roots.keys)
+        val music = both.filter { it.name == "Music" }
+        assertEquals(setOf(roots.getValue("Internal storage").id, roots.getValue("SD card").id), music.map { it.parentId }.toSet())
+        // Folder IDs are the same with or without the volume level.
+        assertEquals(tree.folderId(internal), music.single { it.parentId == roots.getValue("Internal storage").id }.id)
+    }
 }

@@ -83,6 +83,7 @@ class RemoteFolderTree(secret: ByteArray) {
 
     inner class Builder internal constructor() {
         private val nodes = linkedMapOf<String, RemoteFolderDto>()
+        private val rootStorage = hashMapOf<String, String>()
         /** Caller walks bounded song pages. Only folder nodes/counts are retained. */
         fun add(location: RemoteFolderLocation) {
             var parent: String? = null
@@ -91,12 +92,38 @@ class RemoteFolderTree(secret: ByteArray) {
                 val node = nodes.getOrPut(id) {
                     RemoteFolderDto(id, location.segments[depth - 1].ifEmpty { "Storage" }, parent)
                 }
+                if (depth == 1) rootStorage[id] = location.storage
                 if (depth == location.segments.size) nodes[id] = node.copy(songCount = node.songCount + 1)
                 parent = id
             }
         }
 
-        fun build(revision: Long): List<RemoteFolderDto> =
-            nodes.values.map { it.copy(revision = revision) }.sortedBy { it.id }
+        /**
+         * With music on more than one volume, each volume gets a named root, so two "Music" folders are
+         * told apart. Folder IDs never change; only the top folders' parent does.
+         */
+        fun build(revision: Long): List<RemoteFolderDto> {
+            val volumes = rootStorage.values.filterNot { it.startsWith("unknown:") }.toSortedSet()
+            val grouped = volumes.size > 1
+            val labels = volumeLabels(volumes)
+            val roots = if (!grouped) emptyList() else volumes.map { RemoteFolderDto(id(it, emptyList()), labels.getValue(it), null) }
+            val folders = nodes.values.map { node ->
+                val storage = rootStorage[node.id]
+                if (grouped && node.parentId == null && storage in volumes) node.copy(parentId = id(storage!!, emptyList())) else node
+            }
+            return (roots + folders).map { it.copy(revision = revision) }.sortedBy { it.id }
+        }
+    }
+
+    private fun volumeLabels(volumes: Set<String>): Map<String, String> {
+        var removable = 0
+        return volumes.associateWith { storage ->
+            val volume = storage.substringAfterLast(':')
+            when {
+                storage.startsWith("file:") -> storage.removePrefix("file:").take(3)
+                volume == "external_primary" || volume == "primary" -> "Internal storage"
+                else -> if (++removable == 1) "SD card" else "SD card $removable"
+            }
+        }
     }
 }

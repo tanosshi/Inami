@@ -135,7 +135,7 @@ class OkHttpRemoteTransport(
                 buffer.offer(event)
                 when (event.type) {
                     RemoteEventTypes.AUTH_REVOKED -> lost(connection, RemoteErrorCode.AUTH_REVOKED)
-                    RemoteEventTypes.SERVER_SHUTDOWN -> lost(connection, RemoteErrorCode.HOST_OFFLINE)
+                    RemoteEventTypes.SERVER_SHUTDOWN -> lost(connection, RemoteErrorCode.HOST_STOPPED)
                 }
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { invalidEvent(connection) }
@@ -369,6 +369,13 @@ class OkHttpRemoteTransport(
         safely { api("GET", listOf("lyrics", songId), timeoutMs = slowTimeoutMs) }
 
     override suspend fun playback(): RemoteResult<RemotePlaybackSnapshot> = safely { api("GET", listOf("player")) }
+
+    override suspend fun peekPlayback(target: RemoteTarget, credential: RemoteCredential, pinnedKey: String):
+        RemoteResult<RemotePlaybackSnapshot> =
+        when (val identity = identify(target, credential.deviceId, pinnedKey)) {
+            is RemoteResult.Failure -> identity
+            is RemoteResult.Success -> safely { request(target, credential, "GET", listOf("player")) }
+        }
 
     override suspend fun play(): RemoteResult<RemotePlaybackSnapshot> = safely { api("POST", listOf("player", "play")) }
 

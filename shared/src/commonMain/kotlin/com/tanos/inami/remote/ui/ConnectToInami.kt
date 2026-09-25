@@ -194,6 +194,7 @@ fun RemoteUnreachableContent(
     onUseThisDevice: () -> Unit,
     modifier: Modifier = Modifier,
     retryEnabled: Boolean = true,
+    hostStopped: Boolean = false,
 ) {
     Column(
         modifier = modifier,
@@ -202,7 +203,11 @@ fun RemoteUnreachableContent(
     ) {
         if (reconnecting) CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
         Text(
-            text = if (reconnecting) "Reconnecting to $deviceName…" else "$deviceName is offline",
+            text = when {
+                reconnecting -> "Reconnecting to $deviceName…"
+                hostStopped -> "Remote access is turned off on $deviceName"
+                else -> "$deviceName is offline"
+            },
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
@@ -250,6 +255,7 @@ fun ConnectToInamiHost(
         is ConnectFlowScreen.Unreachable -> RemoteUnreachableContent(
             deviceName = current.deviceName,
             reconnecting = current.reconnecting,
+            hostStopped = current.hostStopped,
             retryEnabled = retryEnabled,
             onBrowseCached = onDone,
             onUseThisDevice = { flow.cancel() },

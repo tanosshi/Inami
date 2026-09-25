@@ -128,6 +128,17 @@ enum class RemoteArtworkSize(val wireName: String, val maxDimensionPx: Int) {
 
     companion object {
         fun fromWireName(value: String): RemoteArtworkSize? = entries.firstOrNull { it.wireName == value }
+
+        /**
+         * The smallest size that covers an image drawn [displayPx] pixels wide or tall: list rows get SMALL,
+         * detail headers MEDIUM, the full player LARGE. Unknown (unbounded) sizes use MEDIUM.
+         */
+        fun forDisplay(displayPx: Int?): RemoteArtworkSize = when {
+            displayPx == null || displayPx <= 0 -> MEDIUM
+            displayPx <= SMALL.maxDimensionPx -> SMALL
+            displayPx <= MEDIUM.maxDimensionPx -> MEDIUM
+            else -> LARGE
+        }
     }
 }
 

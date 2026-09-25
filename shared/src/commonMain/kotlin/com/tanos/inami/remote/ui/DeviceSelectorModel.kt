@@ -21,6 +21,8 @@ data class DeviceSelectorEntry(
 data class DeviceSelectorModel(
     val thisDeviceName: String,
     val thisDeviceActive: Boolean,
+    /** This device's own player is playing, even while another device is being controlled. */
+    val thisDevicePlaying: Boolean = false,
     val nearby: List<DeviceSelectorEntry>,
     val paired: List<DeviceSelectorEntry>,
 )
@@ -29,7 +31,12 @@ data class DeviceSelectorModel(
  * Builds the selector from the session manager's state. Every device appears once: known devices
  * (paired, or revoked but remembered) under Paired, announced-only devices under Nearby.
  */
-fun deviceSelectorModel(thisDeviceName: String, session: InamiSession, devices: List<InamiDevice>): DeviceSelectorModel {
+fun deviceSelectorModel(
+    thisDeviceName: String,
+    session: InamiSession,
+    devices: List<InamiDevice>,
+    thisDevicePlaying: Boolean = false,
+): DeviceSelectorModel {
     val activeId = (session as? InamiSession.Remote)?.device?.id
     fun entry(device: InamiDevice, action: String?): DeviceSelectorEntry = DeviceSelectorEntry(
         device = device,
@@ -42,6 +49,7 @@ fun deviceSelectorModel(thisDeviceName: String, session: InamiSession, devices: 
     return DeviceSelectorModel(
         thisDeviceName = thisDeviceName.ifBlank { "This device" },
         thisDeviceActive = session is InamiSession.Local,
+        thisDevicePlaying = thisDevicePlaying,
         nearby = nearby.map { entry(it, action = if (it.id == activeId) null else "Connect") },
         paired = paired.map { device ->
             entry(device, action = if (device.status == InamiDeviceStatus.REVOKED && device.id != activeId) "Pair" else null)

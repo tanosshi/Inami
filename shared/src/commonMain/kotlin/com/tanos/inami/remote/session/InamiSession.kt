@@ -51,8 +51,11 @@ sealed interface InamiSession {
         }
     }
 
-    /** Host unreachable; cached library may be browsed and is labelled Offline (FOCUS §28, §134). */
-    data class RemoteOfflineCache(override val device: InamiDevice) : Remote
+    /**
+     * Host unreachable; cached library may be browsed and is labelled Offline (FOCUS §28, §134).
+     * [hostStopped] means the host said it stopped sharing, rather than disappearing.
+     */
+    data class RemoteOfflineCache(override val device: InamiDevice, val hostStopped: Boolean = false) : Remote
 
     data class ConnectionFailed(
         override val device: InamiDevice,

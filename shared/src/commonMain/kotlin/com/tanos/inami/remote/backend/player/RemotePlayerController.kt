@@ -108,7 +108,9 @@ class RemotePlayerController(
     private val shownView = MutableStateFlow(HostView())
     private val connected = MutableStateFlow(isConnected())
     private val positionFlow = MutableStateFlow(PlaybackPositionState())
-    private val errorFlow = MutableSharedFlow<RemoteErrorCode>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val errorFlow = MutableSharedFlow<RemotePlayerError>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** The kind of the command the loop is running; only read and written by the command loop. */
+    private var running = RemoteCommandKind.PLAYBACK
 
     /**
      * Events are taken off the shared transport stream at once and handled here, so a slow host
@@ -131,7 +133,7 @@ class RemotePlayerController(
     override val positionState: StateFlow<PlaybackPositionState> = positionFlow.asStateFlow()
 
     /** Commands the host rejected or that could not be sent (offline, reconnecting, not permitted, conflict). */
-    val errors: SharedFlow<RemoteErrorCode> = errorFlow.asSharedFlow()
+    val errors: SharedFlow<RemotePlayerError> = errorFlow.asSharedFlow()
 
     init {
         scope.launch {
@@ -176,19 +178,19 @@ class RemotePlayerController(
 
     // Playback commands.
 
-    override fun play() = command(::canPlay) { playerResult(send { transport.play() }) }
+    override fun play() = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.play() }) }
 
-    override fun pause() = command(::canPlay) { playerResult(send { transport.pause() }) }
+    override fun pause() = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.pause() }) }
 
-    override fun seekTo(positionMs: Long) = command(::canPlay) { playerResult(send { transport.seek(positionMs.coerceAtLeast(0)) }) }
+    override fun seekTo(positionMs: Long) = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.seek(positionMs.coerceAtLeast(0)) }) }
 
-    override fun skipToNext() = command(::canPlay) { playerResult(send { transport.next() }) }
+    override fun skipToNext() = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.next() }) }
 
-    override fun skipToPrevious() = command(::canPlay) { playerResult(send { transport.previous() }) }
+    override fun skipToPrevious() = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.previous() }) }
 
-    override fun setShuffleEnabled(enabled: Boolean) = command(::canPlay) { playerResult(send { transport.setShuffle(enabled) }) }
+    override fun setShuffleEnabled(enabled: Boolean) = command(RemoteCommandKind.PLAYBACK) { playerResult(send { transport.setShuffle(enabled) }) }
 
-    override fun setRepeatMode(mode: RepeatMode) = command(::canPlay) {
+    override fun setRepeatMode(mode: RepeatMode) = command(RemoteCommandKind.PLAYBACK) {
         val repeat = when (mode) {
             RepeatMode.OFF -> RemoteRepeatMode.OFF
             RepeatMode.ONE -> RemoteRepeatMode.ONE
@@ -198,11 +200,11 @@ class RemotePlayerController(
     }
 
     override fun seekToIndex(index: Int) {
-        if (rejected(::canPlay)) return
+        if (rejected(RemoteCommandKind.PLAYBACK)) return
         val shown = shownView.value.queue
         val item = shown?.items?.getOrNull(index)
-        if (shown == null || item == null) return report(RemoteErrorCode.INVALID_REQUEST)
-        enqueue(::canPlay) {
+        if (shown == null || item == null) return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.PLAYBACK)
+        enqueue(RemoteCommandKind.PLAYBACK) {
             playerResult(send {
                 transport.playItem(RemotePlayItemRequest(queueItemId = item.itemId, expectedQueueRevision = shown.revision))
             })
@@ -214,12 +216,12 @@ class RemotePlayerController(
      * are bounded (FOCUS §168); more than [MAX_QUEUE_SONGS] songs are refused, never truncated.
      */
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
-        if (rejected(::canPlay)) return
-        val ids = items.map { remoteSongId(it) ?: return report(RemoteErrorCode.INVALID_REQUEST) }
+        if (rejected(RemoteCommandKind.PLAYBACK)) return
+        val ids = items.map { remoteSongId(it) ?: return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.PLAYBACK) }
         if (ids.isEmpty()) return
-        if (ids.size > MAX_QUEUE_SONGS) return report(RemoteErrorCode.INVALID_REQUEST)
+        if (ids.size > MAX_QUEUE_SONGS) return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.PLAYBACK)
         val start = startIndex.coerceIn(ids.indices)
-        enqueue(::canPlay) { replaceQueue(ids, start) }
+        enqueue(RemoteCommandKind.PLAYBACK) { replaceQueue(ids, start) }
     }
 
     // Queue edits: the item and revision the user saw when issuing the command.
@@ -229,22 +231,22 @@ class RemotePlayerController(
     override fun enqueueResolved(spec: MediaItemSpec) = addSongs(spec, next = false)
 
     override fun moveQueueItem(from: Int, to: Int) {
-        if (rejected(::canEditQueue)) return
+        if (rejected(RemoteCommandKind.QUEUE)) return
         val shown = shownView.value.queue
         val item = shown?.items?.getOrNull(from)
-        if (shown == null || item == null || to !in shown.items.indices) return report(RemoteErrorCode.INVALID_REQUEST)
-        enqueue(::canEditQueue) { queueResult(send { transport.moveQueueItem(item.itemId, to, shown.revision) }) }
+        if (shown == null || item == null || to !in shown.items.indices) return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.QUEUE)
+        enqueue(RemoteCommandKind.QUEUE) { queueResult(send { transport.moveQueueItem(item.itemId, to, shown.revision) }) }
     }
 
     override fun removeQueueItem(index: Int) {
-        if (rejected(::canEditQueue)) return
+        if (rejected(RemoteCommandKind.QUEUE)) return
         val shown = shownView.value.queue
         val item = shown?.items?.getOrNull(index)
-        if (shown == null || item == null) return report(RemoteErrorCode.INVALID_REQUEST)
-        enqueue(::canEditQueue) { queueResult(send { transport.removeFromQueue(listOf(item.itemId), shown.revision) }) }
+        if (shown == null || item == null) return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.QUEUE)
+        enqueue(RemoteCommandKind.QUEUE) { queueResult(send { transport.removeFromQueue(listOf(item.itemId), shown.revision) }) }
     }
 
-    override fun setFavorite(mediaId: Long, favorite: Boolean) = command({ it.favoritesEditing }) {
+    override fun setFavorite(mediaId: Long, favorite: Boolean) = command(RemoteCommandKind.FAVOURITES) {
         val songId = hostSongId(mediaId) ?: context.remoteId(RemoteEntityType.SONG, mediaId)
             ?: return@command fail(RemoteErrorCode.NOT_FOUND)
         when (val result = send { transport.setFavorite(RemoteFavoriteEntity.SONG, songId, favorite) }) {
@@ -295,38 +297,35 @@ class RemotePlayerController(
 
     // Command plumbing.
 
-    private fun canPlay(capabilities: RemoteCapabilities) = capabilities.playback
-
-    private fun canEditQueue(capabilities: RemoteCapabilities) = capabilities.queueEditing
-
-    private fun command(allowed: (RemoteCapabilities) -> Boolean, block: suspend () -> Unit) {
-        if (!rejected(allowed)) enqueue(allowed, block)
+    private fun command(kind: RemoteCommandKind, block: suspend () -> Unit) {
+        if (!rejected(kind)) enqueue(kind, block)
     }
 
     /** Reports and returns true when the command may not be sent right now. */
-    private fun rejected(allowed: (RemoteCapabilities) -> Boolean): Boolean {
-        val code = rejection(allowed) ?: return false
-        report(code)
+    private fun rejected(kind: RemoteCommandKind): Boolean {
+        val code = rejection(kind) ?: return false
+        report(code, kind)
         return true
     }
 
     /** Runs [block] after earlier commands, re-checking the connection first; a full backlog is rejected. */
-    private fun enqueue(allowed: (RemoteCapabilities) -> Boolean, block: suspend () -> Unit) {
+    private fun enqueue(kind: RemoteCommandKind, block: suspend () -> Unit) {
         val accepted = commands.trySend {
-            val rejected = rejection(allowed)
-            if (rejected != null) errorFlow.emit(rejected) else block()
+            val rejected = rejection(kind)
+            running = kind
+            if (rejected != null) errorFlow.emit(RemotePlayerError(rejected, kind)) else block()
         }
-        if (accepted.isFailure) report(RemoteErrorCode.SERVER_BUSY)
+        if (accepted.isFailure) report(RemoteErrorCode.SERVER_BUSY, kind)
     }
 
-    private fun report(code: RemoteErrorCode) {
-        errorFlow.tryEmit(code)
+    private fun report(code: RemoteErrorCode, kind: RemoteCommandKind = running) {
+        errorFlow.tryEmit(RemotePlayerError(code, kind))
     }
 
-    private fun rejection(allowed: (RemoteCapabilities) -> Boolean): RemoteErrorCode? =
+    private fun rejection(kind: RemoteCommandKind): RemoteErrorCode? =
         when (val connection = transport.connectionState.value) {
             is RemoteConnectionState.Connected ->
-                if (allowed(context.capabilities.value)) null else RemoteErrorCode.PERMISSION_DENIED
+                if (kind.allows(context.capabilities.value)) null else RemoteErrorCode.PERMISSION_DENIED
             is RemoteConnectionState.Lost -> connection.code
             else -> RemoteErrorCode.HOST_OFFLINE
         }
@@ -359,13 +358,13 @@ class RemotePlayerController(
     /** A stale revision means the host moved on: show its state instead of re-applying the edit. */
     private suspend fun fail(code: RemoteErrorCode) {
         if (code == RemoteErrorCode.CONFLICT) refreshAll()
-        errorFlow.emit(code)
+        errorFlow.emit(RemotePlayerError(code, running))
     }
 
     private fun addSongs(spec: MediaItemSpec, next: Boolean) {
-        if (rejected(::canEditQueue)) return
-        val songId = remoteSongId(spec) ?: return report(RemoteErrorCode.INVALID_REQUEST)
-        enqueue(::canEditQueue) {
+        if (rejected(RemoteCommandKind.QUEUE)) return
+        val songId = remoteSongId(spec) ?: return report(RemoteErrorCode.INVALID_REQUEST, RemoteCommandKind.QUEUE)
+        enqueue(RemoteCommandKind.QUEUE) {
             // Appends do not depend on what the user saw, so a quick second add uses the revision the
             // first one produced instead of failing with a conflict.
             val revision = hostView.value.queue?.revision ?: run {
@@ -626,3 +625,13 @@ class RemotePlayerController(
         }
     }
 }
+
+/** What a command was for, so a refusal can say which permission is missing. */
+enum class RemoteCommandKind(internal val allows: (RemoteCapabilities) -> Boolean) {
+    PLAYBACK({ it.playback }),
+    QUEUE({ it.queueEditing }),
+    FAVOURITES({ it.favoritesEditing }),
+}
+
+/** A command the host refused or that could not be sent. */
+data class RemotePlayerError(val code: RemoteErrorCode, val kind: RemoteCommandKind)

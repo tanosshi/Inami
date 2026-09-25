@@ -42,6 +42,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -156,8 +157,15 @@ class DefaultInamiSessionManager(
         }
     }
 
+    /** Playing state of paired, inactive nearby devices, read while the selector is open. */
+    private val peeked = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+    private var peekJob: Job? = null
+    private val peekTransport by lazy { transportFactory() }
+
     override val knownDevices: StateFlow<List<InamiDevice>> =
-        combine(registry, nearby, session, activePlaying()) { known, found, current, playing -> merge(known, found, current, playing) }
+        combine(registry, nearby, session, activePlaying(), peeked) { known, found, current, playing, others ->
+            merge(known, found, current, playing, others)
+        }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /** Sync progress of the active Remote device, for the first-sync indicator (FOCUS §111). */
@@ -203,9 +211,44 @@ class DefaultInamiSessionManager(
         }
     }
 
+    /** Whether this device's own player is playing, for the selector's This device row. Created on first use. */
+    val localPlaying: StateFlow<Boolean> by lazy {
+        local.playback.state.map { it.isPlaying }.distinctUntilChanged().stateIn(scope, SharingStarted.WhileSubscribed(), false)
+    }
+
     /** Starts or stops nearby discovery, e.g. while the device selector is open. */
     fun setDiscoveryActive(enabled: Boolean) {
-        if (enabled) discovery?.start() else discovery?.stop()
+        peekJob?.cancel()
+        peekJob = null
+        if (enabled) {
+            discovery?.start()
+            peekJob = scope.launch { peekNearbyPlayback() }
+        } else {
+            discovery?.stop()
+            peeked.value = emptyMap()
+        }
+    }
+
+    /**
+     * Reads, once per appearance, whether each paired device answering nearby is playing. Only devices
+     * with a pinned identity key are asked, so no token goes to an unverified address.
+     */
+    private suspend fun peekNearbyPlayback(): Unit = coroutineScope {
+        val asked = HashSet<String>()
+        nearby.collect { found ->
+            val activeId = active.value?.deviceId
+            for (announced in found) {
+                val id = announced.id
+                if (id == activeId || !asked.add(id)) continue
+                val device = registry.value.device(id)?.takeIf { it.paired } ?: continue
+                val key = registry.value.hostKeys[id] ?: continue
+                launch {
+                    val credential = credentials.load(device.id) ?: return@launch
+                    val result = withTimeoutOrNull(PEEK_TIMEOUT_MS) { peekTransport.peekPlayback(announced.target, credential, key) }
+                    if (result is RemoteResult.Success) peeked.update { it + (id to result.value.playing) }
+                }
+            }
+        }
     }
 
     override suspend fun useLocalDevice() {
@@ -408,6 +451,8 @@ class DefaultInamiSessionManager(
         val collectors = mutableListOf<Job>()
         var established = false
         var ended = false
+        /** The host said it stopped sharing; waiting for it is not a reconnect blip. Cleared on connect. */
+        var hostStopped = false
         var resyncPending = false
         var syncJob: Job? = null
         var reconnectJob: Job? = null
@@ -549,6 +594,7 @@ class DefaultInamiSessionManager(
     private suspend fun onEstablished(runtime: RemoteRuntime, target: RemoteTarget, bootstrap: RemoteBootstrap) {
         runtime.capabilities.value = bootstrap.capabilities
         runtime.established = true
+        runtime.hostStopped = false
         runtime.device = runtime.device.copy(
             displayName = displayName(bootstrap.deviceName, runtime.device.displayName),
             platform = bootstrap.platform.name,
@@ -569,6 +615,10 @@ class DefaultInamiSessionManager(
     private suspend fun onLoss(runtime: RemoteRuntime, code: RemoteErrorCode) {
         when (code) {
             in REVOKED_CODES -> onRevoked(runtime)
+            RemoteErrorCode.HOST_STOPPED -> {
+                runtime.hostStopped = true
+                startReconnect(runtime, offline = true)
+            }
             // Events in another version mean the host changed; reconnecting finds out which side must update.
             else -> startReconnect(runtime, offline = false)
         }
@@ -630,7 +680,7 @@ class DefaultInamiSessionManager(
     private fun startReconnect(runtime: RemoteRuntime, offline: Boolean) {
         if (!isLive(runtime) || runtime.reconnectJob?.isActive == true) return
         if (!retryEnabled.value) {
-            publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE)))
+            publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped))
             return
         }
         runtime.reconnectJob = runtime.work.launch {
@@ -650,7 +700,7 @@ class DefaultInamiSessionManager(
             val state = if (!offline && attempt <= RECONNECTING_ATTEMPTS) {
                 InamiSession.RemoteReconnecting(runtime.device.withStatus(InamiDeviceStatus.RECONNECTING), attempt)
             } else {
-                InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE))
+                InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped)
             }
             publish(runtime, state)
             delay(backoff.nextDelayMs())
@@ -870,6 +920,7 @@ class DefaultInamiSessionManager(
         found: List<DiscoveredRemoteDevice>,
         current: InamiSession,
         playing: Boolean,
+        others: Map<String, Boolean>,
     ): List<InamiDevice> {
         val activeDevice = (current as? InamiSession.Remote)?.device
         val foundById = found.filter { it.id != local.key.installationId }.associateBy { it.id }
@@ -882,7 +933,8 @@ class DefaultInamiSessionManager(
                 discovery == null -> InamiDeviceStatus.AVAILABLE
                 else -> InamiDeviceStatus.OFFLINE
             }
-            device.copy(status = status, knownPlaying = playing && activeDevice?.id == device.id)
+            val knownPlaying = if (activeDevice?.id == device.id) playing else others[device.id] == true
+            device.copy(status = status, knownPlaying = knownPlaying)
         }
         val knownIds = known.devices.mapTo(HashSet()) { it.id }
         val discovered = foundById.values.filter { it.id !in knownIds }.map { announced ->
@@ -931,6 +983,7 @@ class DefaultInamiSessionManager(
     }
 
     companion object {
+        private const val PEEK_TIMEOUT_MS = 3_000L
         const val DEFAULT_PAIRING_POLL_INTERVAL_MS = 1_500L
         const val DEFAULT_PAIRING_TIMEOUT_MS = 5 * 60_000L
 

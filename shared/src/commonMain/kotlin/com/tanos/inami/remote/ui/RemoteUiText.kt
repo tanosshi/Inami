@@ -69,7 +69,9 @@ object RemoteUiText {
         val remote = session as? InamiSession.Remote ?: return null
         val device = remote.device.displayName
         return when (remote) {
-            is InamiSession.RemoteOfflineCache -> "Offline · Showing cached library"
+            is InamiSession.RemoteOfflineCache ->
+                if (remote.hostStopped) "Remote access is turned off on $device · Showing saved library"
+                else "Offline · Showing cached library"
             is InamiSession.RemoteReconnecting -> "Reconnecting to $device…"
             is InamiSession.RemoteConnected -> when (progress) {
                 is RemoteSyncProgress.Snapshot ->

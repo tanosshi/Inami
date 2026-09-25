@@ -46,6 +46,8 @@ interface RemoteCacheStore {
     fun observeSongs(deviceId: String, query: RemoteSongQuery = RemoteSongQuery(), limit: Int = 500): Flow<List<RemoteSongCacheEntity>>
     suspend fun search(deviceId: String, query: String, limit: Int = 100): List<RemoteSongCacheEntity>
     fun observeCollection(deviceId: String, entity: RemoteEntityType, limit: Int = 10_000): Flow<List<RemoteCachedRow>>
+    /** Albums or artists in [order], sorted by SQL on indexed columns; payloads are decoded only for display. */
+    fun observeOrdered(deviceId: String, entity: RemoteEntityType, order: RemoteCatalogOrder, limit: Int = MAX_ORDERED): Flow<List<RemoteCachedRow>>
     suspend fun row(deviceId: String, entity: RemoteEntityType, remoteId: String): RemoteCachedRow?
     suspend fun rowByCacheId(deviceId: String, entity: RemoteEntityType, cacheId: Long): RemoteCachedRow?
     /** Returns artwork file names for platform cleanup; never touches host or local library files. */
@@ -56,10 +58,16 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
     override suspend fun putSongs(deviceId: String, songs: List<RemoteSongDto>) {
         require(deviceId.isNotBlank())
         val rows = songs.map { song ->
+            // Without shared metadata the lookup identity still names the song, so it sorts and searches.
+            val lookup = song.lookupIdentity
+            val title = song.title ?: lookup?.lookupTitle
+            val artists = song.artists.mapNotNull { it.name }.ifEmpty { lookup?.lookupArtists.orEmpty() }
             RemoteSongCacheEntity(remoteDeviceId = deviceId, remoteId = song.id, revision = song.revision,
                 payload = RemoteProtocol.json.encodeToString(song),
-                title = song.title?.lowercase(), artist = song.artists.mapNotNull { it.name }.joinToString(" / ").lowercase().takeIf { it.isNotEmpty() },
-                album = song.album?.title?.lowercase(), albumId = song.album?.id, folderId = song.folderId,
+                title = title?.lowercase(), artist = artists.joinToString(" / ").lowercase().takeIf { it.isNotEmpty() },
+                album = (song.album?.title ?: lookup?.lookupAlbum)?.lowercase(), albumId = song.album?.id, folderId = song.folderId,
+                matchKey = RemoteMatchKey.of(title, artists.firstOrNull()),
+                lookupDurationMs = lookup?.durationMs ?: song.durationMs.takeIf { it > 0 },
                 year = song.year, durationMs = song.durationMs, trackNumber = song.trackNumber, discNumber = song.discNumber,
                 dateAddedMs = song.dateAddedMs, playCount = song.playCount, lastPlayedMs = song.lastPlayedMs,
                 favourite = song.favourite, downloaded = song.downloaded, available = song.available)
@@ -72,11 +80,13 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
     }
     override suspend fun putAlbums(deviceId: String, rows: List<RemoteAlbumDto>) {
         dao.putAlbums(rows.map { RemoteAlbumCacheEntity(remoteDeviceId = deviceId, remoteId = it.id,
-            name = it.title?.lowercase(), revision = it.revision, payload = RemoteProtocol.json.encodeToString(it)) })
+            name = it.title?.lowercase(), revision = it.revision, payload = RemoteProtocol.json.encodeToString(it),
+            artistName = (it.albumArtist ?: it.artists.firstOrNull()?.name)?.lowercase(), year = it.year, dateAddedMs = it.dateAddedMs) })
     }
     override suspend fun putArtists(deviceId: String, rows: List<RemoteArtistDto>) {
         dao.putArtists(rows.map { RemoteArtistCacheEntity(remoteDeviceId = deviceId, remoteId = it.id,
-            name = it.name?.lowercase(), revision = it.revision, payload = RemoteProtocol.json.encodeToString(it)) })
+            name = it.name?.lowercase(), revision = it.revision, payload = RemoteProtocol.json.encodeToString(it),
+            songCount = it.songCount) })
     }
     override suspend fun putGenres(deviceId: String, rows: List<RemoteGenreDto>) {
         dao.putGenres(rows.map { RemoteGenreCacheEntity(remoteDeviceId = deviceId, remoteId = it.id,
@@ -121,6 +131,14 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
         dao.observeSongs(songQuery(deviceId, query, limit))
     override suspend fun search(deviceId: String, query: String, limit: Int): List<RemoteSongCacheEntity> =
         dao.querySongs(songQuery(deviceId, RemoteSongQuery(search = query), limit))
+    override fun observeOrdered(deviceId: String, entity: RemoteEntityType, order: RemoteCatalogOrder, limit: Int): Flow<List<RemoteCachedRow>> {
+        require(limit in 1..MAX_ORDERED)
+        require(entity == RemoteEntityType.ALBUM && order.albums || entity == RemoteEntityType.ARTIST && order.artists ||
+            entity == RemoteEntityType.GENRE && order == RemoteCatalogOrder.NAME_ASC) { "$order does not apply to $entity" }
+        return dao.observeRows(sql("SELECT cacheId, remoteId, payload FROM ${table(entity)} WHERE remoteDeviceId = ? " +
+            "ORDER BY ${order.sql}, cacheId LIMIT ?", listOf(deviceId, limit.toLong())))
+    }
+
     override fun observeCollection(deviceId: String, entity: RemoteEntityType, limit: Int): Flow<List<RemoteCachedRow>> {
         require(limit in 1..10_000)
         return dao.observeRows(sql("SELECT cacheId, remoteId, payload FROM ${table(entity)} WHERE remoteDeviceId = ? ORDER BY ${if (entity == RemoteEntityType.SONG) "title" else "name"}, cacheId LIMIT ?",
@@ -214,3 +232,48 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
         }
     }
 }
+
+/** Case, accent-free and punctuation-free "title|artist", so "Don't Stop (Remastered)" matches "dont stop". */
+object RemoteMatchKey {
+    fun of(title: String?, artist: String?): String? {
+        val t = normalize(title) ?: return null
+        return t + "|" + (normalize(artist) ?: "")
+    }
+
+    fun normalize(value: String?): String? {
+        val text = value?.lowercase()?.replace(BRACKETS, " ") ?: return null
+        val folded = buildString(text.length) {
+            for (c in text) when {
+                c.isLetterOrDigit() -> append(FOLD[c] ?: c)
+                c == '\'' || c == '\u2019' -> Unit
+                else -> append(' ')
+            }
+        }
+        return folded.trim().replace(SPACES, " ").ifEmpty { null }
+    }
+
+    private val BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
+    private val SPACES = Regex("\\s+")
+    private val FOLD = mapOf(
+        'à' to 'a', 'á' to 'a', 'â' to 'a', 'ã' to 'a', 'ä' to 'a', 'å' to 'a', 'ç' to 'c',
+        'è' to 'e', 'é' to 'e', 'ê' to 'e', 'ë' to 'e', 'ì' to 'i', 'í' to 'i', 'î' to 'i', 'ï' to 'i',
+        'ñ' to 'n', 'ò' to 'o', 'ó' to 'o', 'ô' to 'o', 'õ' to 'o', 'ö' to 'o', 'ù' to 'u', 'ú' to 'u',
+        'û' to 'u', 'ü' to 'u', 'ý' to 'y', 'ÿ' to 'y',
+    )
+}
+
+/** Orders for catalog lists; each maps to indexed columns. Null keys sort last, like the local library. */
+enum class RemoteCatalogOrder(internal val sql: String, internal val albums: Boolean, internal val artists: Boolean) {
+    NAME_ASC("name IS NULL, name", true, true),
+    NAME_DESC("name IS NULL, name DESC", true, true),
+    ARTIST_ASC("artistName IS NULL, artistName, name", true, false),
+    ARTIST_DESC("artistName IS NULL, artistName DESC, name", true, false),
+    YEAR_ASC("year IS NULL, year, name", true, false),
+    YEAR_DESC("year IS NULL, year DESC, name", true, false),
+    ADDED_ASC("dateAddedMs IS NULL, dateAddedMs", true, false),
+    ADDED_DESC("dateAddedMs IS NULL, dateAddedMs DESC", true, false),
+    SONGS_DESC("songCount DESC, name", false, true),
+}
+
+/** Lists larger than this are paged by the screens that show them. */
+const val MAX_ORDERED = 50_000

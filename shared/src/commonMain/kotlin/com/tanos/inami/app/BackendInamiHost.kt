@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -143,7 +144,18 @@ fun InamiApp(
         LocalDeviceControls provides controls,
         LocalSettingsDependencies provides dependencies,
     ) {
-        Column(modifier) {
+        val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
+        val remotePlayer = (services as? RemoteBackendServices)?.playback
+        val deviceName by rememberUpdatedState(
+            (session as? com.tanos.inami.remote.session.InamiSession.Remote)?.device?.displayName.orEmpty())
+        LaunchedEffect(remotePlayer) {
+            // Refused commands used to fail silently; each one now says what was refused and why.
+            remotePlayer?.errors?.collect { error ->
+                snackbar.showSnackbar(com.tanos.inami.remote.ui.RemoteErrorMessages.forPlayer(error, deviceName))
+            }
+        }
+        Box(modifier) {
+        Column(Modifier.fillMaxSize()) {
             remoteInitializationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
             if (controls != null && session != null) {
                 Surface(color = MaterialTheme.colorScheme.surface) {
@@ -152,12 +164,13 @@ fun InamiApp(
                             DeviceTargetChip()
                             if (selector.isOpen && manager != null) {
                                 val devices by manager.knownDevices.collectAsState()
+                                val localPlaying = (manager as? DefaultInamiSessionManager)?.localPlaying?.collectAsState()?.value == true
                                 DisposableEffect(controls.client) {
                                     controls.client.setDiscoveryActive(true)
                                     onDispose { controls.client.setDiscoveryActive(false) }
                                 }
                                 DeviceSelector(
-                                    model = deviceSelectorModel(controls.client.thisDeviceName, session, devices),
+                                    model = deviceSelectorModel(controls.client.thisDeviceName, session, devices, localPlaying),
                                     layoutMode = windowClass,
                                     onSelectThisDevice = {
                                         scope.launch {
@@ -185,6 +198,8 @@ fun InamiApp(
                     onRootDestinationChanged = { root = backendRoot(it, policy) },
                 )
             }
+        }
+        androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
         if (manager != null) {
             details?.let { id ->

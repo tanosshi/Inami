@@ -43,6 +43,7 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
                 else -> RemoteErrorCode.INTERNAL_ERROR
             }
             val status = (failure as? RemoteServerException)?.status?.let(HttpStatusCode::fromValue) ?: remoteErrorStatus(code)
+            (failure as? RemoteServerException)?.retryAfterSeconds?.let { call.response.headers.append(HttpHeaders.RetryAfter, it.toString()) }
             RemoteLog.hostRequest(call.request.httpMethod.value,
                 call.request.path().split('/').filter { it.isNotEmpty() }.drop(2), status.value, code)
             call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500)), status)
@@ -74,6 +75,7 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
         }
         get(RemoteRoute.BOOTSTRAP.path) {
             server.authorize(call, RemoteRoute.BOOTSTRAP)
+            server.limits.take(RemoteRateLimiter.Limit.BOOTSTRAP, server.client(call).client.id)
             val playback = server.playbackSnapshot()
             val access = server.authorize(call, RemoteRoute.BOOTSTRAP)
             call.respondRemote(HostRedactor.bootstrap(server.backend.identity, server.backend.identity.appVersion,

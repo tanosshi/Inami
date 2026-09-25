@@ -210,7 +210,7 @@ fun SettingsConnectionFlow(
         )
         is ConnectFlowScreen.Unreachable -> RemoteUnreachableContent(
             deviceName = current.deviceName, reconnecting = current.reconnecting,
-            retryEnabled = retryEnabled,
+            hostStopped = current.hostStopped, retryEnabled = retryEnabled,
             onBrowseCached = onDone, onUseThisDevice = flow::cancel, modifier = modifier,
         )
         is ConnectFlowScreen.Form -> ConnectToInamiContent(

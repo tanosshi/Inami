@@ -106,7 +106,7 @@ internal class CommandFixture {
         override val commands = gateway
         override val artwork = object : RemoteHostArtworkSource {
             override suspend fun load(entity: RemoteArtworkEntity, id: String, size: RemoteArtworkSize): RemoteHostArtwork {
-                calls += "artwork"; return RemoteHostArtwork(byteArrayOf(1, 2, 3), "image/png", "v1")
+                calls += "artwork:${size.wireName}"; return RemoteHostArtwork(byteArrayOf(1, 2, 3), "image/png", "v1")
             }
         }
     }

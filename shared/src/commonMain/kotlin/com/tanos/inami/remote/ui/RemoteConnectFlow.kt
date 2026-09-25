@@ -44,7 +44,7 @@ sealed interface ConnectFlowScreen {
     data class Waiting(val deviceName: String, val code: String?) : ConnectFlowScreen
 
     /** The chosen device is unreachable; retries follow the session manager's live preference. */
-    data class Unreachable(val deviceName: String, val reconnecting: Boolean) : ConnectFlowScreen
+    data class Unreachable(val deviceName: String, val reconnecting: Boolean, val hostStopped: Boolean = false) : ConnectFlowScreen
 
     data object Done : ConnectFlowScreen
 }
@@ -65,7 +65,7 @@ fun connectFlowScreen(goal: ConnectionGoal?, session: InamiSession, error: Strin
         is InamiSession.Pairing -> ConnectFlowScreen.Waiting(name, remote.verificationCode)
         is InamiSession.Connecting -> ConnectFlowScreen.Waiting(name, code = null)
         is InamiSession.RemoteReconnecting -> ConnectFlowScreen.Unreachable(name, reconnecting = true)
-        is InamiSession.RemoteOfflineCache -> ConnectFlowScreen.Unreachable(name, reconnecting = false)
+        is InamiSession.RemoteOfflineCache -> ConnectFlowScreen.Unreachable(name, reconnecting = false, hostStopped = remote.hostStopped)
         is InamiSession.ConnectionFailed -> ConnectFlowScreen.Form(RemoteErrorMessages.forFailure(remote.reason, name))
     }
 }

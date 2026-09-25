@@ -124,7 +124,7 @@ fun DeviceSelectorContent(
             title = model.thisDeviceName,
             subtitle = null,
             active = model.thisDeviceActive,
-            playing = false,
+            playing = model.thisDevicePlaying,
             action = null,
             onClick = {
                 haptic.quickClick()
