@@ -9,6 +9,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongPagingRequest
+import com.tanos.inami.data.MAX_QUEUE_SONGS
 import com.tanos.inami.data.toSqlQuery
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
@@ -17,6 +18,7 @@ import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.matchesSearchField
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.internal.toSongListItem
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.AlbumWithCountsRow
 import com.tanos.inami.database.ArtistDao
@@ -25,7 +27,6 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
-import com.tanos.inami.database.SongListRow
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
@@ -105,6 +106,9 @@ internal class MusicRepositoryImpl @Inject constructor(
                 }
             }
         }
+
+    override suspend fun queueSongs(request: SongPagingRequest): List<Song> =
+        getSongs(songDao.rows(request.toSqlQuery(limit = MAX_QUEUE_SONGS)).map { it.id })
 
     override suspend fun titlePosition(letter: Char): Int =
         songDao.titlePosition(letter.uppercaseChar().toString())
@@ -323,21 +327,6 @@ private fun ArtistWithCountsRow.toArtist(): Artist = Artist(
     albumCount = albumCount,
     trackCount = trackCount,
     imageUri = imageUri,
-)
-
-private fun SongListRow.toSongListItem(): SongListItem = SongListItem(
-    id = id,
-    title = title,
-    artist = artist,
-    album = album,
-    durationMs = durationMs,
-    artworkUri = artworkUri,
-    year = year,
-    trackNumber = trackNumber,
-    sizeBytes = sizeBytes,
-    dateAddedSec = dateAddedSec,
-    playCount = playCount,
-    lastPlayedSec = lastPlayedSec,
 )
 
 private const val SONG_PAGE_SIZE = 80

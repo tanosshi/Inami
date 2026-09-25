@@ -1872,16 +1872,19 @@ private fun SharedDestinationContent(
         ScreenLifecycleOwner(key = route.toString()) {
             when (route) {
                 Home -> {
-                    val songs by libraryViewModel.songs.collectAsState()
+                    val home by remember(dependencies.musicRepository, homeStats.topSongIds, libraryState.favoriteSongIds) {
+                        homeLibrary(dependencies.musicRepository, homeStats.topSongIds, libraryState.favoriteSongIds)
+                    }.collectAsState(HomeLibrary.Loading)
                     val artists by libraryViewModel.artists.collectAsState()
                     val genres by libraryViewModel.genres.collectAsState(emptyList())
                     HomeContent(
-                        songs = songs,
+                        home = home,
+                        remote = currentBackendPolicy.remote,
                         artists = artists,
                         genres = genres,
                         state = libraryState,
                         stats = homeStats,
-                        onSongClick = { id -> onSongClick(id, songs) },
+                        onSongClick = { id -> onSongClick(id, home.shown) },
                         contentPadding = contentPadding,
                         onNavigate = onNavigate,
                         onRefresh = onRescanLibrary,
@@ -2203,6 +2206,10 @@ private fun SharedDestinationContent(
                         onNavigateUp = { onNavigate(Playlists) },
                         onAddMusic = onPlaylistAddMusic,
                         onCollectionOptions = onPlaylistOptions,
+                        onMoveSong = if (!currentBackendPolicy.playlistEditing) null else { from, to ->
+                            val ordered = repositoryDetailSongs.map { it.id }.toMutableList().apply { add(to, removeAt(from)) }
+                            actionScope.launch { dependencies.playlistRepository?.reorder(route.id, ordered) }
+                        },
                     )
                 }
                 is OnlinePlaylistDetail -> {
@@ -2455,7 +2462,8 @@ internal fun FolderContent(
 
 @Composable
 private fun HomeContent(
-    songs: List<Song>,
+    home: HomeLibrary,
+    remote: Boolean,
     artists: List<Artist>,
     genres: List<Genre>,
     state: SharedLibraryUiState,
@@ -2465,25 +2473,32 @@ private fun HomeContent(
     onNavigate: (NavKey) -> Unit,
     onRefresh: () -> Unit,
 ) {
-    if (songs.isEmpty()) {
-        EmptyState(
-            message = "Your library is empty",
-            hint = "Choose a music folder to start building your Inami library.",
-            actionLabel = "Open folders",
-            onAction = { onNavigate(Folders) },
-            modifier = Modifier.padding(contentPadding),
-        )
-        return
+    when {
+        home.songCount == null -> return
+        home.songCount == 0 && remote -> {
+            // Another device's library: there is no folder to choose here.
+            EmptyState(
+                message = "No songs from this device yet",
+                hint = "Songs appear here once the other device shares its library and it finishes syncing.",
+                modifier = Modifier.padding(contentPadding),
+            )
+            return
+        }
+        home.songCount == 0 -> {
+            EmptyState(
+                message = "Your library is empty",
+                hint = "Choose a music folder to start building your Inami library.",
+                actionLabel = "Open folders",
+                onAction = { onNavigate(Folders) },
+                modifier = Modifier.padding(contentPadding),
+            )
+            return
+        }
     }
-    val songsById = songs.associateBy(Song::id)
-    val recentSongs = songs.sortedByDescending(Song::dateAddedSec).take(8)
-    val suggestions = (stats.topSongIds.mapNotNull(songsById::get) + songs.filter { it.id in state.favoriteSongIds } + recentSongs)
-        .distinctBy(Song::id)
-        .take(9)
     HomeDashboardContent(
         state = SharedHomeUiState(
-            recentSongs = recentSongs,
-            suggestions = suggestions,
+            recentSongs = home.recentSongs,
+            suggestions = home.suggestions,
             topArtists = artists.sortedWith(compareByDescending<com.tanos.inami.model.Artist> { stats.artistPlayCounts[it.id] ?: 0 }.thenByDescending { it.trackCount }).take(8).map {
                 SharedHomeArtist(it.id, it.name, it.imageUri, stats.artistPlayCounts[it.id] ?: 0)
             },

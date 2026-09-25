@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.ReorderHandle
+import com.tanos.inami.designsystem.component.reorderableRow
+import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.model.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +51,8 @@ fun QueueScreen(
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** Null hides the drag handles, e.g. when the active device does not allow queue editing. */
+    onMove: ((from: Int, to: Int) -> Unit)? = null,
 ) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -75,6 +81,8 @@ fun QueueScreen(
         }
 
         val listState = rememberLazyListState()
+        val reorder = rememberReorderState()
+        val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
         LaunchedEffect(state.currentIndex) {
             if (state.currentIndex >= 0) {
                 listState.animateScrollToItem(state.currentIndex.coerceAtMost(queue.lastIndex))
@@ -116,6 +124,10 @@ fun QueueScreen(
                     isCurrent = index == state.currentIndex,
                     isPlaying = state.isPlaying,
                     onClick = { onPlayIndex(index) },
+                    modifier = Modifier.reorderableRow(reorder, index),
+                    handle = onMove?.let { move ->
+                        { ReorderHandle(reorder, index, queue.size, rowHeightPx, move) }
+                    },
                 )
             }
         }
@@ -129,6 +141,7 @@ internal fun QueueRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    handle: (@Composable () -> Unit)? = null,
 ) {
     val containerColor = if (isCurrent) {
         MaterialTheme.colorScheme.secondaryContainer
@@ -192,7 +205,11 @@ internal fun QueueRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            handle?.invoke()
         }
     }
 }
+
+/** Artwork plus vertical padding; drag distance is converted to positions with it. */
+private val QUEUE_ROW_HEIGHT = 64.dp
 

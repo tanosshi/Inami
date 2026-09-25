@@ -17,9 +17,25 @@ import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongPlayCount
+import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.TrackComment
 import com.tanos.inami.database.SongListRow
+
+fun SongListRow.toSongListItem(): SongListItem = SongListItem(
+    id = id,
+    title = title,
+    artist = artist,
+    album = album,
+    durationMs = durationMs,
+    artworkUri = artworkUri,
+    year = year,
+    trackNumber = trackNumber,
+    sizeBytes = sizeBytes,
+    dateAddedSec = dateAddedSec,
+    playCount = playCount,
+    lastPlayedSec = lastPlayedSec,
+)
 
 fun SongListRow.toSong(): Song = Song(
     id = id,

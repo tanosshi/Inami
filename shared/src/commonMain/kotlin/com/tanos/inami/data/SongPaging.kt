@@ -4,11 +4,33 @@ import androidx.room.RoomRawQuery
 import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.SortOrder
 
-internal fun SongPagingRequest.toSqlQuery(): RoomRawQuery {
+/**
+ * The SQL behind one song screen, shared by every local backend so Tracks, Favourites, album, artist,
+ * genre, folder and search screens all filter and sort inside SQLite. User text is always bound, never
+ * inlined. [folderUri] limits the result to songs directly inside that folder (it ends with "/");
+ * [limit] bounds a play queue built from the same request.
+ */
+fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null): RoomRawQuery {
+    val arguments = mutableListOf<Any?>()
     val conditions = buildList {
         add("songs.isDeleted = 0")
         add("songs.isUnavailable = 0")
         if (excludeUnknownArtist) add("TRIM(songs.artist) COLLATE NOCASE <> '<unknown>'")
+        albumId?.let { add("songs.albumId = ?"); arguments += it }
+        artistId?.let { add("songs.artistId = ?"); arguments += it }
+        genreId?.let {
+            add("EXISTS (SELECT 1 FROM song_genres in_genre WHERE in_genre.songId = songs.id AND in_genre.genreId = ?)")
+            arguments += it
+        }
+        folderUri?.let {
+            add("$FOLDER_OF_SONG = ?")
+            arguments += it
+        }
+        query?.trim()?.takeIf(String::isNotEmpty)?.let { text ->
+            val pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            add("(songs.title LIKE ? ESCAPE '\\' OR songs.artist LIKE ? ESCAPE '\\' OR songs.album LIKE ? ESCAPE '\\')")
+            repeat(3) { arguments += pattern }
+        }
 
         val selectedFilters = filters.map { filter ->
             when (filter) {
@@ -39,6 +61,7 @@ internal fun SongPagingRequest.toSqlQuery(): RoomRawQuery {
             ))
         }
     }
+    limit?.let { require(it > 0); arguments += it }
 
     return roomRawQuery(
         """
@@ -51,7 +74,8 @@ internal fun SongPagingRequest.toSqlQuery(): RoomRawQuery {
         FROM songs
         WHERE ${conditions.joinToString(" AND ")}
         ORDER BY ${orderByClause()}
-        """.trimIndent(),
+        """.trimIndent() + if (limit != null) "\nLIMIT ?" else "",
+        arguments,
     )
 }
 
@@ -82,6 +106,12 @@ private fun SongPagingRequest.orderByClause(): String = when (sortOrder) {
     SortOrder.SHUFFLED ->
         "((songs.id * 1103515245 + ${shuffleSeed and Int.MAX_VALUE.toLong()}) & 2147483647) ASC, songs.id ASC"
 }
+
+/**
+ * A song's folder URI, including the trailing "/": everything up to the last slash. Works on encoded
+ * `file:` URIs, where the encoded file name no longer matches the stored display name.
+ */
+internal const val FOLDER_OF_SONG = "rtrim(songs.mediaUri, replace(songs.mediaUri, '/', ''))"
 
 private const val SECONDS_PER_DAY = 86_400L
 private const val SIX_DAYS_SECONDS = 6L * SECONDS_PER_DAY

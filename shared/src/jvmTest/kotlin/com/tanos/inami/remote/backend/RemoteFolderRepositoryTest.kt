@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.backend
 
+import com.tanos.inami.model.LibraryFolder
 import androidx.paging.*
 import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.remote.cache.*
@@ -89,8 +90,8 @@ class RemoteFolderRepositoryTest {
     @Test fun livePagingHidesDeniedDataButKeepsOfflineFoldersBrowsable() = runBlocking<Unit> {
         cache.putFolders("a", listOf(RemoteFolderDto("root", "Music", songCount = 1)))
         cache.putSongs("a", listOf(RemoteSongDto("song", title = "Song", folderId = "root")))
-        val folders = object : PagingDataPresenter<RemoteFolder>(Dispatchers.Unconfined) {
-            override suspend fun presentPagingDataEvent(event: PagingDataEvent<RemoteFolder>) {}
+        val folders = object : PagingDataPresenter<LibraryFolder>(Dispatchers.Unconfined) {
+            override suspend fun presentPagingDataEvent(event: PagingDataEvent<LibraryFolder>) {}
         }
         val songs = object : PagingDataPresenter<com.tanos.inami.model.SongListItem>(Dispatchers.Unconfined) {
             override suspend fun presentPagingDataEvent(event: PagingDataEvent<com.tanos.inami.model.SongListItem>) {}

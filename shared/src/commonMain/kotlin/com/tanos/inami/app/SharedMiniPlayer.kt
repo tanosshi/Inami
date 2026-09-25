@@ -101,7 +101,8 @@ fun SharedMiniPlayer(
     if (song == null && state.playbackError == null) return
 
     Column(modifier) {
-    DeviceTargetChip(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+    // Compact layouts already show the chip in the top row; a second one would cost another row.
+    if (!compact) DeviceTargetChip(Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
     MiniPlayerBar(
         playbackEnabled = LocalBackendUiPolicy.current.playback,
         state = state.copy(positionMs = position.positionMs),
@@ -215,6 +216,7 @@ fun SharedFullPlayer(
                         onPlayIndex = controller::seekToIndex,
                         onRetryRadio = controller::retrySongRadio,
                         onKeepPlaying = controller::dismissSongRadio,
+                        onMove = if (LocalBackendUiPolicy.current.queueEditing) controller::moveQueueItem else null,
                     )
                 } else {
                     Box(Modifier.fillMaxSize()) {
