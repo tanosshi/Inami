@@ -88,3 +88,6 @@ lint/tmp/
 # Local follow-up notes and artifacts
 /[Ff]ollowup/
 s/
+
+# Local AI agent instructions
+/AGENTS.md
