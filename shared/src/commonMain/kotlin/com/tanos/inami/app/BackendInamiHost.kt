@@ -159,7 +159,14 @@ fun InamiApp(
             remoteInitializationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
             if (controls != null && session != null) {
                 Surface(color = MaterialTheme.colorScheme.surface) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    // One slim row: sync status on the left, the target chip on the right.
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val progress = (manager as? DefaultInamiSessionManager)?.syncProgress?.collectAsState()?.value
+                        Box(Modifier.weight(1f)) { if (progress != null) RemoteSyncStatus(session, progress) }
                         Box {
                             DeviceTargetChip()
                             if (selector.isOpen && manager != null) {
@@ -185,8 +192,6 @@ fun InamiApp(
                                 )
                             }
                         }
-                        val progress = (manager as? DefaultInamiSessionManager)?.syncProgress?.collectAsState()?.value
-                        if (progress != null) RemoteSyncStatus(session, progress)
                     }
                 }
             }

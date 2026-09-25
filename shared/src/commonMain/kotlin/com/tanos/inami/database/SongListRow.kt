@@ -1,5 +1,7 @@
 package com.tanos.inami.database
 
+data class SongFolderCountRow(val folderUri: String, val songCount: Int)
+
 data class SongListRow(
     val id: Long,
     val title: String,

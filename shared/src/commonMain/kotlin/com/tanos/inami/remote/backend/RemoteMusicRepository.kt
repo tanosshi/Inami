@@ -15,6 +15,7 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.LibraryFolder
 import com.tanos.inami.remote.cache.MAX_ORDERED
 import com.tanos.inami.remote.cache.RemoteCatalogOrder
 import com.tanos.inami.remote.cache.RemoteSongCacheEntity
@@ -47,6 +48,9 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
 
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
         songs(RemoteSongQuery(sort = sortOrder), OBSERVE_LIMIT)
+
+    override fun observeSongCount(): Flow<Int> =
+        libraryVisible().flatMapLatest { allowed -> if (allowed) dao.observeSongCount(deviceId) else flowOf(0) }
 
     override fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>> =
         songs(RemoteSongQuery(sort = SortOrder.DATE_ADDED_DESC), limit.coerceIn(1, OBSERVE_LIMIT))
@@ -84,10 +88,10 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
             folderId = request.folderId?.let { context.remoteId(RemoteEntityType.FOLDER, it) ?: "" },
         )
 
-    fun pagedFolders(parentCacheId: Long?): Flow<PagingData<RemoteFolder>> =
+    override fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> =
         libraryVisible().flatMapLatest { allowed ->
             if (!allowed) flowOf(PagingData.empty()) else flow {
-                emit(parentCacheId?.let { context.remoteId(RemoteEntityType.FOLDER, it) ?: "" })
+                emit(parentId?.let { context.remoteId(RemoteEntityType.FOLDER, it) ?: "" })
             }.flatMapLatest { parentId ->
                 Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false, maxSize = PAGE_SIZE * 10)) {
                     dao.pagedFolders(deviceId, parentId)
@@ -95,20 +99,20 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
             }
         }
 
-    fun observeFolder(cacheId: Long): Flow<RemoteFolder?> =
+    override fun observeFolder(folderId: Long): Flow<LibraryFolder?> =
         libraryVisible().flatMapLatest { allowed ->
-            if (!allowed) flowOf(null) else dao.observeFolder(deviceId, cacheId).map { it?.let(::remoteFolder) }
+            if (!allowed) flowOf(null) else dao.observeFolder(deviceId, folderId).map { it?.let(::remoteFolder) }
         }
 
-    private fun remoteFolder(row: com.tanos.inami.remote.cache.RemoteFolderCacheRow): RemoteFolder {
+    private fun remoteFolder(row: com.tanos.inami.remote.cache.RemoteFolderCacheRow): LibraryFolder {
         val dto = runCatching {
             com.tanos.inami.remote.protocol.RemoteProtocol.json.decodeFromString<com.tanos.inami.remote.protocol.RemoteFolderDto>(row.folder.payload)
         }.getOrNull()
-        return RemoteFolder(row.folder.cacheId, dto?.name, row.parentCacheId, row.folder.songCount, row.childCount)
+        return LibraryFolder(row.folder.cacheId, dto?.name, row.parentCacheId, row.folder.songCount, row.childCount)
     }
 
     /** Only an explicit Play/Shuffle action materializes a queue. Read one extra row to reject overflow. */
-    suspend fun queueSongs(request: SongPagingRequest): List<Song> {
+    override suspend fun queueSongs(request: SongPagingRequest): List<Song> {
         context.requireWritable { it.libraryBrowsing && it.playback && it.queueEditing }
         val songs = collectionSongs(request)
         context.requireWritable { it.libraryBrowsing && it.playback && it.queueEditing }

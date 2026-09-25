@@ -8,16 +8,35 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.model.LibraryFolder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 interface MusicRepository {
     fun observeSongs(sortOrder: SortOrder = SortOrder.TITLE_ASC): Flow<List<Song>>
 
     fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>>
 
+    /** Songs in the library; screens that only need the count should not load every song. */
+    fun observeSongCount(): Flow<Int> = observeSongs().map { it.size }
+
     fun observeSongs(songIds: List<Long>): Flow<List<Song>>
 
     fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>>
+
+    /**
+     * What [pagedSongs] shows for [request], as a play queue in the same order, bounded to
+     * [MAX_QUEUE_SONGS]. Screens build queues with this instead of holding the whole list.
+     */
+    suspend fun queueSongs(request: SongPagingRequest): List<Song> =
+        observeSongs(request.sortOrder).first().take(MAX_QUEUE_SONGS)
+
+    /** Folders under [parentId] (null for the top level); empty for backends without folders. */
+    fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> = flowOf(PagingData.empty())
+
+    fun observeFolder(folderId: Long): Flow<LibraryFolder?> = flowOf(null)
 
     suspend fun titlePosition(letter: Char): Int = 0
 
@@ -58,3 +77,6 @@ data class SongWithMatchedLyrics(
     val song: Song,
     val matchedLyrics: List<String>,
 )
+
+/** The most songs one play action queues (FOCUS §168). */
+const val MAX_QUEUE_SONGS = 10_000

@@ -1,6 +1,18 @@
 package com.tanos.inami.data
 
 import androidx.paging.PagingData
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.map
+import com.tanos.inami.data.internal.toSongListItem
+import com.tanos.inami.database.SongListRow
+import com.tanos.inami.model.LibraryFolder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.AlbumWithCountsRow
 import com.tanos.inami.database.ArtistDao
@@ -21,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DesktopMusicRepository(
     private val songDao: SongDao,
     private val albumDao: AlbumDao,
@@ -39,8 +52,32 @@ class DesktopMusicRepository(
     override fun observeSongs(songIds: List<Long>): Flow<List<Song>> =
         if (songIds.isEmpty()) flowOf(emptyList()) else songDao.observeByIds(songIds).map { it.map(SongEntity::toSong) }
 
+    /** Folder tree of the library, rebuilt when songs change; shared by the browser and folder song lists. */
+    private val folders: Flow<LocalFolderTree> by lazy {
+        songDao.observeFolderCounts().map(LocalFolderTree::build).flowOn(Dispatchers.Default)
+    }
+
     override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
-        observeSongs(request.sortOrder).map { songs -> PagingData.from(songs.map(Song::toListItem)) }
+        flow { emit(folderUri(request.folderId)) }.flatMapLatest { folder ->
+            Pager(PagingConfig(pageSize = PAGE_SIZE, prefetchDistance = PAGE_SIZE / 4, enablePlaceholders = true,
+                initialLoadSize = PAGE_SIZE * 2)) {
+                songDao.pagingSource(request.toSqlQuery(folderUri = folder))
+            }.flow
+        }.map { page -> page.map(SongListRow::toSongListItem) }
+
+    override suspend fun queueSongs(request: SongPagingRequest): List<Song> {
+        val rows = songDao.rows(request.toSqlQuery(folderUri = folderUri(request.folderId), limit = MAX_QUEUE_SONGS))
+        return getSongs(rows.map { it.id })
+    }
+
+    override fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> =
+        folders.map { tree -> PagingData.from(tree.children(parentId)) }
+
+    override fun observeFolder(folderId: Long): Flow<LibraryFolder?> = folders.map { it.folder(folderId) }
+
+    /** A folder that no longer exists matches no songs rather than every song. */
+    private suspend fun folderUri(folderId: Long?): String? =
+        folderId?.let { folders.first().uri(it) ?: MISSING_FOLDER }
 
     override suspend fun titlePosition(letter: Char): Int = songDao.titlePosition(letter.uppercaseChar().toString())
 
@@ -98,8 +135,12 @@ class DesktopMusicRepository(
 
     override suspend fun getSong(songId: Long): Song? = songDao.getById(songId)?.toSong()
 
-    override suspend fun getSongs(songIds: List<Long>): List<Song> =
-        if (songIds.isEmpty()) emptyList() else songDao.getByIds(songIds).map(SongEntity::toSong)
+    /** Keeps the requested order and stays under SQLite's bind limit for long queues. */
+    override suspend fun getSongs(songIds: List<Long>): List<Song> {
+        if (songIds.isEmpty()) return emptyList()
+        val byId = songIds.distinct().chunked(SQL_BIND_LIMIT).flatMap { songDao.getByIds(it) }.associateBy(SongEntity::id)
+        return songIds.mapNotNull { byId[it]?.toSong() }
+    }
 
     override suspend fun recycleSongs(songIds: List<Long>): Boolean {
         if (songIds.isEmpty()) return false
@@ -207,3 +248,7 @@ private fun List<Artist>.sortedArtists(order: SortOrder): List<Artist> = when (o
     SortOrder.SHUFFLED -> shuffled()
     else -> sortedBy { it.name.lowercase() }
 }
+
+private const val PAGE_SIZE = 80
+private const val SQL_BIND_LIMIT = 900
+private const val MISSING_FOLDER = "\u0000missing/"

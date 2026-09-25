@@ -64,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,6 +74,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.ReorderHandle
+import com.tanos.inami.designsystem.component.ReorderState
+import com.tanos.inami.designsystem.component.rememberReorderState
+import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.input.secondaryClickable
 import com.tanos.inami.designsystem.input.modifiedPrimaryClickable
 import com.tanos.inami.model.RemoteTrack
@@ -115,7 +120,11 @@ fun CollectionDetailPresentation(
     missingSongLoadingKeys: Set<String> = emptySet(),
     onMissingSongClick: (CatalogTrack) -> Unit = {},
     onMissingSongOptions: (CatalogTrack) -> Unit = {},
+    /** Playlists the active device may edit show drag handles; null hides them. */
+    onMoveSong: ((from: Int, to: Int) -> Unit)? = null,
 ) {
+    val reorder = rememberReorderState()
+    val rowHeightPx = with(LocalDensity.current) { DETAIL_ROW_HEIGHT.toPx() }
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val wide = maxWidth >= 720.dp
         if (wide) {
@@ -161,6 +170,9 @@ fun CollectionDetailPresentation(
                     onMissingSongClick = onMissingSongClick,
                     onMissingSongOptions = onMissingSongOptions,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                    reorder = reorder,
+                    rowHeightPx = rowHeightPx,
+                    onMoveSong = onMoveSong,
                 )
             }
         } else {
@@ -203,6 +215,8 @@ fun CollectionDetailPresentation(
                             onLongClick = { onSongSelect(song) },
                             onOptions = { onSongOptions(song) },
                             onShiftClick = onSongRangeSelect?.let { callback -> { callback(song, songs) } },
+                            modifier = Modifier.reorderableRow(reorder, index),
+                            handle = onMoveSong?.let { move -> { ReorderHandle(reorder, index, songs.size, rowHeightPx, move) } },
                         )
                     }
                 }
@@ -374,6 +388,9 @@ private fun SongDetailList(
     onMissingSongClick: (CatalogTrack) -> Unit,
     onMissingSongOptions: (CatalogTrack) -> Unit,
     modifier: Modifier,
+    reorder: ReorderState,
+    rowHeightPx: Float,
+    onMoveSong: ((from: Int, to: Int) -> Unit)?,
 ) {
     LazyColumn(modifier) {
         if (songs.isEmpty() && missingSongs.isEmpty() && !missingSongsLoading) item { EmptyCollection(kind) }
@@ -388,6 +405,8 @@ private fun SongDetailList(
                 onLongClick = { onSongSelect(song) },
                 onOptions = { onSongOptions(song) },
                 onShiftClick = onSongRangeSelect?.let { callback -> { callback(song, songs) } },
+                modifier = Modifier.reorderableRow(reorder, index),
+                handle = onMoveSong?.let { move -> { ReorderHandle(reorder, index, songs.size, rowHeightPx, move) } },
             )
         }
         missingSongItems(
@@ -475,6 +494,8 @@ private fun CollectionSongRow(
     onLongClick: () -> Unit,
     onOptions: () -> Unit,
     onShiftClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    handle: (@Composable () -> Unit)? = null,
 ) {
     var suppressNextPrimaryClick by remember { mutableStateOf(false) }
     val color by animateColorAsState(
@@ -497,7 +518,7 @@ private fun CollectionSongRow(
         },
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(12.dp))
@@ -543,8 +564,12 @@ private fun CollectionSongRow(
             )
         }
         IconButton(onClick = onOptions) { Icon(Icons.Filled.MoreVert, contentDescription = "Track options") }
+        handle?.invoke()
     }
 }
+
+/** A song row: 50dp artwork plus padding. Drag distance is converted to positions with it. */
+private val DETAIL_ROW_HEIGHT = 68.dp
 
 @Composable
 private fun EmptyCollection(kind: CollectionDetailKind) {

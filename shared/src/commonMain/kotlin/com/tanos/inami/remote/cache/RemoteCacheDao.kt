@@ -22,6 +22,8 @@ abstract class RemoteCacheDao {
     abstract suspend fun songsByRemoteIds(deviceId: String, ids: List<String>): List<RemoteSongCacheEntity>
     @Query("SELECT COUNT(*) FROM remote_songs WHERE remoteDeviceId = :deviceId")
     abstract suspend fun songCount(deviceId: String): Int
+    @Query("SELECT COUNT(*) FROM remote_songs WHERE remoteDeviceId = :deviceId")
+    abstract fun observeSongCount(deviceId: String): kotlinx.coroutines.flow.Flow<Int>
     @Upsert protected abstract suspend fun putSong(value: RemoteSongCacheEntity)
     @Query("DELETE FROM remote_song_relations WHERE remoteDeviceId = :deviceId AND songId = :songId")
     protected abstract suspend fun clearSongRelations(deviceId: String, songId: String)

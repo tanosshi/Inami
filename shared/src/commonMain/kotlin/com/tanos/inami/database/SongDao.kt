@@ -61,6 +61,17 @@ interface SongDao {
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
     fun pagingSource(query: RoomRawQuery): PagingSource<Int, SongListRow>
 
+    /** The rows of a bounded [pagingSource] query, e.g. to play what a screen shows. */
+    @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
+    suspend fun rows(query: RoomRawQuery): List<SongListRow>
+
+    /** Songs per folder URI (everything up to the last "/"), for the local folder browser. */
+    @Query(
+        "SELECT rtrim(mediaUri, replace(mediaUri, '/', '')) AS folderUri, COUNT(*) AS songCount FROM songs " +
+            "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' GROUP BY folderUri",
+    )
+    fun observeFolderCounts(): Flow<List<SongFolderCountRow>>
+
     @Query(
         "SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
             "AND UPPER(SUBSTR(sortTitle, 1, 1)) < UPPER(:letter)",

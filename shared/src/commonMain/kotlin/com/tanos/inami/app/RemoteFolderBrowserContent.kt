@@ -1,5 +1,6 @@
 package com.tanos.inami.app
 
+import com.tanos.inami.model.LibraryFolder
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
