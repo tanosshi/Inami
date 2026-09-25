@@ -159,7 +159,7 @@ class AndroidRemoteCommandGateway @Inject constructor(
             val members = playlistDao.playlistMembers(localId).associateBy { library.itemDto(it).itemId }
             request.itemIds.forEach { itemId ->
                 com.tanos.inami.remote.server.routes.recheckRemoteMutation()
-                playlistDao.removeMember(localId, members[itemId]?.songId ?: unavailable())
+                playlistDao.removeMember(localId, members[itemId]?.songId ?: notFound())
             }
         }
 
@@ -167,7 +167,7 @@ class AndroidRemoteCommandGateway @Inject constructor(
         mutate(id, request.expectedRevision) { localId ->
             val members = playlistDao.playlistMembers(localId).toMutableList()
             val from = members.indexOfFirst { library.itemDto(it).itemId == request.itemId }
-            if (from < 0) unavailable()
+            if (from < 0) notFound()
             require(request.toIndex in members.indices)
             members.add(request.toIndex, members.removeAt(from))
             com.tanos.inami.remote.server.routes.recheckRemoteMutation()
@@ -189,6 +189,8 @@ class AndroidRemoteCommandGateway @Inject constructor(
         if (dto.revision != expected) throw RemoteServerException(RemoteErrorCode.CONFLICT)
         if (playlistDao.remoteReadOnly(id)) throw RemoteServerException(RemoteErrorCode.PERMISSION_DENIED)
     }
-    private suspend fun row(id: Long) = playlistDao.remoteByIds(listOf(id)).singleOrNull() ?: unavailable()
+    // A playlist or item deleted on this device is NOT_FOUND, so the client refreshes its stale copy.
+    private suspend fun row(id: Long) = playlistDao.remoteByIds(listOf(id)).singleOrNull() ?: notFound()
+    private fun notFound(): Nothing = throw RemoteServerException(RemoteErrorCode.NOT_FOUND)
     private fun unavailable(): Nothing = throw RemoteServerException(RemoteErrorCode.ITEM_UNAVAILABLE)
 }

@@ -240,8 +240,9 @@ class DefaultInamiSessionManager(
                     val release = teardown()
                     launchPairing(lastTarget, known, release)
                 }
-                // Unknown and not nearby: nothing to connect to; the current session stays.
-                else -> Unit
+                // Unknown and not nearby: nothing to connect to. The current session stays, and the
+                // caller gets a reason instead of waiting on an attempt that never starts.
+                else -> throw RemoteSessionFailureException(InamiSessionFailure.HOST_OFFLINE, known?.displayName ?: deviceId)
             }
         }
     }
@@ -296,12 +297,21 @@ class DefaultInamiSessionManager(
         scope.cancel()
         runtime?.services?.release()
         inert?.release()
+        closedServices = listOfNotNull(runtime?.services, inert)
         val transports = listOfNotNull(runtime?.transport, pairing)
         if (transports.isNotEmpty()) {
             CoroutineScope(dispatcher).launch {
                 transports.forEach { withTimeoutOrNull(DISCONNECT_TIMEOUT_MS) { it.disconnect() } }
             }
         }
+    }
+
+    @Volatile private var closedServices: List<RemoteBackendServices> = emptyList()
+
+    /** After [close]: returns once no Remote work can still touch the cache database. */
+    suspend fun awaitClosed() {
+        scope.coroutineContext[Job]?.join()
+        closedServices.forEach { it.awaitReleased() }
     }
 
     // Target switching.
@@ -489,6 +499,16 @@ class DefaultInamiSessionManager(
         if (targets.isEmpty()) return Outcome.Fatal(InamiSessionFailure.INVALID_TARGET)
         var lastCode = RemoteErrorCode.HOST_OFFLINE
         for (target in targets) {
+            // Addresses and advertisements are untrusted: the token goes only to a host that proves it
+            // holds the pinned key. Only then is an authentication failure a real revocation.
+            val pinned = registry.value.hostKeys[runtime.deviceId]
+            val identity = runtime.transport.identify(target, runtime.deviceId, pinned)
+            if (!isLive(runtime)) return Outcome.Stopped
+            if (identity is RemoteResult.Failure) {
+                lastCode = if (identity.code == RemoteErrorCode.IDENTITY_MISMATCH) RemoteErrorCode.NOT_FOUND else identity.code
+                continue
+            }
+            val verifiedKey = (identity as RemoteResult.Success).value
             val result = runtime.transport.connect(target, credential)
             if (!isLive(runtime)) return Outcome.Stopped
             when (result) {
@@ -503,6 +523,7 @@ class DefaultInamiSessionManager(
                         lastCode = RemoteErrorCode.NOT_FOUND
                         continue
                     }
+                    if (pinned == null) updateRegistry { it.copy(hostKeys = it.hostKeys + (runtime.deviceId to verifiedKey)) }
                     onEstablished(runtime, target, bootstrap)
                     return Outcome.Connected
                 }
@@ -513,6 +534,8 @@ class DefaultInamiSessionManager(
                 }
             }
         }
+        // Every reachable address answered as a host too old to prove its identity.
+        if (lastCode == RemoteErrorCode.PROTOCOL_UNSUPPORTED) return Outcome.Fatal(InamiSessionFailure.UPDATE_REQUIRED)
         return Outcome.Retry(lastCode)
     }
 
@@ -739,6 +762,12 @@ class DefaultInamiSessionManager(
         if (expectedId != null && expectedId != info.id) {
             return pairingFailed(work, expected, InamiSessionFailure.INVALID_TARGET)
         }
+        val identityKey = info.identityKey ?: return pairingFailed(work, expected, InamiSessionFailure.UPDATE_REQUIRED)
+        // The pairing host must hold the key it hands over before the token is kept.
+        if (transport.identify(target, info.id, identityKey) !is RemoteResult.Success) {
+            return pairingFailed(work, expected, InamiSessionFailure.INVALID_TARGET)
+        }
+        work.ensureActive()
         val credential = RemoteCredential(info.id, token)
         credentials.save(credential)
         work.ensureActive()
@@ -750,7 +779,7 @@ class DefaultInamiSessionManager(
             status = InamiDeviceStatus.AVAILABLE,
             knownPlaying = false,
         ).withEndpoint(target)
-        updateRegistry { it.upsert(device) }
+        updateRegistry { it.upsert(device).copy(hostKeys = it.hostKeys + (info.id to identityKey)) }
         val inert = pairingServices
         pairingServices = null
         pairingTransport = null

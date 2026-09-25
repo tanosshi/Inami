@@ -33,6 +33,24 @@ interface MetadataCacheDao {
     @Query("SELECT * FROM metadata_cache WHERE songId = :songId")
     suspend fun get(songId: Long): MetadataCacheEntity?
 
+    /** Remote host change detection: rows written at or after [since], oldest first. */
+    @Query(
+        """
+        SELECT m.songId AS songId, s.artistId AS artistId, m.fetchedAtEpochMs AS fetchedAtEpochMs,
+               COALESCE(length(m.lyrics), -1) AS lyricsLength, m.lyricsOrigin AS lyricsOrigin,
+               m.artistImageUrl AS artistImageUrl
+        FROM metadata_cache m
+        INNER JOIN songs s ON s.id = m.songId
+        WHERE m.fetchedAtEpochMs >= :since
+        ORDER BY m.fetchedAtEpochMs, m.songId
+        LIMIT :limit
+        """,
+    )
+    suspend fun remoteChangesSince(since: Long, limit: Int): List<RemoteHostMetadataRow>
+
+    @Query("SELECT MAX(fetchedAtEpochMs) FROM metadata_cache")
+    suspend fun remoteWatermark(): Long?
+
     @Query(
         """
         SELECT m.songId AS songId, m.genres AS genres
@@ -369,4 +387,13 @@ data class ArtistImageRow(
 data class SongWithLyricsRow(
     @Embedded val song: SongEntity,
     val lyrics: String,
+)
+
+data class RemoteHostMetadataRow(
+    val songId: Long,
+    val artistId: Long?,
+    val fetchedAtEpochMs: Long,
+    val lyricsLength: Int,
+    val lyricsOrigin: String?,
+    val artistImageUrl: String?,
 )

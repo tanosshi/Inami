@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.transport
 
 import com.tanos.inami.model.RemotePermission
+import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteChangeOperation
@@ -247,7 +248,7 @@ class FakeRemoteTransportTest {
 
     @Test
     fun incompatibleProtocolIsRejectedBeforeUse() = runBlocking<Unit> {
-        host.protocolVersion = 2
+        host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION + 1
         assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, transport.connect(target, host.issueCredential()).failureCode())
         assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.PROTOCOL_UNSUPPORTED), transport.connectionState.value)
         assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, transport.songs(RemotePageRequest()).failureCode())

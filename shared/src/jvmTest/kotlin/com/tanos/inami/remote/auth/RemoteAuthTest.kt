@@ -99,7 +99,10 @@ class RemoteAuthTest {
         assertEquals(grants, registry.authenticate(result.token!!).permissions)
         assertEquals(RemoteAccessLevel.PLAYBACK_ONLY, registry.clients().single().accessLevel)
         assertFalse(result.toString().contains(result.token!!))
-        expectCode(RemoteErrorCode.AUTH_DENIED) { pairing.poll(challenge.requestId, secret) }
+        // A lost APPROVED response can be fetched again with the same secret; the token is not reissued.
+        assertEquals(result.token, pairing.poll(challenge.requestId, secret).token)
+        assertEquals(1, registry.clients().size)
+        expectCode(RemoteErrorCode.AUTH_DENIED) { pairing.poll(challenge.requestId, "wrong".repeat(10)) }
     }
 
     @Test fun deniedAndExpiredPairingsNeverIssueTokens() {
@@ -136,7 +139,7 @@ class RemoteAuthTest {
     @Test fun requestsAreRateLimitedByOriginAndRecoverAfterWindow() {
         val pairing = manager()
         repeat(5) { pairing.request(request(), "192.168.1.2") }
-        expectCode(RemoteErrorCode.PROVIDER_RATE_LIMITED) { pairing.request(request(), "192.168.1.2") }
+        expectCode(RemoteErrorCode.RATE_LIMITED) { pairing.request(request(), "192.168.1.2") }
         pairing.request(request(), "192.168.1.3")
         now += 60_000
         pairing.request(request(), "192.168.1.2")
@@ -146,7 +149,7 @@ class RemoteAuthTest {
         val pairing = RemotePairingManager(registry, { RemoteDeviceInfo("phone", "Phone") },
             prompts::add, clock = { now }, globalLimit = 3)
         repeat(3) { pairing.request(request(), "origin-$it") }
-        expectCode(RemoteErrorCode.PROVIDER_RATE_LIMITED) { pairing.request(request(), "new-origin") }
+        expectCode(RemoteErrorCode.RATE_LIMITED) { pairing.request(request(), "new-origin") }
     }
 
     @Test fun maxPendingAndCancellationBoundRequestLifetime() {

@@ -12,7 +12,8 @@ import io.ktor.http.*
 import io.ktor.server.testing.*
 import java.net.InetSocketAddress
 import java.net.Socket
-import kotlinx.coroutines.runBlocking
+import com.tanos.inami.remote.host.RemoteHostChange
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -145,6 +146,46 @@ class RemoteHostServerTest {
         assertNull(result.token)
     }
 
+    @Test fun hostProvesItsPinnedIdentityBeforeAnyTokenIsSent() = runBlocking<Unit> {
+        val fixture = RemoteServerFixture()
+        val transport = OkHttpRemoteTransport(timeoutMs = 3000)
+        val port = fixture.server.start("127.0.0.1", 0)
+        try {
+            val target = RemoteTarget("127.0.0.1", port)
+            val key = fixture.server.hostKey.publicKey
+            assertEquals(key, transport.identify(target, "phone", null).getOrNull())
+            assertEquals(key, transport.identify(target, "phone", key).getOrNull())
+            val otherKey = com.tanos.inami.remote.auth.RemoteHostKey.generate().publicKey
+            assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, (transport.identify(target, "phone", otherKey) as RemoteResult.Failure).code)
+            assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, (transport.identify(target, "other-phone", null) as RemoteResult.Failure).code)
+            // Identity is public and never needs, or accepts as proof, a client credential.
+            assertEquals(RemoteConnectionState.Disconnected, transport.connectionState.value)
+        } finally {
+            transport.disconnect()
+            fixture.server.stop()
+        }
+    }
+
+    @Test fun identityRejectsMalformedChallengesAndApprovedPairingCarriesTheKey() = testApplication {
+        val fixture = RemoteServerFixture()
+        application { installRemoteHost(fixture.server) }
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/identity").status)
+        assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/identity?challenge=short").status)
+        val request = RemotePairingRequest(RemoteClientInfo("new", "New PC"), clientSecret = "c".repeat(43))
+        val challenge = RemoteProtocol.json.decodeFromString<RemotePairingChallenge>(client.post("/api/v1/pairing") {
+            contentType(ContentType.Application.Json)
+            setBody(RemoteProtocol.json.encodeToString(RemotePairingRequest.serializer(), request))
+        }.bodyAsText())
+        assertTrue(fixture.server.pairing.approve(challenge.requestId, challenge.code,
+            com.tanos.inami.model.RemoteAccessLevel.PLAYBACK_ONLY, RemoteClientPermissions()))
+        val approved = RemoteProtocol.json.decodeFromString<RemotePairingResult>(
+            client.post("/api/v1/pairing/${challenge.requestId}/status") {
+                contentType(ContentType.Application.Json)
+                setBody("""{"clientSecret":"${request.clientSecret}"}""")
+            }.bodyAsText())
+        assertEquals(fixture.server.hostKey.publicKey, approved.device?.identityKey)
+    }
+
     @Test fun realCioLifecycleAndOkHttpBootstrapWorkTogether() = runBlocking<Unit> {
         val fixture = RemoteServerFixture()
         val transport = OkHttpRemoteTransport(timeoutMs = 3000)
@@ -171,6 +212,27 @@ class RemoteHostServerTest {
             try { fixture.tracker.changes(beforeRestart, 10); fail("Restart requires a fresh snapshot") }
             catch (failure: RemoteServerException) { assertEquals(RemoteErrorCode.FULL_RESYNC_REQUIRED, failure.code) }
         } finally { fixture.server.stop() }
+    }
+
+    @Test fun anOwnerRunJournalKeepsClientCursorsAcrossListenerRestarts() = runBlocking<Unit> {
+        val fixture = RemoteServerFixture(continuousJournal = true)
+        val journal = launch(Dispatchers.Default) { fixture.server.followChanges() }
+        try {
+            fixture.server.start("127.0.0.1", 0)
+            fixture.server.stop()
+            val cursor = fixture.tracker.revision.value
+            withTimeout(2000) {
+                while (fixture.changes.subscriptionCount.value == 0) yield()
+                fixture.changes.emit(RemoteHostChange.Deleted(RemoteEntityType.SONG, setOf("7")))
+                while (fixture.tracker.revision.value == cursor) yield()
+            }
+            fixture.server.start("127.0.0.1", 0)
+            try {
+                val missed = fixture.tracker.changes(cursor, 10).changes.single()
+                assertEquals(RemoteChangeOperation.DELETE, missed.operation)
+                assertEquals("7", missed.id)
+            } finally { fixture.server.stop() }
+        } finally { journal.cancelAndJoin() }
     }
 
     @Test fun changeJournalIsBoundedAndPagesNeverSkipEntries() {

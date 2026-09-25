@@ -9,12 +9,14 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * [capabilities] remembers what each host last shared so its cache can be browsed offline with the
  * same visibility; a revocation discovered later hides it again. [lastDeviceId] is the target to
- * restore at startup.
+ * restore at startup. [hostKeys] are the public identity keys pinned at pairing: a host must prove
+ * it holds its key before this device's token is sent to it.
  */
 data class RemoteDeviceRegistry(
     val devices: List<InamiDevice> = emptyList(),
     val lastDeviceId: String? = null,
     val capabilities: Map<String, RemoteCapabilities> = emptyMap(),
+    val hostKeys: Map<String, String> = emptyMap(),
 ) {
     fun device(id: String): InamiDevice? = devices.firstOrNull { it.id == id }
 
@@ -29,6 +31,7 @@ data class RemoteDeviceRegistry(
         devices = devices.filterNot { it.id == id },
         lastDeviceId = lastDeviceId?.takeIf { it != id },
         capabilities = capabilities - id,
+        hostKeys = hostKeys - id,
     )
 }
 

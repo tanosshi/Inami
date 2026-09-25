@@ -45,13 +45,7 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
             call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500)), status)
         }
     }
-    launch {
-        server.backend.library.changes.collect { change ->
-            try { server.record(change) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { server.tracker.invalidate() }
-        }
-    }
+    if (!server.continuousJournal) launch { server.followChanges() }
     val events = RemoteHostEventHub(server, this)
     server.eventHub = events
     monitor.subscribe(ApplicationStopped) { events.cancel() }
@@ -66,7 +60,14 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
             val body = server.body<RemotePairingStatusRequest>(call)
             val id = requireNotNull(call.parameters["requestId"])
             require(id.length <= 128)
-            call.respondRemote(server.pairing.poll(id, body.clientSecret))
+            val result = server.pairing.poll(id, body.clientSecret)
+            call.respondRemote(result.copy(device = result.device?.copy(identityKey = server.hostKey.publicKey)))
+        }
+        get(RemoteRoute.IDENTITY.path) {
+            server.enforceLan(call)
+            val challenge = call.request.queryParameters["challenge"]
+            require(challenge != null && com.tanos.inami.remote.auth.RemoteHostKey.isChallenge(challenge))
+            call.respondRemote(server.hostKey.prove(challenge, server.backend.identity.id, INAMI_REMOTE_PROTOCOL_VERSION))
         }
         get(RemoteRoute.BOOTSTRAP.path) {
             server.authorize(call, RemoteRoute.BOOTSTRAP)

@@ -39,6 +39,10 @@ class RemoteHomeStatsRepository(private val context: RemoteBackendContext) : Hom
         scope.cancel()
     }
 
+    suspend fun awaitClosed() {
+        scope.coroutineContext[kotlinx.coroutines.Job]?.join()
+    }
+
     private suspend fun toHomeStats(stats: RemoteStatsDto): HomeStats {
         val artistIds = stats.artistPlayCounts.keys.toList().chunked(RemoteBackendContext.MAX_SQL_IDS)
             .flatMap { dao.artistIds(deviceId, it) }

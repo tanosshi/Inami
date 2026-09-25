@@ -15,6 +15,7 @@ import com.tanos.inami.remote.protocol.RemoteEventEnvelope
 import com.tanos.inami.remote.protocol.RemoteEventTypes
 import com.tanos.inami.remote.protocol.RemoteFavoriteDto
 import com.tanos.inami.remote.protocol.RemotePlaybackSnapshot
+import com.tanos.inami.remote.protocol.RemoteQueueSnapshot
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.transport.FakeRemoteHost
 import com.tanos.inami.remote.transport.FakeRemoteTransport
@@ -107,6 +108,54 @@ class RemotePlayerControllerTest {
         title = "",
         artist = "",
     )
+
+    @Test
+    fun quickAppendsUseTheLatestRevisionInsteadOfConflicting() = runBlocking<Unit> {
+        val player = connectedController()
+        val errors = errorsOf(player)
+        player.enqueueResolved(spec(20))
+        player.enqueueResolved(spec(21))
+        player.playNext(spec(22))
+        player.awaitCommands()
+        player.awaitState { it.queue.size == 13 }
+        assertTrue(errors.toString(), errors.isEmpty())
+    }
+
+    @Test
+    fun oneFailingCommandDoesNotStopTheCommandsAfterIt() = runBlocking<Unit> {
+        val broken = object : RemoteTransport by transport {
+            override suspend fun pause(): RemoteResult<RemotePlaybackSnapshot> = throw IllegalStateException("broken reply")
+        }
+        val player = connectedController(broken)
+        val errors = errorsOf(player)
+        player.pause()
+        player.play()
+        player.awaitCommands()
+        assertEquals(listOf(RemoteErrorCode.INTERNAL_ERROR), errors.toList())
+        assertTrue("play" in transport.calls)
+    }
+
+    @Test
+    fun aSlowHostRequestNeverHoldsUpTheSharedEventStream() = runBlocking<Unit> {
+        val gate = CompletableDeferred<Unit>()
+        var slow = false
+        val slowQueue = object : RemoteTransport by transport {
+            override suspend fun queue(): RemoteResult<RemoteQueueSnapshot> {
+                if (slow) gate.await()
+                return transport.queue()
+            }
+        }
+        val player = connectedController(slowQueue)
+        slow = true
+        // The first event starts a queue refresh that waits on the host.
+        events.emit(RemoteEventEnvelope(RemoteEventTypes.QUEUE_CHANGED, Long.MAX_VALUE))
+        // Every later event (revocation, sync) must still be taken off the shared stream at once.
+        withTimeout(2_000) {
+            repeat(200) { events.emit(RemoteEventEnvelope(RemoteEventTypes.QUEUE_CHANGED, Long.MAX_VALUE)) }
+        }
+        gate.complete(Unit)
+        player.awaitState { it.queue.size == 10 }
+    }
 
     @Test
     fun remoteCommandsReachTheHostAndNeverALocalPlayer() = runBlocking<Unit> {
@@ -245,6 +294,23 @@ class RemotePlayerControllerTest {
         clock.set(5_000)
         // The late success neither applied the seek nor restarted the clock.
         assertEquals(100L, player.estimatePositionMs())
+    }
+
+    @Test
+    fun aRestartedHostCountingFromLowerRevisionsIsFollowedAfterReconnect() = runBlocking<Unit> {
+        val player = connectedController()
+        host.playbackRevision = 1_000
+        player.play()
+        player.awaitCommands()
+        player.awaitState { it.isPlaying }
+
+        // The host restarts (for example after its clock moved back) and counts from a lower revision.
+        host.online = false
+        host.playbackRevision = 5
+        host.pause()
+        host.online = true
+        connect()
+        player.awaitState { !it.isPlaying }
     }
 
     @Test

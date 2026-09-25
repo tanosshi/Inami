@@ -162,6 +162,8 @@ suspend fun runSessionAction(action: RemoteSessionAction, call: suspend () -> Un
     null
 } catch (cancelled: CancellationException) {
     throw cancelled
+} catch (failure: com.tanos.inami.remote.session.RemoteSessionFailureException) {
+    RemoteErrorMessages.forFailure(failure.failure, failure.deviceName)
 } catch (_: Exception) {
     RemoteErrorMessages.forAction(action)
 }

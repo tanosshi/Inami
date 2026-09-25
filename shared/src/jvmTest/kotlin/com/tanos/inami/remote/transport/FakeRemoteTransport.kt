@@ -2,6 +2,7 @@ package com.tanos.inami.remote.transport
 
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
 import com.tanos.inami.remote.protocol.RemoteArtistDto
+import com.tanos.inami.remote.protocol.RemoteIdentityProof
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteChanges
@@ -79,6 +80,18 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
         calls += "pollPairing"
         val body = wire(RemotePairingStatusRequest(clientSecret))
         return host.pollPairing(requestId, body.clientSecret).map { wire(it) }
+    }
+
+    override suspend fun identify(target: RemoteTarget, deviceId: String, pinnedKey: String?): RemoteResult<String> {
+        calls += "identify"
+        val challenge = com.tanos.inami.remote.auth.RemoteHostKey.newChallenge()
+        val proof: RemoteIdentityProof = when (val result = host.identify(challenge)) {
+            is RemoteResult.Failure -> return result
+            is RemoteResult.Success -> wire<RemoteIdentityProof>(result.value)
+        }
+        val trusted = (pinnedKey == null || proof.identityKey == pinnedKey) &&
+            com.tanos.inami.remote.auth.RemoteHostKey.verify(proof, challenge, deviceId)
+        return if (trusted) RemoteResult.Success(proof.identityKey) else RemoteResult.Failure(RemoteErrorCode.IDENTITY_MISMATCH)
     }
 
     override suspend fun connect(target: RemoteTarget, credential: RemoteCredential): RemoteResult<RemoteBootstrap> {

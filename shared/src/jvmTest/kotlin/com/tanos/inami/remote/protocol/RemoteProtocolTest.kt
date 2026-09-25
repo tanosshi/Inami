@@ -11,7 +11,7 @@ import org.junit.Test
 class RemoteProtocolTest {
     @Test fun bootstrapRoundTripKeepsPermissionsAndRevisionsWithoutCollections() {
         val initial = RemoteBootstrap(
-            protocolVersion = 1,
+            protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION,
             serverVersion = "test",
             deviceId = "host-1",
             deviceName = "音楽 🎵",
@@ -30,15 +30,17 @@ class RemoteProtocolTest {
     }
 
     @Test fun unknownFieldAndUnknownPlatformHaveSafeDefaults() {
-        val value = """{"protocolVersion":1,"serverVersion":"test","deviceId":"a","deviceName":"b","platform":"FUTURE","future":{"value":7}}"""
+        val value = """{"protocolVersion":$INAMI_REMOTE_PROTOCOL_VERSION,"serverVersion":"test","deviceId":"a","deviceName":"b","platform":"FUTURE","future":{"value":7}}"""
         assertEquals(RemotePlatform.UNKNOWN, RemoteProtocol.decodeBootstrap(value).platform)
         assertFalse(RemoteProtocol.decodeBootstrap(value).capabilities.playback)
     }
 
     @Test fun incompatibleProtocolRejectedBeforeInterpretingPayload() {
-        assertEquals(RemoteProtocolCompatibility.ClientTooOld, RemoteProtocol.compatibility(2))
-        assertEquals(RemoteProtocolCompatibility.HostTooOld, RemoteProtocol.compatibility(0))
-        for (payload in listOf("""{"protocolVersion":2}""", """{"protocolVersion":0}""", "{}")) {
+        val newer = INAMI_REMOTE_PROTOCOL_VERSION + 1
+        val older = INAMI_REMOTE_PROTOCOL_VERSION - 1
+        assertEquals(RemoteProtocolCompatibility.ClientTooOld, RemoteProtocol.compatibility(newer))
+        assertEquals(RemoteProtocolCompatibility.HostTooOld, RemoteProtocol.compatibility(older))
+        for (payload in listOf("""{"protocolVersion":$newer}""", """{"protocolVersion":$older}""", "{}")) {
             try {
                 RemoteProtocol.decodeBootstrap(payload)
                 fail("Incompatible protocol accepted")

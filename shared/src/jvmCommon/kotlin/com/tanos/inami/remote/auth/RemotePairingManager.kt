@@ -37,6 +37,8 @@ class RemotePairingManager(
         var permissions: RemoteClientPermissions = RemoteClientPermissions(),
         var claimed: Boolean = false,
         var failures: Int = 0,
+        /** Kept until the request expires so a lost APPROVED response can be fetched again. */
+        var issued: RemotePairingResult? = null,
     )
     private data class Attempt(val originHash: String, val at: Long)
     private val attempts = ArrayDeque<Attempt>()
@@ -49,7 +51,7 @@ class RemotePairingManager(
             prune(now)
             val originHash = sha256(origin)
             if (attempts.size >= globalLimit || attempts.count { it.originHash == originHash } >= perOriginLimit)
-                throw RemoteAuthException(RemoteErrorCode.PROVIDER_RATE_LIMITED)
+                throw RemoteAuthException(RemoteErrorCode.RATE_LIMITED)
             attempts.addLast(Attempt(originHash, now))
             if (pending.size >= maxPending) throw RemoteAuthException(RemoteErrorCode.SERVER_BUSY)
             require(request.clientSecret.matches(Regex("[A-Za-z0-9_-]{43,128}")))
@@ -103,11 +105,12 @@ class RemotePairingManager(
             return RemotePairingResult(requestId, RemotePairingStatus.EXPIRED)
         if (request.status != RemotePairingStatus.APPROVED)
             return RemotePairingResult(requestId, request.status)
-        if (request.claimed) throw RemoteAuthException(RemoteErrorCode.AUTH_DENIED)
+        request.issued?.let { return it }
         val host = device()
         val issued = registry.issue(request.prompt.client, request.access, request.permissions)
         request.claimed = true
         return RemotePairingResult(requestId, RemotePairingStatus.APPROVED, host, issued.token, request.permissions)
+            .also { request.issued = it }
     }
 
     /** Disabling the host invalidates every outstanding pairing flow. */

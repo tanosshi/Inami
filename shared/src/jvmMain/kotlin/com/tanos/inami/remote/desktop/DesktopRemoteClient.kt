@@ -15,6 +15,8 @@ import java.nio.file.Path
 import java.security.SecureRandom
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flowOf
 
 /**
@@ -26,14 +28,17 @@ class DesktopRemoteClient(
     val sessions: DefaultInamiSessionManager,
     private val database: InamiRemoteCacheDatabase,
 ) : AutoCloseable {
+    /** Blocks briefly at exit so no sync or player work is still inside a cache transaction. */
     override fun close() {
         sessions.close()
+        runBlocking { withTimeoutOrNull(CLOSE_TIMEOUT_MS) { sessions.awaitClosed() } }
         database.close()
     }
 
     companion object {
         const val DEVICES_FILE = "remote_devices.json"
         const val ARTWORK_DIRECTORY = "remote_artwork"
+        private const val CLOSE_TIMEOUT_MS = 3_000L
 
         /**
          * [installationId] and [deviceName] identify this desktop to hosts during pairing. The

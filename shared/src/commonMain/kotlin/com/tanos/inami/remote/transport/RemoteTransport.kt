@@ -63,6 +63,13 @@ interface RemoteTransport {
     // Connection.
 
     /**
+     * Asks the host at [target] to sign a fresh challenge and checks that it is [deviceId] holding
+     * [pinnedKey] (any valid key when null). Sends no credential. Returns the verified public key, or
+     * `IDENTITY_MISMATCH` when another device answers at that address.
+     */
+    suspend fun identify(target: RemoteTarget, deviceId: String, pinnedKey: String?): RemoteResult<String>
+
+    /**
      * Authenticates against [target], validates the protocol through bootstrap and opens the live
      * event stream. Replaces any previous connection. Incompatible hosts fail with
      * `PROTOCOL_UNSUPPORTED` without interpreting their payload (FOCUS §14).
