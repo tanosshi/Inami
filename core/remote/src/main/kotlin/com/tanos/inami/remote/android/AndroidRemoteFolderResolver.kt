@@ -13,16 +13,23 @@ import com.tanos.inami.remote.host.RemoteFolderLocations
 import com.tanos.inami.remote.host.RemoteFolderTree
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.IOException
 import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 
 /** Resolves only the already-indexed songs in a bounded page. Never queries the entire device. */
 @Singleton
 class AndroidRemoteFolderResolver @Inject constructor(@ApplicationContext private val context: Context) {
     val tree: RemoteFolderTree by lazy { RemoteFolderTree(readOrCreateKey()) }
+    private val replacedKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Emits when a damaged key was replaced: every folder ID changed, so clients must refetch folders and songs. */
+    val keyReplaced: Flow<Unit> = replacedKey.asSharedFlow()
 
     suspend fun resolve(songs: List<SongEntity>): Map<Long, RemoteFolderLocation> = withContext(Dispatchers.IO) {
         require(songs.size <= 500)
@@ -72,13 +79,14 @@ class AndroidRemoteFolderResolver @Inject constructor(@ApplicationContext privat
 
     private fun readOrCreateKey(): ByteArray {
         val file = AtomicFile(File(context.noBackupFilesDir, "inami_remote_folder_key"))
-        if (file.baseFile.exists()) return file.openRead().use { it.readBytes() }.also {
-            check(it.size == 32) { "Invalid Remote folder key" }
-        }
-        val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val existed = file.baseFile.exists()
+        val stored = if (!existed) null else try { file.openRead().use { it.readBytes() } } catch (_: IOException) { null }
+        RemoteFolderTree.storedKeyOrNull(stored)?.let { return it }
+        val key = ByteArray(RemoteFolderTree.KEY_BYTES).also { SecureRandom().nextBytes(it) }
         val stream = file.startWrite()
         try { stream.write(key); file.finishWrite(stream) }
         catch (failure: Throwable) { file.failWrite(stream); throw failure }
+        if (existed) replacedKey.tryEmit(Unit)
         return key
     }
 }

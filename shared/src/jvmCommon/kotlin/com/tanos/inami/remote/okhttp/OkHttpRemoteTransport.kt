@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.okhttp
 
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.transport.*
@@ -75,6 +76,7 @@ class OkHttpRemoteTransport(
                     if (active !== connection || connection.lost) false
                     else { connection.connected = true; state.value = RemoteConnectionState.Connected(target); true }
                 }
+                if (live) RemoteLog.connection(credential.deviceId, "transport-connected", target.host, target.port)
                 if (!live) return@withLock RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE)
                 bootstrap
             } catch (cancelled: CancellationException) {
@@ -102,6 +104,7 @@ class OkHttpRemoteTransport(
             connection.connected = false
             state.value = RemoteConnectionState.Lost(connection.target, code)
         }
+        RemoteLog.connection(connection.credential.deviceId, "transport-lost", connection.target.host, connection.target.port, code)
         connection.socket?.cancel()
     }
 
@@ -128,6 +131,7 @@ class OkHttpRemoteTransport(
                     lost(connection, RemoteErrorCode.PROTOCOL_UNSUPPORTED)
                     return
                 }
+                if (event.type != RemoteEventTypes.PLAYBACK_POSITION) RemoteLog.event(event.type, event.revision)
                 buffer.offer(event)
                 when (event.type) {
                     RemoteEventTypes.AUTH_REVOKED -> lost(connection, RemoteErrorCode.AUTH_REVOKED)
@@ -168,8 +172,9 @@ class OkHttpRemoteTransport(
                 RemoteProtocol.json.decodeFromString<RemoteErrorEnvelope>(bytes.toString(Charsets.UTF_8)).error
             else null
         } catch (_: Exception) { null }
-        return RemoteResult.Failure(error?.code ?: fallback, response?.code,
-            error?.retryable ?: (fallback == RemoteErrorCode.HOST_OFFLINE))
+        val code = error?.code ?: fallback
+        return RemoteResult.Failure(code, response?.code,
+            error?.retryable ?: (fallback == RemoteErrorCode.HOST_OFFLINE), rejectedVersion(code))
     }
 
     private fun invalidEvent(connection: Connection) {
@@ -183,7 +188,8 @@ class OkHttpRemoteTransport(
         when (val result = request<RemoteIdentityProof>(target, null, "GET", listOf("identity"), mapOf("challenge" to challenge))) {
             is RemoteResult.Failure ->
                 // A host without this route predates identity keys and must be updated first.
-                if (result.httpStatus == 404) RemoteResult.Failure(RemoteErrorCode.PROTOCOL_UNSUPPORTED, 404) else result
+                if (result.httpStatus == 404) RemoteResult.Failure(RemoteErrorCode.PROTOCOL_UNSUPPORTED, 404,
+                    compatibility = RemoteProtocolCompatibility.HostTooOld) else result
             is RemoteResult.Success -> {
                 val proof = result.value
                 val trusted = (pinnedKey == null || proof.identityKey == pinnedKey) &&
@@ -269,21 +275,29 @@ class OkHttpRemoteTransport(
             404 -> RemoteErrorCode.NOT_FOUND
             409 -> RemoteErrorCode.CONFLICT
             410 -> RemoteErrorCode.FULL_RESYNC_REQUIRED
-            429 -> RemoteErrorCode.PROVIDER_RATE_LIMITED
+            429 -> RemoteErrorCode.RATE_LIMITED
             503 -> RemoteErrorCode.SERVER_BUSY
             else -> RemoteErrorCode.INTERNAL_ERROR
         }
-        return RemoteResult.Failure(envelope?.code ?: fallback, response.status, envelope?.retryable ?: (response.status >= 500))
+        val code = envelope?.code ?: fallback
+        return RemoteResult.Failure(code, response.status, envelope?.retryable ?: (response.status >= 500), rejectedVersion(code))
     }
+
+    /** Clients never send their version, so a host that refuses one has judged this client too old. */
+    private fun rejectedVersion(code: RemoteErrorCode): RemoteProtocolCompatibility? =
+        if (code == RemoteErrorCode.PROTOCOL_UNSUPPORTED) RemoteProtocolCompatibility.ClientTooOld else null
 
     private suspend inline fun <reified T> request(target: RemoteTarget, credential: RemoteCredential?,
         method: String, path: List<String>, query: Map<String,String> = emptyMap(), body: String? = null,
         timeoutMs: Long = this.timeoutMs): RemoteResult<T> {
         val response = wire(target, credential, method, path, query, body, maxJsonBytes, timeoutMs = timeoutMs)
-        if (response is RemoteResult.Failure) return response
+        if (response is RemoteResult.Failure) {
+            RemoteLog.request(method, path, null, response.code)
+            return response
+        }
         val value = (response as RemoteResult.Success).value
         return withContext(Dispatchers.IO) {
-            if (value.status !in 200..299) return@withContext error(value)
+            if (value.status !in 200..299) return@withContext error(value).also { RemoteLog.request(method, path, value.status, it.code) }
             try {
                 val parsed = when {
                     T::class == Unit::class -> Unit as T
@@ -291,7 +305,7 @@ class OkHttpRemoteTransport(
                     else -> RemoteProtocol.json.decodeFromString<T>(value.bytes.toString(Charsets.UTF_8))
                 }
                 RemoteResult.Success(parsed)
-            } catch (e: RemoteProtocolException) { RemoteResult.Failure(e.code, value.status) }
+            } catch (e: RemoteProtocolException) { RemoteResult.Failure(e.code, value.status, compatibility = e.compatibility) }
             catch (_: SerializationException) { RemoteResult.Failure(RemoteErrorCode.INVALID_REQUEST, value.status) }
             catch (_: IllegalArgumentException) { RemoteResult.Failure(RemoteErrorCode.INVALID_REQUEST, value.status) }
         }

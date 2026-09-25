@@ -11,7 +11,6 @@ import javax.inject.Singleton
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.withLock
 
 /** Host-only database adapter. All catalog pages are keyset queries with at most 500 rows. */
 @Singleton
@@ -34,6 +33,11 @@ class AndroidRemoteLibrarySource @Inject constructor(
 
     override val changes: Flow<RemoteHostChange> = merge(
         roomChanges(),
+        folderResolver.keyReplaced.transform {
+            folderCache.invalidate()
+            emit(RemoteHostChange.Invalidated(RemoteEntityType.FOLDER))
+            emit(RemoteHostChange.Invalidated(RemoteEntityType.SONG))
+        },
         flow {
             var previous: Set<Long>? = null
             combine(favorites.observeFavorites(), favorites.observeFavoriteAlbums(), favorites.observeFavoritePlaylists()) { a, b, c -> Triple(a,b,c) }
@@ -57,12 +61,13 @@ class AndroidRemoteLibrarySource @Inject constructor(
             val signal = Channel<Unit>(Channel.CONFLATED)
             val observer = object : InvalidationTracker.Observer(RemoteHostChangePlanner.TABLES) {
                 override fun onInvalidated(tables: Set<String>) {
-                    if ("songs" in tables) invalidateFolders()
+                    if ("songs" in tables) folderCache.invalidate()
                     synchronized(pending) { pending.addAll(tables) }
                     signal.trySend(Unit)
                 }
             }
             database.invalidationTracker.addObserver(observer)
+            folderCache.observerAttached()
             try {
                 val planner = RemoteHostChangePlanner()
                 var historyState = history.remoteEventState()
@@ -89,7 +94,7 @@ class AndroidRemoteLibrarySource @Inject constructor(
                         planner.forMetadata(rows.take(RemoteHostChangePlanner.MAX_IDS), overflow).forEach { emit(it) }
                     }
                 }
-            } finally { database.invalidationTracker.removeObserver(observer); signal.close(); invalidateFolders() }
+            } finally { database.invalidationTracker.removeObserver(observer); signal.close(); folderCache.observerDetached() }
         }
     }
 
@@ -148,18 +153,9 @@ class AndroidRemoteLibrarySource @Inject constructor(
     override suspend fun genresByIds(ids: List<String>) = genres.remoteByIds(numericIds(ids)).map(::genreDto)
     private fun genreDto(row: GenreWithCountRow) = RemoteGenreDto(row.id.toString(), row.name, row.trackCount, revision = revision)
 
-    private val folderLock = kotlinx.coroutines.sync.Mutex()
-    private val folderGeneration = AtomicLong()
-    @Volatile private var folderSnapshot: Pair<Long, List<RemoteFolderDto>>? = null
+    private val folderCache = RemoteCatalogCache<List<RemoteFolderDto>>()
 
-    private fun invalidateFolders() {
-        folderGeneration.incrementAndGet()
-        folderSnapshot = null
-    }
-
-    private suspend fun folderCatalog(): List<RemoteFolderDto> = folderLock.withLock {
-        val generation = folderGeneration.get()
-        folderSnapshot?.takeIf { it.first == generation }?.let { return@withLock it.second }
+    private suspend fun folderCatalog(): List<RemoteFolderDto> = folderCache.get {
         val builder = folderResolver.tree.builder()
         var afterId = 0L
         do {
@@ -167,9 +163,7 @@ class AndroidRemoteLibrarySource @Inject constructor(
             folderResolver.resolve(page).values.forEach(builder::add)
             page.lastOrNull()?.let { afterId = it.id }
         } while (page.size == 500)
-        if (generation != folderGeneration.get())
-            throw com.tanos.inami.remote.server.RemoteServerException(RemoteErrorCode.CONFLICT)
-        builder.build(revision).also { folderSnapshot = generation to it }
+        builder.build(revision)
     }
 
     override suspend fun folders(cursor: String?, limit: Int): RemoteHostPage<RemoteFolderDto> {

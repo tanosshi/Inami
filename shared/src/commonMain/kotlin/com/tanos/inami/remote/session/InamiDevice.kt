@@ -47,8 +47,12 @@ enum class InamiDeviceStatus {
     CONNECTED,
     RECONNECTING,
     OFFLINE,
+    /** Connected, but the other device narrowed what this device may do. */
     PERMISSION_CHANGED,
+    /** This device must update Inami to connect. */
     UPDATE_REQUIRED,
+    /** The other device must update Inami before this device can connect. */
+    HOST_UPDATE_REQUIRED,
     PROTOCOL_INCOMPATIBLE,
     REVOKED,
 }

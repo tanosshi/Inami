@@ -67,8 +67,12 @@ enum class InamiSessionFailure {
     PAIRING_DENIED,
     PAIRING_EXPIRED,
     AUTH_REVOKED,
+    /** The other device answered in a shape no Inami version uses. */
     PROTOCOL_INCOMPATIBLE,
+    /** This device runs an older Inami than the other device supports. */
     UPDATE_REQUIRED,
+    /** The other device runs an older Inami than this device supports. */
+    HOST_UPDATE_REQUIRED,
     SERVER_BUSY,
     UNKNOWN,
 }

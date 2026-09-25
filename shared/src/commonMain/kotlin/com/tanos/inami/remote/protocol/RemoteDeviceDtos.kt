@@ -61,6 +61,16 @@ data class RemoteCapabilities(
     val stagedQueue: Boolean = false,
 )
 
+/** True when any ability [previous] granted is no longer granted. */
+fun RemoteCapabilities.narrows(previous: RemoteCapabilities): Boolean =
+    (previous.playback && !playback) || (previous.queueEditing && !queueEditing) ||
+        (previous.libraryBrowsing && !libraryBrowsing) || (previous.playlistBrowsing && !playlistBrowsing) ||
+        (previous.playlistEditing && !playlistEditing) || (previous.favoritesEditing && !favoritesEditing) ||
+        (previous.metadata && !metadata) || (previous.metadataEditing && !metadataEditing) ||
+        (previous.downloads && !downloads) || (previous.fileActions && !fileActions) ||
+        (previous.history && !history) || (previous.lyrics && !lyrics) || (previous.artwork && !artwork) ||
+        (previous.diagnostics && !diagnostics) || (previous.volume && !volume) || (previous.stagedQueue && !stagedQueue)
+
 @Serializable
 data class RemoteRevisions(
     val library: Long = 0,

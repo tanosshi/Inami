@@ -35,7 +35,7 @@ class RemoteTransportTypesTest {
     @Test
     fun failuresCarryCodesOnly() {
         val failure: RemoteResult<Int> = RemoteResult.Failure(RemoteErrorCode.CONFLICT, httpStatus = 409)
-        assertEquals("Failure(code=CONFLICT, httpStatus=409, retryable=false)", failure.toString())
+        assertEquals("Failure(code=CONFLICT, httpStatus=409, retryable=false, compatibility=null)", failure.toString())
         assertNull(failure.getOrNull())
         assertEquals(RemoteErrorCode.CONFLICT, failure.failureCode())
         assertEquals(failure, failure.map { it + 1 })

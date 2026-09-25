@@ -76,8 +76,10 @@ object RemoteErrorMessages {
             InamiSessionFailure.PAIRING_DENIED -> "$device didn't allow this device"
             InamiSessionFailure.PAIRING_EXPIRED -> "The pairing request expired. Try again"
             InamiSessionFailure.AUTH_REVOKED -> "$device removed access for this device. Pair again to reconnect"
-            InamiSessionFailure.PROTOCOL_INCOMPATIBLE -> "This device can't connect to $device"
-            InamiSessionFailure.UPDATE_REQUIRED -> UPDATE_REQUIRED
+            InamiSessionFailure.PROTOCOL_INCOMPATIBLE ->
+                "$device isn't running a version of Inami this device understands. Update Inami on both devices"
+            InamiSessionFailure.UPDATE_REQUIRED -> "Update Inami on this device to connect to $device"
+            InamiSessionFailure.HOST_UPDATE_REQUIRED -> "Update Inami on $device to connect"
             InamiSessionFailure.SERVER_BUSY -> "$device is busy. Try again in a moment"
             InamiSessionFailure.UNKNOWN -> "Couldn't connect to $device"
         }

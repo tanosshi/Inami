@@ -15,6 +15,9 @@ import com.tanos.inami.remote.protocol.RemotePairingResult
 import com.tanos.inami.remote.protocol.RemotePairingStatus
 import com.tanos.inami.remote.protocol.RemoteProtocol
 import com.tanos.inami.remote.protocol.RemoteProtocolCompatibility
+import com.tanos.inami.remote.diagnostics.RemoteLog
+import com.tanos.inami.remote.protocol.narrows
+import com.tanos.inami.remote.sync.RemoteSyncAction
 import com.tanos.inami.remote.sync.RemoteSyncCoordinator
 import com.tanos.inami.remote.sync.RemoteSyncProgress
 import com.tanos.inami.remote.sync.RemoteSyncSummary
@@ -283,6 +286,7 @@ class DefaultInamiSessionManager(
     override suspend fun clearCachedData(deviceId: String) {
         exclusive {
             deleteArtwork(cache.clearDevice(deviceId))
+            updateRegistry { it.copy(cacheStates = it.cacheStates - deviceId) }
             val runtime = active.value
             // A connected device re-snapshots at once, so its screens refill from the host.
             if (runtime != null && runtime.deviceId == deviceId && runtime.established) runtime.work.launch { refresh(runtime) }
@@ -498,6 +502,7 @@ class DefaultInamiSessionManager(
         ).distinct()
         if (targets.isEmpty()) return Outcome.Fatal(InamiSessionFailure.INVALID_TARGET)
         var lastCode = RemoteErrorCode.HOST_OFFLINE
+        var lastVersion: RemoteProtocolCompatibility? = null
         for (target in targets) {
             // Addresses and advertisements are untrusted: the token goes only to a host that proves it
             // holds the pinned key. Only then is an authentication failure a real revocation.
@@ -506,6 +511,7 @@ class DefaultInamiSessionManager(
             if (!isLive(runtime)) return Outcome.Stopped
             if (identity is RemoteResult.Failure) {
                 lastCode = if (identity.code == RemoteErrorCode.IDENTITY_MISMATCH) RemoteErrorCode.NOT_FOUND else identity.code
+                if (identity.code == RemoteErrorCode.PROTOCOL_UNSUPPORTED) lastVersion = identity.compatibility
                 continue
             }
             val verifiedKey = (identity as RemoteResult.Success).value
@@ -514,9 +520,10 @@ class DefaultInamiSessionManager(
             when (result) {
                 is RemoteResult.Success -> {
                     val bootstrap = result.value
-                    if (RemoteProtocol.compatibility(bootstrap.protocolVersion) != RemoteProtocolCompatibility.Compatible) {
+                    val compatibility = RemoteProtocol.compatibility(bootstrap.protocolVersion)
+                    if (compatibility != RemoteProtocolCompatibility.Compatible) {
                         runtime.transport.disconnect()
-                        return Outcome.Fatal(InamiSessionFailure.UPDATE_REQUIRED)
+                        return Outcome.Fatal(versionFailure(compatibility))
                     }
                     if (bootstrap.deviceId != runtime.deviceId) {
                         runtime.transport.disconnect()
@@ -529,13 +536,13 @@ class DefaultInamiSessionManager(
                 }
                 is RemoteResult.Failure -> when (result.code) {
                     in CONNECT_AUTH_FAILURES -> return Outcome.Fatal(InamiSessionFailure.AUTH_REVOKED)
-                    RemoteErrorCode.PROTOCOL_UNSUPPORTED -> return Outcome.Fatal(InamiSessionFailure.UPDATE_REQUIRED)
+                    RemoteErrorCode.PROTOCOL_UNSUPPORTED -> return Outcome.Fatal(versionFailure(result.compatibility))
                     else -> lastCode = result.code
                 }
             }
         }
         // Every reachable address answered as a host too old to prove its identity.
-        if (lastCode == RemoteErrorCode.PROTOCOL_UNSUPPORTED) return Outcome.Fatal(InamiSessionFailure.UPDATE_REQUIRED)
+        if (lastCode == RemoteErrorCode.PROTOCOL_UNSUPPORTED) return Outcome.Fatal(versionFailure(lastVersion))
         return Outcome.Retry(lastCode)
     }
 
@@ -552,14 +559,17 @@ class DefaultInamiSessionManager(
         runtime.syncJob?.cancel()
         runtime.syncJob = runtime.work.launch { onSyncResult(runtime, runtime.coordinator.synchronize(bootstrap)) }
         updateRegistry {
-            it.upsert(runtime.device).copy(capabilities = it.capabilities + (runtime.deviceId to bootstrap.capabilities))
+            it.upsert(runtime.device).copy(
+                capabilities = it.capabilities + (runtime.deviceId to bootstrap.capabilities),
+                protocolVersions = it.protocolVersions + (runtime.deviceId to bootstrap.protocolVersion),
+            )
         }
     }
 
     private suspend fun onLoss(runtime: RemoteRuntime, code: RemoteErrorCode) {
         when (code) {
             in REVOKED_CODES -> onRevoked(runtime)
-            RemoteErrorCode.PROTOCOL_UNSUPPORTED -> end(runtime, InamiSessionFailure.UPDATE_REQUIRED)
+            // Events in another version mean the host changed; reconnecting finds out which side must update.
             else -> startReconnect(runtime, offline = false)
         }
     }
@@ -576,7 +586,15 @@ class DefaultInamiSessionManager(
             is RemoteResult.Success -> {
                 val bootstrap = fresh.value
                 if (bootstrap.deviceId != runtime.deviceId) return
+                val narrowed = bootstrap.capabilities.narrows(runtime.capabilities.value)
                 runtime.capabilities.value = bootstrap.capabilities
+                // The status stays until the next refresh or reconnect, so the user can see why something went away.
+                val connected = session.value as? InamiSession.RemoteConnected
+                if (connected != null && connected.device.id == runtime.deviceId) {
+                    val status = if (narrowed) InamiDeviceStatus.PERMISSION_CHANGED else InamiDeviceStatus.CONNECTED
+                    if (narrowed || connected.device.status == InamiDeviceStatus.PERMISSION_CHANGED)
+                        publish(runtime, InamiSession.RemoteConnected(runtime.device.withStatus(status)))
+                }
                 updateRegistry { it.copy(capabilities = it.capabilities + (runtime.deviceId to bootstrap.capabilities)) }
                 if (!isLive(runtime)) return
                 onSyncResult(runtime, runtime.coordinator.synchronize(bootstrap))
@@ -587,7 +605,24 @@ class DefaultInamiSessionManager(
 
     private suspend fun onSyncResult(runtime: RemoteRuntime, result: RemoteResult<RemoteSyncSummary>) {
         // Other failures are shown by the sync progress and retried on the next event or reconnect.
-        if (result is RemoteResult.Failure && result.code in REVOKED_CODES) onRevoked(runtime)
+        when (result) {
+            is RemoteResult.Success -> result.value.actions.forEach { (collection, action) ->
+                if (action != RemoteSyncAction.NONE) RemoteLog.sync(runtime.deviceId, collection, action.name.lowercase())
+            }
+            is RemoteResult.Failure -> RemoteLog.sync(runtime.deviceId, "all", "failed", code = result.code)
+        }
+        if (result is RemoteResult.Failure && result.code in REVOKED_CODES) {
+            onRevoked(runtime)
+            return
+        }
+        if (!isLive(runtime)) return
+        val id = runtime.deviceId
+        updateRegistry { current ->
+            val previous = current.cacheStates[id]
+            val state = if (result is RemoteResult.Success) RemoteDeviceCacheState(complete = true, lastSyncedEpochMs = wallClockMs())
+                else RemoteDeviceCacheState(complete = false, lastSyncedEpochMs = previous?.lastSyncedEpochMs)
+            if (state == previous) current else current.copy(cacheStates = current.cacheStates + (id to state))
+        }
     }
 
     // Reconnect.
@@ -681,7 +716,22 @@ class DefaultInamiSessionManager(
     }
 
     private fun publish(runtime: RemoteRuntime, state: InamiSession) {
-        if (active.value === runtime) session.value = state
+        if (active.value !== runtime) return
+        session.value = state
+        logSession(state)
+    }
+
+    private fun logSession(state: InamiSession) {
+        val remote = state as? InamiSession.Remote ?: return
+        val (name, reason) = when (remote) {
+            is InamiSession.Connecting -> "connecting" to null
+            is InamiSession.Pairing -> "pairing" to null
+            is InamiSession.RemoteConnected -> "connected" to remote.device.status.takeIf { it != InamiDeviceStatus.CONNECTED }
+            is InamiSession.RemoteReconnecting -> "reconnecting" to null
+            is InamiSession.RemoteOfflineCache -> "offline" to null
+            is InamiSession.ConnectionFailed -> "failed" to remote.reason
+        }
+        RemoteLog.connection(remote.device.id, name, remote.device.lastHost, remote.device.lastPort, reason)
     }
 
     // Pairing.
@@ -717,7 +767,7 @@ class DefaultInamiSessionManager(
         val secret = newClientSecret()
         val challenge = when (val started = transport.startPairing(target, RemotePairingRequest(client, clientSecret = secret))) {
             is RemoteResult.Success -> started.value
-            is RemoteResult.Failure -> return pairingFailed(work, device, startFailure(started.code))
+            is RemoteResult.Failure -> return pairingFailed(work, device, startFailure(started))
         }
         work.ensureActive()
         session.value = InamiSession.Pairing(device.withStatus(InamiDeviceStatus.PAIRING), challenge.code)
@@ -733,7 +783,7 @@ class DefaultInamiSessionManager(
                     RemotePairingStatus.EXPIRED -> return pairingFailed(work, device, InamiSessionFailure.PAIRING_EXPIRED)
                 }
                 is RemoteResult.Failure -> {
-                    val failure = pollFailure(polled.code)
+                    val failure = pollFailure(polled)
                     if (failure != null) return pairingFailed(work, device, failure)
                 }
             }
@@ -762,7 +812,8 @@ class DefaultInamiSessionManager(
         if (expectedId != null && expectedId != info.id) {
             return pairingFailed(work, expected, InamiSessionFailure.INVALID_TARGET)
         }
-        val identityKey = info.identityKey ?: return pairingFailed(work, expected, InamiSessionFailure.UPDATE_REQUIRED)
+        // Hosts before identity keys (protocol 2) cannot prove who they are.
+        val identityKey = info.identityKey ?: return pairingFailed(work, expected, InamiSessionFailure.HOST_UPDATE_REQUIRED)
         // The pairing host must hold the key it hands over before the token is kept.
         if (transport.identify(target, info.id, identityKey) !is RemoteResult.Success) {
             return pairingFailed(work, expected, InamiSessionFailure.INVALID_TARGET)
@@ -932,10 +983,10 @@ class DefaultInamiSessionManager(
 
         private fun announcedStatus(announced: DiscoveredRemoteDevice): InamiDeviceStatus {
             val version = announced.protocolVersion ?: return InamiDeviceStatus.AVAILABLE
-            return if (RemoteProtocol.compatibility(version) == RemoteProtocolCompatibility.Compatible) {
-                InamiDeviceStatus.AVAILABLE
-            } else {
-                InamiDeviceStatus.UPDATE_REQUIRED
+            return when (RemoteProtocol.compatibility(version)) {
+                RemoteProtocolCompatibility.Compatible -> InamiDeviceStatus.AVAILABLE
+                RemoteProtocolCompatibility.ClientTooOld -> InamiDeviceStatus.UPDATE_REQUIRED
+                RemoteProtocolCompatibility.HostTooOld -> InamiDeviceStatus.HOST_UPDATE_REQUIRED
             }
         }
 
@@ -946,25 +997,33 @@ class DefaultInamiSessionManager(
 
         private fun statusFor(failure: InamiSessionFailure): InamiDeviceStatus = when (failure) {
             InamiSessionFailure.UPDATE_REQUIRED -> InamiDeviceStatus.UPDATE_REQUIRED
+            InamiSessionFailure.HOST_UPDATE_REQUIRED -> InamiDeviceStatus.HOST_UPDATE_REQUIRED
             InamiSessionFailure.PROTOCOL_INCOMPATIBLE -> InamiDeviceStatus.PROTOCOL_INCOMPATIBLE
             InamiSessionFailure.AUTH_REVOKED -> InamiDeviceStatus.REVOKED
             InamiSessionFailure.HOST_OFFLINE, InamiSessionFailure.INVALID_TARGET -> InamiDeviceStatus.OFFLINE
             else -> InamiDeviceStatus.AVAILABLE
         }
 
-        private fun startFailure(code: RemoteErrorCode): InamiSessionFailure = when (code) {
+        /** Which device must update; unknown means the other device answered in no known Inami shape. */
+        private fun versionFailure(compatibility: RemoteProtocolCompatibility?): InamiSessionFailure = when (compatibility) {
+            RemoteProtocolCompatibility.ClientTooOld -> InamiSessionFailure.UPDATE_REQUIRED
+            RemoteProtocolCompatibility.HostTooOld -> InamiSessionFailure.HOST_UPDATE_REQUIRED
+            RemoteProtocolCompatibility.Compatible, null -> InamiSessionFailure.PROTOCOL_INCOMPATIBLE
+        }
+
+        private fun startFailure(failure: RemoteResult.Failure): InamiSessionFailure = when (failure.code) {
             RemoteErrorCode.HOST_OFFLINE -> InamiSessionFailure.HOST_OFFLINE
             RemoteErrorCode.SERVER_BUSY -> InamiSessionFailure.SERVER_BUSY
-            RemoteErrorCode.PROTOCOL_UNSUPPORTED -> InamiSessionFailure.UPDATE_REQUIRED
+            RemoteErrorCode.PROTOCOL_UNSUPPORTED -> versionFailure(failure.compatibility)
             RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED, RemoteErrorCode.PERMISSION_DENIED -> InamiSessionFailure.PAIRING_DENIED
             else -> InamiSessionFailure.UNKNOWN
         }
 
         /** Null keeps polling: an offline or busy host may still answer before the request expires. */
-        private fun pollFailure(code: RemoteErrorCode): InamiSessionFailure? = when (code) {
+        private fun pollFailure(failure: RemoteResult.Failure): InamiSessionFailure? = when (failure.code) {
             RemoteErrorCode.NOT_FOUND -> InamiSessionFailure.PAIRING_EXPIRED
             RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED, RemoteErrorCode.PERMISSION_DENIED -> InamiSessionFailure.PAIRING_DENIED
-            RemoteErrorCode.PROTOCOL_UNSUPPORTED -> InamiSessionFailure.UPDATE_REQUIRED
+            RemoteErrorCode.PROTOCOL_UNSUPPORTED -> versionFailure(failure.compatibility)
             RemoteErrorCode.HOST_OFFLINE, RemoteErrorCode.SERVER_BUSY, RemoteErrorCode.INTERNAL_ERROR -> null
             else -> InamiSessionFailure.UNKNOWN
         }

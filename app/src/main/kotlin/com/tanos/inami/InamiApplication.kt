@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import com.tanos.inami.remote.android.RemoteHostController
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
@@ -53,6 +54,7 @@ class InamiApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        RemoteLog.install { Log.i("InamiRemote", it) }
 
         applicationScope.launch {
             supervisorScope {

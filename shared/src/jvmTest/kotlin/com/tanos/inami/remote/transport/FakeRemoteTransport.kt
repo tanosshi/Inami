@@ -111,7 +111,7 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
             RemoteProtocol.decodeBootstrap(RemoteProtocol.json.encodeToString(RemoteBootstrap.serializer(), bootstrap))
         } catch (error: RemoteProtocolException) {
             state.value = RemoteConnectionState.Lost(target, error.code)
-            return RemoteResult.Failure(error.code)
+            return RemoteResult.Failure(error.code, compatibility = error.compatibility)
         }
         this.credential = credential
         host.attach(this)

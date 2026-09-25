@@ -28,7 +28,8 @@ class RemoteErrorMessagesTest {
             RemoteErrorMessages.forCode(RemoteErrorCode.PERMISSION_DENIED, device, RemoteAction.EDIT_PLAYLISTS),
         )
         assertEquals("Update Inami on one of the devices to connect", RemoteErrorMessages.forCode(RemoteErrorCode.PROTOCOL_UNSUPPORTED, device))
-        assertEquals("Update Inami on one of the devices to connect", RemoteErrorMessages.forFailure(InamiSessionFailure.UPDATE_REQUIRED, device))
+        assertEquals("Update Inami on this device to connect to Galaxy S24+", RemoteErrorMessages.forFailure(InamiSessionFailure.UPDATE_REQUIRED, device))
+        assertEquals("Update Inami on Galaxy S24+ to connect", RemoteErrorMessages.forFailure(InamiSessionFailure.HOST_UPDATE_REQUIRED, device))
         assertTrue(RemoteErrorMessages.forFailure(InamiSessionFailure.HOST_OFFLINE, device).contains("Remote access is turned on"))
     }
 
@@ -51,7 +52,7 @@ class RemoteErrorMessagesTest {
         assertEquals(
             listOf(
                 "This device", "Available", "Pairing", "Connecting", "Connected", "Reconnecting", "Offline",
-                "Permission changed", "Update required", "Protocol incompatible", "Revoked",
+                "Permission changed", "Update Inami here", "Update required", "Incompatible version", "Revoked",
             ),
             InamiDeviceStatus.entries.map { RemoteUiText.status(it) },
         )

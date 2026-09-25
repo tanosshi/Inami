@@ -55,6 +55,8 @@ class FakeRemoteHost(
     private val journalCapacity: Int = 1_000,
 ) {
     var protocolVersion: Int = INAMI_REMOTE_PROTOCOL_VERSION
+    /** False acts like a host from before identity keys, which answers the identity route with 404. */
+    var identityRoute: Boolean = true
     var permissions: Set<RemotePermission> = DEFAULT_PERMISSIONS
 
     /** The key this host proves its identity with; replace it to simulate an impostor. */
@@ -222,6 +224,8 @@ class FakeRemoteHost(
     internal fun identify(challenge: String): RemoteResult<RemoteIdentityProof> {
         requestLog += "identify"
         if (!online) return offline()
+        if (!identityRoute) return RemoteResult.Failure(RemoteErrorCode.PROTOCOL_UNSUPPORTED, 404,
+            compatibility = com.tanos.inami.remote.protocol.RemoteProtocolCompatibility.HostTooOld)
         return RemoteResult.Success(hostKey.prove(challenge, device.id, protocolVersion))
     }
 

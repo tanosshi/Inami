@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.transport
 
 import com.tanos.inami.remote.protocol.RemoteErrorCode
+import com.tanos.inami.remote.protocol.RemoteProtocolCompatibility
 
 /**
  * Outcome of one Remote call. Failures carry a protocol error code only: never raw exception text,
@@ -13,6 +14,8 @@ sealed interface RemoteResult<out T> {
         val code: RemoteErrorCode,
         val httpStatus: Int? = null,
         val retryable: Boolean = false,
+        /** For PROTOCOL_UNSUPPORTED: which device must update, or null when that is unknown. */
+        val compatibility: RemoteProtocolCompatibility? = null,
     ) : RemoteResult<Nothing>
 }
 
