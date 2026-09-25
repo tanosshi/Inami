@@ -30,7 +30,8 @@ class RemoteAccessPolicyTest {
         assertEquals(playback, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.PLAYBACK_ONLY))
         assertEquals(library, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.LIBRARY))
         assertEquals(libraryAndPlaylists, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.LIBRARY_AND_PLAYLISTS))
-        assertEquals(libraryAndPlaylists, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.FULL_CONTROL))
+        // Full access also streams host songs (Q2); saving them stays a Custom grant.
+        assertEquals(libraryAndPlaylists + RemotePermission.AUDIO_STREAM, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.FULL_CONTROL))
     }
 
     @Test
@@ -46,15 +47,14 @@ class RemoteAccessPolicyTest {
     }
 
     @Test
-    fun customGrantsCanEnableDangerousPermissionsButNeverAudio() {
-        val grants = setOf(RemotePermission.PLAYBACK_CONTROL, RemotePermission.METADATA_EDIT, RemotePermission.AUDIO_STREAM)
-        assertEquals(
-            setOf(RemotePermission.PLAYBACK_CONTROL, RemotePermission.METADATA_EDIT),
-            RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.CUSTOM, grants),
-        )
+    fun customGrantsCanEnableDangerousPermissionsIncludingSavingAudio() {
+        val grants = setOf(RemotePermission.PLAYBACK_CONTROL, RemotePermission.METADATA_EDIT, RemotePermission.AUDIO_DOWNLOAD)
+        assertEquals(grants, RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.CUSTOM, grants))
         val resolved = access(RemoteAccessLevel.CUSTOM, customGrants = grants)
         assertTrue(resolved.allows(RemoteRight.EDIT_METADATA))
-        assertFalse(RemotePermission.AUDIO_STREAM in resolved.permissions)
+        assertTrue(RemotePermission.AUDIO_DOWNLOAD in resolved.permissions)
+        assertTrue(RemotePermission.AUDIO_DOWNLOAD in RemoteAccessPolicy.DANGEROUS_PERMISSIONS)
+        assertFalse(RemotePermission.AUDIO_STREAM in RemoteAccessPolicy.DANGEROUS_PERMISSIONS)
     }
 
     @Test

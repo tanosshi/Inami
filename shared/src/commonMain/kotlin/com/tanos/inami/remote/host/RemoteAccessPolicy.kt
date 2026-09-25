@@ -37,6 +37,12 @@ enum class RemoteRight {
     READ_LYRICS,
     READ_ARTWORK,
     EDIT_METADATA,
+    /** Play a host song on this device while it downloads (D2, D7). */
+    STREAM_AUDIO,
+    /** Keep a copy of a host song on this device. */
+    SAVE_AUDIO,
+    /** Any audio right: needed to open an audio session and to report its plays (D8). */
+    USE_AUDIO,
     FILE_ACTIONS,
     DOWNLOADS,
     DIAGNOSTICS,
@@ -63,15 +69,11 @@ object RemoteAccessPolicy {
         RemotePermission.DOWNLOADS,
         RemotePermission.SETTINGS_CHANGE,
         RemotePermission.DIAGNOSTICS,
-        RemotePermission.AUDIO_STREAM,
         RemotePermission.AUDIO_DOWNLOAD,
     )
 
-    /** Audio streaming/download is out of scope (FOCUS §11, §189) and is never granted. */
-    val UNSUPPORTED_PERMISSIONS: Set<RemotePermission> = setOf(
-        RemotePermission.AUDIO_STREAM,
-        RemotePermission.AUDIO_DOWNLOAD,
-    )
+    /** Permissions no host implements yet; never granted, even through Custom. */
+    val UNSUPPORTED_PERMISSIONS: Set<RemotePermission> = emptySet()
 
     private val PLAYBACK_ONLY = setOf(RemotePermission.PLAYBACK_CONTROL, RemotePermission.QUEUE_EDIT)
     private val LIBRARY = PLAYBACK_ONLY + setOf(RemotePermission.LIBRARY_BROWSE, RemotePermission.LISTENING_HISTORY)
@@ -81,7 +83,7 @@ object RemoteAccessPolicy {
      * All implemented Remote-safe operations; dangerous permissions still need Custom (FOCUS §61-62).
      * Listed explicitly so a newly added permission is never granted without a deliberate decision.
      */
-    private val FULL_CONTROL = LIBRARY_AND_PLAYLISTS
+    private val FULL_CONTROL = LIBRARY_AND_PLAYLISTS + RemotePermission.AUDIO_STREAM
 
     /**
      * Permission set for an access level (FOCUS §61). [customGrants] only apply to
@@ -110,6 +112,8 @@ object RemoteAccessPolicy {
                 RemotePermission.LIBRARY_BROWSE -> sharing.fullLibraryAccess
                 RemotePermission.PLAYLIST_EDIT -> sharing.playlistAccess
                 RemotePermission.LISTENING_HISTORY -> sharing.sendListeningHistory || sharing.sendPlayStatistics
+                RemotePermission.AUDIO_STREAM -> sharing.audio.allowStreaming
+                RemotePermission.AUDIO_DOWNLOAD -> sharing.audio.allowFullFileDownloads
                 else -> true
             }
         }
@@ -153,6 +157,9 @@ object RemoteAccessPolicy {
         grant(RemoteRight.READ_LYRICS, sharing.sendLyrics && platform.lyrics)
         grant(RemoteRight.READ_ARTWORK, sharing.sendArtwork && platform.artwork)
         grant(RemoteRight.EDIT_METADATA, RemotePermission.METADATA_EDIT in permissions && platform.metadataEditing)
+        grant(RemoteRight.STREAM_AUDIO, RemotePermission.AUDIO_STREAM in permissions && platform.streamAudio)
+        grant(RemoteRight.SAVE_AUDIO, RemotePermission.AUDIO_DOWNLOAD in permissions && platform.saveAudio)
+        grant(RemoteRight.USE_AUDIO, RemoteRight.STREAM_AUDIO in rights || RemoteRight.SAVE_AUDIO in rights)
         grant(RemoteRight.FILE_ACTIONS, RemotePermission.FILE_ACTIONS in permissions && platform.fileActions)
         grant(RemoteRight.DOWNLOADS, RemotePermission.DOWNLOADS in permissions && platform.downloads)
         grant(RemoteRight.DIAGNOSTICS, RemotePermission.DIAGNOSTICS in permissions && platform.diagnostics)
@@ -180,6 +187,8 @@ object RemoteAccessPolicy {
                 artwork = RemoteRight.READ_ARTWORK in rights,
                 diagnostics = RemoteRight.DIAGNOSTICS in rights,
                 volume = RemoteRight.CONTROL_PLAYBACK in rights && platform.volume,
+                streamAudio = RemoteRight.STREAM_AUDIO in rights,
+                saveAudio = RemoteRight.SAVE_AUDIO in rights,
             ),
         )
     }

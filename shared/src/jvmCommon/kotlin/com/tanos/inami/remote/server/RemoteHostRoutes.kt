@@ -3,6 +3,7 @@ package com.tanos.inami.remote.server
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.server.events.RemoteHostEventHub
 import com.tanos.inami.remote.auth.*
+import com.tanos.inami.remote.server.routes.installRemoteAudio
 import com.tanos.inami.remote.server.routes.installRemoteHostCommands
 import com.tanos.inami.remote.host.*
 import com.tanos.inami.remote.protocol.*
@@ -46,7 +47,8 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
             (failure as? RemoteServerException)?.retryAfterSeconds?.let { call.response.headers.append(HttpHeaders.RetryAfter, it.toString()) }
             RemoteLog.hostRequest(call.request.httpMethod.value,
                 call.request.path().split('/').filter { it.isNotEmpty() }.drop(2), status.value, code)
-            call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500)), status)
+            call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500,
+                (failure as? RemoteServerException)?.right)), status)
         }
     }
     if (!server.continuousJournal) launch { server.followChanges() }
@@ -54,8 +56,10 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
     server.eventHub = events
     monitor.subscribe(ApplicationStopped) { events.cancel() }
 
+    server.audioSessions.startSweeping(this)
     routing {
         installRemoteHostCommands(server)
+        installRemoteAudio(server, server.commandHandler)
         post(RemoteRoute.PAIRING_START.path) {
             val request = server.body<RemotePairingRequest>(call)
             call.respondRemote(server.pairing.request(request, call.request.local.remoteAddress))

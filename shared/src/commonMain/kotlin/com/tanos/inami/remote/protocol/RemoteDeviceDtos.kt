@@ -59,6 +59,10 @@ data class RemoteCapabilities(
     val volume: Boolean = false,
     /** Supports atomic bounded multi-request queue replacement. */
     val stagedQueue: Boolean = false,
+    /** Songs may be played on this device from the host's audio (D2). */
+    val streamAudio: Boolean = false,
+    /** Songs may be saved to this device. */
+    val saveAudio: Boolean = false,
 )
 
 /** True when any ability [previous] granted is no longer granted. */
@@ -69,7 +73,8 @@ fun RemoteCapabilities.narrows(previous: RemoteCapabilities): Boolean =
         (previous.metadata && !metadata) || (previous.metadataEditing && !metadataEditing) ||
         (previous.downloads && !downloads) || (previous.fileActions && !fileActions) ||
         (previous.history && !history) || (previous.lyrics && !lyrics) || (previous.artwork && !artwork) ||
-        (previous.diagnostics && !diagnostics) || (previous.volume && !volume) || (previous.stagedQueue && !stagedQueue)
+        (previous.diagnostics && !diagnostics) || (previous.volume && !volume) || (previous.stagedQueue && !stagedQueue) ||
+        (previous.streamAudio && !streamAudio) || (previous.saveAudio && !saveAudio)
 
 @Serializable
 data class RemoteRevisions(
