@@ -170,6 +170,24 @@ class RemoteBackendRepositoriesTest {
     }
 
     @Test
+    fun reconnectStepsNeverRebuildLibraryPages() = runBlocking<Unit> {
+        connectAndSync()
+        val music = RemoteMusicRepository(context)
+        val seen = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
+        val watcher = launch(kotlinx.coroutines.Dispatchers.Default) { music.libraryVisible().collect { seen += it } }
+        withTimeout(5_000) { while (seen.isEmpty()) kotlinx.coroutines.delay(10) }
+        transport.hostLost(RemoteErrorCode.HOST_OFFLINE)
+        kotlinx.coroutines.delay(50)
+        transport.connect(target, credential).value()
+        kotlinx.coroutines.delay(50)
+        capabilities.value = capabilities.value.copy(libraryBrowsing = false)
+        withTimeout(5_000) { while (seen.size < 2) kotlinx.coroutines.delay(10) }
+        kotlinx.coroutines.delay(50)
+        watcher.cancel()
+        assertEquals(listOf(true, false), seen.toList())
+    }
+
+    @Test
     fun songsMapWithLogicalUrisAndStayOutOfTheLocalDatabase() = runBlocking<Unit> {
         connectAndSync()
         val music = RemoteMusicRepository(context)

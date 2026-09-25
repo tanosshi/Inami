@@ -108,17 +108,16 @@ fun InamiApp(
         services?.let(dependencies::forBackend) ?: dependencies
     }
     var root by remember { mutableStateOf<NavKey?>(null) }
-    var selector by remember { mutableStateOf(false) }
+    val selector = remember { DeviceSelectorState() }
     var connecting by remember { mutableStateOf(false) }
     var initialDevice by remember { mutableStateOf<InamiDevice?>(null) }
     var details by remember { mutableStateOf<String?>(null) }
-    var actionError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val controls = remoteClientSettings?.let { client ->
         remember(client) {
-            DeviceControls(client, { selector = true }) { device ->
+            DeviceControls(client, selector::open) { device ->
                 initialDevice = device
-                selector = false
+                selector.dismiss()
                 connecting = true
             }
         }
@@ -151,7 +150,7 @@ fun InamiApp(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Box {
                             DeviceTargetChip()
-                            if (selector && manager != null) {
+                            if (selector.isOpen && manager != null) {
                                 val devices by manager.knownDevices.collectAsState()
                                 DisposableEffect(controls.client) {
                                     controls.client.setDiscoveryActive(true)
@@ -162,15 +161,14 @@ fun InamiApp(
                                     layoutMode = windowClass,
                                     onSelectThisDevice = {
                                         scope.launch {
-                                            actionError = runSessionAction(RemoteSessionAction.USE_THIS_DEVICE) { manager.useLocalDevice() }
-                                            if (actionError == null) selector = false
+                                            selector.actionFinished(runSessionAction(RemoteSessionAction.USE_THIS_DEVICE) { manager.useLocalDevice() })
                                         }
                                     },
                                     onSelectDevice = { controls.connect(it) },
-                                    onDeviceDetails = { selector = false; details = it.id },
+                                    onDeviceDetails = { selector.dismiss(); details = it.id },
                                     onConnectManually = { controls.connect(null) },
-                                    onDismiss = { selector = false },
-                                    error = actionError,
+                                    onDismiss = selector::dismiss,
+                                    error = selector.error,
                                 )
                             }
                         }
@@ -207,6 +205,31 @@ fun InamiApp(
             }
         }
     }
+    }
+}
+
+/** Whether the device selector is open, and the error from its last action. Each visit starts without one. */
+@Stable
+class DeviceSelectorState {
+    var isOpen by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    fun open() {
+        error = null
+        isOpen = true
+    }
+
+    fun dismiss() {
+        isOpen = false
+        error = null
+    }
+
+    /** Closes on success; keeps the selector open with [failure] shown otherwise. */
+    fun actionFinished(failure: String?) {
+        error = failure
+        if (failure == null) isOpen = false
     }
 }
 

@@ -2,6 +2,7 @@ package com.tanos.inami.remote.desktop
 
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.session.InamiDevice
+import com.tanos.inami.remote.session.RemoteDeviceCacheState
 import com.tanos.inami.remote.session.RemoteDeviceRegistry
 import com.tanos.inami.remote.session.RemoteDeviceStore
 import com.tanos.inami.remote.session.RemoteTargetValidation
@@ -58,6 +59,11 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
             lastDeviceId = stored.lastDeviceId?.takeIf { it in ids },
             capabilities = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.capabilities?.let { entry.id to it } }.toMap(),
             hostKeys = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.identityKey?.let { entry.id to it } }.toMap(),
+            protocolVersions = stored.devices.filter { it.id in ids }
+                .mapNotNull { entry -> entry.protocolVersion?.takeIf { it > 0 }?.let { entry.id to it } }.toMap(),
+            cacheStates = stored.devices.filter { it.id in ids }.mapNotNull { entry ->
+                entry.cacheComplete?.let { entry.id to RemoteDeviceCacheState(it, entry.cacheSyncedEpochMs) }
+            }.toMap(),
         )
     }
 
@@ -74,6 +80,9 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
                     lastConnectedEpochMs = device.lastConnectedEpochMs,
                     capabilities = registry.capabilities[device.id],
                     identityKey = registry.hostKeys[device.id],
+                    protocolVersion = registry.protocolVersions[device.id],
+                    cacheComplete = registry.cacheStates[device.id]?.complete,
+                    cacheSyncedEpochMs = registry.cacheStates[device.id]?.lastSyncedEpochMs,
                 )
             },
             lastDeviceId = registry.lastDeviceId,
@@ -144,6 +153,9 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
         val lastConnectedEpochMs: Long? = null,
         val capabilities: RemoteCapabilities? = null,
         val identityKey: String? = null,
+        val protocolVersion: Int? = null,
+        val cacheComplete: Boolean? = null,
+        val cacheSyncedEpochMs: Long? = null,
     )
 
     private companion object {

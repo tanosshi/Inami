@@ -17,6 +17,10 @@ data class RemoteDeviceRegistry(
     val lastDeviceId: String? = null,
     val capabilities: Map<String, RemoteCapabilities> = emptyMap(),
     val hostKeys: Map<String, String> = emptyMap(),
+    /** Protocol version each device reported when this device last connected to it. */
+    val protocolVersions: Map<String, Int> = emptyMap(),
+    /** What this device has saved of each device's library. */
+    val cacheStates: Map<String, RemoteDeviceCacheState> = emptyMap(),
 ) {
     fun device(id: String): InamiDevice? = devices.firstOrNull { it.id == id }
 
@@ -32,8 +36,16 @@ data class RemoteDeviceRegistry(
         lastDeviceId = lastDeviceId?.takeIf { it != id },
         capabilities = capabilities - id,
         hostKeys = hostKeys - id,
+        protocolVersions = protocolVersions - id,
+        cacheStates = cacheStates - id,
     )
 }
+
+/**
+ * [complete] is false while a sync is unfinished or failed part way, so screens can say the saved
+ * library may be missing items. [lastSyncedEpochMs] is the last time a sync finished.
+ */
+data class RemoteDeviceCacheState(val complete: Boolean, val lastSyncedEpochMs: Long? = null)
 
 /**
  * Persists the [RemoteDeviceRegistry] in private app storage. Only identity, display, endpoint,

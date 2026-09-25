@@ -149,16 +149,22 @@ class RemoteHostServer(
 
     fun revisions(): RemoteRevisions {
         commandHandler.queueSnapshot()
-        val revision = tracker.revision.value
-        return RemoteRevisions(library = revision, queue = queueRevision.value, playlists = revision, favorites = revision, history = revision, providers = revision)
+        return RemoteRevisions(
+            library = tracker.revision.value,
+            queue = queueRevision.value,
+            playlists = tracker.areaRevision(RemoteEntityType.PLAYLIST),
+            favorites = tracker.areaRevision(RemoteEntityType.FAVORITE),
+            history = tracker.areaRevision(RemoteEntityType.HISTORY),
+            providers = tracker.areaRevision(RemoteEntityType.PROVIDER),
+        )
     }
 
     suspend fun <T> page(call: ApplicationCall, entity: RemoteEntityType, read: suspend (String?, Int) -> RemoteHostPage<T>): RemotePage<T> {
         val params = call.request.queryParameters
         val limit = params["limit"]?.let { it.toIntOrNull() ?: invalid() } ?: RemoteHostLimits.DEFAULT_PAGE_SIZE
         require(limit in 1..RemoteHostLimits.MAX_PAGE_SIZE)
-        val revision = tracker.revision.value
-        val expected = params["snapshotRevision"]?.let { it.toLongOrNull() ?: invalid() } ?: revision
+        // New snapshots pin the collection's own revision, matching what bootstrap reports for it.
+        val expected = params["snapshotRevision"]?.let { it.toLongOrNull() ?: invalid() } ?: tracker.areaRevision(entity)
         tracker.validateSnapshot(expected, entity)
         val cursor = params["cursor"]
         require(cursor == null || cursor.length <= 4096 && cursor.isNotBlank())

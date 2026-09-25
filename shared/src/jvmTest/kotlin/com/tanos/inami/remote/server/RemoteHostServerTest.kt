@@ -235,6 +235,20 @@ class RemoteHostServerTest {
         } finally { journal.cancelAndJoin() }
     }
 
+    @Test fun hostLogsRefusedRoutesWithoutIdsOrTokens() = testApplication {
+        val fixture = RemoteServerFixture()
+        application { installRemoteHost(fixture.server) }
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        com.tanos.inami.remote.diagnostics.RemoteLog.install { lines += it }
+        try {
+            client.get("/api/v1/playlists/private-playlist/items") { bearerAuth("x".repeat(43)) }
+        } finally { com.tanos.inami.remote.diagnostics.RemoteLog.install(null) }
+        val text = lines.joinToString("\n")
+        assertTrue(text, text.contains("remote host http GET /api/v1/playlists/{id}/items status=403 code=AUTH_DENIED"))
+        assertFalse(text, text.contains("private-playlist"))
+        assertFalse(text, text.contains("x".repeat(43)))
+    }
+
     @Test fun changeJournalIsBoundedAndPagesNeverSkipEntries() {
         val tracker = RemoteChangeTracker(10, 2)
         repeat(3) { tracker.record(RemoteEntityType.SONG, RemoteChangeOperation.DELETE, it.toString()) }

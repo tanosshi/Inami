@@ -21,8 +21,9 @@ object RemoteUiText {
         InamiDeviceStatus.RECONNECTING -> "Reconnecting"
         InamiDeviceStatus.OFFLINE -> "Offline"
         InamiDeviceStatus.PERMISSION_CHANGED -> "Permission changed"
-        InamiDeviceStatus.UPDATE_REQUIRED -> "Update required"
-        InamiDeviceStatus.PROTOCOL_INCOMPATIBLE -> "Protocol incompatible"
+        InamiDeviceStatus.UPDATE_REQUIRED -> "Update Inami here"
+        InamiDeviceStatus.HOST_UPDATE_REQUIRED -> "Update required"
+        InamiDeviceStatus.PROTOCOL_INCOMPATIBLE -> "Incompatible version"
         InamiDeviceStatus.REVOKED -> "Revoked"
     }
 

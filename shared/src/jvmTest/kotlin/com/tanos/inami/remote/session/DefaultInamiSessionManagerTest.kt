@@ -15,6 +15,9 @@ import com.tanos.inami.remote.cache.createDesktopRemoteCacheDatabase
 import com.tanos.inami.remote.desktop.DesktopRemoteDeviceStore
 import com.tanos.inami.remote.host.RemoteArtworkSize
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
+import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
+import com.tanos.inami.remote.protocol.RemoteEventEnvelope
+import com.tanos.inami.remote.protocol.RemoteEventTypes
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteClientInfo
@@ -161,6 +164,44 @@ class DefaultInamiSessionManagerTest {
     }
 
     @Test
+    fun versionFailuresSayWhichDeviceMustUpdate() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect(sync = false)
+        suspend fun failureAfter(change: () -> Unit): InamiSessionFailure {
+            manager.useLocalDevice()
+            manager.awaitSession<InamiSession.Local>()
+            onHost(change)
+            manager.connect(deviceId)
+            return manager.awaitSession<InamiSession.ConnectionFailed>().reason
+        }
+        assertEquals(InamiSessionFailure.UPDATE_REQUIRED,
+            failureAfter { host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION + 1 })
+        assertEquals(InamiSessionFailure.HOST_UPDATE_REQUIRED,
+            failureAfter { host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION - 1 })
+        assertEquals(InamiSessionFailure.HOST_UPDATE_REQUIRED, failureAfter {
+            host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION
+            host.identityRoute = false
+        })
+    }
+
+    @Test
+    fun narrowedAccessIsShownUntilTheHostRestoresIt() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect(sync = false)
+        fun status(session: InamiSession) = (session as? InamiSession.RemoteConnected)?.device?.status
+        onHost {
+            host.capabilities = host.capabilities.copy(playlistEditing = false)
+            transports.last().hostEvent(RemoteEventEnvelope(RemoteEventTypes.PERMISSIONS_CHANGED))
+        }
+        manager.activeSession.await { status(it) == InamiDeviceStatus.PERMISSION_CHANGED }
+        onHost {
+            host.capabilities = FakeRemoteHost.DEFAULT_CAPABILITIES
+            transports.last().hostEvent(RemoteEventEnvelope(RemoteEventTypes.PERMISSIONS_CHANGED))
+        }
+        manager.activeSession.await { status(it) == InamiDeviceStatus.CONNECTED }
+    }
+
+    @Test
     fun localRemoteLocalSwapsServicesCancelsRemoteWorkAndNeverPauses() = runBlocking<Unit> {
         val manager = manager()
         assertSame(local, manager.activeServices.value)
@@ -198,9 +239,9 @@ class DefaultInamiSessionManagerTest {
     fun closingWaitsUntilNoRemoteWorkCanTouchTheCache() = runBlocking<Unit> {
         val manager = manager()
         manager.pairAndConnect()
-        val requests = onHost { host.requestLog.size }
         manager.close()
         withTimeout(5_000) { manager.awaitClosed() }
+        val requests = onHost { host.requestLog.size }
         // Nothing still running may reach the host (or the cache) once close has been awaited.
         onHost { host.deleteSong(songId(3)) }
         delay(200)
@@ -566,6 +607,25 @@ class DefaultInamiSessionManagerTest {
 
         Files.writeString(file, "{not json")
         assertTrue(store.load().devices.isEmpty())
+    }
+
+    @Test
+    fun deviceStoreRemembersProtocolAndSavedLibraryState() = runBlocking<Unit> {
+        val store = DesktopRemoteDeviceStore(directory.resolve("state_devices.json"))
+        val manager = manager(deviceStore = store)
+        manager.pairAndConnect()
+        suspend fun until(check: (RemoteDeviceRegistry) -> Boolean) = withTimeout(5_000) { while (!check(store.load())) delay(10) }
+        until { it.cacheStates[deviceId]?.complete == true }
+        assertEquals(INAMI_REMOTE_PROTOCOL_VERSION, store.load().protocolVersions[deviceId])
+        assertEquals(RemoteDeviceCacheState(complete = true, lastSyncedEpochMs = 1_000L), store.load().cacheStates[deviceId])
+
+        manager.useLocalDevice()
+        manager.clearCachedData(deviceId)
+        until { deviceId !in it.cacheStates }
+        assertEquals(INAMI_REMOTE_PROTOCOL_VERSION, store.load().protocolVersions[deviceId])
+
+        manager.forgetDevice(deviceId)
+        until { deviceId !in it.protocolVersions && it.device(deviceId) == null }
     }
 
     @Test

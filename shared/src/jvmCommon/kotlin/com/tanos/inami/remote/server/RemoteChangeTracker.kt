@@ -42,6 +42,16 @@ class RemoteChangeTracker(initialRevision: Long = System.currentTimeMillis(), pr
         return current.value
     }
 
+    /**
+     * The revision a client stores for [entity]'s collection: the last change in its sync area, so an
+     * unrelated change elsewhere never forces a re-download. Library catalogs share the global journal
+     * position because their delta sync resumes from it.
+     */
+    @Synchronized fun areaRevision(entity: RemoteEntityType): Long {
+        val area = areaOf(entity) ?: return current.value
+        return area.mapNotNull { lastChange[it] }.maxOrNull() ?: epochFloor
+    }
+
     @Synchronized fun changes(after: Long, limit: Int): RemoteChanges {
         require(limit in 1..500 && after >= 0)
         if (after < floor || after > current.value) throw RemoteServerException(RemoteErrorCode.FULL_RESYNC_REQUIRED)
@@ -50,6 +60,18 @@ class RemoteChangeTracker(initialRevision: Long = System.currentTimeMillis(), pr
         val more = page.size < pending.size
         val end = if (more) page.last().revision else current.value
         return RemoteChanges(after, end, page, nextCursor = if (more) end.toString() else null)
+    }
+
+    companion object {
+        private val AREAS = listOf(
+            setOf(RemoteEntityType.PLAYLIST, RemoteEntityType.PLAYLIST_ITEM),
+            setOf(RemoteEntityType.FAVORITE),
+            setOf(RemoteEntityType.HISTORY, RemoteEntityType.STATS),
+            setOf(RemoteEntityType.PROVIDER),
+        )
+
+        /** The collections that sync together, or null for library catalogs and per-item data. */
+        fun areaOf(entity: RemoteEntityType): Set<RemoteEntityType>? = AREAS.firstOrNull { entity in it }
     }
 }
 

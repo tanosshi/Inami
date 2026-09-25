@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.server
 
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.server.events.RemoteHostEventHub
 import com.tanos.inami.remote.auth.*
 import com.tanos.inami.remote.server.routes.installRemoteHostCommands
@@ -42,6 +43,8 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
                 else -> RemoteErrorCode.INTERNAL_ERROR
             }
             val status = (failure as? RemoteServerException)?.status?.let(HttpStatusCode::fromValue) ?: remoteErrorStatus(code)
+            RemoteLog.hostRequest(call.request.httpMethod.value,
+                call.request.path().split('/').filter { it.isNotEmpty() }.drop(2), status.value, code)
             call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500)), status)
         }
     }

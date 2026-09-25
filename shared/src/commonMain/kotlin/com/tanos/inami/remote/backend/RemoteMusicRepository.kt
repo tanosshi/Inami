@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -59,15 +60,19 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
     }
 
     override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
-        combine(context.capabilities, context.transport.connectionState) { _, _ ->
-            context.canShowShared { it.libraryBrowsing }
-        }.flatMapLatest { allowed ->
+        libraryVisible().flatMapLatest { allowed ->
             if (!allowed) flowOf(PagingData.empty()) else flow { emit(resolveQuery(request)) }.flatMapLatest { query ->
                 Pager(PagingConfig(pageSize = PAGE_SIZE, enablePlaceholders = false, maxSize = PAGE_SIZE * 10)) {
                     cache.pagedSongs(deviceId, query)
                 }.flow.map { page -> page.map { row -> mapper.songListItem(row) ?: placeholderItem(row) } }
             }
         }
+
+    /** Reconnect steps repeat the same answer; only a real change may rebuild a Pager and lose scroll position. */
+    internal fun libraryVisible(): Flow<Boolean> =
+        combine(context.capabilities, context.transport.connectionState) { _, _ ->
+            context.canShowShared { it.libraryBrowsing }
+        }.distinctUntilChanged()
 
     internal suspend fun resolveQuery(request: SongPagingRequest): RemoteSongQuery =
         request.toRemoteSongQuery().copy(
@@ -78,9 +83,7 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
         )
 
     fun pagedFolders(parentCacheId: Long?): Flow<PagingData<RemoteFolder>> =
-        combine(context.capabilities, context.transport.connectionState) { _, _ ->
-            context.canShowShared { it.libraryBrowsing }
-        }.flatMapLatest { allowed ->
+        libraryVisible().flatMapLatest { allowed ->
             if (!allowed) flowOf(PagingData.empty()) else flow {
                 emit(parentCacheId?.let { context.remoteId(RemoteEntityType.FOLDER, it) ?: "" })
             }.flatMapLatest { parentId ->
@@ -91,9 +94,7 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
         }
 
     fun observeFolder(cacheId: Long): Flow<RemoteFolder?> =
-        combine(context.capabilities, context.transport.connectionState) { _, _ ->
-            context.canShowShared { it.libraryBrowsing }
-        }.flatMapLatest { allowed ->
+        libraryVisible().flatMapLatest { allowed ->
             if (!allowed) flowOf(null) else dao.observeFolder(deviceId, cacheId).map { it?.let(::remoteFolder) }
         }
 

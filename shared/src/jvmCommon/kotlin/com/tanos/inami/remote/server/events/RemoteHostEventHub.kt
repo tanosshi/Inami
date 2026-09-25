@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.server.events
 
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.remote.auth.PairedClientRecord
 import com.tanos.inami.remote.host.*
@@ -160,6 +161,7 @@ class RemoteHostEventHub(private val server: RemoteHostServer, parent: Coroutine
         try {
             if (liveRecord(client) == null) client.outbox.offer(RemoteEventEnvelope(RemoteEventTypes.AUTH_REVOKED))
             else {
+                RemoteLog.host("client-connected", record.client.id)
                 server.tokens.markConnected(record.client.id)
                 client.outbox.offer(RemoteEventEnvelope(RemoteEventTypes.CONNECTION_READY, server.tracker.revision.value))
             }
@@ -194,6 +196,7 @@ class RemoteHostEventHub(private val server: RemoteHostServer, parent: Coroutine
                 clients.remove(id)
                 updateMembership()
             }
+            RemoteLog.host("client-disconnected", record.client.id)
             client.finished.complete(Unit)
         }
     }
@@ -305,14 +308,17 @@ class RemoteHostEventHub(private val server: RemoteHostServer, parent: Coroutine
                     }))
                 }
             } else {
-                broadcast(RemoteEventEnvelope(type, revision))
+                // Area events carry the area's own revision, which is what bootstrap and snapshots report for it.
+                val eventRevision = RemoteChangeTracker.areaOf(entity)
+                    ?.let { area -> changes.filter { it.entity in area }.maxOf { it.revision } } ?: revision
+                broadcast(RemoteEventEnvelope(type, eventRevision))
                 if (entries.any { it.operation == RemoteChangeOperation.DELETE }) {
                     val deleted = when (entity) {
                         RemoteEntityType.SONG -> RemoteEventTypes.SONG_DELETED
                         RemoteEntityType.PLAYLIST -> RemoteEventTypes.PLAYLIST_DELETED
                         else -> null
                     }
-                    if (deleted != null) broadcast(RemoteEventEnvelope(deleted, revision))
+                    if (deleted != null) broadcast(RemoteEventEnvelope(deleted, eventRevision))
                 }
             }
         }

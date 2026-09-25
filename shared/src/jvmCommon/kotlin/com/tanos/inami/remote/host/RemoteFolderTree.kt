@@ -57,8 +57,14 @@ object RemoteFolderLocations {
 
 /** Stable opaque IDs, private to this installation; dictionary guesses cannot recover host paths. */
 class RemoteFolderTree(secret: ByteArray) {
-    private val key = secret.copyOf().also { require(it.size >= 32) }
+    private val key = secret.copyOf().also { require(it.size >= KEY_BYTES) }
     fun folderId(location: RemoteFolderLocation): String = id(location.storage, location.segments)
+
+    companion object {
+        const val KEY_BYTES = 32
+        /** A stored key is used only when intact; anything else is replaced, which changes every folder ID. */
+        fun storedKeyOrNull(bytes: ByteArray?): ByteArray? = bytes?.takeIf { it.size == KEY_BYTES }
+    }
 
     private fun id(storage: String, segments: List<String>): String {
         val mac = Mac.getInstance("HmacSHA256")

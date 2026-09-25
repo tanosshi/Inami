@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.okhttp
 
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.transport.*
@@ -77,6 +78,24 @@ class OkHttpRemoteTransportTest {
         assertTrue(transport.lyrics("1") is RemoteResult.Success)
     }
 
+    @Test fun remoteLogsNameRoutesAndCodesButNeverSecrets() = runBlocking<Unit> {
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
+        RemoteLog.install { lines += it }
+        try {
+            connect()
+            server.enqueue(json("""{"error":{"code":"NOT_FOUND","message":"Bearer ${credential.token}"}}""", 404))
+            transport.lyrics("private-song-title")
+            server.enqueue(json("""{"error":{"code":"AUTH_REVOKED","message":"revoked"}}""", 403))
+            transport.queue()
+        } finally { RemoteLog.install(null) }
+        val text = lines.joinToString("\n")
+        assertTrue(text, text.contains("remote transport-connected device=phone host=127.0.0.1 port=${server.port}"))
+        assertTrue(text, text.contains("remote http GET /api/v1/lyrics/{id} status=404 code=NOT_FOUND"))
+        assertTrue(text, text.contains("remote transport-lost device=phone host=127.0.0.1 port=${server.port} code=AUTH_REVOKED"))
+        assertFalse(text, text.contains(credential.token))
+        assertFalse(text, text.contains("private-song-title"))
+    }
+
     @Test fun bareHttpFailuresKeepTheirProtocolMeaning() = runBlocking<Unit> {
         connect()
         for ((status, code) in listOf(400 to RemoteErrorCode.INVALID_REQUEST,
@@ -119,10 +138,29 @@ class OkHttpRemoteTransportTest {
 
     @Test fun incompatibleAndWrongDeviceHostsAreRejected() = runBlocking<Unit> {
         server.enqueue(json("""{"protocolVersion":99}"""))
-        assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, transport.connect(target, credential).failureCode())
+        val newer = transport.connect(target, credential) as RemoteResult.Failure
+        assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, newer.code)
+        assertEquals(RemoteProtocolCompatibility.ClientTooOld, newer.compatibility)
         server.enqueue(json(bootstrap.replace("phone", "other-device")))
         assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, transport.connect(target, credential).failureCode())
         assertEquals(2, server.requestCount)
+    }
+
+    @Test fun versionRefusalsSayWhichDeviceIsOlder() = runBlocking<Unit> {
+        server.enqueue(json("""{"protocolVersion":1}"""))
+        assertEquals(RemoteProtocolCompatibility.HostTooOld,
+            (transport.connect(target, credential) as RemoteResult.Failure).compatibility)
+        server.enqueue(MockResponse().setResponseCode(404))
+        val beforeIdentity = transport.identify(target, "phone", null) as RemoteResult.Failure
+        assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, beforeIdentity.code)
+        assertEquals(RemoteProtocolCompatibility.HostTooOld, beforeIdentity.compatibility)
+        server.enqueue(MockResponse().setResponseCode(426))
+        val refused = transport.pollPairing(target, "req", "b".repeat(43)) as RemoteResult.Failure
+        assertEquals(RemoteProtocolCompatibility.ClientTooOld, refused.compatibility)
+        server.enqueue(json("""{"error":{"code":"RATE_LIMITED"}}""", 429))
+        assertEquals(RemoteErrorCode.RATE_LIMITED, transport.pollPairing(target, "req", "b".repeat(43)).failureCode())
+        server.enqueue(MockResponse().setResponseCode(429))
+        assertEquals(RemoteErrorCode.RATE_LIMITED, transport.pollPairing(target, "req", "b".repeat(43)).failureCode())
     }
 
     @Test fun unknownEventsAreForwardCompatibleAndRevocationStopsCommands() = runBlocking<Unit> {

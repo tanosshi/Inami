@@ -30,6 +30,7 @@ import com.tanos.inami.data.mergeSetCookies
 import com.tanos.inami.data.authCookieValue
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.createDesktopInamiDatabase
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.platform.DesktopPlatformPaths
 import com.tanos.inami.platform.JvmArtworkColorExtractor
 import okhttp3.OkHttpClient
@@ -152,6 +153,7 @@ class DesktopRuntime private constructor(
         translationBatchService.close()
         playerController.release()
         database.close()
+        RemoteLog.install(null)
         log.close()
         sharedHttpClient.dispatcher.executorService.shutdown()
         sharedHttpClient.connectionPool.evictAll()
@@ -168,6 +170,7 @@ class DesktopRuntime private constructor(
             println("Creating DesktopRuntime...")
             val paths = DesktopPlatformPaths()
             val log = DesktopLog(paths)
+            RemoteLog.install(log::write)
             log.write("Runtime initializing...")
             val database = createDesktopInamiDatabase(paths.databasePath.value)
             val preferences = Preferences.userRoot().node(System.getProperty("inami.preferences.node", "com/tanos/inami"))

@@ -8,7 +8,9 @@ import kotlinx.serialization.json.jsonPrimitive
 
 enum class RemoteProtocolCompatibility { Compatible, ClientTooOld, HostTooOld }
 
-class RemoteProtocolException(val code: RemoteErrorCode) : IllegalArgumentException(code.name)
+/** [compatibility] says which side must update when the host's version is known; null when it is not. */
+class RemoteProtocolException(val code: RemoteErrorCode, val compatibility: RemoteProtocolCompatibility? = null) :
+    IllegalArgumentException(code.name)
 
 object RemoteProtocol {
     @OptIn(ExperimentalSerializationApi::class)
@@ -31,8 +33,9 @@ object RemoteProtocol {
         val element = json.parseToJsonElement(value)
         val version = element.jsonObject["protocolVersion"]?.jsonPrimitive?.intOrNull
             ?: throw RemoteProtocolException(RemoteErrorCode.PROTOCOL_UNSUPPORTED)
-        if (compatibility(version) != RemoteProtocolCompatibility.Compatible) {
-            throw RemoteProtocolException(RemoteErrorCode.PROTOCOL_UNSUPPORTED)
+        val compatibility = compatibility(version)
+        if (compatibility != RemoteProtocolCompatibility.Compatible) {
+            throw RemoteProtocolException(RemoteErrorCode.PROTOCOL_UNSUPPORTED, compatibility)
         }
         return json.decodeFromJsonElement(RemoteBootstrap.serializer(), element)
     }
