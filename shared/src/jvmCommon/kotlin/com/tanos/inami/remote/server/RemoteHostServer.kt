@@ -43,6 +43,16 @@ class RemoteHostServer(
     val continuousJournal: Boolean = false,
     val limits: RemoteRateLimiter = RemoteRateLimiter(),
 ) {
+    /** Readable audio sessions; revoked when a client loses the right, is revoked, or the host stops. */
+    val audioSessions = com.tanos.inami.remote.audio.RemoteAudioSessionManager()
+    val audioTransfers = com.tanos.inami.remote.audio.RemoteAudioTransfers { backend.sharing.value.audio.maximumSimultaneousTransfers }
+    val playReports = RemotePlayReportLedger()
+
+    /** Whether a paired, unrevoked client currently holds [right]; audio reads check this between chunks. */
+    fun clientMay(clientId: String, right: RemoteRight): Boolean =
+        tokens.clients().firstOrNull { it.client.id == clientId && !it.revoked && it.tokenHash != null }
+            ?.let { access(it).allows(right) } == true
+
     init { require(maxRequestBytes in 1..(2 * 1024 * 1024)) }
     val commandHandler by lazy { com.tanos.inami.remote.server.routes.RemoteHostCommandHandler(this) }
     private val lifecycle = Mutex()
@@ -91,6 +101,7 @@ class RemoteHostServer(
         stopEngine = null
         boundPort = null
         pairing.cancelAll()
+        audioSessions.revokeAll()
         eventHub?.shutdown()
         eventHub = null
         withContext(Dispatchers.IO) { stop?.invoke() }
@@ -262,5 +273,7 @@ fun remoteErrorStatus(code: RemoteErrorCode): HttpStatusCode = when (code) {
     RemoteErrorCode.PROTOCOL_UNSUPPORTED -> HttpStatusCode.UpgradeRequired
     RemoteErrorCode.PROVIDER_RATE_LIMITED, RemoteErrorCode.RATE_LIMITED -> HttpStatusCode.TooManyRequests
     RemoteErrorCode.SERVER_BUSY -> HttpStatusCode.ServiceUnavailable
+    RemoteErrorCode.AUDIO_SOURCE_UNAVAILABLE -> HttpStatusCode.NotFound
+    RemoteErrorCode.AUDIO_STREAM_FORBIDDEN, RemoteErrorCode.AUDIO_DOWNLOAD_FORBIDDEN -> HttpStatusCode.Forbidden
     else -> HttpStatusCode.InternalServerError
 }

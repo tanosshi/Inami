@@ -30,7 +30,8 @@ class AndroidRemoteHostBackend @Inject constructor(
     override val library: AndroidRemoteLibrarySource,
     override val artwork: AndroidRemoteArtworkSource,
     override val commands: AndroidRemoteCommandGateway,
-) : RemoteHostCommandBackend {
+    override val audio: AndroidRemoteAudioSource,
+) : RemoteHostCommandBackend, com.tanos.inami.remote.host.RemoteHostAudioBackend {
     @Suppress("DEPRECATION")
     override val identity: RemoteDeviceInfo get() = RemoteDeviceInfo(settings.deviceId,
         settings.settings.value.deviceName, RemotePlatform.ANDROID,
@@ -39,7 +40,7 @@ class AndroidRemoteHostBackend @Inject constructor(
     override val platformCapabilities = MutableStateFlow(RemoteCapabilities(
         playback = true, queueEditing = true, stagedQueue = true, libraryBrowsing = true, playlistBrowsing = true,
         playlistEditing = true, favoritesEditing = true, metadata = true, history = true,
-        lyrics = true, artwork = true,
+        lyrics = true, artwork = true, streamAudio = true, saveAudio = true,
     ))
 }
 

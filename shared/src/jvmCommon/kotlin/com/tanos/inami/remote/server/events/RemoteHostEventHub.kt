@@ -140,6 +140,11 @@ class RemoteHostEventHub(private val server: RemoteHostServer, parent: Coroutine
                 val access = server.access(record)
                 if (force || client.access != access) {
                     client.access = access
+                    // Audio sessions end as soon as their right does, not at their next read.
+                    server.audioSessions.revokeWhere { session ->
+                        session.clientId == record.client.id &&
+                            !access.allows(com.tanos.inami.remote.server.routes.remoteAudioRight(session.mode))
+                    }
                     client.outbox.offer(RemoteEventEnvelope(RemoteEventTypes.PERMISSIONS_CHANGED, server.tracker.revision.value))
                 }
             }

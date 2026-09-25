@@ -75,5 +75,10 @@ class RemoteChangeTracker(initialRevision: Long = System.currentTimeMillis(), pr
     }
 }
 
-class RemoteServerException(val code: RemoteErrorCode, val status: Int? = null, val retryAfterSeconds: Int? = null) :
-    IllegalStateException(code.name)
+class RemoteServerException(
+    val code: RemoteErrorCode,
+    val status: Int? = null,
+    val retryAfterSeconds: Int? = null,
+    /** Named in the error so the client can say which audio permission is missing. */
+    val right: String? = null,
+) : IllegalStateException(code.name)

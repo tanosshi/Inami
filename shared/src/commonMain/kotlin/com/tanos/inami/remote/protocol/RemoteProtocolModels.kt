@@ -91,4 +91,6 @@ data class RemoteError(
     val code: RemoteErrorCode,
     val message: String,
     val retryable: Boolean = false,
+    /** For PERMISSION_DENIED on audio: the missing right, "stream" or "save". */
+    val right: String? = null,
 )

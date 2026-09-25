@@ -61,7 +61,9 @@ class RemoteRoutePermissionsTest {
     @Test
     fun onlyPairingIsPublicAndEveryMutationNeedsARight() {
         val publicRoutes = RemoteRoute.entries.filter { it.isPublic }.toSet()
-        assertEquals(setOf(RemoteRoute.PAIRING_START, RemoteRoute.PAIRING_STATUS, RemoteRoute.IDENTITY), publicRoutes)
+        // Audio reads carry their own session capability instead of the bearer token (D2).
+        assertEquals(setOf(RemoteRoute.PAIRING_START, RemoteRoute.PAIRING_STATUS, RemoteRoute.IDENTITY,
+            RemoteRoute.AUDIO_SESSION_READ), publicRoutes)
         publicRoutes.forEach { assertTrue(it.required.isEmpty()) }
 
         RemoteRoute.entries

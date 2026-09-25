@@ -12,6 +12,8 @@ class RemoteRateLimiter(private val clock: () -> Long = System::currentTimeMilli
         BOOTSTRAP(10),
         SNAPSHOT_RESTART(6),
         ARTWORK_LARGE(60),
+        AUDIO_SESSION(60),
+        PLAY_REPORT(120),
     }
 
     private class Bucket(var tokens: Double, var updatedMs: Long)

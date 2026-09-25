@@ -26,6 +26,11 @@ enum class RemoteRoute(
 
     /** Signs a client challenge with the host identity key; answered before any token is sent. */
     IDENTITY(RemoteHttpMethod.GET, "/api/v1/identity", emptySet(), isPublic = true),
+    /** Needs some audio right; the handler also checks the right for the requested mode (stream or save). */
+    AUDIO_SESSIONS(RemoteHttpMethod.POST, "/api/v1/audio/sessions", setOf(RemoteRight.USE_AUDIO), libraryScoped = true),
+    /** Authorized by the unguessable session ID instead of the bearer token (D2); GET and HEAD. */
+    AUDIO_SESSION_READ(RemoteHttpMethod.GET, "/api/v1/audio/sessions/{sessionId}", emptySet(), isPublic = true),
+    PLAY_REPORTS(RemoteHttpMethod.POST, "/api/v1/history/plays", setOf(RemoteRight.USE_AUDIO)),
 
     /** Authentication only; the response is redacted to the client's rights. */
     BOOTSTRAP(RemoteHttpMethod.GET, "/api/v1/bootstrap", emptySet()),

@@ -81,14 +81,14 @@ class BackendUiLifetimeTest {
         var selection: Selection? = null
         var probe: ClearedProbe? = null
         var dialog: Any? = null
-        var folders: RemoteFolderNavigation? = null
+        var folders: com.tanos.inami.feature.library.browse.FolderNavigation? = null
         try {
             composition.setContent {
                 val services by manager.activeServices.collectAsState()
                 val connectionDialog = remember { Any() }
                 BackendScope(base, services) { dependencies ->
                     val remembered = remember { Selection() }
-                    val folderNavigation = rememberRemoteFolderNavigation(services.music)
+                    val folderNavigation = com.tanos.inami.feature.library.browse.rememberFolderNavigation(services.music)
                     val viewModel = remember { ClearedProbe() }
                     val owner = LocalViewModelStoreOwner.current!!
                     DisposableEffect(owner) {
