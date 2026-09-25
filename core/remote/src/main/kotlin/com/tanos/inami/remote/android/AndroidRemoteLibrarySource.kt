@@ -23,6 +23,7 @@ class AndroidRemoteLibrarySource @Inject constructor(
     private val genres: GenreDao,
     private val playlists: PlaylistDao,
     private val history: PlayStatsDao,
+    private val metadata: MetadataCacheDao,
     private val favorites: FavoritesRepository,
     private val playlistRevisions: AndroidPlaylistRevisions,
     private val smart: AndroidRemoteSmartPlaylists,
@@ -54,8 +55,7 @@ class AndroidRemoteLibrarySource @Inject constructor(
         coroutineScope {
             val pending = mutableSetOf<String>()
             val signal = Channel<Unit>(Channel.CONFLATED)
-            val observer = object : InvalidationTracker.Observer("songs", "albums", "artists", "genres",
-                "song_genres", "playlists", "playlist_songs", "play_events", "metadata_cache", "smart_playlists", "cross_sync_playlist_links", "playlist_import_logs") {
+            val observer = object : InvalidationTracker.Observer(RemoteHostChangePlanner.TABLES) {
                 override fun onInvalidated(tables: Set<String>) {
                     if ("songs" in tables) invalidateFolders()
                     synchronized(pending) { pending.addAll(tables) }
@@ -64,36 +64,29 @@ class AndroidRemoteLibrarySource @Inject constructor(
             }
             database.invalidationTracker.addObserver(observer)
             try {
+                val planner = RemoteHostChangePlanner()
                 var historyState = history.remoteEventState()
+                var metadataSince = metadata.remoteWatermark() ?: 0L
                 for (ignored in signal) {
                     val tables = synchronized(pending) { pending.toSet().also { pending.clear() } }
                     clock.incrementAndGet()
-                    if ("songs" in tables || "song_genres" in tables) {
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.SONG))
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.FOLDER))
-                    }
-                    if ("albums" in tables || "songs" in tables) emit(RemoteHostChange.Invalidated(RemoteEntityType.ALBUM))
-                    if ("artists" in tables || "songs" in tables || "metadata_cache" in tables) emit(RemoteHostChange.Invalidated(RemoteEntityType.ARTIST))
-                    if ("genres" in tables || "song_genres" in tables || "songs" in tables) emit(RemoteHostChange.Invalidated(RemoteEntityType.GENRE))
-                    if (tables.any { it in setOf("playlists", "playlist_songs", "songs", "smart_playlists", "cross_sync_playlist_links", "playlist_import_logs", "play_events", "metadata_cache", "song_genres") })
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.PLAYLIST))
+                    planner.forTables(tables).forEach { emit(it) }
                     if ("play_events" in tables) {
                         val now = history.remoteEventState()
-                        val added = history.remoteEventsAfter(historyState.maxId, 501)
-                        // Normal playback updates only its affected songs. Deletes or bulk imports
-                        // have no changed-ID journal, so safely invalidate that catalog once.
-                        if (added.size > 500 || now.eventCount != historyState.eventCount + added.size) {
-                            emit(RemoteHostChange.Invalidated(RemoteEntityType.SONG))
-                        } else if (added.isNotEmpty()) {
-                            emit(RemoteHostChange.Upserted(RemoteEntityType.SONG, added.map { it.songId.toString() }.toSet()))
-                        }
+                        val added = history.remoteEventsAfter(historyState.maxId, RemoteHostChangePlanner.MAX_IDS + 1)
+                        // Deletes and bulk imports have no changed-ID journal, so the song catalog is invalidated once.
+                        val journaled = added.size <= RemoteHostChangePlanner.MAX_IDS &&
+                            now.eventCount == historyState.eventCount + added.size
                         historyState = now
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.HISTORY))
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.STATS))
+                        val smartIds = playlists.remoteSmartIds(RemoteHostChangePlanner.MAX_IDS).map { "smart:$it" }
+                        planner.forPlays(if (journaled) added.map { it.songId }.toSet() else null, smartIds).forEach { emit(it) }
                     }
                     if ("metadata_cache" in tables) {
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.LYRICS))
-                        emit(RemoteHostChange.Invalidated(RemoteEntityType.ARTWORK))
+                        val rows = metadata.remoteChangesSince(metadataSince, RemoteHostChangePlanner.MAX_IDS + 1)
+                        val overflow = rows.size > RemoteHostChangePlanner.MAX_IDS
+                        metadataSince = if (overflow) (metadata.remoteWatermark() ?: metadataSince) + 1
+                            else rows.maxOfOrNull { it.fetchedAtEpochMs } ?: metadataSince
+                        planner.forMetadata(rows.take(RemoteHostChangePlanner.MAX_IDS), overflow).forEach { emit(it) }
                     }
                 }
             } finally { database.invalidationTracker.removeObserver(observer); signal.close(); invalidateFolders() }

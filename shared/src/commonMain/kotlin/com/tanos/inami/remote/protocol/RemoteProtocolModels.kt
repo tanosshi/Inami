@@ -3,7 +3,7 @@ package com.tanos.inami.remote.protocol
 import com.tanos.inami.model.RemotePermission
 import kotlinx.serialization.Serializable
 
-const val INAMI_REMOTE_PROTOCOL_VERSION = 1
+const val INAMI_REMOTE_PROTOCOL_VERSION = 2
 
 @Serializable
 data class RemoteClientPermissions(
@@ -79,6 +79,9 @@ enum class RemoteErrorCode {
     CACHE_WRITE_FAILED,
     PROTOCOL_UNSUPPORTED,
     HOST_OFFLINE,
+    LAN_ONLY,
+    IDENTITY_MISMATCH,
+    RATE_LIMITED,
 }
 
 @Serializable

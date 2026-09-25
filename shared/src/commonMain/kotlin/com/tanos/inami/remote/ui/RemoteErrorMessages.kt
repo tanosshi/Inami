@@ -60,6 +60,9 @@ object RemoteErrorMessages {
             RemoteErrorCode.CACHE_WRITE_FAILED -> "Couldn't save music info from $device on this device"
             RemoteErrorCode.PROTOCOL_UNSUPPORTED -> UPDATE_REQUIRED
             RemoteErrorCode.HOST_OFFLINE -> "$device is offline"
+            RemoteErrorCode.LAN_ONLY -> "$device only accepts devices on the same local network"
+            RemoteErrorCode.IDENTITY_MISMATCH -> "The device at this address isn't $device"
+            RemoteErrorCode.RATE_LIMITED -> "$device is busy. Try again in a moment"
         }
     }
 

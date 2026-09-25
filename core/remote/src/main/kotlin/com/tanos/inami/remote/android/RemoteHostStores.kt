@@ -21,7 +21,10 @@ import kotlinx.serialization.encodeToString
 @Serializable
 private data class HostPreferences(val deviceId: String, val settings: RemoteSettings = RemoteSettings())
 
-/** No listeners, scopes or server work are created by reading settings. Never included in app backups. */
+/**
+ * No listeners, scopes or server work are created by reading settings. Never included in app backups.
+ * Reads its file when constructed: reach it through `dagger.Lazy<RemoteHostController>` resolved off Main.
+ */
 @Singleton
 class RemoteSettingsStore @Inject constructor(@ApplicationContext context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "inami_remote_settings.json"))

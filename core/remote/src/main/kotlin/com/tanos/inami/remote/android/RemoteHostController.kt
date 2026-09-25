@@ -29,6 +29,7 @@ class RemoteHostController @Inject constructor(
     clientStore: AndroidPairedClientStore,
     private val discovery: AndroidRemoteNsd,
     private val pairingNotifications: RemotePairingNotifications,
+    private val hostKeys: AndroidRemoteHostKeyStore,
 ) {
     private val lifecycle = Mutex()
     private val currentStatus = MutableStateFlow(RemoteHostStatus())
@@ -53,7 +54,9 @@ class RemoteHostController @Inject constructor(
     }
     private val pairing by pairingDelegate
     @Volatile private var runtimeScope: CoroutineScope? = null
+    /** Kept while Remote access is on so a background stop and restart keeps every client's change cursor. */
     private var server: RemoteHostServer? = null
+    private var journalJob: Job? = null
     private var clientJob: Job? = null
     private var backgroundJob: Job? = null
     private var callbacksRegistered = false
@@ -106,13 +109,11 @@ class RemoteHostController @Inject constructor(
     }
 
     private suspend fun startServer() {
-        if (server != null) return
+        if (server?.boundPort != null) return
         try {
-            val host = withContext(Dispatchers.Main.immediate) { backend.get() }
-            val instance = RemoteHostServer(host, tokens, pairing)
+            val instance = server ?: createServer()
             acceptingPairing = true
             val port = instance.start(port = settingsStore.settings.value.port)
-            server = instance
             currentStatus.value = RemoteHostStatus(running = true, port = port)
             clientJob = runtimeScope?.launch {
                 instance.eventHub?.connectedClientIds?.collect {
@@ -124,13 +125,22 @@ class RemoteHostController @Inject constructor(
         catch (_: Exception) { cancelPairing(); currentStatus.value = RemoteHostStatus(error = "Unable to start Remote access") }
     }
 
+    private suspend fun createServer(): RemoteHostServer {
+        val host = withContext(Dispatchers.Main.immediate) { backend.get() }
+        val key = withContext(Dispatchers.IO) { hostKeys.key() }
+        val instance = RemoteHostServer(host, tokens, pairing, hostKey = key, continuousJournal = true)
+        journalJob = runtimeScope?.launch(Dispatchers.Default) { instance.followChanges() }
+        server = instance
+        return instance
+    }
+
+    /** Stops the listener only; the journal keeps running until Remote access is turned off. */
     private suspend fun stopServer() {
         cancelPairing()
         discovery.stop()
         clientJob?.cancel(); clientJob = null
         try { server?.stop() }
         finally {
-            server = null
             currentStatus.value = RemoteHostStatus()
             connectedIds.value = emptySet()
         }
@@ -139,6 +149,8 @@ class RemoteHostController @Inject constructor(
     private suspend fun stopLocked() {
         backgroundJob?.cancel(); backgroundJob = null
         stopServer()
+        journalJob?.cancel(); journalJob = null
+        server = null
         context.stopService(Intent(context, RemoteHostService::class.java))
         if (callbacksRegistered) withContext(Dispatchers.Main.immediate) {
             (context.applicationContext as Application).unregisterActivityLifecycleCallbacks(callbacks)

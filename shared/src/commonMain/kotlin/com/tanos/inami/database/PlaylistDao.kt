@@ -17,6 +17,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM smart_playlists WHERE id IN (:ids) ORDER BY id")
     suspend fun remoteSmartByIds(ids: List<Long>): List<SmartPlaylistEntity>
 
+    @Query("SELECT id FROM smart_playlists ORDER BY id LIMIT :limit")
+    suspend fun remoteSmartIds(limit: Int): List<Long>
+
     @androidx.room.RawQuery
     suspend fun remoteSmartSongs(query: androidx.room.RoomRawQuery): List<SongEntity>
 

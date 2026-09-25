@@ -21,7 +21,7 @@ class OkHttpRemoteTransportTest {
     private val transport = OkHttpRemoteTransport(maxJsonBytes = 1024, timeoutMs = 2000)
     private val target get() = RemoteTarget("127.0.0.1", server.port)
     private val credential = RemoteCredential("phone", "a".repeat(43))
-    private val bootstrap = """{"protocolVersion":1,"serverVersion":"test","deviceId":"phone","deviceName":"Phone"}"""
+    private val bootstrap = """{"protocolVersion":$INAMI_REMOTE_PROTOCOL_VERSION,"serverVersion":"test","deviceId":"phone","deviceName":"Phone"}"""
     private fun json(body: String, status: Int = 200) =
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
 
@@ -62,6 +62,21 @@ class OkHttpRemoteTransportTest {
         assertTrue(transport.connectionState.value is RemoteConnectionState.Connected)
     }
 
+    @Test fun oneTimedOutRequestDoesNotEndTheConnection() = runBlocking<Unit> {
+        connect()
+        server.enqueue(json("""{"revision":1,"currentIndex":0,"items":[]}""").setHeadersDelay(3, TimeUnit.SECONDS))
+        assertEquals(RemoteErrorCode.HOST_OFFLINE, transport.queue().failureCode())
+        assertTrue(transport.connectionState.value is RemoteConnectionState.Connected)
+        server.enqueue(json("""{"playing":true}"""))
+        assertTrue(transport.play() is RemoteResult.Success)
+    }
+
+    @Test fun slowLyricsLookupsGetMoreTimeThanCommands() = runBlocking<Unit> {
+        connect()
+        server.enqueue(json("""{"songId":"1","kind":"PLAIN","text":"Hello"}""").setHeadersDelay(3, TimeUnit.SECONDS))
+        assertTrue(transport.lyrics("1") is RemoteResult.Success)
+    }
+
     @Test fun bareHttpFailuresKeepTheirProtocolMeaning() = runBlocking<Unit> {
         connect()
         for ((status, code) in listOf(400 to RemoteErrorCode.INVALID_REQUEST,
@@ -85,9 +100,9 @@ class OkHttpRemoteTransportTest {
     @Test fun subsequentBootstrapRejectsAChangedDeviceIdentity() = runBlocking<Unit> {
         connect()
         server.enqueue(json(bootstrap.replace("phone", "other-device")))
-        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.bootstrap().failureCode())
-        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.AUTH_DENIED), transport.connectionState.value)
-        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.play().failureCode())
+        assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, transport.bootstrap().failureCode())
+        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.IDENTITY_MISMATCH), transport.connectionState.value)
+        assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, transport.play().failureCode())
         assertEquals(3, server.requestCount)
     }
 
@@ -106,7 +121,7 @@ class OkHttpRemoteTransportTest {
         server.enqueue(json("""{"protocolVersion":99}"""))
         assertEquals(RemoteErrorCode.PROTOCOL_UNSUPPORTED, transport.connect(target, credential).failureCode())
         server.enqueue(json(bootstrap.replace("phone", "other-device")))
-        assertEquals(RemoteErrorCode.AUTH_DENIED, transport.connect(target, credential).failureCode())
+        assertEquals(RemoteErrorCode.IDENTITY_MISMATCH, transport.connect(target, credential).failureCode())
         assertEquals(2, server.requestCount)
     }
 

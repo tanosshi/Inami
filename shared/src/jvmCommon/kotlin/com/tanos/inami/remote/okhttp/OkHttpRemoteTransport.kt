@@ -37,12 +37,13 @@ class OkHttpRemoteTransport(
     private val state = MutableStateFlow<RemoteConnectionState>(RemoteConnectionState.Disconnected)
     override val connectionState: StateFlow<RemoteConnectionState> = state.asStateFlow()
     private val buffer = RemoteEventBuffer()
-    private val eventFlow = MutableSharedFlow<RemoteEventEnvelope>()
+    private val eventFlow = MutableSharedFlow<RemoteEventEnvelope>(extraBufferCapacity = 64)
     override val events: Flow<RemoteEventEnvelope> = eventFlow.asSharedFlow()
     private var publisher: Job? = null
     private class Connection(val target: RemoteTarget, val credential: RemoteCredential) {
         @Volatile var socket: WebSocket? = null
         @Volatile var connected = false
+        @Volatile var lost = false
     }
     @Volatile private var active: Connection? = null
 
@@ -61,18 +62,20 @@ class OkHttpRemoteTransport(
                 }
                 val value = (bootstrap as RemoteResult.Success).value
                 if (value.deviceId != credential.deviceId) {
-                    lost(connection, RemoteErrorCode.AUTH_DENIED)
-                    return@withLock RemoteResult.Failure(RemoteErrorCode.AUTH_DENIED)
+                    lost(connection, RemoteErrorCode.IDENTITY_MISMATCH)
+                    return@withLock RemoteResult.Failure(RemoteErrorCode.IDENTITY_MISMATCH)
                 }
                 val opened = openEvents(connection)
                 if (opened is RemoteResult.Failure) {
                     lost(connection, opened.code)
                     return@withLock opened
                 }
-                if (active !== connection || state.value is RemoteConnectionState.Lost)
-                    return@withLock RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE)
-                connection.connected = true
-                state.value = RemoteConnectionState.Connected(target)
+                // A socket failure on an OkHttp thread must not be overwritten by Connected.
+                val live = synchronized(connection) {
+                    if (active !== connection || connection.lost) false
+                    else { connection.connected = true; state.value = RemoteConnectionState.Connected(target); true }
+                }
+                if (!live) return@withLock RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE)
                 bootstrap
             } catch (cancelled: CancellationException) {
                 if (active === connection) reset()
@@ -93,9 +96,12 @@ class OkHttpRemoteTransport(
     }
 
     private fun lost(connection: Connection, code: RemoteErrorCode) {
-        if (active !== connection) return
-        connection.connected = false
-        state.value = RemoteConnectionState.Lost(connection.target, code)
+        synchronized(connection) {
+            if (active !== connection) return
+            connection.lost = true
+            connection.connected = false
+            state.value = RemoteConnectionState.Lost(connection.target, code)
+        }
         connection.socket?.cancel()
     }
 
@@ -172,6 +178,21 @@ class OkHttpRemoteTransport(
         lost(connection, RemoteErrorCode.INVALID_REQUEST)
     }
 
+    override suspend fun identify(target: RemoteTarget, deviceId: String, pinnedKey: String?): RemoteResult<String> = safely {
+        val challenge = com.tanos.inami.remote.auth.RemoteHostKey.newChallenge()
+        when (val result = request<RemoteIdentityProof>(target, null, "GET", listOf("identity"), mapOf("challenge" to challenge))) {
+            is RemoteResult.Failure ->
+                // A host without this route predates identity keys and must be updated first.
+                if (result.httpStatus == 404) RemoteResult.Failure(RemoteErrorCode.PROTOCOL_UNSUPPORTED, 404) else result
+            is RemoteResult.Success -> {
+                val proof = result.value
+                val trusted = (pinnedKey == null || proof.identityKey == pinnedKey) &&
+                    com.tanos.inami.remote.auth.RemoteHostKey.verify(proof, challenge, deviceId)
+                if (trusted) RemoteResult.Success(proof.identityKey) else RemoteResult.Failure(RemoteErrorCode.IDENTITY_MISMATCH)
+            }
+        }
+    }
+
     override suspend fun startPairing(target: RemoteTarget, request: RemotePairingRequest): RemoteResult<RemotePairingChallenge> =
         safely { this.request(target, null, "POST", listOf("pairing"), body = encode(request)) }
     override suspend fun pollPairing(target: RemoteTarget, requestId: String, clientSecret: String): RemoteResult<RemotePairingResult> =
@@ -191,7 +212,8 @@ class OkHttpRemoteTransport(
     private data class WireResponse(val status: Int, val bytes: ByteArray, val contentType: String?, val etag: String?)
     private class InvalidBody : IOException()
     private suspend fun wire(target: RemoteTarget, credential: RemoteCredential?, method: String,
-        path: List<String>, query: Map<String, String>, body: String?, limit: Long, etag: String? = null): RemoteResult<WireResponse> {
+        path: List<String>, query: Map<String, String>, body: String?, limit: Long, etag: String? = null,
+        timeoutMs: Long = this.timeoutMs): RemoteResult<WireResponse> {
         return try {
             val payload = body?.toByteArray(Charsets.UTF_8)
             if (payload != null && payload.size > maxJsonBytes) return RemoteResult.Failure(RemoteErrorCode.INVALID_REQUEST)
@@ -201,7 +223,8 @@ class OkHttpRemoteTransport(
             etag?.let { builder.header("If-None-Match", it) }
             val requestBody = if (method in setOf("POST", "PUT", "PATCH"))
                 (payload ?: ByteArray(0)).toRequestBody("application/json; charset=utf-8".toMediaType()) else null
-            val call = client.newCall(builder.method(method, requestBody).build())
+            val http = if (timeoutMs > this.timeoutMs) slowClient else client
+            val call = http.newCall(builder.method(method, requestBody).build())
             suspendCancellableCoroutine { continuation ->
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
@@ -254,8 +277,9 @@ class OkHttpRemoteTransport(
     }
 
     private suspend inline fun <reified T> request(target: RemoteTarget, credential: RemoteCredential?,
-        method: String, path: List<String>, query: Map<String,String> = emptyMap(), body: String? = null): RemoteResult<T> {
-        val response = wire(target, credential, method, path, query, body, maxJsonBytes)
+        method: String, path: List<String>, query: Map<String,String> = emptyMap(), body: String? = null,
+        timeoutMs: Long = this.timeoutMs): RemoteResult<T> {
+        val response = wire(target, credential, method, path, query, body, maxJsonBytes, timeoutMs = timeoutMs)
         if (response is RemoteResult.Failure) return response
         val value = (response as RemoteResult.Success).value
         return withContext(Dispatchers.IO) {
@@ -273,15 +297,17 @@ class OkHttpRemoteTransport(
         }
     }
 
+    /**
+     * One request failing on the network (a timeout on weak Wi-Fi, a slow host lookup) does not end
+     * the connection: the event socket and its pings decide that. A rejected token does.
+     */
     private suspend inline fun <reified T> api(method: String, path: List<String>,
-        query: Map<String, String> = emptyMap(), body: String? = null): RemoteResult<T> {
+        query: Map<String, String> = emptyMap(), body: String? = null, timeoutMs: Long = this.timeoutMs): RemoteResult<T> {
         val connection = active
         if (connection == null || !connection.connected) return disconnectedFailure()
-        val result = request<T>(connection.target, connection.credential, method, path, query, body)
+        val result = request<T>(connection.target, connection.credential, method, path, query, body, timeoutMs)
         if (active !== connection) return RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE)
-        if (result is RemoteResult.Failure && result.code in setOf(RemoteErrorCode.HOST_OFFLINE,
-            RemoteErrorCode.AUTH_REQUIRED, RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED))
-            lost(connection, result.code)
+        if (result is RemoteResult.Failure && result.code in REJECTED_CREDENTIAL) lost(connection, result.code)
         return result
     }
 
@@ -298,8 +324,8 @@ class OkHttpRemoteTransport(
         val connection = active ?: return@safely disconnectedFailure()
         val result = api<RemoteBootstrap>("GET", listOf("bootstrap"))
         if (result is RemoteResult.Success && result.value.deviceId != connection.credential.deviceId) {
-            lost(connection, RemoteErrorCode.AUTH_DENIED)
-            RemoteResult.Failure(RemoteErrorCode.AUTH_DENIED)
+            lost(connection, RemoteErrorCode.IDENTITY_MISMATCH)
+            RemoteResult.Failure(RemoteErrorCode.IDENTITY_MISMATCH)
         } else result
     }
 
@@ -325,7 +351,8 @@ class OkHttpRemoteTransport(
 
     override suspend fun changes(afterRevision: Long, limit: Int): RemoteResult<RemoteChanges> = safely { require(afterRevision >= 0 && limit in 1..500); api("GET", listOf("sync", "changes"), mapOf("after" to afterRevision.toString(), "limit" to limit.toString())) }
 
-    override suspend fun lyrics(songId: String): RemoteResult<RemoteLyricsDto> = safely { api("GET", listOf("lyrics", songId)) }
+    override suspend fun lyrics(songId: String): RemoteResult<RemoteLyricsDto> =
+        safely { api("GET", listOf("lyrics", songId), timeoutMs = slowTimeoutMs) }
 
     override suspend fun playback(): RemoteResult<RemotePlaybackSnapshot> = safely { api("GET", listOf("player")) }
 
@@ -378,23 +405,28 @@ class OkHttpRemoteTransport(
         if (connection == null || !connection.connected) return@safely disconnectedFailure()
         val size = when { maxDimensionPx <= 160 -> "small"; maxDimensionPx <= 512 -> "medium"; else -> "large" }
         val raw = wire(connection.target, connection.credential, "GET", listOf("artwork", ref.entity, ref.id),
-            mapOf("size" to size), null, maxArtworkBytes, ifNoneMatch)
+            mapOf("size" to size), null, maxArtworkBytes, ifNoneMatch, slowTimeoutMs)
         if (active !== connection) return@safely RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE)
-        if (raw is RemoteResult.Failure) {
-            if (raw.code == RemoteErrorCode.HOST_OFFLINE) lost(connection, raw.code)
-            return@safely raw
-        }
+        if (raw is RemoteResult.Failure) return@safely raw
         val value = (raw as RemoteResult.Success).value
         when {
             value.status == 304 -> RemoteResult.Success(RemoteArtworkResponse.NotModified)
             value.status !in 200..299 -> error(value).also {
-                if (it.code in setOf(RemoteErrorCode.AUTH_REVOKED, RemoteErrorCode.AUTH_REQUIRED, RemoteErrorCode.AUTH_DENIED))
-                    lost(connection, it.code)
+                if (it.code in REJECTED_CREDENTIAL) lost(connection, it.code)
             }
             value.contentType?.substringBefore(';') !in setOf("image/jpeg", "image/png", "image/webp") ->
                 RemoteResult.Failure(RemoteErrorCode.INVALID_REQUEST)
             else -> RemoteResult.Success(RemoteArtworkResponse.Image(value.bytes, value.contentType!!.substringBefore(';'), value.etag ?: ref.revision))
         }
+    }
+
+    /** Lyrics can wait on host provider lookups; large artwork can be slow on weak Wi-Fi. */
+    private val slowTimeoutMs = timeoutMs * 3
+    private val slowClient = client.newBuilder()
+        .readTimeout(slowTimeoutMs, TimeUnit.MILLISECONDS).callTimeout(slowTimeoutMs, TimeUnit.MILLISECONDS).build()
+
+    private companion object {
+        val REJECTED_CREDENTIAL = setOf(RemoteErrorCode.AUTH_REQUIRED, RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED)
     }
 
     private suspend inline fun <T> safely(block: () -> RemoteResult<T>): RemoteResult<T> =

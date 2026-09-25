@@ -14,6 +14,8 @@ internal class CommandFixture {
     val base = RemoteServerFixture()
     val calls = mutableListOf<String>()
     var onQueueChange: () -> Unit = {}
+    /** Simulates a player that applies queue edits some time after the call returns. */
+    var queueApplyDelayMs = 0L
     var onResolve: suspend () -> Unit = {}
     var onAccessibleCheck: suspend () -> Unit = {}
     var commandDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Unconfined
@@ -26,9 +28,13 @@ internal class CommandFixture {
         val arg = args.orEmpty()
         val current = state.value
         fun queue(items: List<Song>, index: Int = current.currentIndex) {
-            state.value = state.value.copy(queue = items, currentIndex = index.coerceAtMost(items.lastIndex),
-                currentSong = items.getOrNull(index.coerceAtMost(items.lastIndex)))
-            onQueueChange()
+            val apply = {
+                state.value = state.value.copy(queue = items, currentIndex = index.coerceAtMost(items.lastIndex),
+                    currentSong = items.getOrNull(index.coerceAtMost(items.lastIndex)))
+                onQueueChange()
+            }
+            if (queueApplyDelayMs == 0L) apply()
+            else Thread { Thread.sleep(queueApplyDelayMs); apply() }.apply { isDaemon = true }.start()
         }
         when (method.name) {
             "getState", "getStructuralState" -> state

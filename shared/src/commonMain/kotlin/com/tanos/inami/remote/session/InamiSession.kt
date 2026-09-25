@@ -74,3 +74,7 @@ enum class InamiSessionFailure {
 }
 
 private fun isPairingCode(code: String): Boolean = code.length == 6 && code.all { it in '0'..'9' }
+
+/** A session action that could not start, with the reason the UI shows instead of a generic error. */
+class RemoteSessionFailureException(val failure: InamiSessionFailure, val deviceName: String) :
+    IllegalStateException(failure.name)

@@ -37,6 +37,10 @@ class RemoteHostServer(
     val pairing: RemotePairingManager,
     val tracker: RemoteChangeTracker = RemoteChangeTracker(),
     val maxRequestBytes: Long = 64 * 1024,
+    /** Persisted by the host platform; tests may use a fresh key. */
+    val hostKey: com.tanos.inami.remote.auth.RemoteHostKey = com.tanos.inami.remote.auth.RemoteHostKey.generate(),
+    /** When true the owner runs [followChanges] for the server's whole life, so restarts keep client cursors valid. */
+    val continuousJournal: Boolean = false,
 ) {
     init { require(maxRequestBytes in 1..(2 * 1024 * 1024)) }
     val commandHandler by lazy { com.tanos.inami.remote.server.routes.RemoteHostCommandHandler(this) }
@@ -66,8 +70,8 @@ class RemoteHostServer(
         require(port in 0..65535)
         require(isLanAddress(host, allowAny = true)) { "Host must be a local network address" }
         boundPort?.let { return@withLock it }
-        // Local changes while the listener was stopped were not journaled.
-        tracker.invalidate()
+        // Without an owner-run journal, local changes while the listener was stopped were missed.
+        if (!continuousJournal) tracker.invalidate()
         val engine = embeddedServer(CIO, host = host, port = port) { installRemoteHost(this@RemoteHostServer) }
         try {
             withContext(Dispatchers.IO) { engine.start(wait = false) }
@@ -110,7 +114,7 @@ class RemoteHostServer(
     }
 
     fun enforceLan(call: ApplicationCall) {
-        if (!isLanAddress(call.request.local.remoteAddress)) throw RemoteServerException(RemoteErrorCode.AUTH_DENIED)
+        if (!isLanAddress(call.request.local.remoteAddress)) throw RemoteServerException(RemoteErrorCode.LAN_ONLY)
     }
 
     suspend inline fun <reified T> body(call: ApplicationCall): T {
@@ -162,6 +166,15 @@ class RemoteHostServer(
         tracker.validateSnapshot(expected, entity)
         require(page.items.size <= limit)
         return RemotePage(page.items, expected, page.nextCursor)
+    }
+
+    /** Journals library changes until cancelled; a failed lookup forces clients to resync instead of missing it. */
+    suspend fun followChanges() {
+        backend.library.changes.collect { change ->
+            try { record(change) }
+            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { tracker.invalidate() }
+        }
     }
 
     suspend fun record(change: RemoteHostChange) {
@@ -229,13 +242,14 @@ suspend inline fun <reified T> ApplicationCall.respondRemote(value: T, status: H
 
 fun remoteErrorStatus(code: RemoteErrorCode): HttpStatusCode = when (code) {
     RemoteErrorCode.AUTH_REQUIRED -> HttpStatusCode.Unauthorized
-    RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED, RemoteErrorCode.PERMISSION_DENIED -> HttpStatusCode.Forbidden
+    RemoteErrorCode.AUTH_DENIED, RemoteErrorCode.AUTH_REVOKED, RemoteErrorCode.PERMISSION_DENIED,
+    RemoteErrorCode.LAN_ONLY -> HttpStatusCode.Forbidden
     RemoteErrorCode.NOT_FOUND, RemoteErrorCode.ITEM_UNAVAILABLE -> HttpStatusCode.NotFound
     RemoteErrorCode.CONFLICT -> HttpStatusCode.Conflict
     RemoteErrorCode.FULL_RESYNC_REQUIRED -> HttpStatusCode.Gone
     RemoteErrorCode.INVALID_REQUEST -> HttpStatusCode.BadRequest
     RemoteErrorCode.PROTOCOL_UNSUPPORTED -> HttpStatusCode.UpgradeRequired
-    RemoteErrorCode.PROVIDER_RATE_LIMITED -> HttpStatusCode.TooManyRequests
+    RemoteErrorCode.PROVIDER_RATE_LIMITED, RemoteErrorCode.RATE_LIMITED -> HttpStatusCode.TooManyRequests
     RemoteErrorCode.SERVER_BUSY -> HttpStatusCode.ServiceUnavailable
     else -> HttpStatusCode.InternalServerError
 }

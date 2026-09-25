@@ -8,7 +8,7 @@ import com.tanos.inami.remote.protocol.*
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.flow.*
 
-internal class RemoteServerFixture {
+internal class RemoteServerFixture(continuousJournal: Boolean = false) {
     val sharing = MutableStateFlow(RemoteSharingSettings())
     val changes = MutableSharedFlow<RemoteHostChange>(extraBufferCapacity = 16)
     var throwSongs = false
@@ -75,7 +75,7 @@ internal class RemoteServerFixture {
         RemoteClientPermissions(RemoteAccessPolicy.permissionsFor(RemoteAccessLevel.LIBRARY_AND_PLAYLISTS))).token
     val pairing = RemotePairingManager(registry, { backend.identity }, {})
     val tracker = RemoteChangeTracker(initialRevision = 10, capacity = 2)
-    val server = RemoteHostServer(backend, registry, pairing, tracker, maxRequestBytes = 1024)
+    val server = RemoteHostServer(backend, registry, pairing, tracker, maxRequestBytes = 1024, continuousJournal = continuousJournal)
 
     companion object {
         @Suppress("UNCHECKED_CAST")

@@ -117,6 +117,24 @@ class RemoteCommandRoutesTest {
         assertTrue(f.calls.containsAll(listOf("move", "remove", "add", "playNext")))
     }
 
+    @Test fun largeQueueEditsWaitLongerForTheHostPlayer() = testApplication {
+        val f = CommandFixture()
+        application { installRemoteHost(f.server) }
+        assertTrue(RemoteHostCommandHandler.queueApplyBudgetMs(5_000) > RemoteHostCommandHandler.queueApplyBudgetMs(3))
+        assertEquals(15_000L, RemoteHostCommandHandler.queueApplyBudgetMs(1_000_000))
+        f.server.commandHandler.queueWaitMs = { size -> if (size >= 5) 3_000L else 100L }
+        f.queueApplyDelayMs = 600
+        var q = queue(f)
+        assertEquals(HttpStatusCode.ServiceUnavailable, post(f, "queue/remove",
+            """{"itemIds":["${q.items.last().itemId}"],"expectedRevision":${q.revision}}""").status)
+        kotlinx.coroutines.withTimeout(3_000) { while (f.state.value.queue.size != 2) kotlinx.coroutines.delay(10) }
+        q = queue(f)
+        assertEquals(listOf("1", "1"), q.items.map { it.songId })
+        val replaced = post(f, "player/play-item", """{"songIds":["3","3","3","2","1"],"startIndex":0,"expectedQueueRevision":${q.revision}}""")
+        assertEquals(replaced.bodyAsText(), HttpStatusCode.OK, replaced.status)
+        assertEquals(listOf("3", "3", "3", "2", "1"), queue(f).items.map { it.songId })
+    }
+
     @Test fun playlistMutationContractsPreserveDuplicatesAndRejectConflicts() = testApplication {
         val f = CommandFixture()
         application { installRemoteHost(f.server) }

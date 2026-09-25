@@ -28,11 +28,13 @@ import com.tanos.inami.remote.transport.RemotePlayItemRequest
 import com.tanos.inami.remote.transport.RemoteRequestLimits
 import com.tanos.inami.remote.transport.RemoteResult
 import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
@@ -107,6 +109,14 @@ class RemotePlayerController(
     private val connected = MutableStateFlow(isConnected())
     private val positionFlow = MutableStateFlow(PlaybackPositionState())
     private val errorFlow = MutableSharedFlow<RemoteErrorCode>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /**
+     * Events are taken off the shared transport stream at once and handled here, so a slow host
+     * request never delays revocation or sync events for other subscribers. Every player event is a
+     * refresh trigger, so an overflow is replaced by one full refresh.
+     */
+    private val inbox = Channel<RemoteEventEnvelope>(EVENT_INBOX)
+    @Volatile private var inboxOverflowed = false
     private var connectionEpoch = 0L
     private var wasDisconnected = !isConnected()
 
@@ -124,8 +134,28 @@ class RemotePlayerController(
     val errors: SharedFlow<RemoteErrorCode> = errorFlow.asSharedFlow()
 
     init {
-        scope.launch { for (next in commands) next() }
-        scope.launch { events.collect { handle(it) } }
+        scope.launch {
+            for (next in commands) {
+                // One failing command (a cache write, a malformed reply) must not stop the ones after it.
+                try {
+                    next()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    report(RemoteErrorCode.INTERNAL_ERROR)
+                }
+            }
+        }
+        scope.launch { events.collect { if (inbox.trySend(it).isFailure) inboxOverflowed = true } }
+        scope.launch {
+            for (event in inbox) {
+                handle(event)
+                if (inboxOverflowed) {
+                    inboxOverflowed = false
+                    if (isConnected()) refreshAll()
+                }
+            }
+        }
         scope.launch { transport.connectionState.collect { onConnection(it) } }
         scope.launch {
             combine(state.map { it.isPlaying && !it.isBuffering }, connected) { playing, online -> playing && online }
@@ -239,6 +269,11 @@ class RemotePlayerController(
         scope.cancel()
     }
 
+    /** After [release]: returns once no work of this controller can still touch the cache. */
+    suspend fun awaitReleased() {
+        scope.coroutineContext[Job]?.join()
+    }
+
     /**
      * Host song ID behind a playback-only song ID (negative) currently shown by this controller.
      * Cached songs resolve through the cache instead; lyrics and favourites use this for songs the
@@ -330,9 +365,10 @@ class RemotePlayerController(
     private fun addSongs(spec: MediaItemSpec, next: Boolean) {
         if (rejected(::canEditQueue)) return
         val songId = remoteSongId(spec) ?: return report(RemoteErrorCode.INVALID_REQUEST)
-        val shownRevision = shownView.value.queue?.revision
         enqueue(::canEditQueue) {
-            val revision = shownRevision ?: run {
+            // Appends do not depend on what the user saw, so a quick second add uses the revision the
+            // first one produced instead of failing with a conflict.
+            val revision = hostView.value.queue?.revision ?: run {
                 refreshQueue()
                 hostView.value.queue?.revision
             } ?: return@enqueue fail(RemoteErrorCode.HOST_OFFLINE)
@@ -399,9 +435,10 @@ class RemotePlayerController(
         if (connection is RemoteConnectionState.Connected) {
             connected.value = true
             // Reconnected after a loss: snap to the host's current state (the first connection loads at start).
+            // A restarted host may count revisions from a lower value, so its state is taken as the new baseline.
             if (wasDisconnected) {
                 wasDisconnected = false
-                refreshAll()
+                refreshAll(newBaseline = true)
             }
             return
         }
@@ -417,7 +454,12 @@ class RemotePlayerController(
         publishPosition()
     }
 
-    private suspend fun refreshAll() {
+    private suspend fun refreshAll(newBaseline: Boolean = false) {
+        if (newBaseline) {
+            (send { transport.playback() } as? RemoteResult.Success)?.let { applyPlayback(it.value, force = true) }
+            (send { transport.queue() } as? RemoteResult.Success)?.let { applyQueue(it.value, force = true) }
+            return
+        }
         refreshPlayback()
         // refreshPlayback already fetched the queue when the host reported a newer queue revision.
         val view = hostView.value
@@ -433,20 +475,20 @@ class RemotePlayerController(
         (send { transport.queue() } as? RemoteResult.Success)?.let { applyQueue(it.value) }
     }
 
-    /** Applies a newer host snapshot; returns whether the queue behind it must be fetched. */
-    private fun applyPlayback(snapshot: RemotePlaybackSnapshot): Boolean {
+    /** Applies a newer host snapshot ([force]: any snapshot); returns whether the queue behind it must be fetched. */
+    private fun applyPlayback(snapshot: RemotePlaybackSnapshot, force: Boolean = false): Boolean {
         val view = hostView.value
         val known = view.playback
-        if (known != null && snapshot.revision < known.revision) return false
+        if (!force && known != null && snapshot.revision < known.revision) return false
         hostView.value = view.copy(playback = snapshot)
         interpolator.update(RemotePositionSnapshot(snapshot.positionMs, snapshot.durationMs, snapshot.playing, snapshot.buffering))
         publishPosition()
         return view.queue == null || snapshot.queueRevision > view.queue.revision
     }
 
-    private fun applyQueue(snapshot: RemoteQueueSnapshot) {
+    private fun applyQueue(snapshot: RemoteQueueSnapshot, force: Boolean = false) {
         val view = hostView.value
-        if (view.queue != null && snapshot.revision < view.queue.revision) return
+        if (!force && view.queue != null && snapshot.revision < view.queue.revision) return
         hostView.value = view.copy(queue = snapshot)
     }
 
@@ -560,6 +602,7 @@ class RemotePlayerController(
 
         /** Commands waiting behind a slow host; beyond this, new commands are rejected, not queued. */
         private const val MAX_PENDING_COMMANDS = 32
+        private const val EVENT_INBOX = 64
 
         /** Largest "play these songs" request sequence; larger lists are refused. */
         const val MAX_QUEUE_SONGS = 10_000

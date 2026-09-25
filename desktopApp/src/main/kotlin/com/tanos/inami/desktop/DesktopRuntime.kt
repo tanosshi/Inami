@@ -96,8 +96,7 @@ class DesktopRuntime private constructor(
                 var createdClient: DesktopRemoteClient? = null
                 try {
                     if (closed.get()) return@withContext
-                    val id = remotePreferences.get("installation-id", null)
-                        ?: UUID.randomUUID().toString().also { remotePreferences.put("installation-id", it) }
+                    val id = installationId(remotePreferences)
                     val name = remotePreferences.get("device-name", null)
                         ?: (System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() } ?: "Windows PC")
                             .also { remotePreferences.put("device-name", it) }
@@ -159,6 +158,12 @@ class DesktopRuntime private constructor(
     }
 
     companion object {
+        private fun installationId(remote: Preferences): String =
+            remote.get("installation-id", null) ?: UUID.randomUUID().toString().also {
+                remote.put("installation-id", it)
+                remote.flush()
+            }
+
         fun create(): DesktopRuntime {
             println("Creating DesktopRuntime...")
             val paths = DesktopPlatformPaths()
@@ -167,6 +172,9 @@ class DesktopRuntime private constructor(
             val database = createDesktopInamiDatabase(paths.databasePath.value)
             val preferences = Preferences.userRoot().node(System.getProperty("inami.preferences.node", "com/tanos/inami"))
             val secureCredentials = WindowsCredentialStore(preferences.node("secure-accounts"))
+            // One identity for this installation: the local backend key, the Remote client ID and,
+            // later, this device's host ID, so discovery can recognise and hide this device itself.
+            val installationId = installationId(preferences.node("remote"))
             val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
             val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))
             val applicationJson = Json {
@@ -339,7 +347,7 @@ class DesktopRuntime private constructor(
                     homeStatsRepository = homeStatsRepository,
                     commentsRepository = metadataService,
                     backendServices = LocalBackendServices(
-                        key = BackendKey.Local("this-device"),
+                        key = BackendKey.Local(installationId),
                         playback = playerController,
                         music = musicRepository,
                         playlists = playlistRepository,

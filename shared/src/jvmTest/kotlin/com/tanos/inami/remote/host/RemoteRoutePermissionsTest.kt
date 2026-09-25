@@ -61,7 +61,7 @@ class RemoteRoutePermissionsTest {
     @Test
     fun onlyPairingIsPublicAndEveryMutationNeedsARight() {
         val publicRoutes = RemoteRoute.entries.filter { it.isPublic }.toSet()
-        assertEquals(setOf(RemoteRoute.PAIRING_START, RemoteRoute.PAIRING_STATUS), publicRoutes)
+        assertEquals(setOf(RemoteRoute.PAIRING_START, RemoteRoute.PAIRING_STATUS, RemoteRoute.IDENTITY), publicRoutes)
         publicRoutes.forEach { assertTrue(it.required.isEmpty()) }
 
         RemoteRoute.entries

@@ -57,6 +57,7 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
             devices = devices,
             lastDeviceId = stored.lastDeviceId?.takeIf { it in ids },
             capabilities = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.capabilities?.let { entry.id to it } }.toMap(),
+            hostKeys = stored.devices.filter { it.id in ids }.mapNotNull { entry -> entry.identityKey?.let { entry.id to it } }.toMap(),
         )
     }
 
@@ -72,6 +73,7 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
                     paired = device.paired,
                     lastConnectedEpochMs = device.lastConnectedEpochMs,
                     capabilities = registry.capabilities[device.id],
+                    identityKey = registry.hostKeys[device.id],
                 )
             },
             lastDeviceId = registry.lastDeviceId,
@@ -141,6 +143,7 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
         val paired: Boolean = false,
         val lastConnectedEpochMs: Long? = null,
         val capabilities: RemoteCapabilities? = null,
+        val identityKey: String? = null,
     )
 
     private companion object {

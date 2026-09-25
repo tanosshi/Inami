@@ -20,6 +20,7 @@ import com.tanos.inami.remote.protocol.RemoteFavoriteDto
 import com.tanos.inami.remote.protocol.RemoteFolderDto
 import com.tanos.inami.remote.protocol.RemoteGenreDto
 import com.tanos.inami.remote.protocol.RemoteHistoryEntryDto
+import com.tanos.inami.remote.protocol.RemoteIdentityProof
 import com.tanos.inami.remote.protocol.RemoteLyricsDto
 import com.tanos.inami.remote.protocol.RemoteLyricsKind
 import com.tanos.inami.remote.protocol.RemotePage
@@ -55,6 +56,9 @@ class FakeRemoteHost(
 ) {
     var protocolVersion: Int = INAMI_REMOTE_PROTOCOL_VERSION
     var permissions: Set<RemotePermission> = DEFAULT_PERMISSIONS
+
+    /** The key this host proves its identity with; replace it to simulate an impostor. */
+    var hostKey: com.tanos.inami.remote.auth.RemoteHostKey = com.tanos.inami.remote.auth.RemoteHostKey.generate()
     var capabilities: RemoteCapabilities = DEFAULT_CAPABILITIES
 
     /** Going offline drops every connected transport with HOST_OFFLINE. */
@@ -92,7 +96,8 @@ class FakeRemoteHost(
         private set
     var queueRevision: Long = 1
         private set
-    private var playbackRevision: Long = 1
+    /** Settable to simulate a host restart whose counters start lower (for example after a clock change). */
+    var playbackRevision: Long = 1
 
     private val journal = ArrayDeque<RemoteChange>()
     private var journalFloor: Long = library.revision
@@ -204,7 +209,7 @@ class FakeRemoteHost(
                     RemotePairingResult(
                         requestId = requestId,
                         status = RemotePairingStatus.APPROVED,
-                        device = device,
+                        device = device.copy(identityKey = hostKey.publicKey),
                         token = credential.token,
                         permissions = RemoteClientPermissions(permissions),
                     ),
@@ -212,6 +217,12 @@ class FakeRemoteHost(
             }
             else -> RemoteResult.Success(RemotePairingResult(requestId, pairing.status))
         }
+    }
+
+    internal fun identify(challenge: String): RemoteResult<RemoteIdentityProof> {
+        requestLog += "identify"
+        if (!online) return offline()
+        return RemoteResult.Success(hostKey.prove(challenge, device.id, protocolVersion))
     }
 
     internal fun bootstrap(credential: RemoteCredential?): RemoteResult<RemoteBootstrap> = authorized(credential, "bootstrap", null) {

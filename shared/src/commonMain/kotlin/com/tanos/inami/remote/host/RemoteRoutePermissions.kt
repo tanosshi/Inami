@@ -24,6 +24,9 @@ enum class RemoteRoute(
     /** The client-held pairing secret travels in the request body, never in the URL. */
     PAIRING_STATUS(RemoteHttpMethod.POST, "/api/v1/pairing/{requestId}/status", emptySet(), isPublic = true),
 
+    /** Signs a client challenge with the host identity key; answered before any token is sent. */
+    IDENTITY(RemoteHttpMethod.GET, "/api/v1/identity", emptySet(), isPublic = true),
+
     /** Authentication only; the response is redacted to the client's rights. */
     BOOTSTRAP(RemoteHttpMethod.GET, "/api/v1/bootstrap", emptySet()),
 

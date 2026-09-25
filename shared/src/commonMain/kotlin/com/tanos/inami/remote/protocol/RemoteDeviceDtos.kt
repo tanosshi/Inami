@@ -14,6 +14,20 @@ data class RemoteDeviceInfo(
     val platform: RemotePlatform = RemotePlatform.UNKNOWN,
     val appVersion: String = "",
     val protocolVersion: Int = INAMI_REMOTE_PROTOCOL_VERSION,
+    /** The host's public identity key, sent with an approved pairing so the client can pin it. */
+    val identityKey: String? = null,
+)
+
+/**
+ * Unauthenticated proof that the host at an address holds the identity key for [deviceId]. The client
+ * checks it against the key pinned at pairing before it ever sends its token there.
+ */
+@Serializable
+data class RemoteIdentityProof(
+    val deviceId: String,
+    val protocolVersion: Int,
+    val identityKey: String,
+    val signature: String,
 )
 
 @Serializable

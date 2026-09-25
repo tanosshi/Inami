@@ -104,6 +104,12 @@ class RemoteBackendServices private constructor(
         stats.close()
     }
 
+    /** After [release]: returns once none of this backend's work can still touch the cache. */
+    suspend fun awaitReleased() {
+        playback.awaitReleased()
+        stats.awaitClosed()
+    }
+
     companion object {
         fun create(
             context: RemoteBackendContext,

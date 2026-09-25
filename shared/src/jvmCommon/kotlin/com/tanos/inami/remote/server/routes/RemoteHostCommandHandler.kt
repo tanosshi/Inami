@@ -18,6 +18,8 @@ class RemoteHostCommandHandler(private val server: RemoteHostServer) {
     private var rows = emptyList<RemoteQueueItemDto>()
     private var playOrder = emptyList<Int>()
     private var pending: Pair<List<String>, List<RemoteQueueItemDto>>? = null
+    /** How long a queue edit of the given size may take to reach the player before the client hears busy. */
+    internal var queueWaitMs: (Int) -> Long = ::queueApplyBudgetMs
     val gateway: RemoteHostCommandGateway
         get() = (server.backend as? RemoteHostCommandBackend)?.commands
             ?: throw RemoteServerException(RemoteErrorCode.ITEM_UNAVAILABLE)
@@ -198,12 +200,15 @@ class RemoteHostCommandHandler(private val server: RemoteHostServer) {
                 synchronized(this@RemoteHostCommandHandler) { pending = current.items.map { it.songId } to desired }
                 command()
             }
-            withTimeout(2_000) {
+            withTimeout(queueWaitMs(desired.size)) {
                 server.backend.playback.state.first { it.queue.map { song -> song.id.toString() } == desired.map { row -> row.songId } }
             }
             return queueSnapshot()
         } catch (timeout: TimeoutCancellationException) {
+            // The edit may land just as the wait ends; while it is still pending the snapshot adopts it.
+            val landed = queueSnapshot()
             synchronized(this) { pending = null }
+            if (landed.items.map { it.songId } == desired.map { it.songId }) return landed
             queueSnapshot()
             throw RemoteServerException(RemoteErrorCode.SERVER_BUSY)
         } catch (failure: Throwable) {
@@ -222,5 +227,7 @@ class RemoteHostCommandHandler(private val server: RemoteHostServer) {
             if (expected != actual) throw RemoteServerException(RemoteErrorCode.CONFLICT)
         }
         private fun newItem(id: String) = RemoteQueueItemDto(UUID.randomUUID().toString(), id)
+        /** Large replacements take the player longer; the cap keeps a stuck player from holding the request. */
+        fun queueApplyBudgetMs(size: Int): Long = (2_000L + size.coerceAtLeast(0) * 2L).coerceAtMost(15_000L)
     }
 }

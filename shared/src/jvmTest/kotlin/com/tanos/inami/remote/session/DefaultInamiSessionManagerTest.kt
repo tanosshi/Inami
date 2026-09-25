@@ -195,6 +195,56 @@ class DefaultInamiSessionManagerTest {
     }
 
     @Test
+    fun closingWaitsUntilNoRemoteWorkCanTouchTheCache() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect()
+        val requests = onHost { host.requestLog.size }
+        manager.close()
+        withTimeout(5_000) { manager.awaitClosed() }
+        // Nothing still running may reach the host (or the cache) once close has been awaited.
+        onHost { host.deleteSong(songId(3)) }
+        delay(200)
+        assertEquals(requests, onHost { host.requestLog.size })
+    }
+
+    @Test
+    fun connectingToADeviceWithNoRouteReportsWhyInsteadOfWaiting() = runBlocking<Unit> {
+        val manager = manager()
+        val message = com.tanos.inami.remote.ui.runSessionAction(com.tanos.inami.remote.ui.RemoteSessionAction.CONNECT) {
+            manager.connect("never-seen")
+        }
+        assertEquals(com.tanos.inami.remote.ui.RemoteErrorMessages.forFailure(InamiSessionFailure.HOST_OFFLINE, "never-seen"), message)
+        assertSame(local, manager.activeServices.value)
+        assertEquals(InamiSession.Local(local.key), manager.activeSession.value)
+    }
+
+    @Test
+    fun anotherDeviceAtTheSameAddressNeverReceivesTheTokenOrRevokesThePairing() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect()
+        assertEquals(onHost { host.hostKey.publicKey }, devices.stored.hostKeys[deviceId])
+        val credential = checkNotNull(credentials.load(deviceId))
+
+        // The phone leaves; a different device answers at its address with the same advertised ID and
+        // would reject the token. Before identity pinning this deleted the pairing.
+        onHost { host.online = false }
+        manager.awaitSession<InamiSession.RemoteReconnecting>()
+        val bootstrapsBefore = onHost {
+            host.hostKey = com.tanos.inami.remote.auth.RemoteHostKey.generate()
+            host.revoke(credential)
+            host.online = true
+            host.requestLog.count { it == "bootstrap" }
+        }
+        withTimeout(10_000) { while (onHost { host.requestLog.count { it == "identify" } } < 3) delay(10) }
+        delay(100)
+        assertEquals("The token must never reach an unverified host", bootstrapsBefore, onHost { host.requestLog.count { it == "bootstrap" } })
+        assertEquals(1, credentials.size)
+        val session = manager.activeSession.value
+        assertTrue(session.toString(), session is InamiSession.RemoteReconnecting || session is InamiSession.RemoteOfflineCache)
+        assertNoPause()
+    }
+
+    @Test
     fun turningOffRetriesDoesNotCancelAnExplicitConnectionInProgress() = runBlocking<Unit> {
         val previous = manager()
         previous.pairAndConnect()
@@ -511,6 +561,8 @@ class DefaultInamiSessionManagerTest {
         assertEquals(TARGET_A, loaded.device(deviceId)?.lastTarget)
         assertTrue(loaded.device(deviceId)!!.paired)
         assertEquals(FakeRemoteHost.DEFAULT_CAPABILITIES, loaded.capabilities[deviceId])
+        // The pinned public key survives a restart; it is not a secret, unlike the token.
+        assertEquals(onHost { host.hostKey.publicKey }, loaded.hostKeys[deviceId])
 
         Files.writeString(file, "{not json")
         assertTrue(store.load().devices.isEmpty())
@@ -536,6 +588,18 @@ class DefaultInamiSessionManagerTest {
             assertTrue(registry.toString(), registry.devices.isEmpty() || registry in saved)
         }
         assertTrue(store.load() in saved)
+    }
+
+    @Test
+    fun thisInstallationNeverListsItselfAsANearbyDevice() = runBlocking<Unit> {
+        // A device that both hosts and browses sees its own advertisement under its installation ID.
+        val nearby = MutableStateFlow(listOf(
+            DiscoveredRemoteDevice(local.key.installationId, "This PC", "WINDOWS", TARGET_A),
+            DiscoveredRemoteDevice("other-device", "Other", "ANDROID", TARGET_B),
+        ))
+        val manager = manager(discovery = FixedDiscovery(nearby))
+        val listed = manager.knownDevices.await { it.isNotEmpty() }
+        assertEquals(listOf("other-device"), listed.map { it.id })
     }
 
     @Test
