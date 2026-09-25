@@ -19,11 +19,19 @@ import com.tanos.inami.remote.backend.RemoteLyricsRepository
 import com.tanos.inami.remote.backend.RemoteMusicRepository
 import com.tanos.inami.remote.backend.RemotePlaylistRepository
 import com.tanos.inami.remote.backend.player.RemotePlayerController
+import com.tanos.inami.remote.backend.playhere.PlayHereControls
+import com.tanos.inami.remote.backend.playhere.PlayHerePlaybackController
+import com.tanos.inami.remote.backend.playhere.RemotePlayReporter
+import com.tanos.inami.remote.backend.playhere.RemotePlaybackSourceResolver
+import com.tanos.inami.remote.backend.playhere.RemoteSavedCopies
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.protocol.RemotePlaybackSnapshot
 import com.tanos.inami.remote.transport.RemoteResult
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -86,19 +94,27 @@ class LocalBackendServices(
  */
 class RemoteBackendServices private constructor(
     val context: RemoteBackendContext,
-    override val playback: RemotePlayerController,
+    override val playback: PlayerController,
     override val music: MusicRepository,
     override val playlists: PlaylistRepository,
     override val favorites: FavoritesRepository,
     override val lyrics: LyricsRepository,
     private val stats: RemoteHomeStatsRepository,
     override val artwork: RemoteArtworkRepository,
+    val mode: RemoteSessionMode,
+    override val capabilities: StateFlow<RemoteCapabilities>,
+    /** Play here's resolver: its notices and the source each song used (null in Control). */
+    val playHereSources: RemotePlaybackSourceResolver? = null,
+    /** Play here's player actions: source badge, "Play from…", saving and notices (null in Control). */
+    val playHere: PlayHereControls? = null,
 ) : InamiBackendServices {
-    override val key: BackendKey.Remote = BackendKey.Remote(context.deviceId)
+    override val key: BackendKey.Remote = BackendKey.Remote(context.deviceId, mode)
     override val homeStats: HomeStatsRepository get() = stats
-    override val capabilities: StateFlow<RemoteCapabilities> get() = context.capabilities
 
-    /** Never pauses or stops host playback; only cancels this client's work. */
+    /** The other device's player, in Control only. */
+    val remotePlayer: RemotePlayerController? get() = playback as? RemotePlayerController
+
+    /** Never pauses or stops host playback, nor this device's player; only cancels this client's work. */
     fun release() {
         playback.release()
         stats.close()
@@ -106,7 +122,7 @@ class RemoteBackendServices private constructor(
 
     /** After [release]: returns once none of this backend's work can still touch the cache. */
     suspend fun awaitReleased() {
-        playback.awaitReleased()
+        remotePlayer?.awaitReleased()
         stats.awaitClosed()
     }
 
@@ -134,6 +150,49 @@ class RemoteBackendServices private constructor(
                 lyrics = PlaybackAwareLyricsRepository(RemoteLyricsRepository(context, targetLanguage), context, player),
                 stats = RemoteHomeStatsRepository(context),
                 artwork = RemoteArtworkRepository(context, artworkFiles),
+                mode = RemoteSessionMode.CONTROL,
+                capabilities = context.capabilities,
+            )
+        }
+
+        /**
+         * Play here (D1): the other device's library and cache, played on [localPlayer]. Audio comes from
+         * [sources]; favourites, playlists and lyrics still go to the other device with its permissions.
+         */
+        fun createPlayHere(
+            context: RemoteBackendContext,
+            artworkFiles: RemoteArtworkFileStore,
+            localPlayer: PlayerController,
+            sources: RemotePlaybackSourceResolver,
+            reportPlays: () -> Boolean,
+            wallClockMs: () -> Long,
+            scope: CoroutineScope,
+            targetLanguage: Flow<String> = flowOf(""),
+            savedCopies: RemoteSavedCopies? = null,
+            deviceName: () -> String = { "" },
+        ): RemoteBackendServices {
+            val favorites = RemoteFavoritesRepository(context)
+            val reporter = RemotePlayReporter(context, localPlayer, reportPlays, scope, wallClockMs)
+            val player = PlayHerePlaybackController(localPlayer, favorites, sources, reporter, scope)
+            // This device plays, so its player controls are always available; browsing and editing still
+            // follow what the other device allows.
+            val capabilities = context.capabilities
+                .map { it.copy(playback = true, queueEditing = true, stagedQueue = false, volume = true) }
+                .stateIn(scope, SharingStarted.Eagerly,
+                    context.capabilities.value.copy(playback = true, queueEditing = true, stagedQueue = false, volume = true))
+            return RemoteBackendServices(
+                context = context,
+                playback = player,
+                music = RemoteMusicRepository(context),
+                playlists = RemotePlaylistRepository(context),
+                favorites = favorites,
+                lyrics = RemoteLyricsRepository(context, targetLanguage),
+                stats = RemoteHomeStatsRepository(context),
+                artwork = RemoteArtworkRepository(context, artworkFiles),
+                mode = RemoteSessionMode.PLAY_HERE,
+                capabilities = capabilities,
+                playHereSources = sources,
+                playHere = PlayHereControls(context, player, sources, savedCopies, deviceName, scope),
             )
         }
     }

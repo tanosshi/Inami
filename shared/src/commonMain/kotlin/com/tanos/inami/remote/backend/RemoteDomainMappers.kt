@@ -7,6 +7,7 @@ import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.remote.cache.RemoteCachedRow
 import com.tanos.inami.remote.cache.RemoteSongCacheEntity
@@ -41,6 +42,7 @@ internal class RemoteDomainMapper(private val deviceId: String) {
         genres = dto.genres.mapNotNull { it.name },
         artworkUri = dto.artwork?.let { RemoteUris.artwork(deviceId, it) },
         sourceUri = RemoteUris.song(deviceId, dto.id),
+        source = SongSource.REMOTE,
         discNumber = dto.discNumber ?: 0,
         dateAddedSec = (dto.dateAddedMs ?: 0L) / 1_000,
     )

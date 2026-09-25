@@ -122,6 +122,29 @@ abstract class RemoteCacheDao {
     abstract suspend fun deleteArtworkEntry(deviceId: String, entity: String, remoteId: String, size: Int)
     @Query("DELETE FROM remote_lyrics WHERE remoteDeviceId = :deviceId AND songId = :songId")
     abstract suspend fun deleteLyrics(deviceId: String, songId: String)
+    @Upsert abstract suspend fun putAudioCacheEntry(value: RemoteAudioCacheEntity)
+    @Query("SELECT * FROM remote_audio_cache WHERE remoteDeviceId = :deviceId AND songId = :songId")
+    abstract suspend fun audioCacheEntry(deviceId: String, songId: String): RemoteAudioCacheEntity?
+    @Query("SELECT * FROM remote_audio_cache")
+    abstract suspend fun audioCacheEntries(): List<RemoteAudioCacheEntity>
+    @Query("DELETE FROM remote_audio_cache WHERE remoteDeviceId = :deviceId AND songId = :songId")
+    abstract suspend fun deleteAudioCacheEntry(deviceId: String, songId: String)
+    @Upsert protected abstract suspend fun putPlayReport(value: RemotePlayReportEntity)
+    @Query("""DELETE FROM remote_play_reports WHERE remoteDeviceId = :deviceId AND eventId NOT IN (
+        SELECT eventId FROM remote_play_reports WHERE remoteDeviceId = :deviceId ORDER BY startedAtMs DESC, eventId DESC LIMIT :keep)""")
+    protected abstract suspend fun trimPlayReports(deviceId: String, keep: Int)
+    @Query("SELECT * FROM remote_play_reports WHERE remoteDeviceId = :deviceId ORDER BY startedAtMs, eventId LIMIT :limit")
+    abstract suspend fun playReports(deviceId: String, limit: Int): List<RemotePlayReportEntity>
+    @Query("DELETE FROM remote_play_reports WHERE remoteDeviceId = :deviceId AND eventId = :eventId")
+    abstract suspend fun deletePlayReport(deviceId: String, eventId: String)
+    @Query("DELETE FROM remote_play_reports WHERE remoteDeviceId = :deviceId")
+    abstract suspend fun clearPlayReports(deviceId: String)
+
+    /** Queues a play report, keeping only the newest [keep] for that device. */
+    @Transaction open suspend fun queuePlayReport(value: RemotePlayReportEntity, keep: Int) {
+        putPlayReport(value)
+        trimPlayReports(value.remoteDeviceId, keep)
+    }
 
     // Read queries for the Remote repositories (domain IDs are cache IDs).
 

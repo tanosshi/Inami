@@ -31,12 +31,15 @@ import com.tanos.inami.data.authCookieValue
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.createDesktopInamiDatabase
 import com.tanos.inami.remote.diagnostics.RemoteLog
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.remote.backend.playhere.OnlineTrackSearch
 import com.tanos.inami.platform.DesktopPlatformPaths
 import com.tanos.inami.platform.JvmArtworkColorExtractor
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import okhttp3.ConnectionPool
@@ -87,6 +90,9 @@ class DesktopRuntime private constructor(
     private val remoteFailure = MutableStateFlow<String?>(null)
     val remoteInitializationError = remoteFailure.asStateFlow()
 
+    private suspend fun currentSettings(): AppSettings =
+        dependencies.appearanceSettingsStore?.observeSettings()?.first() ?: AppSettings()
+
     /** Called by Main only after the first local frame. No Remote cache or discovery exists before it. */
     fun startRemoteAfterFirstFrame() {
         if (closed.get() || !remoteStarted.compareAndSet(false, true)) return
@@ -109,6 +115,10 @@ class DesktopRuntime private constructor(
                         installationId = id,
                         deviceName = name,
                         discovery = createdDiscovery,
+                        // Play here's online source uses this PC's own search and provider settings (D6).
+                        online = OnlineTrackSearch { query, limit ->
+                            streamingService.artistTracks(query, limit, currentSettings())
+                        } to { track -> streamingService.resolve(track, currentSettings()).getOrThrow() },
                     )
                     val controller = DesktopRemoteSettingsController(createdClient.sessions, name, remotePreferences, createdClient.sessions::setDiscoveryActive)
                     synchronized(remoteLock) {
@@ -178,7 +188,10 @@ class DesktopRuntime private constructor(
             // One identity for this installation: the local backend key, the Remote client ID and,
             // later, this device's host ID, so discovery can recognise and hide this device itself.
             val installationId = installationId(preferences.node("remote"))
-            val favoritesRepository = DesktopFavoritesRepository(preferences.node("favorites"))
+            val favoritesRepository = DesktopFavoritesRepository(
+                file = Path.of(paths.appDataDirectory.value).resolve("favorites.json"),
+                legacy = preferences.node("favorites"),
+            )
             val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))
             val applicationJson = Json {
                 ignoreUnknownKeys = true

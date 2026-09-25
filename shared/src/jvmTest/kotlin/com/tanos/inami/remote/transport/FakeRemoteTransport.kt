@@ -1,5 +1,9 @@
 package com.tanos.inami.remote.transport
 
+import com.tanos.inami.remote.protocol.RemoteAudioMode
+import com.tanos.inami.remote.protocol.RemoteAudioSessionDto
+import com.tanos.inami.remote.protocol.RemotePlayReport
+import com.tanos.inami.remote.protocol.RemotePlayReportResult
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
 import com.tanos.inami.remote.protocol.RemoteArtistDto
 import com.tanos.inami.remote.protocol.RemoteIdentityProof
@@ -179,6 +183,15 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
 
     override suspend fun playback(): RemoteResult<RemotePlaybackSnapshot> =
         connected("playback") { host.playback(it) }.map { wire(it) }
+
+    override suspend fun createAudioSession(songId: String, mode: RemoteAudioMode): RemoteResult<RemoteAudioSessionDto> =
+        connected("createAudioSession") { host.createAudioSession(it, songId, mode) }.map { wire(it) }
+
+    override fun audioUrl(sessionId: String): String? =
+        target?.takeIf { state.value is RemoteConnectionState.Connected }?.let { "http://${it.host}:${it.port}/api/v1/audio/sessions/$sessionId" }
+
+    override suspend fun reportPlay(report: RemotePlayReport): RemoteResult<RemotePlayReportResult> =
+        connected("reportPlay") { host.reportPlay(it, wire(report)) }.map { wire(it) }
 
     override suspend fun peekPlayback(target: RemoteTarget, credential: RemoteCredential, pinnedKey: String):
         RemoteResult<RemotePlaybackSnapshot> {

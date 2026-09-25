@@ -55,6 +55,11 @@ internal val LocalSettingsDependencies = staticCompositionLocalOf<AppDependencie
 class DeviceControls(
     val client: RemoteClientSettingsController,
     val showSelector: () -> Unit,
+    /**
+     * Runs a handover in the root's scope, which outlives the backend the handover replaces, and shows why
+     * it failed.
+     */
+    val handOver: (suspend RemoteHandover.() -> String?) -> Unit = {},
     val connect: (InamiDevice?) -> Unit,
 )
 
@@ -114,9 +119,13 @@ fun InamiApp(
     var initialDevice by remember { mutableStateOf<InamiDevice?>(null) }
     var details by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     val controls = remoteClientSettings?.let { client ->
         remember(client) {
-            DeviceControls(client, selector::open) { device ->
+            val handover = RemoteHandover(client.sessionManager)
+            DeviceControls(client, selector::open, handOver = { move ->
+                scope.launch { handover.move()?.let { snackbar.showSnackbar(it) } }
+            }) { device ->
                 initialDevice = device
                 selector.dismiss()
                 connecting = true
@@ -138,14 +147,15 @@ fun InamiApp(
         cornerRadiusDp = settings.cornerRadiusDp, appFont = settings.appFont,
         uiPreset = settings.uiPreset, animationSpeed = settings.animationSpeed,
     ) {
+    val playHere = (services as? RemoteBackendServices)?.playHere
     CompositionLocalProvider(
         LocalActiveDependencies provides active,
         LocalBackendUiPolicy provides policy,
         LocalDeviceControls provides controls,
         LocalSettingsDependencies provides dependencies,
+        LocalPlayHere provides playHere,
     ) {
-        val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
-        val remotePlayer = (services as? RemoteBackendServices)?.playback
+        val remotePlayer = (services as? RemoteBackendServices)?.remotePlayer
         val deviceName by rememberUpdatedState(
             (session as? com.tanos.inami.remote.session.InamiSession.Remote)?.device?.displayName.orEmpty())
         LaunchedEffect(remotePlayer) {
@@ -154,6 +164,11 @@ fun InamiApp(
                 snackbar.showSnackbar(com.tanos.inami.remote.ui.RemoteErrorMessages.forPlayer(error, deviceName))
             }
         }
+        LaunchedEffect(playHere) {
+            // Fallbacks are announced, never silent (D3); saves say how they went.
+            playHere?.messages?.collect { snackbar.showSnackbar(it) }
+        }
+        playHere?.let { OnlineMatchDialog(it, deviceName) }
         Box(modifier) {
         Column(Modifier.fillMaxSize()) {
             remoteInitializationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }
@@ -185,6 +200,13 @@ fun InamiApp(
                                         }
                                     },
                                     onSelectDevice = { controls.connect(it) },
+                                    onPlayHere = { device ->
+                                        scope.launch {
+                                            selector.actionFinished(runSessionAction(RemoteSessionAction.CONNECT) {
+                                                manager.connect(device.id, com.tanos.inami.remote.session.RemoteSessionMode.PLAY_HERE)
+                                            })
+                                        }
+                                    },
                                     onDeviceDetails = { selector.dismiss(); details = it.id },
                                     onConnectManually = { controls.connect(null) },
                                     onDismiss = selector::dismiss,
@@ -264,14 +286,38 @@ fun DeviceTargetChip(modifier: Modifier = Modifier) {
 @Composable
 fun DeviceControlOverflow() {
     val controls = LocalDeviceControls.current ?: return
+    val playHere = LocalPlayHere.current
+    val session by controls.client.sessionManager.activeSession.collectAsState()
+    val remote = session as? InamiSession.Remote
     var expanded by remember { mutableStateOf(false) }
+    var choosingSource by remember { mutableStateOf(false) }
+    fun handOver(move: suspend RemoteHandover.() -> String?) {
+        expanded = false
+        controls.handOver(move)
+    }
     Box {
         TextButton(onClick = { expanded = true }) { Text("More") }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text("Control device") }, onClick = {
-                expanded = false
-                controls.showSelector()
-            })
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; choosingSource = false }) {
+            if (playHere != null && choosingSource) {
+                PlayFromItems(playHere, onDone = { expanded = false; choosingSource = false })
+            } else {
+                DropdownMenuItem(text = { Text("Control device") }, onClick = {
+                    expanded = false
+                    controls.showSelector()
+                })
+                if (playHere != null) {
+                    DropdownMenuItem(text = { Text("Play from…") }, onClick = { choosingSource = true })
+                }
+                // The only actions that move the current song between devices (D1).
+                if (remote != null && remote.allowsCommands) {
+                    when (remote.mode) {
+                        RemoteSessionMode.CONTROL -> DropdownMenuItem(text = { Text("Continue here") },
+                            onClick = { handOver { continueHere() } })
+                        RemoteSessionMode.PLAY_HERE -> DropdownMenuItem(text = { Text("Continue on ${remote.device.displayName}") },
+                            onClick = { handOver { continueOn() } })
+                    }
+                }
+            }
         }
     }
 }

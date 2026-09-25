@@ -10,6 +10,10 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.remote.backend.RemoteArtworkFileStore
 import com.tanos.inami.remote.backend.player.RemotePlayerController
+import com.tanos.inami.remote.backend.RemoteBackendContext
+import com.tanos.inami.remote.backend.playhere.RemoteSavedCopies
+import com.tanos.inami.remote.backend.playhere.SavedCopy
+import com.tanos.inami.remote.cache.RemotePlayReportEntity
 import com.tanos.inami.remote.cache.RoomRemoteCacheStore
 import com.tanos.inami.remote.cache.createDesktopRemoteCacheDatabase
 import com.tanos.inami.remote.desktop.DesktopRemoteDeviceStore
@@ -30,6 +34,10 @@ import com.tanos.inami.remote.transport.RemoteConnectionState
 import com.tanos.inami.remote.transport.RemoteCredential
 import com.tanos.inami.remote.transport.RemoteCredentialStore
 import com.tanos.inami.remote.transport.RemoteFixtureLibrary
+import com.tanos.inami.remote.transport.RemotePlayItemRequest
+import com.tanos.inami.remote.backend.RemoteUris
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.remote.transport.RemoteFixtureLibrary.Companion.songId
 import com.tanos.inami.remote.transport.RemoteResult
 import com.tanos.inami.remote.transport.RemoteTransport
@@ -81,11 +89,14 @@ class DefaultInamiSessionManagerTest {
     private val credentials = InMemoryRemoteCredentialStore()
     private val devices = MemoryDeviceStore()
     private val artwork = MemoryArtworkStore()
+    private val savedCopies = RecordingSavedCopies()
     private val backoffs = AtomicInteger()
     private val managers = mutableListOf<DefaultInamiSessionManager>()
 
     /** Every call any local service receives; switching targets must not touch them at all. */
     private val localCalls = Collections.synchronizedList(mutableListOf<String>())
+    /** Arguments of the local player's `setQueueAt`: items, start index and position. */
+    private val handedOver = Collections.synchronizedList(mutableListOf<Any?>())
     private val local = LocalBackendServices(
         key = BackendKey.Local("this-pc"),
         playback = recording<PlayerController>("player"),
@@ -132,6 +143,7 @@ class DefaultInamiSessionManagerTest {
         },
         pairingPollIntervalMs = 10,
         pairingTimeoutMs = 5_000,
+        savedCopies = savedCopies,
     ).also { managers += it }
 
     private suspend fun <T> onHost(block: () -> T): T = withContext(dispatcher) { block() }
@@ -183,6 +195,57 @@ class DefaultInamiSessionManagerTest {
             host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION
             host.identityRoute = false
         })
+    }
+
+    @Test
+    fun continueHereTakesOverTheQueueAtTheSamePositionAndPausesTheOtherDevice() = runBlocking<Unit> {
+        val ids = listOf(songId(1), songId(2), songId(3))
+        onHost {
+            host.playItem(RemotePlayItemRequest(songIds = ids, startIndex = 1))
+            host.seek(42_000)
+        }
+        val manager = manager()
+        manager.pairAndConnect(sync = false)
+        val control = manager.activeServices.value as RemoteBackendServices
+        control.playback.state.await { it.queue.size == 3 && it.currentIndex == 1 }
+
+        assertNull(RemoteHandover(manager).continueHere())
+        val here = manager.activeServices.value as RemoteBackendServices
+        assertEquals(RemoteSessionMode.PLAY_HERE, here.mode)
+        @Suppress("UNCHECKED_CAST")
+        val items = handedOver[0] as List<MediaItemSpec>
+        assertEquals(ids, items.map { RemoteUris.parseSong(it.uri)?.second })
+        assertTrue(items.all { it.source == SongSource.REMOTE })
+        assertEquals(1, handedOver[1])
+        assertEquals(42_000L, handedOver[2])
+        withTimeout(5_000) { while ("pause" !in host.requestLog) delay(10) }
+    }
+
+    @Test
+    fun playHereUsesThisDevicesPlayerAndSwitchingModesNeverTouchesEitherPlayer() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect(sync = false)
+        manager.connect(deviceId, RemoteSessionMode.PLAY_HERE)
+        val playing = manager.activeSession.await { (it as? InamiSession.RemoteConnected)?.mode == RemoteSessionMode.PLAY_HERE }
+            as InamiSession.RemoteConnected
+        val services = manager.activeServices.value as RemoteBackendServices
+        assertEquals(BackendKey.Remote(deviceId, RemoteSessionMode.PLAY_HERE), services.key)
+        assertEquals(services.key, playing.backendKey)
+        assertNull(services.remotePlayer)
+        assertTrue(services.capabilities.value.playback)
+        // Play here only reads the local player's state; the one command is installing its resolver.
+        fun commands() = localCalls.filterNot { it.startsWith("player.get") }
+        assertEquals(listOf("player.setRemoteSourceResolver"), commands())
+
+        // Offline, this device can still play what it has; Control needs the connection.
+        assertTrue(InamiSession.RemoteOfflineCache(playing.device, mode = RemoteSessionMode.PLAY_HERE).allowsCommands)
+        assertFalse(InamiSession.RemoteOfflineCache(playing.device).allowsCommands)
+
+        manager.connect(deviceId)
+        manager.activeSession.await { (it as? InamiSession.RemoteConnected)?.mode == RemoteSessionMode.CONTROL }
+        assertNotNull((manager.activeServices.value as RemoteBackendServices).remotePlayer)
+        assertEquals(listOf("player.setRemoteSourceResolver", "player.setRemoteSourceResolver"), commands())
+        assertFalse(host.requestLog.any { it in setOf("play", "pause") })
     }
 
     @Test
@@ -467,6 +530,8 @@ class DefaultInamiSessionManagerTest {
 
         manager.clearCachedData(deviceId)
         assertTrue(artwork.files.isEmpty())
+        // Saved songs are cleared only with the device or from their own setting.
+        assertTrue(savedCopies.cleared.isEmpty())
         assertNotNull(credentials.load(deviceId))
         assertTrue(devices.stored.device(deviceId)!!.paired)
         assertTrue(manager.activeSession.value is InamiSession.RemoteConnected)
@@ -474,6 +539,7 @@ class DefaultInamiSessionManagerTest {
         awaitSynced()
 
         loadArtwork(manager)
+        cache.dao.queuePlayReport(RemotePlayReportEntity(deviceId, "event-0001", "song", 1, 1_000, true), keep = 500)
         manager.forgetDevice(deviceId)
         assertSame(local, manager.activeServices.value)
         assertEquals(InamiSession.Local(local.key), manager.activeSession.value)
@@ -481,6 +547,8 @@ class DefaultInamiSessionManagerTest {
         assertEquals(0, cache.dao.songCount(deviceId))
         assertTrue(artwork.files.isEmpty())
         assertTrue(devices.stored.devices.isEmpty())
+        assertEquals(listOf<String?>(deviceId), savedCopies.cleared)
+        assertTrue(cache.dao.playReports(deviceId, 10).isEmpty())
         manager.knownDevices.await { it.isEmpty() }
         assertNoPause()
     }
@@ -774,6 +842,7 @@ class DefaultInamiSessionManagerTest {
                 "toString" -> "recording $name"
                 else -> {
                     localCalls += "$name.${method.name}"
+                    if (method.name == "setQueueAt") handedOver.addAll(args!!)
                     null
                 }
             }
@@ -869,4 +938,12 @@ class DefaultInamiSessionManagerTest {
         val TARGET_B = RemoteTarget("192.168.1.90", 3001)
         val TARGET_C = RemoteTarget("galaxy.local", 3001)
     }
+}
+
+private class RecordingSavedCopies : RemoteSavedCopies {
+    val cleared = mutableListOf<String?>()
+    override suspend fun find(deviceId: String, songId: String): SavedCopy? = null
+    override suspend fun save(context: RemoteBackendContext, songId: String, deviceName: String): SavedCopy = error("Not used")
+    override suspend fun clear(deviceId: String?) { cleared += deviceId }
+    override suspend fun usedBytes(): Long = 0
 }

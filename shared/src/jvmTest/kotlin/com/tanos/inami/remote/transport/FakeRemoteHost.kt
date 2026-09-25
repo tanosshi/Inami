@@ -1,5 +1,9 @@
 package com.tanos.inami.remote.transport
 
+import com.tanos.inami.remote.protocol.RemoteAudioMode
+import com.tanos.inami.remote.protocol.RemoteAudioSessionDto
+import com.tanos.inami.remote.protocol.RemotePlayReport
+import com.tanos.inami.remote.protocol.RemotePlayReportResult
 import com.tanos.inami.model.RemotePermission
 import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
@@ -345,6 +349,25 @@ class FakeRemoteHost(
             ),
         )
     }
+
+    /** Songs this fake host shares audio for, and every session and report it saw. */
+    var audioMimeType = "audio/flac"
+    val audioSessions = mutableListOf<RemoteAudioSessionDto>()
+    val playReports = mutableListOf<RemotePlayReport>()
+
+    internal fun createAudioSession(credential: RemoteCredential?, songId: String, mode: RemoteAudioMode) =
+        authorized(credential, "createAudioSession", null) {
+            if (!songs.containsKey(songId)) RemoteResult.Failure(RemoteErrorCode.AUDIO_SOURCE_UNAVAILABLE, 404)
+            else RemoteResult.Success(RemoteAudioSessionDto("s" + (audioSessions.size + 1).toString().padStart(31, '0'), songId, mode,
+                audioMimeType, 1_000, "r1", expiresAtMs = 1_800_000L).also { audioSessions += it })
+        }
+
+    internal fun reportPlay(credential: RemoteCredential?, report: RemotePlayReport) =
+        authorized(credential, "reportPlay", null) {
+            val duplicate = playReports.any { it.eventId == report.eventId }
+            if (!duplicate) playReports += report
+            RemoteResult.Success(RemotePlayReportResult(accepted = true, duplicate = duplicate))
+        }
 
     internal fun playback(credential: RemoteCredential?) =
         authorized(credential, "playback", RemotePermission.PLAYBACK_CONTROL) { RemoteResult.Success(playbackSnapshot()) }

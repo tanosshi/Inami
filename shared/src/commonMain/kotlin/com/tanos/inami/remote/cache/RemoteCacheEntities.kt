@@ -122,6 +122,16 @@ data class RemoteLyricsCacheEntity(val remoteDeviceId: String, val songId: Strin
 data class RemoteArtworkCacheEntity(val remoteDeviceId: String, val entity: String, val remoteId: String,
     val size: Int, val revision: String, val etag: String?, val file: String)
 
+/** A song saved from a device into this app's audio folder (D5); [complete] is false while it downloads. */
+@Entity(tableName = "remote_audio_cache", primaryKeys = ["remoteDeviceId", "songId"])
+data class RemoteAudioCacheEntity(val remoteDeviceId: String, val songId: String, val audioRevision: String,
+    val fileName: String, val sizeBytes: Long, val mimeType: String, val lastUsedMs: Long, val complete: Boolean)
+
+/** A play of a device's song waiting to be sent back to it (D8); [eventId] makes a resend harmless. */
+@Entity(tableName = "remote_play_reports", primaryKeys = ["remoteDeviceId", "eventId"])
+data class RemotePlayReportEntity(val remoteDeviceId: String, val eventId: String, val songId: String,
+    val startedAtMs: Long, val playedMs: Long, val completed: Boolean)
+
 /** Generic small collection row for repository adapters. IDs are scoped to a device and entity. */
 data class RemoteCachedRow(val cacheId: Long, val remoteId: String, val payload: String)
 

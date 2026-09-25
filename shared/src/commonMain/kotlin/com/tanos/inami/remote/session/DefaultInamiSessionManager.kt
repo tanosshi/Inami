@@ -17,6 +17,14 @@ import com.tanos.inami.remote.protocol.RemoteProtocol
 import com.tanos.inami.remote.protocol.RemoteProtocolCompatibility
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.protocol.narrows
+import com.tanos.inami.remote.backend.playhere.PlayHereSettings
+import com.tanos.inami.remote.backend.playhere.PlaybackSource
+import com.tanos.inami.remote.backend.playhere.PlaybackSourceProvider
+import com.tanos.inami.remote.backend.playhere.RemotePlaybackSourceResolver
+import com.tanos.inami.remote.backend.playhere.RemoteSavedCopies
+import com.tanos.inami.remote.backend.playhere.SaveFromDeviceProvider
+import com.tanos.inami.remote.backend.playhere.SavedCopyProvider
+import com.tanos.inami.remote.backend.playhere.StreamFromDeviceProvider
 import com.tanos.inami.remote.sync.RemoteSyncAction
 import com.tanos.inami.remote.sync.RemoteSyncCoordinator
 import com.tanos.inami.remote.sync.RemoteSyncProgress
@@ -106,7 +114,18 @@ class DefaultInamiSessionManager(
     private val newBackoff: () -> ReconnectBackoff = { ReconnectBackoff() },
     private val pairingPollIntervalMs: Long = DEFAULT_PAIRING_POLL_INTERVAL_MS,
     private val pairingTimeoutMs: Long = DEFAULT_PAIRING_TIMEOUT_MS,
+    /**
+     * Where Play here finds audio on this platform (this device's copy, saved copies, online). Streaming
+     * from the device is always added; the settings decide the order and fallback (D3).
+     */
+    private val playHereProviders: (RemoteBackendContext, deviceName: () -> String) -> Map<PlaybackSource, PlaybackSourceProvider> =
+        { _, _ -> emptyMap() },
+    private val playHereSettings: () -> PlayHereSettings = { PlayHereSettings() },
+    /** Songs saved from other devices (D5); forgetting a device removes its saved copies. */
+    private val savedCopies: RemoteSavedCopies? = null,
 ) : InamiSessionManager, AutoCloseable {
+    /** The mode the user chose for the device being connected or paired. */
+    @Volatile private var requestedMode = RemoteSessionMode.CONTROL
     init {
         require(pairingPollIntervalMs > 0 && pairingTimeoutMs >= pairingPollIntervalMs) { "Invalid pairing timing" }
     }
@@ -147,7 +166,7 @@ class DefaultInamiSessionManager(
                     runtime.reconnectJob = null
                     if (!runtime.established) {
                         runtime.transport.disconnect()
-                        publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE)))
+                        publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), mode = runtime.mode))
                     }
                 } else if (!runtime.established && runtime.device.paired &&
                     session.value is InamiSession.RemoteOfflineCache) {
@@ -263,11 +282,13 @@ class DefaultInamiSessionManager(
 
     override suspend fun disconnectRemote() = useLocalDevice()
 
-    override suspend fun connect(deviceId: String) {
+    override suspend fun connect(deviceId: String, mode: RemoteSessionMode) {
         userSelected = true
         exclusive {
             val current = session.value
-            if (current is InamiSession.Remote && current.device.id == deviceId && current.isInProgress()) return@exclusive
+            if (current is InamiSession.Remote && current.device.id == deviceId && current.mode == mode &&
+                current.isInProgress()) return@exclusive
+            requestedMode = mode
             val known = registry.value.device(deviceId)
             val found = nearbyDevice(deviceId)
             val credential = if (known != null && known.paired) credentials.load(deviceId) else null
@@ -275,7 +296,7 @@ class DefaultInamiSessionManager(
             when {
                 known != null && credential != null -> {
                     val release = teardown()
-                    launchRemote(newSessionScope(), known, credential, found?.target, transportFactory(), release)
+                    launchRemote(newSessionScope(), known, credential, found?.target, transportFactory(), release, mode)
                 }
                 found != null -> {
                     val release = teardown()
@@ -296,6 +317,7 @@ class DefaultInamiSessionManager(
     override suspend fun connect(target: RemoteTarget) {
         userSelected = true
         exclusive {
+            requestedMode = RemoteSessionMode.CONTROL
             val known = registry.value.devices.firstOrNull { it.paired && it.lastTarget == target }
             val current = session.value
             if (known != null && current is InamiSession.Remote && current.device.id == known.id && current.isInProgress()) return@exclusive
@@ -323,6 +345,8 @@ class DefaultInamiSessionManager(
             val artwork = cache.clearDevice(deviceId)
             updateRegistry { it.remove(deviceId) }
             deleteArtwork(artwork)
+            savedCopies?.clear(deviceId)
+            cache.dao.clearPlayReports(deviceId)
         }
     }
 
@@ -434,7 +458,12 @@ class DefaultInamiSessionManager(
 
     // Remote session.
 
-    private inner class RemoteRuntime(initial: InamiDevice, val transport: RemoteTransport, val work: CoroutineScope) {
+    private inner class RemoteRuntime(
+        initial: InamiDevice,
+        val transport: RemoteTransport,
+        val work: CoroutineScope,
+        val mode: RemoteSessionMode = RemoteSessionMode.CONTROL,
+    ) {
         val deviceId: String = initial.id
         var device: InamiDevice = initial.withStatus(InamiDeviceStatus.AVAILABLE)
         val capabilities = MutableStateFlow(registry.value.capabilities[deviceId] ?: RemoteCapabilities())
@@ -446,7 +475,25 @@ class DefaultInamiSessionManager(
             clock = wallClockMs,
             onArtworkFilesRemoved = { names -> deleteArtworkLater(names) },
         )
-        val services = RemoteBackendServices.create(context, artworkFiles, null, monotonicClockMs, targetLanguage, dispatcher)
+        val services = if (mode == RemoteSessionMode.PLAY_HERE) {
+            val providers = playHereProviders(context) { device.displayName } +
+                (PlaybackSource.STREAM_FROM_DEVICE to StreamFromDeviceProvider(context, { device.displayName }, wallClockMs)) +
+                savedCopies?.let { copies ->
+                    val enabled = { playHereSettings().savedAudio }
+                    mapOf(
+                        PlaybackSource.SAVED_COPY to SavedCopyProvider(context, copies, enabled),
+                        PlaybackSource.SAVE_FROM_DEVICE to SaveFromDeviceProvider(context, copies, { device.displayName }, enabled),
+                    )
+                }.orEmpty()
+            val sources = RemotePlaybackSourceResolver(context, providers,
+                priority = { playHereSettings().priority }, fallback = { playHereSettings().fallback })
+            RemoteBackendServices.createPlayHere(context, artworkFiles, local.playback, sources,
+                reportPlays = { playHereSettings().reportPlays }, wallClockMs = wallClockMs, scope = work,
+                targetLanguage = targetLanguage, savedCopies = savedCopies?.takeIf { playHereSettings().savedAudio },
+                deviceName = { device.displayName })
+        } else {
+            RemoteBackendServices.create(context, artworkFiles, null, monotonicClockMs, targetLanguage, dispatcher)
+        }
         val syncEvents = Channel<RemoteEventEnvelope>(SYNC_EVENT_BUFFER)
         val collectors = mutableListOf<Job>()
         var established = false
@@ -479,12 +526,13 @@ class DefaultInamiSessionManager(
         preferred: RemoteTarget?,
         transport: RemoteTransport,
         afterPublish: () -> Unit,
+        mode: RemoteSessionMode = RemoteSessionMode.CONTROL,
     ) {
         currentCoroutineContext().ensureActive()
-        val runtime = RemoteRuntime(device, transport, work)
+        val runtime = RemoteRuntime(device, transport, work, mode)
         active.value = runtime
         services.value = runtime.services
-        publish(runtime, InamiSession.Connecting(runtime.device.withStatus(InamiDeviceStatus.CONNECTING)))
+        publish(runtime, InamiSession.Connecting(runtime.device.withStatus(InamiDeviceStatus.CONNECTING), mode = runtime.mode))
         afterPublish()
         startCollectors(runtime)
         work.launch { firstConnect(runtime, credential, preferred) }
@@ -601,7 +649,7 @@ class DefaultInamiSessionManager(
             paired = true,
             lastConnectedEpochMs = wallClockMs(),
         ).withEndpoint(target)
-        publish(runtime, InamiSession.RemoteConnected(runtime.device.withStatus(InamiDeviceStatus.CONNECTED)))
+        publish(runtime, InamiSession.RemoteConnected(runtime.device.withStatus(InamiDeviceStatus.CONNECTED), mode = runtime.mode))
         runtime.syncJob?.cancel()
         runtime.syncJob = runtime.work.launch { onSyncResult(runtime, runtime.coordinator.synchronize(bootstrap)) }
         updateRegistry {
@@ -643,7 +691,7 @@ class DefaultInamiSessionManager(
                 if (connected != null && connected.device.id == runtime.deviceId) {
                     val status = if (narrowed) InamiDeviceStatus.PERMISSION_CHANGED else InamiDeviceStatus.CONNECTED
                     if (narrowed || connected.device.status == InamiDeviceStatus.PERMISSION_CHANGED)
-                        publish(runtime, InamiSession.RemoteConnected(runtime.device.withStatus(status)))
+                        publish(runtime, InamiSession.RemoteConnected(runtime.device.withStatus(status), mode = runtime.mode))
                 }
                 updateRegistry { it.copy(capabilities = it.capabilities + (runtime.deviceId to bootstrap.capabilities)) }
                 if (!isLive(runtime)) return
@@ -680,7 +728,7 @@ class DefaultInamiSessionManager(
     private fun startReconnect(runtime: RemoteRuntime, offline: Boolean) {
         if (!isLive(runtime) || runtime.reconnectJob?.isActive == true) return
         if (!retryEnabled.value) {
-            publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped))
+            publish(runtime, InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped, mode = runtime.mode))
             return
         }
         runtime.reconnectJob = runtime.work.launch {
@@ -698,9 +746,9 @@ class DefaultInamiSessionManager(
         while (isLive(runtime) && retryEnabled.value) {
             val attempt = backoff.attempt + 1
             val state = if (!offline && attempt <= RECONNECTING_ATTEMPTS) {
-                InamiSession.RemoteReconnecting(runtime.device.withStatus(InamiDeviceStatus.RECONNECTING), attempt)
+                InamiSession.RemoteReconnecting(runtime.device.withStatus(InamiDeviceStatus.RECONNECTING), attempt, mode = runtime.mode)
             } else {
-                InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped)
+                InamiSession.RemoteOfflineCache(runtime.device.withStatus(InamiDeviceStatus.OFFLINE), runtime.hostStopped, mode = runtime.mode)
             }
             publish(runtime, state)
             delay(backoff.nextDelayMs())
@@ -743,7 +791,7 @@ class DefaultInamiSessionManager(
         }
         publish(
             runtime,
-            InamiSession.ConnectionFailed(runtime.device.withStatus(InamiDeviceStatus.REVOKED), InamiSessionFailure.AUTH_REVOKED),
+            InamiSession.ConnectionFailed(runtime.device.withStatus(InamiDeviceStatus.REVOKED), InamiSessionFailure.AUTH_REVOKED, mode = runtime.mode),
         )
     }
 
@@ -751,7 +799,7 @@ class DefaultInamiSessionManager(
     private suspend fun end(runtime: RemoteRuntime, failure: InamiSessionFailure): Unit = withContext(NonCancellable) {
         if (runtime.ended) return@withContext
         stop(runtime)
-        publish(runtime, InamiSession.ConnectionFailed(runtime.device.withStatus(statusFor(failure)), failure))
+        publish(runtime, InamiSession.ConnectionFailed(runtime.device.withStatus(statusFor(failure)), failure, mode = runtime.mode))
     }
 
     /** Stops all of [runtime]'s background work and closes its connection; its services stay browsable. */
@@ -884,7 +932,7 @@ class DefaultInamiSessionManager(
         val inert = pairingServices
         pairingServices = null
         pairingTransport = null
-        launchRemote(work, device, credential, target, transport, afterPublish = { inert?.release() })
+        launchRemote(work, device, credential, target, transport, afterPublish = { inert?.release() }, mode = requestedMode)
     }
 
     private fun pairingFailed(work: CoroutineScope, device: InamiDevice, failure: InamiSessionFailure) {
