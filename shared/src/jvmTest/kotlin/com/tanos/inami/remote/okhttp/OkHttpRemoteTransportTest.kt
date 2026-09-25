@@ -180,6 +180,16 @@ class OkHttpRemoteTransportTest {
         assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.AUTH_REVOKED), transport.connectionState.value)
     }
 
+    @Test fun aHostShutdownEventMeansTheHostStoppedSharing() = runBlocking<Unit> {
+        connect(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"type":"server.shutdown"}""")
+            }
+        })
+        withTimeout(2000) { while (transport.connectionState.value is RemoteConnectionState.Connected) delay(10) }
+        assertEquals(RemoteConnectionState.Lost(target, RemoteErrorCode.HOST_STOPPED), transport.connectionState.value)
+    }
+
     @Test fun refusedConnectionBecomesOffline() = runBlocking<Unit> {
         val stopped = MockWebServer()
         stopped.start()

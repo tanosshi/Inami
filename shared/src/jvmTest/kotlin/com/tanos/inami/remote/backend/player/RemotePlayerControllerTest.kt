@@ -98,7 +98,7 @@ class RemotePlayerControllerTest {
 
     private fun errorsOf(player: RemotePlayerController): List<RemoteErrorCode> {
         val errors = Collections.synchronizedList(mutableListOf<RemoteErrorCode>())
-        collectors.launch { player.errors.collect { errors += it } }
+        collectors.launch { player.errors.collect { errors += it.code } }
         return errors
     }
 

@@ -1,5 +1,9 @@
 package com.tanos.inami.remote.ui
 
+import com.tanos.inami.remote.backend.player.RemoteCommandKind
+import com.tanos.inami.remote.backend.player.RemotePlayerError
+import com.tanos.inami.remote.session.InamiDevice
+import com.tanos.inami.remote.session.InamiSession
 import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.session.InamiDeviceStatus
 import com.tanos.inami.remote.session.InamiSessionFailure
@@ -31,6 +35,20 @@ class RemoteErrorMessagesTest {
         assertEquals("Update Inami on this device to connect to Galaxy S24+", RemoteErrorMessages.forFailure(InamiSessionFailure.UPDATE_REQUIRED, device))
         assertEquals("Update Inami on Galaxy S24+ to connect", RemoteErrorMessages.forFailure(InamiSessionFailure.HOST_UPDATE_REQUIRED, device))
         assertTrue(RemoteErrorMessages.forFailure(InamiSessionFailure.HOST_OFFLINE, device).contains("Remote access is turned on"))
+    }
+
+    @Test
+    fun refusedCommandsNameWhatWasRefusedAndAStoppedHostSaysSo() {
+        assertEquals("This device no longer has permission to change the queue", RemoteErrorMessages.forPlayer(
+            RemotePlayerError(RemoteErrorCode.PERMISSION_DENIED, RemoteCommandKind.QUEUE), device))
+        assertEquals("This device no longer has permission to change favourites", RemoteErrorMessages.forPlayer(
+            RemotePlayerError(RemoteErrorCode.PERMISSION_DENIED, RemoteCommandKind.FAVOURITES), device))
+        assertEquals("Galaxy S24+ is busy. Try again in a moment", RemoteErrorMessages.forPlayer(
+            RemotePlayerError(RemoteErrorCode.RATE_LIMITED, RemoteCommandKind.PLAYBACK), device))
+        assertEquals("Remote access is turned off on Galaxy S24+", RemoteErrorMessages.forCode(RemoteErrorCode.HOST_STOPPED, device))
+        val stopped = InamiSession.RemoteOfflineCache(InamiDevice("phone", device, "ANDROID"), hostStopped = true)
+        assertEquals("Remote access is turned off on Galaxy S24+ · Showing saved library",
+            RemoteUiText.syncStatus(stopped, com.tanos.inami.remote.sync.RemoteSyncProgress.Idle))
     }
 
     @Test

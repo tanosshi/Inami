@@ -82,6 +82,8 @@ enum class RemoteErrorCode {
     LAN_ONLY,
     IDENTITY_MISMATCH,
     RATE_LIMITED,
+    /** Client side only: the host announced it stopped sharing (Remote access turned off or backgrounded). */
+    HOST_STOPPED,
 }
 
 @Serializable

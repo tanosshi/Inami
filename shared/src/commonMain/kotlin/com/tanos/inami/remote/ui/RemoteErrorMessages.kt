@@ -1,5 +1,7 @@
 package com.tanos.inami.remote.ui
 
+import com.tanos.inami.remote.backend.player.RemoteCommandKind
+import com.tanos.inami.remote.backend.player.RemotePlayerError
 import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.session.InamiSessionFailure
 import com.tanos.inami.remote.session.RemoteTargetError
@@ -63,6 +65,7 @@ object RemoteErrorMessages {
             RemoteErrorCode.LAN_ONLY -> "$device only accepts devices on the same local network"
             RemoteErrorCode.IDENTITY_MISMATCH -> "The device at this address isn't $device"
             RemoteErrorCode.RATE_LIMITED -> "$device is busy. Try again in a moment"
+            RemoteErrorCode.HOST_STOPPED -> "Remote access is turned off on $device"
         }
     }
 
@@ -84,6 +87,13 @@ object RemoteErrorMessages {
             InamiSessionFailure.UNKNOWN -> "Couldn't connect to $device"
         }
     }
+
+    /** A refused player command, naming the permission it needed. */
+    fun forPlayer(error: RemotePlayerError, deviceName: String): String = forCode(error.code, deviceName, when (error.kind) {
+        RemoteCommandKind.PLAYBACK -> RemoteAction.CONTROL_PLAYBACK
+        RemoteCommandKind.QUEUE -> RemoteAction.EDIT_QUEUE
+        RemoteCommandKind.FAVOURITES -> RemoteAction.EDIT_FAVOURITES
+    })
 
     /** A session-manager call that failed on this device before any session state could explain it. */
     fun forAction(action: RemoteSessionAction): String = when (action) {

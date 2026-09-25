@@ -15,6 +15,8 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
+import com.tanos.inami.remote.cache.MAX_ORDERED
+import com.tanos.inami.remote.cache.RemoteCatalogOrder
 import com.tanos.inami.remote.cache.RemoteSongCacheEntity
 import com.tanos.inami.remote.cache.RemoteSongQuery
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
@@ -135,34 +137,28 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
         }
     }
 
-    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
-        albums().map { rows -> rows.sortedWith(albumOrder(sortOrder)).map { it.second } }
+    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> = albums(albumOrder(sortOrder))
 
     override fun observeRecentlyAddedAlbums(limit: Int): Flow<List<Album>> =
-        albums().map { rows ->
-            rows.sortedByDescending { it.first.dateAddedMs ?: 0L }.take(limit.coerceAtLeast(0)).map { it.second }
-        }
+        if (limit <= 0) flowOf(emptyList()) else albums(RemoteCatalogOrder.ADDED_DESC, limit.coerceAtMost(MAX_ORDERED))
 
-    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
-        artists().map { artists ->
-            when (sortOrder) {
-                SortOrder.TITLE_DESC, SortOrder.ARTIST_DESC -> artists.sortedByDescending { it.name.lowercase() }
-                else -> artists.sortedBy { it.name.lowercase() }
-            }
-        }
+    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> = artists(when (sortOrder) {
+        SortOrder.TITLE_DESC, SortOrder.ARTIST_DESC -> RemoteCatalogOrder.NAME_DESC
+        else -> RemoteCatalogOrder.NAME_ASC
+    })
 
     override fun observeArtists(artistIds: List<Long>): Flow<List<Artist>> =
-        artists().map { artists ->
+        artists(RemoteCatalogOrder.NAME_ASC).map { artists ->
             val byId = artists.associateBy { it.id }
             artistIds.mapNotNull(byId::get)
         }
 
     override fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>> =
-        artists().map { artists -> artists.sortedByDescending { it.trackCount }.take(limit.coerceAtLeast(0)) }
+        if (limit <= 0) flowOf(emptyList()) else artists(RemoteCatalogOrder.SONGS_DESC, limit.coerceAtMost(MAX_ORDERED))
 
     override fun observeGenres(): Flow<List<Genre>> =
-        cache.observeCollection(deviceId, RemoteEntityType.GENRE)
-            .map { rows -> rows.mapNotNull(mapper::genre).sortedBy { it.name.lowercase() } }
+        cache.observeOrdered(deviceId, RemoteEntityType.GENRE, RemoteCatalogOrder.NAME_ASC)
+            .map { rows -> rows.mapNotNull(mapper::genre) }
             .flowOn(Dispatchers.Default)
 
     override fun observeSong(songId: Long): Flow<Song?> = observeSongs(listOf(songId)).map { it.firstOrNull() }
@@ -228,31 +224,29 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
             if (remoteId == null) flowOf(emptyList()) else songs(query(remoteId), OBSERVE_LIMIT)
         }
 
-    private fun albums(): Flow<List<Pair<RemoteAlbumDto, Album>>> =
+    private fun albums(order: RemoteCatalogOrder, limit: Int = MAX_ORDERED): Flow<List<Album>> =
         combine(
-            cache.observeCollection(deviceId, RemoteEntityType.ALBUM),
-            cache.observeCollection(deviceId, RemoteEntityType.ARTIST),
+            cache.observeOrdered(deviceId, RemoteEntityType.ALBUM, order, limit),
+            cache.observeOrdered(deviceId, RemoteEntityType.ARTIST, RemoteCatalogOrder.NAME_ASC),
         ) { albums, artists ->
             val artistIds = artists.associate { it.remoteId to it.cacheId }
-            albums.mapNotNull { row -> mapper.albumDto(row)?.let { it to mapper.album(row.cacheId, it, artistIds) } }
+            albums.mapNotNull { row -> mapper.albumDto(row)?.let { mapper.album(row.cacheId, it, artistIds) } }
         }.flowOn(Dispatchers.Default)
 
-    private fun artists(): Flow<List<Artist>> =
-        cache.observeCollection(deviceId, RemoteEntityType.ARTIST)
+    private fun artists(order: RemoteCatalogOrder, limit: Int = MAX_ORDERED): Flow<List<Artist>> =
+        cache.observeOrdered(deviceId, RemoteEntityType.ARTIST, order, limit)
             .map { rows -> rows.mapNotNull(mapper::artist) }
             .flowOn(Dispatchers.Default)
 
-    private fun albumOrder(sortOrder: SortOrder): Comparator<Pair<RemoteAlbumDto, Album>> = when (sortOrder) {
-        SortOrder.TITLE_DESC, SortOrder.ALBUM_DESC -> compareByDescending { it.second.name.lowercase() }
-        SortOrder.ARTIST_ASC -> compareBy({ it.second.artistName.lowercase() }, { it.second.name.lowercase() })
-        SortOrder.ARTIST_DESC -> compareByDescending<Pair<RemoteAlbumDto, Album>> { it.second.artistName.lowercase() }
-            .thenBy { it.second.name.lowercase() }
-        SortOrder.YEAR_ASC -> compareBy({ it.second.year ?: 0 }, { it.second.name.lowercase() })
-        SortOrder.YEAR_DESC -> compareByDescending<Pair<RemoteAlbumDto, Album>> { it.second.year ?: 0 }
-            .thenBy { it.second.name.lowercase() }
-        SortOrder.DATE_ADDED_DESC -> compareByDescending { it.first.dateAddedMs ?: 0L }
-        SortOrder.DATE_ADDED_ASC -> compareBy { it.first.dateAddedMs ?: 0L }
-        else -> compareBy { it.second.name.lowercase() }
+    private fun albumOrder(sortOrder: SortOrder): RemoteCatalogOrder = when (sortOrder) {
+        SortOrder.TITLE_DESC, SortOrder.ALBUM_DESC -> RemoteCatalogOrder.NAME_DESC
+        SortOrder.ARTIST_ASC -> RemoteCatalogOrder.ARTIST_ASC
+        SortOrder.ARTIST_DESC -> RemoteCatalogOrder.ARTIST_DESC
+        SortOrder.YEAR_ASC -> RemoteCatalogOrder.YEAR_ASC
+        SortOrder.YEAR_DESC -> RemoteCatalogOrder.YEAR_DESC
+        SortOrder.DATE_ADDED_DESC -> RemoteCatalogOrder.ADDED_DESC
+        SortOrder.DATE_ADDED_ASC -> RemoteCatalogOrder.ADDED_ASC
+        else -> RemoteCatalogOrder.NAME_ASC
     }
 
     /** A row whose payload no longer decodes still keeps its paging slot; the next sync replaces it. */

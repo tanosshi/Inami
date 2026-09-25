@@ -10,7 +10,7 @@ import androidx.room.RoomDatabaseConstructor
     RemoteSongRelation::class, RemoteSnapshotSeenEntity::class, RemoteAlbumCacheEntity::class, RemoteArtistCacheEntity::class, RemoteGenreCacheEntity::class, RemoteFolderCacheEntity::class, RemotePlaylistCacheEntity::class,
     RemotePlaylistItemCacheEntity::class, RemoteFavoriteCacheEntity::class, RemoteHistoryCacheEntity::class,
     RemoteStatsCacheEntity::class, RemoteLyricsCacheEntity::class, RemoteArtworkCacheEntity::class],
-    version = 2, exportSchema = false)
+    version = 4, exportSchema = false)
 abstract class InamiRemoteCacheDatabase : RoomDatabase() {
     abstract fun remoteDao(): RemoteCacheDao
     companion object { const val NAME = "inami_remote_cache.db" }

@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.server.routes
 
 import com.tanos.inami.model.RemoteAccessLevel
+import com.tanos.inami.remote.host.RemoteArtworkSize
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.server.installRemoteHost
 import io.ktor.client.request.*
@@ -180,6 +181,21 @@ class RemoteCommandRoutesTest {
         f.base.sharing.value = f.base.sharing.value.copy(sendLyrics = false, sendArtwork = false)
         assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/lyrics/1") { bearerAuth(f.base.token) }.status)
         assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/artwork/song/1") { bearerAuth(f.base.token) }.status)
+    }
+
+    @Test fun largeArtworkFollowsTheHostQualitySetting() = testApplication {
+        val f = CommandFixture()
+        application { installRemoteHost(f.server) }
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/artwork/song/1?size=large") { bearerAuth(f.base.token) }.status)
+        f.base.sharing.value = f.base.sharing.value.copy(fullSizeArtwork = false)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/artwork/song/1?size=large") { bearerAuth(f.base.token) }.status)
+        assertEquals(HttpStatusCode.OK, client.get("/api/v1/artwork/song/1?size=small") { bearerAuth(f.base.token) }.status)
+        assertEquals(listOf("artwork:large", "artwork:medium", "artwork:small"), f.calls.filter { it.startsWith("artwork") })
+        // Clients ask for the smallest size covering what they draw.
+        assertEquals(RemoteArtworkSize.SMALL, RemoteArtworkSize.forDisplay(96))
+        assertEquals(RemoteArtworkSize.MEDIUM, RemoteArtworkSize.forDisplay(300))
+        assertEquals(RemoteArtworkSize.LARGE, RemoteArtworkSize.forDisplay(900))
+        assertEquals(RemoteArtworkSize.MEDIUM, RemoteArtworkSize.forDisplay(null))
     }
 
     @Test fun bulkLimitsScopesAndRevocationPreventBackendCalls() = testApplication {

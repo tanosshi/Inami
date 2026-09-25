@@ -26,6 +26,7 @@ data class RemoteSyncStateEntity(val remoteDeviceId: String, val collection: Str
     Index(value = ["remoteDeviceId", "durationMs"]),
     Index(value = ["remoteDeviceId", "playCount"]),
     Index(value = ["remoteDeviceId", "lastPlayedMs"]),
+    Index(value = ["remoteDeviceId", "matchKey"]),
 ])
 data class RemoteSongCacheEntity(
     @PrimaryKey(autoGenerate = true) val cacheId: Long = 0,
@@ -34,6 +35,12 @@ data class RemoteSongCacheEntity(
     val year: Int?, val durationMs: Long, val trackNumber: Int?, val discNumber: Int?,
     val dateAddedMs: Long?, val playCount: Long?, val lastPlayedMs: Long?,
     val favourite: Boolean?, val downloaded: Boolean?, val available: Boolean,
+    /**
+     * Normalised "title|artist" from the host's lookup identity (or shared metadata), for matching this
+     * song against other libraries and online sources. Null when the host shares neither.
+     */
+    val matchKey: String? = null,
+    val lookupDurationMs: Long? = null,
 )
 
 @Entity(tableName = "remote_song_relations", primaryKeys = ["remoteDeviceId", "songId", "kind", "targetId"],
@@ -43,16 +50,23 @@ data class RemoteSongRelation(val remoteDeviceId: String, val songId: String, va
 @Entity(tableName = "remote_albums", indices = [
     Index(value = ["remoteDeviceId", "remoteId"], unique = true),
     Index(value = ["remoteDeviceId", "name"]),
+    Index(value = ["remoteDeviceId", "artistName", "name"]),
+    Index(value = ["remoteDeviceId", "year"]),
+    Index(value = ["remoteDeviceId", "dateAddedMs"]),
 ])
 data class RemoteAlbumCacheEntity(@PrimaryKey(autoGenerate = true) val cacheId: Long = 0,
-    val remoteDeviceId: String, val remoteId: String, val name: String?, val revision: Long, val payload: String)
+    val remoteDeviceId: String, val remoteId: String, val name: String?, val revision: Long, val payload: String,
+    /** Sort columns, so lists are ordered in SQL without decoding every payload. */
+    val artistName: String? = null, val year: Int? = null, val dateAddedMs: Long? = null)
 
 @Entity(tableName = "remote_artists", indices = [
     Index(value = ["remoteDeviceId", "remoteId"], unique = true),
     Index(value = ["remoteDeviceId", "name"]),
+    Index(value = ["remoteDeviceId", "songCount"]),
 ])
 data class RemoteArtistCacheEntity(@PrimaryKey(autoGenerate = true) val cacheId: Long = 0,
-    val remoteDeviceId: String, val remoteId: String, val name: String?, val revision: Long, val payload: String)
+    val remoteDeviceId: String, val remoteId: String, val name: String?, val revision: Long, val payload: String,
+    val songCount: Int = 0)
 
 @Entity(tableName = "remote_genres", indices = [
     Index(value = ["remoteDeviceId", "remoteId"], unique = true),

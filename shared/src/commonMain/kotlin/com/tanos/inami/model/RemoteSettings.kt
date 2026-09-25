@@ -27,6 +27,8 @@ data class RemoteSharingSettings(
     val sendMetadata: Boolean = true,
     val allowLookupIdentity: Boolean = true,
     val sendArtwork: Boolean = true,
+    /** Off serves large artwork requests at medium size, to save the host's data and battery. */
+    val fullSizeArtwork: Boolean = true,
     val sendLyrics: Boolean = true,
     val sendListeningHistory: Boolean = true,
     val sendPlayStatistics: Boolean = true,

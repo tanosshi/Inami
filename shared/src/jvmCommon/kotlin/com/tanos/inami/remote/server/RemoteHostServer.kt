@@ -41,6 +41,7 @@ class RemoteHostServer(
     val hostKey: com.tanos.inami.remote.auth.RemoteHostKey = com.tanos.inami.remote.auth.RemoteHostKey.generate(),
     /** When true the owner runs [followChanges] for the server's whole life, so restarts keep client cursors valid. */
     val continuousJournal: Boolean = false,
+    val limits: RemoteRateLimiter = RemoteRateLimiter(),
 ) {
     init { require(maxRequestBytes in 1..(2 * 1024 * 1024)) }
     val commandHandler by lazy { com.tanos.inami.remote.server.routes.RemoteHostCommandHandler(this) }
@@ -165,6 +166,10 @@ class RemoteHostServer(
         require(limit in 1..RemoteHostLimits.MAX_PAGE_SIZE)
         // New snapshots pin the collection's own revision, matching what bootstrap reports for it.
         val expected = params["snapshotRevision"]?.let { it.toLongOrNull() ?: invalid() } ?: tracker.areaRevision(entity)
+        if (params["cursor"] == null) {
+            val scope = entity.name + (call.parameters["playlistId"]?.let { ":$it" } ?: "")
+            limits.take(RemoteRateLimiter.Limit.SNAPSHOT_RESTART, client(call).client.id, scope)
+        }
         tracker.validateSnapshot(expected, entity)
         val cursor = params["cursor"]
         require(cursor == null || cursor.length <= 4096 && cursor.isNotBlank())

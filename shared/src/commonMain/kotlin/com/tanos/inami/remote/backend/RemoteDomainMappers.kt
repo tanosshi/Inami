@@ -32,9 +32,9 @@ internal class RemoteDomainMapper(private val deviceId: String) {
 
     fun songFromDto(cacheId: Long, dto: RemoteSongDto): Song = Song(
         id = cacheId,
-        title = dto.title ?: UNKNOWN_TITLE,
+        title = title(dto),
         artist = artistLine(dto),
-        album = dto.album?.title.orEmpty(),
+        album = album(dto),
         durationMs = dto.durationMs,
         trackNumber = dto.trackNumber ?: 0,
         year = dto.year ?: 0,
@@ -48,9 +48,9 @@ internal class RemoteDomainMapper(private val deviceId: String) {
     fun songListItem(row: RemoteSongCacheEntity): SongListItem? = songDto(row)?.let { dto ->
         SongListItem(
             id = row.cacheId,
-            title = dto.title ?: UNKNOWN_TITLE,
+            title = title(dto),
             artist = artistLine(dto),
-            album = dto.album?.title.orEmpty(),
+            album = album(dto),
             durationMs = dto.durationMs,
             artworkUri = dto.artwork?.let { RemoteUris.artwork(deviceId, it) },
             year = dto.year ?: 0,
@@ -102,8 +102,14 @@ internal class RemoteDomainMapper(private val deviceId: String) {
         )
     }
 
+    // Shared metadata first, then the lookup identity the host allows without it (FOCUS §47); never invented.
+    private fun title(dto: RemoteSongDto): String = dto.title ?: dto.lookupIdentity?.lookupTitle ?: UNKNOWN_TITLE
+
+    private fun album(dto: RemoteSongDto): String = dto.album?.title ?: dto.lookupIdentity?.lookupAlbum.orEmpty()
+
     private fun artistLine(dto: RemoteSongDto): String =
-        dto.artists.mapNotNull { it.name }.joinToString(ARTIST_SEPARATOR).ifEmpty { dto.albumArtist ?: UNKNOWN_ARTIST }
+        dto.artists.mapNotNull { it.name }.joinToString(ARTIST_SEPARATOR)
+            .ifEmpty { dto.albumArtist ?: dto.lookupIdentity?.lookupArtists?.joinToString(ARTIST_SEPARATOR)?.ifEmpty { null } ?: UNKNOWN_ARTIST }
 
     companion object {
         const val UNKNOWN_TITLE = "Unknown title"

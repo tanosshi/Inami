@@ -17,6 +17,7 @@ import com.tanos.inami.remote.host.RemoteArtworkSize
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
 import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
 import com.tanos.inami.remote.protocol.RemoteEventEnvelope
+import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.protocol.RemoteEventTypes
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteCapabilities
@@ -182,6 +183,24 @@ class DefaultInamiSessionManagerTest {
             host.protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION
             host.identityRoute = false
         })
+    }
+
+    @Test
+    fun aHostThatStopsSharingIsShownAsTurnedOffUntilItReturns() = runBlocking<Unit> {
+        val manager = manager()
+        manager.pairAndConnect(sync = false)
+        onHost {
+            transports.last().hostLost(RemoteErrorCode.HOST_STOPPED)
+            host.online = false
+        }
+        val stopped = manager.awaitSession<InamiSession.RemoteOfflineCache>()
+        assertTrue(stopped.hostStopped)
+        onHost { host.online = true }
+        manager.awaitSession<InamiSession.RemoteConnected>()
+        // An ordinary network drop afterwards is a reconnect again, not a stopped host.
+        onHost { host.online = false }
+        manager.awaitSession<InamiSession.RemoteReconnecting>()
+        assertFalse(manager.awaitSession<InamiSession.RemoteOfflineCache>().hostStopped)
     }
 
     @Test
@@ -660,6 +679,26 @@ class DefaultInamiSessionManagerTest {
         val manager = manager(discovery = FixedDiscovery(nearby))
         val listed = manager.knownDevices.await { it.isNotEmpty() }
         assertEquals(listOf("other-device"), listed.map { it.id })
+    }
+
+    @Test
+    fun theSelectorShowsWhichPairedDevicesArePlayingWithoutSwitchingToThem() = runBlocking<Unit> {
+        val nearby = MutableStateFlow(emptyList<DiscoveredRemoteDevice>())
+        val manager = manager(discovery = FixedDiscovery(nearby))
+        manager.pairAndConnect(sync = false)
+        manager.useLocalDevice()
+        manager.awaitSession<InamiSession.Local>()
+        onHost { host.play() }
+        nearby.value = listOf(DiscoveredRemoteDevice(deviceId, "Galaxy", "ANDROID", TARGET_A))
+        manager.knownDevices.await { list -> list.single { it.id == deviceId }.status == InamiDeviceStatus.AVAILABLE }
+        assertFalse(manager.knownDevices.value.single().knownPlaying)
+
+        manager.setDiscoveryActive(true)
+        manager.knownDevices.await { list -> list.single { it.id == deviceId }.knownPlaying }
+        assertSame(local, manager.activeServices.value)
+        manager.setDiscoveryActive(false)
+        manager.knownDevices.await { list -> !list.single { it.id == deviceId }.knownPlaying }
+        assertNoPause()
     }
 
     @Test

@@ -185,10 +185,16 @@ fun Route.installRemoteHostCommands(server: RemoteHostServer) {
             val access = server.authorize(call, route)
             val id = requireNotNull(call.parameters["id"])
             handler.checkTarget(route, access, RemoteEntityType.valueOf(entity.name), id)
-            val size = call.request.queryParameters["size"]?.let {
+            val requested = call.request.queryParameters["size"]?.let {
                 RemoteArtworkSize.fromWireName(it) ?: throw RemoteServerException(RemoteErrorCode.INVALID_REQUEST)
             } ?: RemoteArtworkSize.SMALL
-            val artwork = server.backend.artwork.load(entity, id, size) ?: throw RemoteServerException(RemoteErrorCode.NOT_FOUND)
+            val size = if (requested == RemoteArtworkSize.LARGE && !server.backend.sharing.value.fullSizeArtwork)
+                RemoteArtworkSize.MEDIUM else requested
+            val artwork = if (size != RemoteArtworkSize.LARGE) server.backend.artwork.load(entity, id, size) else {
+                val client = server.client(call).client.id
+                server.limits.take(RemoteRateLimiter.Limit.ARTWORK_LARGE, client)
+                server.limits.withArtworkSlot(client) { server.backend.artwork.load(entity, id, size) }
+            } ?: throw RemoteServerException(RemoteErrorCode.NOT_FOUND)
             handler.checkTarget(route, server.authorize(call, route), RemoteEntityType.valueOf(entity.name), id)
             server.authorize(call, route)
             if (artwork.bytes.size > 8 * 1024 * 1024) throw RemoteServerException(RemoteErrorCode.ITEM_UNAVAILABLE)

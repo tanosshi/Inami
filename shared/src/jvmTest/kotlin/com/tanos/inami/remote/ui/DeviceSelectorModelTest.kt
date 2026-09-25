@@ -52,6 +52,16 @@ class DeviceSelectorModelTest {
     }
 
     @Test
+    fun thisDeviceShowsPlayingWhileAnotherDeviceIsControlled() {
+        val remote = InamiSession.RemoteConnected(galaxy)
+        val model = deviceSelectorModel("Desk", remote, listOf(galaxy), thisDevicePlaying = true)
+        assertFalse(model.thisDeviceActive)
+        assertTrue(model.thisDevicePlaying)
+        assertTrue(model.paired.single().playing)
+        assertFalse(deviceSelectorModel("Desk", remote, listOf(galaxy)).thisDevicePlaying)
+    }
+
+    @Test
     fun manualTargetFieldsAreValidatedWithoutAddresses() {
         assertEquals(RemoteTargetValidation.Invalid(RemoteTargetError.EMPTY), validateManualTarget(" ", "3001"))
         assertEquals(RemoteTargetValidation.Invalid(RemoteTargetError.MISSING_PORT), validateManualTarget("192.168.1.82", ""))

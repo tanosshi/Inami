@@ -180,6 +180,14 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
     override suspend fun playback(): RemoteResult<RemotePlaybackSnapshot> =
         connected("playback") { host.playback(it) }.map { wire(it) }
 
+    override suspend fun peekPlayback(target: RemoteTarget, credential: RemoteCredential, pinnedKey: String):
+        RemoteResult<RemotePlaybackSnapshot> {
+        calls += "peekPlayback"
+        val verified = identify(target, credential.deviceId, pinnedKey)
+        if (verified is RemoteResult.Failure) return verified
+        return host.playback(credential).map { wire(it) }
+    }
+
     override suspend fun play() = player("play") { host.play(); null }
 
     override suspend fun pause() = player("pause") { host.pause(); null }

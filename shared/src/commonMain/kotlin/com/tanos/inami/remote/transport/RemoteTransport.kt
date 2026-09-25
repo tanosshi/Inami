@@ -70,6 +70,12 @@ interface RemoteTransport {
     suspend fun identify(target: RemoteTarget, deviceId: String, pinnedKey: String?): RemoteResult<String>
 
     /**
+     * One-shot read of a paired host's playback, outside any session, for the device selector's playing
+     * indicator. The credential is sent only after the host proves it holds [pinnedKey].
+     */
+    suspend fun peekPlayback(target: RemoteTarget, credential: RemoteCredential, pinnedKey: String): RemoteResult<RemotePlaybackSnapshot>
+
+    /**
      * Authenticates against [target], validates the protocol through bootstrap and opens the live
      * event stream. Replaces any previous connection. Incompatible hosts fail with
      * `PROTOCOL_UNSUPPORTED` without interpreting their payload (FOCUS §14).
