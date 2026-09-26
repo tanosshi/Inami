@@ -36,6 +36,44 @@ _A music player that feels just like home, your new home._
 | Playlist builder                 | ✅ **Done**  |
 | Settings                         | ✅ **Done**  |
 
+## 📡 Remote: other devices' libraries
+
+Inami on your phone and Inami on your PC can use each other's music over your home network (Wi-Fi or LAN,
+never the internet).
+
+- **Control:** pick a device from the device chip, and this device becomes a remote for it. Play, skip, seek and
+  edit its queue; the music keeps coming out of that device.
+- **Play here:** play the other device's library on this device's speakers. For each song Inami uses, in order:
+  a copy already on this device, a copy saved earlier, streaming it from the other device, saving it from the
+  other device, or an online match. You choose the order and which of these are on in **Settings → Remote →
+  Playing other libraries here**, and Inami tells you when it had to fall back.
+- **Continue here / Continue on <device>:** move what's playing, at the same spot, from one device to the other.
+
+**Getting started**
+
+1. On the device whose music you want to share, turn on **Settings → Remote → Remote access**.
+2. On the other device, open the device chip and pick it. Both devices show the same 6-digit code; accept it on
+   the sharing device. Pairing is remembered until you remove it.
+3. Choose what the new device may do. *Playback only*, *Library*, *Library & playlists* and *Full control*
+   cover most cases. Deleting songs (to the recycle bin), editing song info, downloads and diagnostics are
+   only ever given one device at a time through *Custom*.
+
+**Privacy and safety**
+
+- The sharing device decides what others see: song info, listening history, play counts, artwork, lyrics and
+  whether its audio can be streamed or saved. Turn any of these off in **Settings → Remote**.
+- Sign-in keys stay on each device and are never shown, logged or put in links. A device you remove, or whose
+  access you take back, is cut off at once.
+- Another device's library never changes this device's own library, playlists or favourites.
+
+**Notes**
+
+- Windows shares only while Inami is open. The first time, Windows may ask to allow Inami on your network;
+  allow it for private networks. The default port is 3001.
+- Android can stay reachable while Inami is in the background with **Keep available in background** (it shows
+  a notification while it does, and uses more battery).
+- Saved copies use up to 10 GB on Windows and 2 GB on Android by default; change or clear this in settings.
+
 ## 🎯 Extra Feature Roadmap
 
 [//]: <todo: need to make this an image>
@@ -56,7 +94,7 @@ _A music player that feels just like home, your new home._
 | Gapless playback                                        | 🟡 **High**      | ✅ **Done**     |
 | (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
 | Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**  |
-| Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**  |
+| Control music from PC/web                               | 🟡 **High**      | 🟡 **PC done**  |
 | Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Scrap?**   |
 | Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
 | Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
