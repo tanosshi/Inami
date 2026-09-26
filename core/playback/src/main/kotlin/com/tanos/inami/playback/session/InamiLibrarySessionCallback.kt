@@ -30,6 +30,11 @@ class InamiLibrarySessionCallback(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
+        // A controller sees the current item's address; for another device's song that is a one-off session
+        // URL (I02). Only this app, the system, Android Auto and apps the user trusts with media may connect.
+        val trusted = controller.isTrusted || session.isMediaNotificationController(controller) ||
+            session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)
+        if (!trusted) return MediaSession.ConnectionResult.reject()
         val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
             .buildUpon()
             .also { builder -> InamiCommands.ALL.forEach(builder::add) }

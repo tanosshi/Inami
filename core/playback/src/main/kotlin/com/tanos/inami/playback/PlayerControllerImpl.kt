@@ -21,8 +21,10 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlaybackSourceResolver
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
+import com.tanos.inami.data.RemotePlaybackUnavailableException
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartShuffleFallbackRequest
 import com.tanos.inami.data.SmartShuffleFallbackResult
@@ -100,6 +102,10 @@ class PlayerControllerImpl @Inject constructor(
     private var streamPreloadAnchorMediaId: String? = null
     private var crossfadeTargetMediaId: String? = null
     private var pendingStreamMediaId: String? = null
+    /** Play here's resolver; another device's songs never open without it (I01). */
+    @Volatile private var remoteSources: PlaybackSourceResolver? = null
+    /** Where a handed-over remote song starts once it has a source (`Continue here`). */
+    private var remoteStartAt: Pair<String, Long>? = null
     private var smartFallbackJob: Job? = null
     private var smartFallbackAnchorMediaId: String? = null
     @Volatile private var reservedSmartFallback: ReservedSmartFallback? = null
@@ -178,6 +184,13 @@ class PlayerControllerImpl @Inject constructor(
                 smartFallbackSession.rejectLocal(failedId)
                 insertedFallbackLocalSongId = null
             }
+            // A remote song's session can end (idle, host restart): ask its resolver once for a new one.
+            if (mediaId != streamRecoveryMediaId && MediaItemMapper.sourceOf(mediaItem) == SongSource.REMOTE &&
+                !MediaItemMapper.isPendingRemote(mediaItem)) {
+                streamRecoveryMediaId = mediaId
+                reloadCurrentRemote()
+                return
+            }
             if (mediaId != streamRecoveryMediaId && shouldReResolveStream(error)) {
                 streamRecoveryMediaId = mediaId
                 reResolveCurrentStream()
@@ -220,6 +233,16 @@ class PlayerControllerImpl @Inject constructor(
                             playAfter = true,
                         )
                     }
+                }
+            }
+            if (mediaItem != null && MediaItemMapper.isPendingRemote(mediaItem)) {
+                controller?.let { liveController ->
+                    pendingStreamMediaId = mediaItem.mediaId
+                    liveController.stop()
+                    liveController.playWhenReady = true
+                    val start = remoteStartAt?.takeIf { it.first == mediaItem.mediaId }?.second ?: 0L
+                    remoteStartAt = null
+                    resolveRemoteItem(liveController.currentMediaItemIndex, mediaItem, start, playAfter = true)
                 }
             }
             maybeRefillSongRadio(player = controller ?: return)
@@ -273,6 +296,71 @@ class PlayerControllerImpl @Inject constructor(
             observeActiveSong(c.currentMediaItem)
             pendingControllerActions.toList().also { pendingControllerActions.clear() }
                 .forEach { action -> action(c) }
+        }
+    }
+
+    override fun setRemoteSourceResolver(resolver: PlaybackSourceResolver?) {
+        remoteSources = resolver
+    }
+
+    override fun reloadCurrentRemote() {
+        ensureConnected { c ->
+            val item = c.currentMediaItem ?: return@ensureConnected
+            if (MediaItemMapper.sourceOf(item) != SongSource.REMOTE) return@ensureConnected
+            resolveRemoteItem(c.currentMediaItemIndex, item, c.currentPosition.coerceAtLeast(0L), c.playWhenReady)
+        }
+    }
+
+    override fun setQueueAt(items: List<MediaItemSpec>, startIndex: Int, startPositionMs: Long) {
+        val start = items.getOrNull(startIndex)
+        if (start?.source != SongSource.REMOTE || startPositionMs <= 0) return super.setQueueAt(items, startIndex, startPositionMs)
+        // The song first needs a source; it starts there once it has one.
+        remoteStartAt = start.id to startPositionMs
+        setQueue(items, startIndex)
+    }
+
+    /**
+     * Another device's song gets its audio from Play here's resolver: this phone's copy, a saved copy, a stream
+     * from the device or an online match (D3). Without a resolver it fails closed (I01).
+     */
+    private fun resolveRemoteItem(index: Int, item: MediaItem, positionMs: Long, playAfter: Boolean) {
+        val origin = MediaItemMapper.remoteOriginOf(item) ?: return
+        val spec = MediaItemSpec(
+            id = item.mediaId,
+            uri = origin,
+            title = item.mediaMetadata.title?.toString().orEmpty(),
+            artist = item.mediaMetadata.artist?.toString().orEmpty(),
+            album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
+            artworkUri = item.mediaMetadata.artworkUri?.toString(),
+            source = SongSource.REMOTE,
+        )
+        scope.launch {
+            val resolved = try {
+                val resolver = remoteSources
+                    ?: throw RemotePlaybackUnavailableException("This song is on another device. Choose Play here for it to play")
+                resolver.resolve(spec)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
+                _state.value = _state.value.copy(
+                    playbackError = failure.message?.takeIf { failure is RemotePlaybackUnavailableException }
+                        ?: "This song can't be played here right now",
+                )
+                return@launch
+            }
+            val newItem = MediaItemMapper.withRemoteOrigin(
+                MediaItemMapper.fromSpec(resolved.copy(id = item.mediaId, source = SongSource.REMOTE)), origin,
+            )
+            controller?.let { ctrl ->
+                if (index in 0 until ctrl.mediaItemCount && ctrl.getMediaItemAt(index).mediaId == item.mediaId) {
+                    if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
+                    ctrl.replaceMediaItem(index, newItem)
+                    ctrl.seekTo(index, positionMs)
+                    ctrl.prepare()
+                    if (playAfter) ctrl.play()
+                }
+            }
         }
     }
 

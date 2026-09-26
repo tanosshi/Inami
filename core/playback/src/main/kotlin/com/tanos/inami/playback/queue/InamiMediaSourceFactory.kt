@@ -65,6 +65,8 @@ class InamiMediaSourceFactory(
 
     private fun dataSourceFactoryFor(mediaItem: MediaItem): DataSource.Factory {
         val isStream = MediaItemMapper.sourceOf(mediaItem) == SongSource.STREAM
+        // Another device's songs (REMOTE) never reach the stream cache: their session URLs are one-off, and
+        // saved copies live in the Remote audio cache instead (I07).
         if (!isStream) return localDataSourceFactory
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)

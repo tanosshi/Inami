@@ -9,6 +9,7 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamDeliveryMethod
+import com.tanos.inami.remote.backend.RemoteUris
 
 internal fun MediaItemSpec.playbackMimeType(): String? =
     if (deliveryMethod == StreamDeliveryMethod.HLS) MimeTypes.APPLICATION_M3U8 else mimeType
@@ -23,6 +24,8 @@ object MediaItemMapper {
     const val EXTRA_STREAM_SOURCE_URL = "com.tanos.inami.STREAM_SOURCE_URL"
     const val EXTRA_STREAM_BACKEND = "com.tanos.inami.STREAM_BACKEND"
     const val EXTRA_PENDING_STREAM = "com.tanos.inami.PENDING_STREAM"
+    const val EXTRA_PENDING_REMOTE = "com.tanos.inami.PENDING_REMOTE"
+    const val EXTRA_REMOTE_ORIGIN = "com.tanos.inami.REMOTE_ORIGIN"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -35,6 +38,7 @@ object MediaItemMapper {
                 android.os.Bundle().apply {
                     putString(EXTRA_SOURCE, spec.source.name)
                     putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl)
+                    putBoolean(EXTRA_PENDING_REMOTE, spec.isUnresolvedRemote())
                 },
             )
             .build()
@@ -51,6 +55,7 @@ object MediaItemMapper {
                             }
                             spec.sourceUrl?.let { putString(EXTRA_STREAM_SOURCE_URL, it) }
                             spec.sourceBackend?.let { putString(EXTRA_STREAM_BACKEND, it) }
+                            if (spec.isUnresolvedRemote()) putString(EXTRA_REMOTE_ORIGIN, spec.uri)
                         },
                     )
                     .build(),
@@ -125,4 +130,21 @@ object MediaItemMapper {
 
     fun isPendingStream(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_STREAM, false) == true
+
+    /** Another device's song that hasn't been given a playable source yet (Play here, D1). */
+    fun isPendingRemote(item: MediaItem): Boolean =
+        item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_REMOTE, false) == true
+
+    /** The `inami-remote://` address a remote song came from, for resolving it again. */
+    fun remoteOriginOf(item: MediaItem): String? = item.requestMetadata.extras?.getString(EXTRA_REMOTE_ORIGIN)
+
+    fun withRemoteOrigin(item: MediaItem, origin: String): MediaItem = item.buildUpon()
+        .setRequestMetadata(
+            item.requestMetadata.buildUpon()
+                .setExtras(android.os.Bundle(item.requestMetadata.extras ?: android.os.Bundle()).apply { putString(EXTRA_REMOTE_ORIGIN, origin) })
+                .build(),
+        )
+        .build()
+
+    private fun MediaItemSpec.isUnresolvedRemote() = source == SongSource.REMOTE && RemoteUris.isRemote(uri)
 }
