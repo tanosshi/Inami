@@ -3,6 +3,7 @@ package com.tanos.inami.app
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.tanos.inami.data.*
 import com.tanos.inami.feature.shell.nav.*
@@ -155,6 +156,84 @@ class BackendUiLifetimeTest {
             runner.cancelAndJoin()
         }
         assertTrue(probe!!.cleared)
+    }
+
+    /** A screen's ViewModel saving an edit, like a playlist rename dialog's. */
+    private class EditProbe(private val playlists: PlaylistRepository) : ViewModel() {
+        var edit: Job? = null
+        fun rename(id: Long, name: String) {
+            edit = viewModelScope.launch { playlists.renamePlaylist(id, name) }
+        }
+    }
+
+    @Test
+    fun anEditStartedOnOneLibraryIsCancelledBySwitchingAndNeverReachesTheNext() = runBlocking {
+        // G24: the other device is slow to answer, and the user switches back to this device meanwhile.
+        val entered = CompletableDeferred<Unit>()
+        val renames = mutableListOf<String>()
+        val slowPlaylists = object : PlaylistRepository by stub<PlaylistRepository>() {
+            override suspend fun renamePlaylist(playlistId: Long, name: String) {
+                renames += "remote:$name"
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val local = backend(BackendKey.Local("pc"))
+        val remote = object : InamiBackendServices by backend(BackendKey.Remote("phone")) {
+            override val playlists = slowPlaylists
+        }
+        val state = MutableStateFlow<InamiBackendServices>(remote)
+        val base = AppDependencies(backendServices = local, musicRepository = local.music, playerController = local.playback,
+            playlistRepository = local.playlists, favoritesRepository = local.favorites, lyricsRepository = local.lyrics,
+            homeStatsRepository = local.homeStats)
+        val frameClock = BroadcastFrameClock()
+        val recomposer = Recomposer(coroutineContext + frameClock)
+        val runner = launch(frameClock) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(object : AbstractApplier<Unit>(Unit) {
+            override fun insertTopDown(index: Int, instance: Unit) {}
+            override fun insertBottomUp(index: Int, instance: Unit) {}
+            override fun move(from: Int, to: Int, count: Int) {}
+            override fun remove(index: Int, count: Int) {}
+            override fun onClear() {}
+        }, recomposer)
+        var rendered: AppDependencies? = null
+        var probe: EditProbe? = null
+        try {
+            composition.setContent {
+                val services by state.collectAsState()
+                BackendScope(base, services) { dependencies ->
+                    val owner = LocalViewModelStoreOwner.current!!
+                    val viewModel = remember(owner) {
+                        EditProbe(dependencies.playlistRepository!!).also { owner.viewModelStore.put("edit", it) }
+                    }
+                    SideEffect { rendered = dependencies; probe = viewModel }
+                }
+            }
+            suspend fun awaitBackend(backend: InamiBackendServices) = withTimeout(5_000) {
+                while (rendered?.backendServices !== backend) {
+                    yield()
+                    Snapshot.sendApplyNotifications()
+                    frameClock.sendFrame(System.nanoTime())
+                    delay(5)
+                }
+            }
+            awaitBackend(remote)
+            val remoteEdit = probe!!
+            remoteEdit.rename(3, "Road trip")
+            withTimeout(5_000) { entered.await() }
+
+            state.value = local
+            awaitBackend(local)
+            withTimeout(5_000) { remoteEdit.edit!!.join() }
+            assertTrue("The edit must be cancelled with its library", remoteEdit.edit!!.isCancelled)
+            assertEquals(listOf("remote:Road trip"), renames)
+            assertNotSame(remoteEdit, probe)
+            assertFalse("This device's playlists must not get the other device's edit: $calls", "renamePlaylist" in calls)
+        } finally {
+            composition.dispose()
+            recomposer.close()
+            runner.cancelAndJoin()
+        }
     }
 
     @Test

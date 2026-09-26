@@ -208,7 +208,9 @@ class DefaultInamiSessionManagerTest {
         val control = manager.activeServices.value as RemoteBackendServices
         control.playback.state.await { it.queue.size == 3 && it.currentIndex == 1 }
 
-        assertNull(RemoteHandover(manager).continueHere())
+        val failure = RemoteHandover(manager).continueHere()
+        assertNull("$failure; session=${manager.activeSession.value}; services=${manager.activeServices.value.key}; " +
+            "calls=${transports.map { it.calls.takeLast(12) }}; host=${host.requestLog.takeLast(12)}", failure)
         val here = manager.activeServices.value as RemoteBackendServices
         assertEquals(RemoteSessionMode.PLAY_HERE, here.mode)
         @Suppress("UNCHECKED_CAST")

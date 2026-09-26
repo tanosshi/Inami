@@ -17,6 +17,7 @@ import com.tanos.inami.remote.auth.RemoteHostKey
 import com.tanos.inami.remote.okhttp.OkHttpRemoteTransport
 import com.tanos.inami.remote.protocol.RemoteAudioMode
 import com.tanos.inami.remote.protocol.RemoteClientInfo
+import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.protocol.RemotePairingRequest
 import com.tanos.inami.remote.protocol.RemotePairingStatus
 import com.tanos.inami.remote.protocol.RemotePlatform
@@ -125,6 +126,36 @@ class DesktopRemoteHostTest {
         assertFalse(controller.state.first { !it.running }.running)
         assertTrue(settings.settings.value.enabled)
         assertTrue(RemoteResult.Failure::class.isInstance(OkHttpRemoteTransport().connect(target, RemoteCredential("this-pc", approved.token!!))))
+    }
+
+    @Test fun turningSharingOffAndOnKeepsPairedDevicesAndRefusesThemWhileOff() = runBlocking<Unit> {
+        // G22: the on/off path both hosts share. Pairing survives; nothing answers while sharing is off.
+        val port = ServerSocket(0).use { it.localPort }
+        val on = RemoteSettings(enabled = true, deviceName = "Desk", port = port, discoveryEnabled = false)
+        controller.updateSettings(on)
+        withTimeout(10_000) { controller.state.first { it.running } }
+        val transport = OkHttpRemoteTransport()
+        val target = RemoteTarget("127.0.0.1", port)
+        val secret = "s".repeat(43)
+        val challenge = transport.startPairing(target, RemotePairingRequest(RemoteClientInfo("phone", "Galaxy"),
+            requestedAccess = RemoteAccessLevel.LIBRARY, clientSecret = secret)).ok("pairing")
+        val request = withTimeout(5_000) { controller.state.first { it.pendingPairing != null } }.pendingPairing!!
+        assertTrue(controller.approvePairing(request.requestId))
+        val credential = RemoteCredential("this-pc", transport.pollPairing(target, challenge.requestId, secret).ok("poll").token!!)
+        transport.connect(target, credential).ok("connect")
+        transport.disconnect()
+
+        controller.updateSettings(on.copy(enabled = false))
+        withTimeout(10_000) { controller.state.first { !it.running } }
+        val refused = OkHttpRemoteTransport().connect(target, credential)
+        assertEquals(RemoteErrorCode.HOST_OFFLINE, (refused as RemoteResult.Failure).code)
+        assertEquals(listOf("Galaxy"), controller.state.value.pairedDevices.map { it.name })
+
+        controller.updateSettings(on)
+        withTimeout(10_000) { controller.state.first { it.running } }
+        val again = OkHttpRemoteTransport()
+        assertEquals("this-pc", again.connect(target, credential).ok("reconnect").deviceId)
+        again.disconnect()
     }
 
     @Test fun aHostLeftOnWithoutAutomaticStartIsTurnedOffAtLaunch() = runBlocking<Unit> {
