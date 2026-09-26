@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataRepository
@@ -39,7 +40,7 @@ class TrueSongRepositoryImpl @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val soulseekDownloadController: SoulseekDownloadController,
     private val libraryRepository: LibraryRepository,
-    private val musicRepository: MusicRepository,
+    @param:LocalBackend private val musicRepository: MusicRepository,
     private val metadataRepository: MetadataRepository,
     private val recyclingBinRepository: RecyclingBinRepository,
 ) : TrueSongRepository {

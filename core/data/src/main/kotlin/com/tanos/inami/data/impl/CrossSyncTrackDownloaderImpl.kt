@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.CrossSyncDownloadRequest
@@ -32,7 +33,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
     private val libraryRepository: LibraryRepository,
-    private val playlistRepository: PlaylistRepository,
+    @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val metadataRepository: MetadataRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : CrossSyncTrackDownloader {

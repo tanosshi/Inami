@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.CrossSyncReport
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.PlaylistRepository
@@ -21,7 +22,7 @@ import java.time.Instant
 @Singleton
 internal class CrossSyncRepositoryImpl @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
-    private val playlistRepository: PlaylistRepository,
+    @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val trackDownloader: CrossSyncTrackDownloader,
 ) : CrossSyncRepository {
 

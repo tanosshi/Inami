@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -97,7 +98,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val imageLoader: ImageLoader,
     private val localLyricsWriter: LocalLyricsWriter,
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
-    private val lyricsRepository: LyricsRepository,
+    @param:LocalBackend private val lyricsRepository: LyricsRepository,
     private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : MetadataRepository {

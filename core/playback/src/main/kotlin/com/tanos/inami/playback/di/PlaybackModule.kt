@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.di
 
+import com.tanos.inami.common.LocalBackend
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
@@ -25,6 +26,7 @@ abstract class PlaybackModule {
 
     @Binds
     @Singleton
+    @LocalBackend
     abstract fun bindPlayerController(impl: PlayerControllerImpl): PlayerController
 
     @Binds

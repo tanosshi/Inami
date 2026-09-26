@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.android
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.graphics.Bitmap
 import coil3.ImageLoader
@@ -25,7 +26,7 @@ class AndroidRemoteArtworkSource @Inject constructor(
     private val albums: AlbumDao,
     private val artists: ArtistDao,
     private val playlists: PlaylistDao,
-    private val player: com.tanos.inami.data.PlayerController,
+    @param:LocalBackend private val player: com.tanos.inami.data.PlayerController,
     private val smart: AndroidRemoteSmartPlaylists,
 ) : RemoteHostArtworkSource {
     override suspend fun load(entity: RemoteArtworkEntity, id: String, size: RemoteArtworkSize): RemoteHostArtwork? =

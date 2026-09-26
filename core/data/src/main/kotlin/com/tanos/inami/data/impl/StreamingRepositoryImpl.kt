@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -52,7 +53,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val itunesLookup: ItunesLookup,
-    private val lyricsRepository: Lazy<LyricsRepository>,
+    @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {

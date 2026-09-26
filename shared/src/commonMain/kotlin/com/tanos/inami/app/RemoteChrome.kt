@@ -1,0 +1,134 @@
+package com.tanos.inami.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
+import com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsController
+import com.tanos.inami.feature.shell.settings.remote.SettingsConnectionFlow
+import com.tanos.inami.platform.InamiLayoutMode
+import com.tanos.inami.remote.session.*
+import com.tanos.inami.remote.ui.*
+import kotlinx.coroutines.launch
+
+/**
+ * What Remote adds around a platform's own screens (D12): the device controls behind the chip, the device
+ * selector as a sheet, connecting and pairing, device details, Play here's notices and dialogs, and pairing
+ * requests from other devices. The shared player, chip and overflow read what this provides.
+ */
+@Composable
+fun RemoteChrome(
+    remoteClientSettings: RemoteClientSettingsController?,
+    services: InamiBackendServices,
+    windowClass: InamiLayoutMode,
+    modifier: Modifier = Modifier,
+    remoteHostSettings: RemoteHostSettingsController? = null,
+    content: @Composable () -> Unit,
+) {
+    val manager = remoteClientSettings?.sessionManager
+    val session = manager?.activeSession?.collectAsState()?.value
+    val selector = remember { DeviceSelectorState() }
+    var connecting by remember { mutableStateOf(false) }
+    var initialDevice by remember { mutableStateOf<InamiDevice?>(null) }
+    var details by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val controls = remoteClientSettings?.let { client ->
+        remember(client) {
+            val handover = RemoteHandover(client.sessionManager)
+            DeviceControls(client, selector::open, handOver = { move ->
+                scope.launch { handover.move()?.let { snackbar.showSnackbar(it) } }
+            }) { device ->
+                initialDevice = device
+                selector.dismiss()
+                connecting = true
+            }
+        }
+    }
+    val remote = services as? RemoteBackendServices
+    val playHere = remote?.playHere
+    val remotePlayer = remote?.remotePlayer
+    val deviceName by rememberUpdatedState((session as? InamiSession.Remote)?.device?.displayName.orEmpty())
+    CompositionLocalProvider(
+        LocalDeviceControls provides controls,
+        LocalPlayHere provides playHere,
+        LocalRemoteHostSettings provides remoteHostSettings,
+    ) {
+        LaunchedEffect(remotePlayer) {
+            remotePlayer?.errors?.collect { error -> snackbar.showSnackbar(RemoteErrorMessages.forPlayer(error, deviceName)) }
+        }
+        LaunchedEffect(playHere) {
+            playHere?.messages?.collect { snackbar.showSnackbar(it) }
+        }
+        Box(modifier) {
+            content()
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
+        }
+        playHere?.let { OnlineMatchDialog(it, deviceName) }
+        remoteHostSettings?.let { HostPairingDialog(it) }
+        if (controls != null && manager != null && session != null && selector.isOpen) {
+            val devices by manager.knownDevices.collectAsState()
+            val localPlaying = (manager as? DefaultInamiSessionManager)?.localPlaying?.collectAsState()?.value == true
+            DisposableEffect(controls.client) {
+                controls.client.setDiscoveryActive(true)
+                onDispose { controls.client.setDiscoveryActive(false) }
+            }
+            DeviceSelector(
+                model = deviceSelectorModel(controls.client.thisDeviceName, session, devices, localPlaying),
+                // A sheet, since there is no chip row to anchor a menu to.
+                layoutMode = InamiLayoutMode.Compact,
+                onSelectThisDevice = {
+                    scope.launch { selector.actionFinished(runSessionAction(RemoteSessionAction.USE_THIS_DEVICE) { manager.useLocalDevice() }) }
+                },
+                onSelectDevice = { controls.connect(it) },
+                onPlayHere = { device ->
+                    scope.launch {
+                        selector.actionFinished(runSessionAction(RemoteSessionAction.CONNECT) {
+                            manager.connect(device.id, RemoteSessionMode.PLAY_HERE)
+                        })
+                    }
+                },
+                onDeviceDetails = { selector.dismiss(); details = it.id },
+                onConnectManually = { controls.connect(null) },
+                onDismiss = selector::dismiss,
+                error = selector.error,
+            )
+        }
+        if (manager != null) {
+            details?.let { id -> RemoteDeviceDetailHost(manager, id, windowClass, onDismiss = { details = null }) }
+            if (connecting) {
+                Dialog(onDismissRequest = { connecting = false }) {
+                    Surface(shape = RoundedCornerShape(28.dp)) {
+                        SettingsConnectionFlow(
+                            sessionManager = manager, initialDevice = initialDevice,
+                            onDone = { connecting = false },
+                            modifier = Modifier.widthIn(min = 320.dp, max = 460.dp)
+                                .verticalScroll(rememberScrollState()).padding(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

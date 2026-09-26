@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -53,7 +54,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
     private val dao: MetadataCacheDao,
     private val fetcher: MetadataFetcher,
     private val settingsRepository: SettingsRepository,
-    private val musicRepository: MusicRepository,
+    @param:LocalBackend private val musicRepository: MusicRepository,
     private val localLyricsReader: LocalLyricsReader,
     private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,

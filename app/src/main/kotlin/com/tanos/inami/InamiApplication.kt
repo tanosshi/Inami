@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import com.tanos.inami.remote.android.RemoteHostController
+import com.tanos.inami.remote.android.client.ActiveBackend
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -50,6 +51,9 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var remoteHostController: Lazy<RemoteHostController>
 
+    @Inject
+    lateinit var activeBackend: Lazy<ActiveBackend>
+
     private val postFrameMaintenanceStarted = AtomicBoolean(false)
 
     override fun onCreate() {
@@ -78,6 +82,7 @@ class InamiApplication : Application(), Configuration.Provider {
             supervisorScope {
                 launch {
                     runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
+                    runStartupTask("Other devices") { activeBackend.get().start() }
                     runStartupTask("Recycling bin cleanup") {
                         recyclingBin.get().scheduleCleanup()
                     }

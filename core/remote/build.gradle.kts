@@ -18,6 +18,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.serialization.json)
+    implementation(libs.security.crypto)
 
     testImplementation(libs.junit4)
 }

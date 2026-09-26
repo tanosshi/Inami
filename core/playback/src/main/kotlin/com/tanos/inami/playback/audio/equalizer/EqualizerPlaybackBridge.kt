@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.audio.equalizer
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.EqualizerAssignmentContext
 import com.tanos.inami.data.EqualizerAssignmentResolver
@@ -30,7 +31,7 @@ private data class EqualizerBridgeConfig(
 class EqualizerPlaybackBridge @Inject constructor(
     repository: EqualizerRepository,
     settingsRepository: SettingsRepository,
-    playerController: PlayerController,
+    @LocalBackend playerController: PlayerController,
     assignmentResolver: EqualizerAssignmentResolver,
     outputRouteMonitor: EqualizerOutputRouteMonitor,
     runtime: EqualizerRuntime,

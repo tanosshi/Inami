@@ -1,5 +1,6 @@
 package com.tanos.inami.data.di
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
@@ -84,6 +85,7 @@ internal interface DataModule {
     fun bindRecyclingBinRepository(impl: RecyclingBinRepositoryImpl): RecyclingBinRepository
 
     @Binds @Singleton
+    @LocalBackend
     fun bindMusicRepository(impl: MusicRepositoryImpl): MusicRepository
 
     @Binds @Singleton
@@ -93,6 +95,7 @@ internal interface DataModule {
     fun bindSongRepository(impl: SongRepositoryImpl): SongRepository
 
     @Binds @Singleton
+    @LocalBackend
     fun bindPlaylistRepository(impl: PlaylistRepositoryImpl): PlaylistRepository
 
     @Binds @Singleton
@@ -129,6 +132,7 @@ internal interface DataModule {
     fun bindMetadataRepository(impl: MetadataRepositoryImpl): MetadataRepository
 
     @Binds @Singleton
+    @LocalBackend
     fun bindLyricsRepository(impl: LyricsRepositoryImpl): LyricsRepository
 
     @Binds @Singleton
@@ -141,6 +145,7 @@ internal interface DataModule {
     fun bindSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository
 
     @Binds @Singleton
+    @LocalBackend
     fun bindFavoritesRepository(impl: FavoritesRepositoryImpl): FavoritesRepository
 
     @Binds @Singleton

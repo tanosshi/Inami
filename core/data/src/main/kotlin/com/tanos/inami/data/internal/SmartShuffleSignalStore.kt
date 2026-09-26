@@ -1,5 +1,6 @@
 package com.tanos.inami.data.internal
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.SmartShuffleQueueItem
 import com.tanos.inami.data.SmartShuffleTransitionEvent
@@ -14,7 +15,7 @@ import kotlinx.coroutines.flow.first
 @Singleton
 internal class SmartShuffleSignalStore @Inject constructor(
     private val dao: SmartShuffleDao,
-    private val favoritesRepository: FavoritesRepository,
+    @param:LocalBackend private val favoritesRepository: FavoritesRepository,
 ) {
     suspend fun candidates(seed: SmartShuffleQueueItem, randomSeed: Long): List<SmartShuffleSignalCandidate> {
         val songId = seed.localSongId

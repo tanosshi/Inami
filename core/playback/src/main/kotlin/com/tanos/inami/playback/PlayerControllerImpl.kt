@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import com.tanos.inami.common.LocalBackend
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
@@ -71,8 +72,8 @@ class PlayerControllerImpl @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.Main) private val mainDispatcher: CoroutineDispatcher,
     @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
-    private val favoritesRepository: FavoritesRepository,
-    private val musicRepository: MusicRepository,
+    @param:LocalBackend private val favoritesRepository: FavoritesRepository,
+    @param:LocalBackend private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     private val recommendationRepository: Lazy<RecommendationRepository>,
     private val settingsRepository: SettingsRepository,

@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
@@ -79,7 +80,7 @@ data class ResolveRetryPickerState(
 @Singleton
 class PlaylistResolveController @Inject constructor(
     private val settings: SettingsRepository,
-    private val playlists: PlaylistRepository,
+    @param:LocalBackend private val playlists: PlaylistRepository,
     private val youtubeMusic: Lazy<YouTubeMusicRepository>,
     private val soulseek: Lazy<SoulseekRepository>,
     private val streaming: Lazy<StreamingRepository>,
