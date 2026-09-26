@@ -48,6 +48,14 @@ class RemoteHostServer(
     val audioTransfers = com.tanos.inami.remote.audio.RemoteAudioTransfers { backend.sharing.value.audio.maximumSimultaneousTransfers }
     val playReports = RemotePlayReportLedger()
 
+    /** The last failure this host caused (a 5xx) and when, for diagnostics (G12). */
+    @Volatile var lastFailure: Pair<RemoteErrorCode, Long>? = null
+        private set
+
+    fun recordFailure(code: RemoteErrorCode) {
+        lastFailure = code to System.currentTimeMillis()
+    }
+
     /** Whether a paired, unrevoked client currently holds [right]; audio reads check this between chunks. */
     fun clientMay(clientId: String, right: RemoteRight): Boolean =
         tokens.clients().firstOrNull { it.client.id == clientId && !it.revoked && it.tokenHash != null }

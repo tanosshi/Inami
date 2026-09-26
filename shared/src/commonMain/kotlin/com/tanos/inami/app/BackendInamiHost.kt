@@ -206,14 +206,12 @@ fun InamiApp(
                                             selector.actionFinished(runSessionAction(RemoteSessionAction.USE_THIS_DEVICE) { manager.useLocalDevice() })
                                         }
                                     },
-                                    onSelectDevice = { controls.connect(it) },
-                                    onPlayHere = { device ->
-                                        scope.launch {
-                                            selector.actionFinished(runSessionAction(RemoteSessionAction.CONNECT) {
-                                                manager.connect(device.id, com.tanos.inami.remote.session.RemoteSessionMode.PLAY_HERE)
-                                            })
-                                        }
+                                    onSelectDevice = { device ->
+                                        if (controls.client.playHere?.settings?.value?.tapAction == RemoteSessionMode.PLAY_HERE) {
+                                            scope.launch { selector.actionFinished(playHere(manager, device)) }
+                                        } else controls.connect(device)
                                     },
+                                    onPlayHere = { device -> scope.launch { selector.actionFinished(playHere(manager, device)) } },
                                     onDeviceDetails = { selector.dismiss(); details = it.id },
                                     onConnectManually = { controls.connect(null) },
                                     onDismiss = selector::dismiss,

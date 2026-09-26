@@ -9,6 +9,7 @@ import com.tanos.inami.remote.protocol.RemotePlayReport
 import com.tanos.inami.remote.protocol.RemotePlayReportResult
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteChanges
+import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
 import com.tanos.inami.remote.protocol.RemoteEventEnvelope
 import com.tanos.inami.remote.protocol.RemoteFavoriteDto
 import com.tanos.inami.remote.protocol.RemoteFolderDto
@@ -22,6 +23,7 @@ import com.tanos.inami.remote.protocol.RemotePairingResult
 import com.tanos.inami.remote.protocol.RemotePlaybackSnapshot
 import com.tanos.inami.remote.protocol.RemotePlaylistDto
 import com.tanos.inami.remote.protocol.RemotePlaylistItemDto
+import com.tanos.inami.remote.protocol.RemoteProviderDto
 import com.tanos.inami.remote.protocol.RemoteQueueSnapshot
 import com.tanos.inami.remote.protocol.RemoteRepeatMode
 import com.tanos.inami.remote.protocol.RemoteSongDto
@@ -210,4 +212,16 @@ interface RemoteTransport {
     // Favourites belong to the host (FOCUS §45).
 
     suspend fun setFavorite(entity: RemoteFavoriteEntity, id: String, favorite: Boolean): RemoteResult<RemoteFavoriteDto>
+
+    // What the host tells devices about itself (G07, G12).
+
+    suspend fun diagnostics(): RemoteResult<RemoteDiagnosticsDto>
+
+    suspend fun providers(): RemoteResult<List<RemoteProviderDto>>
+
+    // File actions on the host (G08); each returns the songs the host changed.
+
+    suspend fun recycleSongs(songIds: List<String>): RemoteResult<List<String>>
+
+    suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>>
 }

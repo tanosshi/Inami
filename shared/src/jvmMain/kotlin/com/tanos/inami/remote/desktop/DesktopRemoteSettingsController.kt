@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.desktop
 
 import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
+import com.tanos.inami.remote.backend.playhere.PlayHereSettingsController
 import com.tanos.inami.remote.session.InamiSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,6 +13,7 @@ class DesktopRemoteSettingsController(
     override val thisDeviceName: String,
     private val preferences: Preferences,
     private val setDiscovery: (Boolean) -> Unit = {},
+    override val playHere: PlayHereSettingsController? = null,
 ) : RemoteClientSettingsController {
     private val restore = MutableStateFlow(preferences.getBoolean("restore-last-device", true))
     override val restoreLastDevice = restore.asStateFlow()

@@ -13,6 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 /** Uses the application's existing player and repositories. Never owns or releases the local player. */
 @Singleton
@@ -27,6 +28,8 @@ class AndroidRemoteHostBackend @Inject constructor(
     override val artwork: AndroidRemoteArtworkSource,
     override val commands: AndroidRemoteCommandGateway,
     override val audio: AndroidRemoteAudioSource,
+    appSettings: SettingsRepository,
+    songs: SongDao,
 ) : RemoteHostCommandBackend, com.tanos.inami.remote.host.RemoteHostAudioBackend {
     @Suppress("DEPRECATION")
     override val identity: RemoteDeviceInfo get() = RemoteDeviceInfo(settings.deviceId,
@@ -36,8 +39,13 @@ class AndroidRemoteHostBackend @Inject constructor(
     override val platformCapabilities = MutableStateFlow(RemoteCapabilities(
         playback = true, queueEditing = true, stagedQueue = true, libraryBrowsing = true, playlistBrowsing = true,
         playlistEditing = true, favoritesEditing = true, metadata = true, history = true,
-        lyrics = true, artwork = true, streamAudio = true, saveAudio = true,
+        lyrics = true, artwork = true, streamAudio = true, saveAudio = true, fileActions = true, diagnostics = true,
     ))
+
+    override val providers = RemoteHostProviderSource { appSettings.observeSettings().first().remoteProviders() }
+
+    /** Media3 wants the queue cleanup on the main thread. */
+    override val fileActions = RoomRemoteFileActions(songs, playback, Dispatchers.Main.immediate)
 }
 
 /** The shared host mutations; Media3 wants its commands on the main thread. */

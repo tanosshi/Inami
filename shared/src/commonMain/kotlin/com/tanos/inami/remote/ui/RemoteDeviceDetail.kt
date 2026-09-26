@@ -42,8 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.platform.InamiLayoutMode
-import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
 import com.tanos.inami.remote.protocol.RemoteCapabilities
+import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteProviderDto
+import com.tanos.inami.remote.protocol.RemoteProviderKind
+import com.tanos.inami.remote.transport.RemoteResult
 import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiSession
 import com.tanos.inami.remote.session.InamiSessionManager
@@ -63,6 +66,10 @@ data class RemoteDeviceDetail(
     val access: String?,
     val lastSyncedEpochMs: Long?,
     val libraryRevision: Long?,
+    /** The host's own report (G12); only for devices it allows diagnostics. */
+    val diagnostics: RemoteDiagnosticsDto? = null,
+    /** The online services the host uses (G07); names only. */
+    val providers: List<RemoteProviderDto> = emptyList(),
 )
 
 /**
@@ -139,6 +146,30 @@ private fun RemoteDeviceDetailContent(
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
 
+        if (detail.providers.isNotEmpty()) {
+            DetailSection("Online services")
+            detail.providers.forEach { provider ->
+                Text("${provider.name} (${providerKind(provider.kind)}): ${if (provider.enabled) "On" else "Off"}",
+                    style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+
+        detail.diagnostics?.let { report ->
+            DetailSection("Diagnostics")
+            val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+            Text("Inami ${report.serverVersion}", style = MaterialTheme.typography.bodyMedium, color = secondary)
+            Text("Connected devices: ${report.connectedDevices}", style = MaterialTheme.typography.bodyMedium, color = secondary)
+            Text("Songs being sent: ${report.activeTransfers}", style = MaterialTheme.typography.bodyMedium, color = secondary)
+            val problem = report.lastErrorCode
+            Text(
+                if (problem == null) "No recent problems"
+                else "Last problem: ${RemoteErrorMessages.forCode(problem, device.displayName)} (${problem.name}), " +
+                    RemoteUiText.ago(report.lastErrorAtMs, nowEpochMs),
+                style = MaterialTheme.typography.bodyMedium,
+                color = secondary,
+            )
+        }
+
         DetailSection("Cache")
         if (detail.active) {
             Text("Last synced: ${RemoteUiText.ago(detail.lastSyncedEpochMs, nowEpochMs)}", style = MaterialTheme.typography.bodyMedium)
@@ -194,6 +225,14 @@ private fun RemoteDeviceDetailContent(
 }
 
 private enum class DetailConfirmation { CLEAR, FORGET }
+
+private fun providerKind(kind: RemoteProviderKind): String = when (kind) {
+    RemoteProviderKind.STREAMING -> "streaming"
+    RemoteProviderKind.LYRICS -> "lyrics"
+    RemoteProviderKind.METADATA -> "song info"
+    RemoteProviderKind.TRANSLATION -> "translation"
+    RemoteProviderKind.SCROBBLING -> "scrobbling"
+}
 
 @Composable
 private fun DetailSection(title: String) {
@@ -260,6 +299,18 @@ fun RemoteDeviceDetailHost(
     val capabilitiesFlow = remember(remote) { remote?.capabilities ?: flowOf(null) }
     val capabilities: RemoteCapabilities? by capabilitiesFlow.collectAsState(initial = remote?.capabilities?.value)
     val syncStatesFlow = remember(remote) { remote?.context?.dao?.syncStates(deviceId) ?: flowOf(emptyList()) }
+    val connected = active && session is InamiSession.RemoteConnected
+    // Asked again whenever the host changes what this device may see.
+    val diagnostics by produceState<RemoteDiagnosticsDto?>(null, remote, connected, capabilities?.diagnostics) {
+        value = if (remote != null && connected && capabilities?.diagnostics == true) {
+            (remote.context.transport.diagnostics() as? RemoteResult.Success)?.value
+        } else null
+    }
+    val providers by produceState(emptyList<RemoteProviderDto>(), remote, connected, capabilities?.metadata) {
+        value = if (remote != null && connected && capabilities?.metadata == true) {
+            (remote.context.transport.providers() as? RemoteResult.Success)?.value.orEmpty()
+        } else emptyList()
+    }
     val syncStates by syncStatesFlow.collectAsState(initial = emptyList())
     val now by produceState(Clock.System.now().toEpochMilliseconds()) {
         while (true) {
@@ -274,10 +325,13 @@ fun RemoteDeviceDetailHost(
     val detail = RemoteDeviceDetail(
         device = device.copy(status = (session as? InamiSession.Remote)?.takeIf { active }?.device?.status ?: device.status),
         active = active,
-        protocolVersion = INAMI_REMOTE_PROTOCOL_VERSION.takeIf { active && session is InamiSession.RemoteConnected },
+        // The host's version, not this device's (G12).
+        protocolVersion = diagnostics?.protocolVersion ?: sessionManager.hostProtocolVersion(deviceId).takeIf { connected },
         access = capabilities?.let { RemoteUiText.access(it) },
         lastSyncedEpochMs = cacheRows.mapNotNull { it.lastSyncMs }.maxOrNull(),
         libraryRevision = libraryRow?.revision,
+        diagnostics = diagnostics,
+        providers = providers,
     )
     RemoteDeviceDetailSheet(
         detail = detail,

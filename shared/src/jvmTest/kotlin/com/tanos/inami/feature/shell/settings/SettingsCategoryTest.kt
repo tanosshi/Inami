@@ -81,19 +81,31 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `remote search finds both sides and windows hides hosting`() {
+    fun `remote search finds every control on both platforms`() {
         assertEquals(SettingsSearchId.REMOTE_ACCESS, searchSettings("remote access").first().id)
         assertEquals(SettingsSearchId.REMOTE_PAIRED_DEVICES, searchSettings("forget paired controller").first().id)
         assertEquals(SettingsSearchId.REMOTE_RECONNECT, searchSettings("reconnect automatically").first().id)
+        mapOf(
+            "play my pc's music on my phone" to SettingsSearchId.REMOTE_PLAY_HERE,
+            "clear saved songs" to SettingsSearchId.REMOTE_SAVED_SONGS,
+            "match certainty" to SettingsSearchId.REMOTE_ONLINE_MATCHES,
+            "report plays" to SettingsSearchId.REMOTE_REPORT_PLAYS,
+            "stop other devices controlling playback" to SettingsSearchId.REMOTE_SHARING,
+            "simultaneous transfers" to SettingsSearchId.REMOTE_AUDIO_SHARING,
+            "pair without asking" to SettingsSearchId.REMOTE_REQUIRE_APPROVAL,
+        ).forEach { (query, id) -> assertEquals(query, id, searchSettings(query).first().id) }
 
+        // Windows hosts too now, so nothing Remote is hidden there.
         val windows = searchWindowsSettings("remote", Int.MAX_VALUE)
         assertTrue(windows.any { it.id == SettingsSearchId.REMOTE_CONTROL_DEVICES })
-        assertFalse(windows.any { it.id == SettingsSearchId.REMOTE_ACCESS || it.id == SettingsSearchId.REMOTE_PAIRED_DEVICES })
+        assertTrue(windows.any { it.id == SettingsSearchId.REMOTE_ACCESS })
+        assertTrue(windows.any { it.id == SettingsSearchId.REMOTE_PAIRED_DEVICES })
     }
 
     @Test
     fun `remote settings models never carry credentials`() {
-        listOf(RemoteHostSettingsUiState::class.java, RemotePairedDeviceUi::class.java, RemotePairingRequestUi::class.java)
+        listOf(RemoteHostSettingsUiState::class.java, RemotePairedDeviceUi::class.java, RemotePairingRequestUi::class.java,
+            com.tanos.inami.remote.backend.playhere.PlayHereSettings::class.java)
             .flatMap { type -> type.declaredFields.map { "${type.simpleName}.${it.name}" } }
             .forEach { field ->
                 assertFalse(field, CREDENTIAL_FIELD.containsMatchIn(field))

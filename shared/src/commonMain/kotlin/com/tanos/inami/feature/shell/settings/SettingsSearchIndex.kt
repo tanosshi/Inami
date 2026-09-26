@@ -55,6 +55,13 @@ internal enum class SettingsSearchId {
     REMOTE_RECONNECT,
     REMOTE_ACCESS,
     REMOTE_PAIRED_DEVICES,
+    REMOTE_PLAY_HERE,
+    REMOTE_SAVED_SONGS,
+    REMOTE_ONLINE_MATCHES,
+    REMOTE_REPORT_PLAYS,
+    REMOTE_SHARING,
+    REMOTE_AUDIO_SHARING,
+    REMOTE_REQUIRE_APPROVAL,
 }
 
 internal data class SettingsSearchEntry(
@@ -389,6 +396,48 @@ internal val settingsSearchEntries = listOf(
         "Paired devices",
         "Rename, change access, revoke or forget devices that can control this one.",
     ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_PLAY_HERE,
+        "Remote",
+        "Playing other libraries here",
+        "Where another device's songs come from: this device's copy, a saved copy, a stream or an online match.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_SAVED_SONGS,
+        "Remote",
+        "Saved songs",
+        "Keep copies of other devices' songs, choose the space they may use, and clear them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_ONLINE_MATCHES,
+        "Remote",
+        "Online matches",
+        "Play another device's song from online providers, and how certain a match must be.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_REPORT_PLAYS,
+        "Remote",
+        "Report plays",
+        "Add songs played here to the other device's history and statistics.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_SHARING,
+        "Remote",
+        "Sharing",
+        "What other devices may do and see: playback control, metadata, lookup details, artwork, lyrics and history.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_AUDIO_SHARING,
+        "Remote",
+        "Audio",
+        "Let other devices stream or save songs from this one, and how many at a time.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_REQUIRE_APPROVAL,
+        "Remote",
+        "Require approval for new devices",
+        "Allow each new device here, with the same code shown on both devices.",
+    ),
 )
 
 private val defaultSettingsSearchIds = listOf(
@@ -458,9 +507,6 @@ internal val windowsExcludedSettingTitles = setOf(
     "Equalizer",
     "Notification style",
     "Select preset",
-    // Hosting is not available on Windows yet (FOCUS §125).
-    "Remote access",
-    "Paired devices",
 )
 
 internal val windowsExcludedSettingSections = setOf("External Audio", "Recycling bin")

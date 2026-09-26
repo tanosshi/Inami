@@ -110,6 +110,16 @@ enum class RemoteRoute(
         setOf(RemoteRight.EDIT_FAVOURITES),
         libraryScoped = true,
     ),
+
+    /** Protocol, revision, transfer counts and the host's last failure (G12). */
+    DIAGNOSTICS(RemoteHttpMethod.GET, "/api/v1/diagnostics", setOf(RemoteRight.DIAGNOSTICS)),
+
+    /** Which online lookups the host can do (G07); names only. */
+    PROVIDERS(RemoteHttpMethod.GET, "/api/v1/providers", setOf(RemoteRight.READ_METADATA)),
+
+    /** Recycling and restoring host songs (G08); dangerous, so Custom-only. */
+    SONGS_RECYCLE(RemoteHttpMethod.POST, "/api/v1/songs/recycle", setOf(RemoteRight.FILE_ACTIONS, RemoteRight.BROWSE_LIBRARY)),
+    SONGS_RESTORE(RemoteHttpMethod.POST, "/api/v1/songs/restore", setOf(RemoteRight.FILE_ACTIONS, RemoteRight.BROWSE_LIBRARY)),
     ;
 
     companion object {

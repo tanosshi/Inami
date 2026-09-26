@@ -6,6 +6,7 @@ import com.tanos.inami.remote.backend.playhere.OnlineProvider
 import com.tanos.inami.remote.backend.playhere.OnlineTrackSearch
 import com.tanos.inami.remote.backend.playhere.PlaybackSource
 import com.tanos.inami.remote.backend.playhere.RemoteAudioCache
+import com.tanos.inami.remote.backend.playhere.StoredPlayHereSettings
 import com.tanos.inami.remote.backend.playhere.ThisDeviceCopyProvider
 import com.tanos.inami.data.WindowsCredentialStore
 import com.tanos.inami.remote.backend.FileRemoteArtworkStore
@@ -21,6 +22,7 @@ import com.tanos.inami.remote.session.LocalBackendServices
 import com.tanos.inami.remote.session.RemoteDiscovery
 import java.nio.file.Path
 import java.security.SecureRandom
+import java.util.prefs.Preferences
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
@@ -35,6 +37,8 @@ import kotlinx.coroutines.flow.flowOf
 class DesktopRemoteClient(
     val sessions: DefaultInamiSessionManager,
     private val database: InamiRemoteCacheDatabase,
+    /** "Playing other libraries here" (D13), kept in this installation's preferences. */
+    val playHere: StoredPlayHereSettings,
 ) : AutoCloseable {
     /** Blocks briefly at exit so no sync or player work is still inside a cache transaction. */
     override fun close() {
@@ -50,6 +54,7 @@ class DesktopRemoteClient(
         /** Q5 default for saved audio on desktop: 10 GB. */
         const val SAVED_AUDIO_MAX_BYTES = 10L * 1024 * 1024 * 1024
         private const val CLOSE_TIMEOUT_MS = 3_000L
+        private const val PLAY_HERE_KEY = "play-here"
 
         /**
          * [installationId] and [deviceName] identify this desktop to hosts during pairing. The
@@ -65,9 +70,19 @@ class DesktopRemoteClient(
             targetLanguage: Flow<String> = flowOf(""),
             /** This PC's online search and resolver, for Play here's online source (D6); null turns it off. */
             online: Pair<OnlineTrackSearch, suspend (RemoteTrack) -> MediaItemSpec>? = null,
+            /** This installation's Remote preferences; Play here's settings live there. */
+            preferences: Preferences? = null,
         ): DesktopRemoteClient {
             val database = createDesktopRemoteCacheDatabase(appDataDirectory)
-            val savedCopies = RemoteAudioCache(appDataDirectory.resolve(AUDIO_DIRECTORY), database.remoteDao(), { SAVED_AUDIO_MAX_BYTES })
+            lateinit var playHere: StoredPlayHereSettings
+            val savedCopies = RemoteAudioCache(appDataDirectory.resolve(AUDIO_DIRECTORY), database.remoteDao(), { playHere.savedAudioMaxBytes })
+            playHere = StoredPlayHereSettings(
+                load = { preferences?.get(PLAY_HERE_KEY, null) },
+                save = { value -> preferences?.put(PLAY_HERE_KEY, value) },
+                savedCopies = savedCopies,
+                defaultSavedAudioBytes = SAVED_AUDIO_MAX_BYTES,
+                supportsOnline = online != null,
+            )
             val random = SecureRandom()
             val sessions = DefaultInamiSessionManager(
                 local = local,
@@ -85,12 +100,14 @@ class DesktopRemoteClient(
                 playHereProviders = { context, deviceName ->
                     buildMap {
                         put(PlaybackSource.THIS_DEVICE_COPY, ThisDeviceCopyProvider(context, local.music))
-                        if (online != null) put(PlaybackSource.ONLINE, OnlineProvider(context, online.first, online.second, deviceName))
+                        if (online != null) put(PlaybackSource.ONLINE, OnlineProvider(context, online.first, online.second, deviceName,
+                            minimumConfidence = { playHere.settings.value.minimumConfidence.threshold }))
                     }
                 },
+                playHereSettings = { playHere.settings.value },
                 savedCopies = savedCopies,
             )
-            return DesktopRemoteClient(sessions, database)
+            return DesktopRemoteClient(sessions, database, playHere)
         }
 
         private fun newClientSecret(random: SecureRandom): String {

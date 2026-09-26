@@ -167,6 +167,7 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
         checked = reconnect,
         onCheckedChange = { client.setReconnectAutomatically(it) },
     )
+    client.playHere?.let { PlayHereSettingsSection(it) }
 
     detailsFor?.let { id ->
         RemoteDeviceDetailHost(sessionManager = manager, deviceId = id, layoutMode = layoutMode, onDismiss = { detailsFor = null })
@@ -485,7 +486,7 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
 }
 
 @Composable
-private fun <T> ChoiceDialog(
+internal fun <T> ChoiceDialog(
     title: String,
     options: List<T>,
     selected: T,
@@ -674,7 +675,7 @@ private fun TextEntryDialog(
 }
 
 @Composable
-private fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -710,7 +711,7 @@ private fun RemoteGroupTitle(title: String) {
 }
 
 @Composable
-private fun SubsectionTitle(title: String) {
+internal fun SubsectionTitle(title: String) {
     Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
 }
 
@@ -718,7 +719,7 @@ private fun SubsectionTitle(title: String) {
 private fun NotAvailable() = Hint(RemoteSettingsText.NOT_AVAILABLE)
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 

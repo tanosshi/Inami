@@ -2,7 +2,6 @@ package com.tanos.inami.remote.android.client
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.os.Build
 import android.os.SystemClock
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LocalBackend
@@ -19,6 +18,15 @@ import com.tanos.inami.remote.backend.FileRemoteArtworkStore
 import com.tanos.inami.remote.backend.playhere.PlaybackSource
 import com.tanos.inami.remote.backend.playhere.RemoteAudioCache
 import com.tanos.inami.remote.backend.playhere.ThisDeviceCopyProvider
+import com.tanos.inami.remote.backend.playhere.OnlineProvider
+import com.tanos.inami.remote.backend.playhere.OnlineTrackSearch
+import com.tanos.inami.remote.backend.playhere.PlayHereSettingsController
+import com.tanos.inami.remote.backend.playhere.StoredPlayHereSettings
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteTrack
+import kotlinx.coroutines.flow.first
 import com.tanos.inami.remote.cache.RoomRemoteCacheStore
 import com.tanos.inami.remote.okhttp.OkHttpRemoteTransport
 import com.tanos.inami.remote.protocol.RemoteClientInfo
@@ -59,6 +67,7 @@ class ActiveBackend @Inject constructor(
     @LocalBackend favorites: FavoritesRepository,
     @LocalBackend lyrics: LyricsRepository,
     playStats: PlayStatsRepository,
+    private val streaming: StreamingRepository,
     @param:ApplicationScope private val scope: CoroutineScope,
     private val hostSettings: Lazy<RemoteSettingsStore>,
 ) {
@@ -88,7 +97,18 @@ class ActiveBackend @Inject constructor(
         val files = context.noBackupFilesDir.toPath()
         val database = createAndroidRemoteCacheDatabase(context)
         val random = SecureRandom()
-        val name = store.settings.value.deviceName.takeUnless { it == DEFAULT_HOST_NAME } ?: Build.MODEL.orEmpty().ifBlank { "Android" }
+        // The host's name, which is this phone's model until the user renames it.
+        val name = store.settings.value.deviceName
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        lateinit var playHere: StoredPlayHereSettings
+        val savedCopies = RemoteAudioCache(files.resolve(AUDIO_DIRECTORY), database.remoteDao(), { playHere.savedAudioMaxBytes })
+        playHere = StoredPlayHereSettings(
+            load = { preferences.getString(PLAY_HERE, null) },
+            save = { value -> preferences.edit().putString(PLAY_HERE, value).apply() },
+            savedCopies = savedCopies,
+            defaultSavedAudioBytes = SAVED_AUDIO_MAX_BYTES,
+            supportsOnline = true,
+        )
         val manager = DefaultInamiSessionManager(
             local = local,
             // The same ID as this phone's host, so it never lists itself as a nearby device.
@@ -107,16 +127,33 @@ class ActiveBackend @Inject constructor(
             monotonicClockMs = SystemClock::elapsedRealtime,
             discovery = AndroidRemoteDiscovery(context),
             targetLanguage = local.lyrics.observeTargetLanguage(),
-            playHereProviders = { remote, _ -> mapOf(PlaybackSource.THIS_DEVICE_COPY to ThisDeviceCopyProvider(remote, local.music)) },
-            savedCopies = RemoteAudioCache(files.resolve(AUDIO_DIRECTORY), database.remoteDao(), { SAVED_AUDIO_MAX_BYTES }),
+            playHereProviders = { remote, deviceName ->
+                mapOf(
+                    PlaybackSource.THIS_DEVICE_COPY to ThisDeviceCopyProvider(remote, local.music),
+                    // This phone's own online search and providers (D6), never the other device's.
+                    PlaybackSource.ONLINE to OnlineProvider(remote, onlineSearch(), ::openOnline, deviceName,
+                        minimumConfidence = { playHere.settings.value.minimumConfidence.threshold }),
+                )
+            },
+            playHereSettings = { playHere.settings.value },
+            savedCopies = savedCopies,
         )
-        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        return manager to AndroidRemoteClientSettings(manager, name, preferences)
+        return manager to AndroidRemoteClientSettings(manager, name, preferences, playHere)
     }
+
+    private fun onlineSearch() = OnlineTrackSearch { query, limit ->
+        when (val result = streaming.search(query, limit).first { it is InamiResult.Success || it is InamiResult.Error }) {
+            is InamiResult.Success -> result.data
+            else -> error("Online search failed")
+        }
+    }
+
+    private suspend fun openOnline(track: RemoteTrack): MediaItemSpec =
+        (streaming.resolveToSpec(track) as? InamiResult.Success)?.data ?: error("This match couldn't be opened")
 
     private companion object {
         const val LOCAL_KEY = "this-device"
-        const val DEFAULT_HOST_NAME = "Inami"
+        const val PLAY_HERE = "play-here"
         const val PREFERENCES = "inami_remote_client"
         const val DEVICES_FILE = "remote_devices.json"
         const val ARTWORK_DIRECTORY = "remote_artwork"
@@ -132,6 +169,7 @@ class AndroidRemoteClientSettings(
     override val sessionManager: DefaultInamiSessionManager,
     override val thisDeviceName: String,
     private val preferences: SharedPreferences,
+    override val playHere: PlayHereSettingsController? = null,
 ) : RemoteClientSettingsController {
     private val restore = MutableStateFlow(preferences.getBoolean(RESTORE, true))
     override val restoreLastDevice: StateFlow<Boolean> = restore.asStateFlow()

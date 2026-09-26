@@ -5,6 +5,7 @@ import com.tanos.inami.remote.server.events.RemoteHostEventHub
 import com.tanos.inami.remote.auth.*
 import com.tanos.inami.remote.server.routes.installRemoteAudio
 import com.tanos.inami.remote.server.routes.installRemoteHostCommands
+import com.tanos.inami.remote.server.routes.installRemoteHostInfo
 import com.tanos.inami.remote.host.*
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.transport.RemotePairingStatusRequest
@@ -45,6 +46,8 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
             }
             val status = (failure as? RemoteServerException)?.status?.let(HttpStatusCode::fromValue) ?: remoteErrorStatus(code)
             (failure as? RemoteServerException)?.retryAfterSeconds?.let { call.response.headers.append(HttpHeaders.RetryAfter, it.toString()) }
+            // Diagnostics show the host's own failures, never a client's mistakes (G12).
+            if (status.value >= 500) server.recordFailure(code)
             RemoteLog.hostRequest(call.request.httpMethod.value,
                 call.request.path().split('/').filter { it.isNotEmpty() }.drop(2), status.value, code)
             call.respondRemote(RemoteErrorEnvelope(RemoteError(code, code.name, status.value >= 500,
@@ -60,6 +63,7 @@ fun Application.installRemoteHost(server: RemoteHostServer) {
     routing {
         installRemoteHostCommands(server)
         installRemoteAudio(server, server.commandHandler)
+        installRemoteHostInfo(server)
         post(RemoteRoute.PAIRING_START.path) {
             val request = server.body<RemotePairingRequest>(call)
             call.respondRemote(server.pairing.request(request, call.request.local.remoteAddress))

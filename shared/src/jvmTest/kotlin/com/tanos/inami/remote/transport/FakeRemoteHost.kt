@@ -14,6 +14,8 @@ import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteChange
 import com.tanos.inami.remote.protocol.RemoteChangeOperation
 import com.tanos.inami.remote.protocol.RemoteChanges
+import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteProviderDto
 import com.tanos.inami.remote.protocol.RemoteClientPermissions
 import com.tanos.inami.remote.protocol.RemoteDeviceInfo
 import com.tanos.inami.remote.protocol.RemoteEntityType
@@ -162,6 +164,14 @@ class FakeRemoteHost(
     }
 
     fun song(id: String): RemoteSongDto? = songs[id]
+
+    /** What the providers route answers with (G07). */
+    var providers: List<RemoteProviderDto> = emptyList()
+
+    /** Songs in this host's recycle bin (G08). */
+    private val recycled = LinkedHashMap<String, RemoteSongDto>()
+
+    fun isRecycled(id: String): Boolean = id in recycled
 
     fun songCount(): Int = songs.size
 
@@ -549,6 +559,30 @@ class FakeRemoteHost(
             favoritesRevision++
             broadcast(RemoteEventTypes.FAVOURITES_CHANGED, favoritesRevision)
             RemoteResult.Success(RemoteFavoriteDto(entity.wireName, id, favorite, favoritesRevision))
+        }
+
+    internal fun diagnostics(credential: RemoteCredential?) =
+        authorized(credential, "diagnostics", RemotePermission.DIAGNOSTICS) {
+            RemoteResult.Success(RemoteDiagnosticsDto(protocolVersion, device.appVersion, libraryRevision,
+                connectedDevices = listeners.size, activeTransfers = 0, audioSessions = 0))
+        }
+
+    internal fun providers(credential: RemoteCredential?) = authorized(credential, "providers", null) { RemoteResult.Success(providers) }
+
+    internal fun recycleSongs(credential: RemoteCredential?, ids: List<String>) =
+        authorized(credential, "recycleSongs", RemotePermission.FILE_ACTIONS) {
+            if (RemotePermission.LIBRARY_BROWSE !in permissions) return@authorized RemoteResult.Failure(RemoteErrorCode.PERMISSION_DENIED, 403)
+            val done = ids.distinct().filter { it in songs }
+            done.forEach { id -> recycled[id] = songs.getValue(id); deleteSong(id) }
+            RemoteResult.Success(done)
+        }
+
+    internal fun restoreSongs(credential: RemoteCredential?, ids: List<String>) =
+        authorized(credential, "restoreSongs", RemotePermission.FILE_ACTIONS) {
+            if (RemotePermission.LIBRARY_BROWSE !in permissions) return@authorized RemoteResult.Failure(RemoteErrorCode.PERMISSION_DENIED, 403)
+            val done = ids.distinct().filter { it in recycled }
+            done.forEach { id -> upsertSong(recycled.remove(id)!!) }
+            RemoteResult.Success(done)
         }
 
     // Internals.

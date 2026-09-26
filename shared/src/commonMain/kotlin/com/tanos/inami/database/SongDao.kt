@@ -210,6 +210,13 @@ interface SongDao {
     @Query("UPDATE songs SET isDeleted = 0, dateDeletedSec = NULL WHERE id IN (:songIds)")
     suspend fun restore(songIds: List<Long>)
 
+    @Query("SELECT id FROM songs WHERE isDeleted = 0 AND id IN (:songIds)")
+    suspend fun liveIds(songIds: List<Long>): List<Long>
+
+    /** Songs in the recycle bin; songs merged away as duplicates are deleted too but have no bin date. */
+    @Query("SELECT id FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL AND id IN (:songIds)")
+    suspend fun recycledIds(songIds: List<Long>): List<Long>
+
     @Query("SELECT * FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL ORDER BY dateDeletedSec DESC")
     fun observeRecycled(): Flow<List<SongEntity>>
 
