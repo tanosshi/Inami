@@ -55,7 +55,12 @@ through the `:shared` module. Package root: `com.tanos.inami`.
 | Remote settings UI | `shared/src/commonMain/.../feature/shell/settings/remote` |
 | Host contracts, access policy, redaction | `shared/src/commonMain/.../remote/host` |
 | Host server, routes, events | `shared/src/jvmCommon/.../remote/server` |
+| Host catalog and mutations shared by both hosts (`RoomRemoteLibrarySource`, `RoomRemoteCommandGateway`) | `shared/src/jvmCommon/.../remote/host` |
+| Audio sessions and ranges (host side) | `shared/src/jvmCommon/.../remote/audio` |
+| Play here: sources, resolver, reporter, player actions | `shared/src/commonMain/.../remote/backend/playhere` (+ `jvmCommon` for the matcher, local copy, online and saved copies) |
+| Player UI for Play here and handover | `shared/src/commonMain/.../app/PlayHereUi.kt`, `app/BackendInamiHost.kt`, `remote/session/RemoteHandover.kt` |
 | Android host | `core/remote/src/main/kotlin/com/tanos/inami/remote/android` |
+| Windows host | `shared/src/jvmMain/.../remote/host/desktop` |
 | Desktop client wiring | `shared/src/jvmMain/.../remote/desktop`, `desktopApp/.../DesktopRuntime.kt` |
 
 Design and status docs are in `docs/`: `remote_kmp_source_map.md`, `remote_kmp_migration_result.md`, and the
