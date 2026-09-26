@@ -1,6 +1,10 @@
 package com.tanos.inami.remote.transport
 
 import com.tanos.inami.remote.protocol.RemoteAudioMode
+import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteFileActionResult
+import com.tanos.inami.remote.protocol.RemoteProviderDto
+import com.tanos.inami.remote.protocol.RemoteSongIdsRequest
 import com.tanos.inami.remote.protocol.RemoteAudioSessionDto
 import com.tanos.inami.remote.protocol.RemotePlayReport
 import com.tanos.inami.remote.protocol.RemotePlayReportResult
@@ -349,6 +353,22 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
     override suspend fun setFavorite(entity: RemoteFavoriteEntity, id: String, favorite: Boolean): RemoteResult<RemoteFavoriteDto> {
         val body = wire(RemoteFavoriteRequest(favorite))
         return connected("setFavorite") { host.setFavorite(it, entity, id, body.favorite) }.map { wire(it) }
+    }
+
+    override suspend fun diagnostics(): RemoteResult<RemoteDiagnosticsDto> =
+        connected("diagnostics") { host.diagnostics(it) }.map { wire(it) }
+
+    override suspend fun providers(): RemoteResult<List<RemoteProviderDto>> =
+        connected("providers") { host.providers(it) }.map { wire(it) }
+
+    override suspend fun recycleSongs(songIds: List<String>): RemoteResult<List<String>> {
+        val body = wire(RemoteSongIdsRequest(songIds))
+        return connected("recycleSongs") { host.recycleSongs(it, body.songIds) }.map { wire(RemoteFileActionResult(it)).songIds }
+    }
+
+    override suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>> {
+        val body = wire(RemoteSongIdsRequest(songIds))
+        return connected("restoreSongs") { host.restoreSongs(it, body.songIds) }.map { wire(RemoteFileActionResult(it)).songIds }
     }
 
     private fun player(name: String, command: () -> RemoteResult.Failure?): RemoteResult<RemotePlaybackSnapshot> =

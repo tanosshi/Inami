@@ -231,6 +231,29 @@ class OkHttpRemoteTransportTest {
         assertEquals("r1", request.getHeader("If-None-Match"))
     }
 
+    @Test fun hostInfoAndFileActionsUseTheirRoutes() = runBlocking<Unit> {
+        connect()
+        repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }
+        server.enqueue(json("""{"protocolVersion":$INAMI_REMOTE_PROTOCOL_VERSION,"serverVersion":"9","libraryRevision":4,""" +
+            """"connectedDevices":1,"activeTransfers":0,"audioSessions":0,"lastErrorCode":"INTERNAL_ERROR","lastErrorAtMs":5}"""))
+        assertEquals(RemoteErrorCode.INTERNAL_ERROR, transport.diagnostics().getOrNull()!!.lastErrorCode)
+        assertEquals("/api/v1/diagnostics", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
+
+        server.enqueue(json("""[{"name":"YouTube","kind":"STREAMING","enabled":true}]"""))
+        assertEquals(listOf(RemoteProviderDto("YouTube", RemoteProviderKind.STREAMING, true)), transport.providers().getOrNull())
+        assertEquals("/api/v1/providers", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
+
+        server.enqueue(json("""{"songIds":["1"]}"""))
+        assertEquals(listOf("1"), transport.recycleSongs(listOf("1", "2")).getOrNull())
+        val recycle = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST" to "/api/v1/songs/recycle", recycle.method to recycle.path)
+        assertEquals("""{"songIds":["1","2"]}""", recycle.body.readUtf8())
+
+        server.enqueue(json("""{"songIds":[]}"""))
+        assertEquals(emptyList<String>(), transport.restoreSongs(listOf("1")).getOrNull())
+        assertEquals("/api/v1/songs/restore", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
+    }
+
     @Test fun cancellationCancelsHttpWithoutClosingSession() = runBlocking<Unit> {
         connect()
         repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }

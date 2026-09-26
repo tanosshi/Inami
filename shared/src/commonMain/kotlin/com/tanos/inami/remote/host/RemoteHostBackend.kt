@@ -44,6 +44,26 @@ interface RemoteHostBackend {
     val lyrics: LyricsRepository
     val library: RemoteHostLibrarySource
     val artwork: RemoteHostArtworkSource
+
+    /** The online lookups this host can do (G07); null shares none. */
+    val providers: RemoteHostProviderSource? get() = null
+
+    /** Moving this host's songs to its recycling bin and back (G08); null offers neither. */
+    val fileActions: RemoteHostFileActions? get() = null
+}
+
+/** Which online lookups a host can do (G07): names and kinds only, never keys, accounts or URLs. */
+fun interface RemoteHostProviderSource {
+    suspend fun providers(): List<com.tanos.inami.remote.protocol.RemoteProviderDto>
+}
+
+/** Recycling and restoring a host's songs for devices allowed file actions (G08). IDs are host song IDs. */
+interface RemoteHostFileActions {
+    /** The songs now in the recycling bin. */
+    suspend fun recycle(songIds: List<String>): List<String>
+
+    /** The songs back in the library. */
+    suspend fun restore(songIds: List<String>): List<String>
 }
 
 /**

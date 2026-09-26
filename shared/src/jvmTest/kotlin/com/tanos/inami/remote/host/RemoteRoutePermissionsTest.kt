@@ -1,6 +1,8 @@
 package com.tanos.inami.remote.host
 
 import com.tanos.inami.model.RemoteAccessLevel
+import com.tanos.inami.model.RemotePermission
+import com.tanos.inami.model.RemoteSharingSettings
 import com.tanos.inami.remote.host.RemoteHostTestFixtures.access
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +98,32 @@ class RemoteRoutePermissionsTest {
         val full = access(RemoteAccessLevel.FULL_CONTROL)
         assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.PLAYLIST_MOVE_ITEM, full))
         assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.ARTWORK_PLAYLIST, full))
+    }
+
+    @Test
+    fun hostInfoAndFileActionsNeedTheirOwnGrants() {
+        val full = access(RemoteAccessLevel.FULL_CONTROL)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.PROVIDERS, full))
+        // Dangerous rights are Custom-only (G08, G12).
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.DIAGNOSTICS, full))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RECYCLE, full))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RESTORE, full))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.PROVIDERS,
+            access(RemoteAccessLevel.FULL_CONTROL, RemoteSharingSettings(sendMetadata = false))))
+
+        val grants = setOf(RemotePermission.FILE_ACTIONS, RemotePermission.DIAGNOSTICS)
+        val blind = access(RemoteAccessLevel.CUSTOM, customGrants = grants)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.DIAGNOSTICS, blind))
+        // Recycling songs a device can't browse would act on songs it can't see.
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RECYCLE, blind))
+        val custom = access(RemoteAccessLevel.CUSTOM, customGrants = grants + RemotePermission.LIBRARY_BROWSE)
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RECYCLE, custom))
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RESTORE, custom))
+        // A host that can't do them never grants them.
+        val limited = access(RemoteAccessLevel.CUSTOM, customGrants = grants + RemotePermission.LIBRARY_BROWSE,
+            platform = RemoteHostTestFixtures.FULL_PLATFORM.copy(fileActions = false, diagnostics = false))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.DIAGNOSTICS, limited))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONGS_RECYCLE, limited))
     }
 
     @Test

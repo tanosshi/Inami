@@ -48,6 +48,9 @@ interface InamiSessionManager {
     /** Removes cached library/artwork/lyrics for the device but keeps pairing (FOCUS §114). */
     suspend fun clearCachedData(deviceId: String)
 
+    /** The protocol version [deviceId] reported the last time it connected, or null if never. */
+    fun hostProtocolVersion(deviceId: String): Int? = null
+
     companion object {
         private val DEFAULT_RECONNECT: StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(true)
     }

@@ -130,8 +130,10 @@ class DesktopRuntime private constructor(
                         online = OnlineTrackSearch { query, limit ->
                             streamingService.artistTracks(query, limit, currentSettings())
                         } to { track -> streamingService.resolve(track, currentSettings()).getOrThrow() },
+                        preferences = remotePreferences,
                     )
-                    val controller = DesktopRemoteSettingsController(createdClient.sessions, name, remotePreferences, createdClient.sessions::setDiscoveryActive)
+                    val controller = DesktopRemoteSettingsController(createdClient.sessions, name, remotePreferences,
+                        createdClient.sessions::setDiscoveryActive, createdClient.playHere)
                     val host = createHost(id, name)
                     var started = false
                     synchronized(remoteLock) {
@@ -169,6 +171,7 @@ class DesktopRuntime private constructor(
                 appVersion = DesktopRuntime::class.java.`package`?.implementationVersion ?: "Inami",
                 playback = local.playback, playlists = local.playlists, favorites = local.favorites, lyrics = local.lyrics,
                 music = local.music, folderKeyFile = appDataDirectory.resolve(HOST_FOLDER_KEY_FILE), http = sharedHttpClient,
+                appSettings = ::currentSettings,
             )
         }
         val keys = DesktopRemoteHostKeyStore(remoteCredentials)

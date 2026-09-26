@@ -181,6 +181,8 @@ class DefaultInamiSessionManager(
     private var peekJob: Job? = null
     private val peekTransport by lazy { transportFactory() }
 
+    override fun hostProtocolVersion(deviceId: String): Int? = registry.value.protocolVersions[deviceId]
+
     override val knownDevices: StateFlow<List<InamiDevice>> =
         combine(registry, nearby, session, activePlaying(), peeked) { known, found, current, playing, others ->
             merge(known, found, current, playing, others)
@@ -486,7 +488,7 @@ class DefaultInamiSessionManager(
                     )
                 }.orEmpty()
             val sources = RemotePlaybackSourceResolver(context, providers,
-                priority = { playHereSettings().priority }, fallback = { playHereSettings().fallback })
+                priority = { playHereSettings().activeSources }, fallback = { playHereSettings().fallback })
             RemoteBackendServices.createPlayHere(context, artworkFiles, local.playback, sources,
                 reportPlays = { playHereSettings().reportPlays }, wallClockMs = wallClockMs, scope = work,
                 targetLanguage = targetLanguage, savedCopies = savedCopies?.takeIf { playHereSettings().savedAudio },

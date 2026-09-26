@@ -431,6 +431,16 @@ class OkHttpRemoteTransport(
 
     override suspend fun setFavorite(entity: RemoteFavoriteEntity, id: String, favorite: Boolean): RemoteResult<RemoteFavoriteDto> = safely { api("PUT", listOf("favorites", entity.wireName, id), body = encode(RemoteFavoriteRequest(favorite))) }
 
+    override suspend fun diagnostics(): RemoteResult<RemoteDiagnosticsDto> = safely { api("GET", listOf("diagnostics")) }
+
+    override suspend fun providers(): RemoteResult<List<RemoteProviderDto>> = safely { api("GET", listOf("providers")) }
+
+    override suspend fun recycleSongs(songIds: List<String>): RemoteResult<List<String>> =
+        safely { api<RemoteFileActionResult>("POST", listOf("songs", "recycle"), body = encode(RemoteSongIdsRequest(songIds))) }.map { it.songIds }
+
+    override suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>> =
+        safely { api<RemoteFileActionResult>("POST", listOf("songs", "restore"), body = encode(RemoteSongIdsRequest(songIds))) }.map { it.songIds }
+
 
     override suspend fun artwork(ref: RemoteArtworkRef, maxDimensionPx: Int, ifNoneMatch: String?): RemoteResult<RemoteArtworkResponse> = safely {
         require(ref.entity in setOf("song", "album", "artist", "playlist") && maxDimensionPx in 1..1200)

@@ -91,4 +91,7 @@ interface RemoteClientSettingsController {
 
     /** Nearby discovery runs only while the Remote settings page is visible (FOCUS §118). */
     fun setDiscoveryActive(active: Boolean)
+
+    /** "Playing other libraries here" (D13); null where this device can't play other devices' songs. */
+    val playHere: com.tanos.inami.remote.backend.playhere.PlayHereSettingsController? get() = null
 }
