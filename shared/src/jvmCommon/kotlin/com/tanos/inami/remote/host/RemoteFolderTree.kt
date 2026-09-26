@@ -44,6 +44,22 @@ object RemoteFolderLocations {
         }
     }
 
+    /**
+     * A Windows file (`C:\Music\Album\song.flac` or its `file:` URI): the drive is the storage root and the
+     * song's directories are its folders (R04). Network shares and anything else go to "Other music".
+     */
+    fun windowsFile(file: String?): RemoteFolderLocation {
+        val path = when {
+            file == null -> return unknown("windows")
+            file.startsWith("file:", ignoreCase = true) -> runCatching { java.net.URI(file) }.getOrNull()
+                ?.takeIf { it.authority.isNullOrEmpty() }?.path?.removePrefix("/") ?: return unknown("windows")
+            else -> file
+        }.replace('/', '\\')
+        if (path.length < 3 || !path[0].isLetter() || path[0].code > 127 || path[1] != ':' || path[2] != '\\') return unknown("windows")
+        val directory = path.substring(3).substringBeforeLast('\\', "")
+        return location("drive:" + path[0].uppercaseChar(), directory.replace('\\', '/'))
+    }
+
     fun unknown(provider: String = "unknown") = RemoteFolderLocation("unknown:" + provider, listOf("Other music"))
 
     private fun location(storage: String, path: String): RemoteFolderLocation {
@@ -121,6 +137,7 @@ class RemoteFolderTree(secret: ByteArray) {
             val volume = storage.substringAfterLast(':')
             when {
                 storage.startsWith("file:") -> storage.removePrefix("file:").take(3)
+                storage.startsWith("drive:") -> "Drive $volume:"
                 volume == "external_primary" || volume == "primary" -> "Internal storage"
                 else -> if (++removable == 1) "SD card" else "SD card $removable"
             }

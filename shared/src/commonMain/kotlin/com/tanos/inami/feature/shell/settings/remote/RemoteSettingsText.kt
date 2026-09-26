@@ -7,6 +7,8 @@ import com.tanos.inami.remote.ui.RemoteUiText
 /** Labels and input checks for the Remote settings page (FOCUS §53, §60-61, §125-126, §174). */
 object RemoteSettingsText {
     const val NOT_AVAILABLE = "Not available yet on this device"
+    /** Hosts without background availability (Windows): shared only while the app runs. */
+    const val AVAILABLE_WHILE_OPEN = "Available while Inami is open. The first time, Windows may ask to allow Inami on your network."
     const val MAX_DEVICE_NAME_LENGTH = 128
 
     /** Permissions a Custom access level can grant from this page; dangerous ones stay off (FOCUS §62). */

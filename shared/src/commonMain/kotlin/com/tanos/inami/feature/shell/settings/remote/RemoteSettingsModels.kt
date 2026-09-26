@@ -21,7 +21,7 @@ data class RemoteHostSettingsUiState(
     val discoveryError: String? = null,
     val pendingPairing: RemotePairingRequestUi? = null,
     val pairedDevices: List<RemotePairedDeviceUi> = emptyList(),
-    /** Whether "Start automatically" and "Keep available in background" exist on this platform. */
+    /** Whether "Keep available in background" exists on this platform; otherwise the host runs only while the app is open. */
     val supportsBackgroundAvailability: Boolean = false,
 )
 

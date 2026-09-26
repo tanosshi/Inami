@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
+import com.tanos.inami.remote.auth.RemotePairingAccess
 import com.tanos.inami.remote.auth.RemotePairingPrompt
 import com.tanos.inami.remote.host.RemoteAccessPolicy
 import dagger.hilt.android.AndroidEntryPoint
@@ -98,23 +99,6 @@ class RemotePairingActionReceiver : BroadcastReceiver() {
     }
 }
 
-internal val SAFE_PAIRING_PERMISSIONS = setOf(
-    RemotePermission.PLAYBACK_CONTROL, RemotePermission.QUEUE_EDIT, RemotePermission.LIBRARY_BROWSE,
-    RemotePermission.PLAYLIST_EDIT, RemotePermission.FAVOURITES_EDIT, RemotePermission.LISTENING_HISTORY,
-)
+internal val SAFE_PAIRING_PERMISSIONS = RemotePairingAccess.SAFE_PERMISSIONS
 
-fun pairingAccessDescription(prompt: RemotePairingPrompt): String {
-    val permissions = RemoteAccessPolicy.permissionsFor(prompt.requestedAccess, prompt.requestedPermissions) intersect SAFE_PAIRING_PERMISSIONS
-    val names = permissions.map {
-        when (it) {
-            RemotePermission.PLAYBACK_CONTROL -> "Playback"
-            RemotePermission.QUEUE_EDIT -> "Queue"
-            RemotePermission.LIBRARY_BROWSE -> "Library"
-            RemotePermission.PLAYLIST_EDIT -> "Playlists"
-            RemotePermission.FAVOURITES_EDIT -> "Favourites"
-            RemotePermission.LISTENING_HISTORY -> "Listening history"
-            else -> ""
-        }
-    }
-    return names.filter(String::isNotBlank).joinToString(", ").ifBlank { "No control access" }
-}
+fun pairingAccessDescription(prompt: RemotePairingPrompt): String = RemotePairingAccess.describe(prompt)
