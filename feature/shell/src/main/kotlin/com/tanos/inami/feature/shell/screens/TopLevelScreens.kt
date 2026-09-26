@@ -209,11 +209,18 @@ fun TracksScreen(
 fun FoldersScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
+    onOpenFolderPicker: () -> Unit = {},
 ) {
     LibraryFoldersScreen(
-        onFolderClick = { /* folder drill-down is owned by the library's folder browser */ },
         modifier = modifier,
         contentPadding = contentPadding,
+        onOpenArtist = onOpenArtist,
+        onOpenAlbum = onOpenAlbum,
+        onOpenProperties = onOpenProperties,
+        onOpenFolderPicker = onOpenFolderPicker,
     )
 }
 

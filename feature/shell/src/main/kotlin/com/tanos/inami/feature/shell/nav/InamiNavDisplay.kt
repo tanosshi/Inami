@@ -205,7 +205,15 @@ fun InamiNavDisplay(
                     },
                 )
             }
-            entry<Folders> { FoldersScreen(contentPadding = contentPadding) }
+            entry<Folders> {
+                FoldersScreen(
+                    contentPadding = contentPadding,
+                    onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+                    onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+                    onOpenFolderPicker = { backStack.add(FolderPicker) },
+                )
+            }
             entry<Genres> {
                 GenresScreen(
                     onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
@@ -552,9 +560,9 @@ fun InamiNavDisplay(
 private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(policy: com.tanos.inami.app.BackendUiPolicy): (NavKey) -> NavEntry<NavKey> =
     { key -> if (phoneSupports(key, policy)) this(key) else NavEntry(key) { NotAvailableForThisLibrary() } }
 
-/** Desktop's rule, minus the phone screens that read or write this phone's own statistics, folders or tags. */
+/** Desktop's rule, minus the phone screens that read or write this phone's own statistics or tags. */
 internal fun phoneSupports(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy): Boolean =
-    !policy.remote || route !is SongProperties && route != Folders && route != MostPlayed && route != RecentlyPlayed &&
+    !policy.remote || route !is SongProperties && route != MostPlayed && route != RecentlyPlayed &&
         com.tanos.inami.app.backendSupports(route, policy)
 
 @Composable
