@@ -12,6 +12,7 @@ import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 class RemoteCommandRoutesTest {
     private suspend fun ApplicationTestBuilder.post(f: CommandFixture, path: String, body: String = "{}"): HttpResponse =
@@ -92,6 +93,44 @@ class RemoteCommandRoutesTest {
         assertEquals(HttpStatusCode.OK, fresh.status)
         assertEquals(listOf(2L, 1L), f.state.value.queue.map { it.id })
         assertFalse(fresh.bodyAsText().contains("/private/"))
+    }
+
+    @Test fun twoDevicesSeekingTogetherLeaveOnePositionTheyBothSee() = testApplication {
+        // G25: a phone and a PC both drag the seek bar of the same host at once.
+        val f = CommandFixture()
+        val second = f.base.registry.issue(
+            com.tanos.inami.remote.protocol.RemoteClientInfo("tablet", "Tablet", platform = com.tanos.inami.remote.protocol.RemotePlatform.ANDROID),
+            com.tanos.inami.model.RemoteAccessLevel.LIBRARY_AND_PLAYLISTS,
+            com.tanos.inami.remote.protocol.RemoteClientPermissions(
+                com.tanos.inami.remote.host.RemoteAccessPolicy.permissionsFor(com.tanos.inami.model.RemoteAccessLevel.LIBRARY_AND_PLAYLISTS)),
+        ).token
+        application { installRemoteHost(f.server) }
+        suspend fun seek(token: String, positionMs: Long): RemotePlaybackSnapshot {
+            val response = client.post("/api/v1/player/seek") {
+                bearerAuth(token); contentType(ContentType.Application.Json); setBody("""{"positionMs":$positionMs}""")
+            }
+            assertEquals(response.bodyAsText(), HttpStatusCode.OK, response.status)
+            return RemoteProtocol.json.decodeFromString(response.bodyAsText())
+        }
+        val requested = (1..20).map { it * 1_000L }
+        val answers = kotlinx.coroutines.coroutineScope {
+            requested.mapIndexed { index, positionMs ->
+                async { seek(if (index % 2 == 0) f.base.token else second, positionMs) }
+            }.awaitAll()
+        }
+        // Every seek was applied once, in some order; nobody saw a position nobody asked for.
+        assertEquals(requested.size, f.calls.count { it == "seek" })
+        assertTrue(answers.all { it.positionMs in requested })
+        assertTrue(f.position.value.positionMs in requested)
+        // Both devices then read the same position and revision.
+        val first = RemoteProtocol.json.decodeFromString<RemotePlaybackSnapshot>(
+            client.get("/api/v1/player") { bearerAuth(f.base.token) }.bodyAsText())
+        val other = RemoteProtocol.json.decodeFromString<RemotePlaybackSnapshot>(
+            client.get("/api/v1/player") { bearerAuth(second) }.bodyAsText())
+        assertEquals(f.position.value.positionMs, first.positionMs)
+        assertEquals(first.positionMs, other.positionMs)
+        assertEquals(first.revision, other.revision)
+        assertTrue(answers.all { it.revision <= first.revision })
     }
 
     @Test fun queueMutationsKeepDuplicateOccurrenceIdentityAndRejectStaleEdits() = testApplication {
