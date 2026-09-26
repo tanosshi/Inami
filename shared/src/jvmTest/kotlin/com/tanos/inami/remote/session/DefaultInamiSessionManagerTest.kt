@@ -16,7 +16,6 @@ import com.tanos.inami.remote.backend.playhere.SavedCopy
 import com.tanos.inami.remote.cache.RemotePlayReportEntity
 import com.tanos.inami.remote.cache.RoomRemoteCacheStore
 import com.tanos.inami.remote.cache.createDesktopRemoteCacheDatabase
-import com.tanos.inami.remote.desktop.DesktopRemoteDeviceStore
 import com.tanos.inami.remote.host.RemoteArtworkSize
 import com.tanos.inami.remote.protocol.RemoteArtworkRef
 import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
@@ -660,7 +659,7 @@ class DefaultInamiSessionManagerTest {
     @Test
     fun deviceStoreFileNeverContainsTheToken() = runBlocking<Unit> {
         val file = directory.resolve("remote_devices.json")
-        val store = DesktopRemoteDeviceStore(file)
+        val store = FileRemoteDeviceStore(file)
         // The manager tolerates save failures; the recorder surfaces them here instead of a timeout.
         val recorder = RecordingDeviceStore(store)
         val manager = manager(deviceStore = recorder)
@@ -698,7 +697,7 @@ class DefaultInamiSessionManagerTest {
 
     @Test
     fun deviceStoreRemembersProtocolAndSavedLibraryState() = runBlocking<Unit> {
-        val store = DesktopRemoteDeviceStore(directory.resolve("state_devices.json"))
+        val store = FileRemoteDeviceStore(directory.resolve("state_devices.json"))
         val manager = manager(deviceStore = store)
         manager.pairAndConnect()
         suspend fun until(check: (RemoteDeviceRegistry) -> Boolean) = withTimeout(5_000) { while (!check(store.load())) delay(10) }
@@ -717,7 +716,7 @@ class DefaultInamiSessionManagerTest {
 
     @Test
     fun deviceStoreKeepsConcurrentLoadsAndSavesConsistent() = runBlocking<Unit> {
-        val store = DesktopRemoteDeviceStore(directory.resolve("concurrent_devices.json"))
+        val store = FileRemoteDeviceStore(directory.resolve("concurrent_devices.json"))
         val saved = (1..40).map { index ->
             val device = InamiDevice("device-$index", "Device $index", "WINDOWS", "192.168.1.$index", 3001, paired = true)
             RemoteDeviceRegistry(devices = listOf(device), lastDeviceId = device.id)
