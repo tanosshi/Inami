@@ -49,6 +49,14 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import com.tanos.inami.remote.desktop.DesktopRemoteClient
 import com.tanos.inami.remote.desktop.DesktopRemoteSettingsController
+import com.tanos.inami.remote.host.desktop.DesktopPairedClientStore
+import com.tanos.inami.remote.host.desktop.DesktopRemoteAdvertiser
+import com.tanos.inami.remote.host.desktop.DesktopRemoteHostBackend
+import com.tanos.inami.remote.host.desktop.DesktopRemoteHostController
+import com.tanos.inami.remote.host.desktop.DesktopRemoteHostKeyStore
+import com.tanos.inami.remote.host.desktop.DesktopRemoteHostSettingsStore
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.remote.discovery.DesktopRemoteDiscovery
 import com.tanos.inami.remote.session.BackendKey
 import com.tanos.inami.remote.session.LocalBackendServices
@@ -87,6 +95,9 @@ class DesktopRuntime private constructor(
     private var discovery: DesktopRemoteDiscovery? = null
     private val remoteController = MutableStateFlow<DesktopRemoteSettingsController?>(null)
     val remoteSettings = remoteController.asStateFlow()
+    private val hostController = MutableStateFlow<DesktopRemoteHostController?>(null)
+    /** "Share this device": this PC as a Remote host, available while Inami is open (D9). */
+    val remoteHostSettings = hostController.asStateFlow()
     private val remoteFailure = MutableStateFlow<String?>(null)
     val remoteInitializationError = remoteFailure.asStateFlow()
 
@@ -121,17 +132,22 @@ class DesktopRuntime private constructor(
                         } to { track -> streamingService.resolve(track, currentSettings()).getOrThrow() },
                     )
                     val controller = DesktopRemoteSettingsController(createdClient.sessions, name, remotePreferences, createdClient.sessions::setDiscoveryActive)
+                    val host = createHost(id, name)
+                    var started = false
                     synchronized(remoteLock) {
                         if (!closed.get()) {
                             remoteClient = createdClient
                             discovery = createdDiscovery
                             remoteController.value = controller
+                            hostController.value = host
                             // The controller applied the retry preference before startup restore.
                             createdClient.sessions.start(controller.restoreLastDevice.value)
                             createdClient = null
                             createdDiscovery = null
+                            started = true
                         }
                     }
+                    if (started) host.startIfConfigured()
                 } catch (failure: Exception) {
                     log.write("Remote initialization failed: ${failure.javaClass.simpleName}")
                     if (!closed.get()) remoteFailure.value = "Remote could not start. Restart Inami to try again."
@@ -143,9 +159,34 @@ class DesktopRuntime private constructor(
         }
     }
 
+    /** Nothing listens, advertises or journals until sharing is turned on. */
+    private fun createHost(installationId: String, name: String): DesktopRemoteHostController {
+        val local = dependencies.backendServices as LocalBackendServices
+        val settings = DesktopRemoteHostSettingsStore(appDataDirectory.resolve(HOST_SETTINGS_FILE), name)
+        val backend = lazy {
+            DesktopRemoteHostBackend(
+                database = database, settings = settings, deviceId = installationId,
+                appVersion = DesktopRuntime::class.java.`package`?.implementationVersion ?: "Inami",
+                playback = local.playback, playlists = local.playlists, favorites = local.favorites, lyrics = local.lyrics,
+                music = local.music, folderKeyFile = appDataDirectory.resolve(HOST_FOLDER_KEY_FILE), http = sharedHttpClient,
+            )
+        }
+        val keys = DesktopRemoteHostKeyStore(remoteCredentials)
+        return DesktopRemoteHostController(
+            settingsStore = settings, deviceId = installationId, backend = { backend.value },
+            clientStore = DesktopPairedClientStore(appDataDirectory.resolve(HOST_CLIENTS_FILE)), hostKey = keys::key,
+            advertiser = DesktopRemoteAdvertiser(), scope = applicationScope,
+        )
+    }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        // Sharing stops first: no client request may reach the player or the database while they close.
+        hostController.value?.let { host ->
+            runBlocking { withTimeoutOrNull(HOST_STOP_TIMEOUT_MS) { host.shutdown() } }
+        }
         synchronized(remoteLock) {
+            hostController.value = null
             remoteController.value = null
             remoteClient?.close()
             discovery?.close()
@@ -170,6 +211,11 @@ class DesktopRuntime private constructor(
     }
 
     companion object {
+        private const val HOST_SETTINGS_FILE = "remote_host.json"
+        private const val HOST_CLIENTS_FILE = "remote_clients.json"
+        private const val HOST_FOLDER_KEY_FILE = "remote_folder.key"
+        private const val HOST_STOP_TIMEOUT_MS = 3_000L
+
         private fun installationId(remote: Preferences): String =
             remote.get("installation-id", null) ?: UUID.randomUUID().toString().also {
                 remote.put("installation-id", it)

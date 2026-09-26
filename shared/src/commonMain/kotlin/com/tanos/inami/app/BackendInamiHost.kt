@@ -51,6 +51,8 @@ internal val LocalActiveDependencies = staticCompositionLocalOf<AppDependencies?
 val LocalBackendUiPolicy = staticCompositionLocalOf { BackendUiPolicy() }
 val LocalDeviceControls = staticCompositionLocalOf<DeviceControls?> { null }
 internal val LocalSettingsDependencies = staticCompositionLocalOf<AppDependencies?> { null }
+internal val LocalRemoteHostSettings =
+    staticCompositionLocalOf<com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsController?> { null }
 
 class DeviceControls(
     val client: RemoteClientSettingsController,
@@ -99,6 +101,8 @@ fun InamiApp(
     modifier: Modifier = Modifier,
     remoteClientSettings: RemoteClientSettingsController? = null,
     remoteInitializationError: String? = null,
+    /** This device's "Share this device" controls; null where hosting isn't available here. */
+    remoteHostSettings: com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsController? = null,
 ) {
     val manager = remoteClientSettings?.sessionManager
     val services = manager?.activeServices?.collectAsState()?.value ?: dependencies.backendServices
@@ -154,6 +158,7 @@ fun InamiApp(
         LocalDeviceControls provides controls,
         LocalSettingsDependencies provides dependencies,
         LocalPlayHere provides playHere,
+        LocalRemoteHostSettings provides remoteHostSettings,
     ) {
         val remotePlayer = (services as? RemoteBackendServices)?.remotePlayer
         val deviceName by rememberUpdatedState(
@@ -169,6 +174,8 @@ fun InamiApp(
             playHere?.messages?.collect { snackbar.showSnackbar(it) }
         }
         playHere?.let { OnlineMatchDialog(it, deviceName) }
+        // A device asking to pair is answered from any screen, not only from settings.
+        remoteHostSettings?.let { HostPairingDialog(it) }
         Box(modifier) {
         Column(Modifier.fillMaxSize()) {
             remoteInitializationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(12.dp)) }

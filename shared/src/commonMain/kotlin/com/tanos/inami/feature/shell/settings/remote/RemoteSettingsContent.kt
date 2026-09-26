@@ -339,19 +339,22 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
         actionLabel = "Change",
         onClick = { dialog = HostDialog.Port },
     )
+    SwitchRow(
+        title = "Start automatically",
+        subtitle = "Turn Remote access on when Inami starts.",
+        checked = settings.startAutomatically,
+        onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
+    )
     if (state.supportsBackgroundAvailability) {
-        SwitchRow(
-            title = "Start automatically",
-            subtitle = "Turn Remote access on when Inami starts.",
-            checked = settings.startAutomatically,
-            onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
-        )
         SwitchRow(
             title = "Keep available in background",
             subtitle = "Stay reachable while Inami is in the background. Uses more battery.",
             checked = settings.keepAvailableInBackground,
             onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
         )
+    } else {
+        Text(RemoteSettingsText.AVAILABLE_WHILE_OPEN, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     error?.let { ErrorText(it) }
 
@@ -437,7 +440,7 @@ private sealed interface HostDialog {
 }
 
 @Composable
-private fun PairingRequestCard(request: RemotePairingRequestUi, onAllow: () -> Unit, onDeny: () -> Unit) {
+internal fun PairingRequestCard(request: RemotePairingRequestUi, onAllow: () -> Unit, onDeny: () -> Unit) {
     val haptic = LocalHapticController.current
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
         Column(

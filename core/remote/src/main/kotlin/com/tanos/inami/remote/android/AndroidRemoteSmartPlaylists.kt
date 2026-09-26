@@ -15,19 +15,19 @@ import javax.inject.Singleton
 class AndroidRemoteSmartPlaylists @Inject constructor(
     private val dao: PlaylistDao,
     private val repository: SmartPlaylistRepository,
-) {
+) : RemoteHostSmartPlaylists {
     private val versions = mutableMapOf<Long, Pair<String, Long>>()
     private val clock = AtomicLong(System.currentTimeMillis())
 
-    suspend fun page(after: Long, limit: Int, contentRevision: Long): List<RemotePlaylistDto> =
+    override suspend fun page(after: Long, limit: Int, contentRevision: Long): List<RemotePlaylistDto> =
         dao.remoteSmartPage(after, pageLimit(limit)).map { dto(it, contentRevision) }
 
-    suspend fun byIds(ids: List<String>, contentRevision: Long): List<RemotePlaylistDto> =
+    override suspend fun byIds(ids: List<String>, contentRevision: Long): List<RemotePlaylistDto> =
         dao.remoteSmartByIds(ids.map(::id)).map { dto(it, contentRevision) }
 
-    suspend fun exists(value: String): Boolean = dao.remoteSmartByIds(listOf(id(value))).isNotEmpty()
+    override suspend fun exists(value: String): Boolean = dao.remoteSmartByIds(listOf(id(value))).isNotEmpty()
 
-    suspend fun items(value: String, cursor: String?, limit: Int): RemoteHostPage<RemotePlaylistItemDto> {
+    override suspend fun items(value: String, cursor: String?, limit: Int): RemoteHostPage<RemotePlaylistItemDto> {
         pageLimit(limit)
         val offset = cursor?.toIntOrNull()?.takeIf { it >= 0 }
             ?: if (cursor == null) 0 else throw RemoteServerException(RemoteErrorCode.INVALID_REQUEST)
@@ -43,7 +43,7 @@ class AndroidRemoteSmartPlaylists @Inject constructor(
         return dao.remoteSmartSongs(wrap(query, "SELECT * FROM (${query.sql}) LIMIT 1")).firstOrNull()?.artworkUri
     }
 
-    suspend fun contains(entity: RemoteEntityType, target: Long): Boolean {
+    override suspend fun contains(entity: RemoteEntityType, target: Long): Boolean {
         val column = when (entity) {
             RemoteEntityType.SONG -> "id"
             RemoteEntityType.ALBUM -> "albumId"

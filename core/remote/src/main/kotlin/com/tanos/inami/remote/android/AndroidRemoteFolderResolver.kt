@@ -11,6 +11,7 @@ import com.tanos.inami.database.SongEntity
 import com.tanos.inami.remote.host.RemoteFolderLocation
 import com.tanos.inami.remote.host.RemoteFolderLocations
 import com.tanos.inami.remote.host.RemoteFolderTree
+import com.tanos.inami.remote.host.RemoteHostFolderResolver
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -25,13 +26,13 @@ import kotlinx.coroutines.withContext
 
 /** Resolves only the already-indexed songs in a bounded page. Never queries the entire device. */
 @Singleton
-class AndroidRemoteFolderResolver @Inject constructor(@ApplicationContext private val context: Context) {
-    val tree: RemoteFolderTree by lazy { RemoteFolderTree(readOrCreateKey()) }
+class AndroidRemoteFolderResolver @Inject constructor(@ApplicationContext private val context: Context) : RemoteHostFolderResolver {
+    override val tree: RemoteFolderTree by lazy { RemoteFolderTree(readOrCreateKey()) }
     private val replacedKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Emits when a damaged key was replaced: every folder ID changed, so clients must refetch folders and songs. */
-    val keyReplaced: Flow<Unit> = replacedKey.asSharedFlow()
+    override val keyReplaced: Flow<Unit> = replacedKey.asSharedFlow()
 
-    suspend fun resolve(songs: List<SongEntity>): Map<Long, RemoteFolderLocation> = withContext(Dispatchers.IO) {
+    override suspend fun resolve(songs: List<SongEntity>): Map<Long, RemoteFolderLocation> = withContext(Dispatchers.IO) {
         require(songs.size <= 500)
         val result = mutableMapOf<Long, RemoteFolderLocation>()
         val mediaGroups = linkedMapOf<Uri, MutableList<Pair<SongEntity, Long>>>()

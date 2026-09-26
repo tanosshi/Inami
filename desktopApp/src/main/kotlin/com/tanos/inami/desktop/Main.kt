@@ -98,6 +98,7 @@ fun main() {
     val runtime = remember { DesktopRuntime.create() }
     val remoteSettings by runtime.remoteSettings.collectAsState()
     val remoteInitializationError by runtime.remoteInitializationError.collectAsState()
+    val remoteHostSettings by runtime.remoteHostSettings.collectAsState()
     val activeServices = remoteSettings?.sessionManager?.activeServices?.collectAsState()?.value
         ?: runtime.dependencies.backendServices
     artworkRuntime.set(runtime)
@@ -129,6 +130,7 @@ fun main() {
                 dependencies = runtime.dependencies,
                 remoteClientSettings = remoteSettings,
                 remoteInitializationError = remoteInitializationError,
+                remoteHostSettings = remoteHostSettings,
                 platform = DesktopPlatform,
                 modifier = Modifier.fillMaxSize(),
             )

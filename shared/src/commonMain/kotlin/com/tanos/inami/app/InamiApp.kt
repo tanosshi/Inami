@@ -263,10 +263,12 @@ fun AdaptiveInamiApp(
     modifier: Modifier = Modifier,
     remoteClientSettings: com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController? = null,
     remoteInitializationError: String? = null,
+    remoteHostSettings: com.tanos.inami.feature.shell.settings.remote.RemoteHostSettingsController? = null,
 ) {
     BoxWithConstraints(modifier) {
         val layoutMode = inamiLayoutModeForWidth(maxWidth.value)
-        InamiApp(dependencies, platform, layoutMode, Modifier.fillMaxSize(), remoteClientSettings, remoteInitializationError)
+        InamiApp(dependencies, platform, layoutMode, Modifier.fillMaxSize(), remoteClientSettings, remoteInitializationError,
+            remoteHostSettings)
     }
 }
 
@@ -2945,6 +2947,7 @@ private fun SettingsDestination(
         val localSettingsScope = rememberCoroutineScope()
         StatefulSettingsScreen(
             remoteClientSettings = LocalDeviceControls.current?.client,
+            remoteHostSettings = LocalRemoteHostSettings.current,
             settings = state.settings,
             onSettingsChange = viewModel::setSettings,
             selectedCategory = selectedCategory,
