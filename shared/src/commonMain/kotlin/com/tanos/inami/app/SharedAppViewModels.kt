@@ -250,7 +250,7 @@ class SharedLibraryViewModel(
         val target = favoritesRepository ?: return
         viewModelScope.launch {
             runCatching { target.setFavorite(songId, favorite) }
-                .onFailure { repositoryError.value = it.message ?: "Favorite could not be updated" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Favorite could not be updated") }
         }
     }
 
@@ -258,7 +258,7 @@ class SharedLibraryViewModel(
         val target = favoritesRepository ?: return
         viewModelScope.launch {
             runCatching { target.setAlbumFavorite(albumId, favorite) }
-                .onFailure { repositoryError.value = it.message ?: "Album favorite could not be updated" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Album favorite could not be updated") }
         }
     }
 
@@ -266,7 +266,7 @@ class SharedLibraryViewModel(
         val target = favoritesRepository ?: return
         viewModelScope.launch {
             runCatching { target.setPlaylistFavorite(playlistId, favorite) }
-                .onFailure { repositoryError.value = it.message ?: "Playlist favorite could not be updated" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Playlist favorite could not be updated") }
         }
     }
 
@@ -276,7 +276,7 @@ class SharedLibraryViewModel(
         if (normalized.isEmpty()) return
         viewModelScope.launch {
             runCatching { target.createPlaylist(normalized) }
-                .onFailure { repositoryError.value = it.message ?: "Playlist could not be created" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Playlist could not be created") }
         }
     }
 
@@ -285,7 +285,7 @@ class SharedLibraryViewModel(
         if (songIds.isEmpty()) return
         viewModelScope.launch {
             runCatching { target.addToPlaylist(playlistId, songIds.distinct()) }
-                .onFailure { repositoryError.value = it.message ?: "Songs could not be added to the playlist" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Songs could not be added to the playlist") }
         }
     }
 
@@ -295,7 +295,7 @@ class SharedLibraryViewModel(
         if (normalized.isEmpty()) return
         viewModelScope.launch {
             runCatching { target.renamePlaylist(playlistId, normalized) }
-                .onFailure { repositoryError.value = it.message ?: "Playlist could not be renamed" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Playlist could not be renamed") }
         }
     }
 
@@ -303,7 +303,7 @@ class SharedLibraryViewModel(
         val target = playlistRepository ?: return
         viewModelScope.launch {
             runCatching { target.deletePlaylist(playlistId) }
-                .onFailure { repositoryError.value = it.message ?: "Playlist could not be deleted" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Playlist could not be deleted") }
         }
     }
 
@@ -314,7 +314,7 @@ class SharedLibraryViewModel(
             val result = runCatching { target.recycleSongs(songIds.distinct()) }
             val success = result.getOrDefault(false)
             if (!success) {
-                repositoryError.value = result.exceptionOrNull()?.message ?: "Songs could not be moved to the recycling bin"
+                repositoryError.value = actionFailureText(result.exceptionOrNull(), "Songs could not be moved to the recycling bin")
             }
             onResult(success)
         }
@@ -326,7 +326,7 @@ class SharedLibraryViewModel(
         viewModelScope.launch {
             val result = runCatching { target.deleteSongsFromDevice(songIds.distinct()) }
             val success = result.getOrDefault(false)
-            if (!success) repositoryError.value = result.exceptionOrNull()?.message ?: "Songs could not be deleted"
+            if (!success) repositoryError.value = actionFailureText(result.exceptionOrNull(), "Songs could not be deleted")
             onResult(success)
         }
     }
@@ -336,7 +336,7 @@ class SharedLibraryViewModel(
         viewModelScope.launch {
             runCatching {
                 if (target.chooseAndAddRoot()) target.scan()
-            }.onFailure { repositoryError.value = it.message ?: "Music folder could not be added" }
+            }.onFailure { repositoryError.value = actionFailureText(it, "Music folder could not be added") }
         }
     }
 
@@ -346,7 +346,7 @@ class SharedLibraryViewModel(
             runCatching {
                 target.removeRoot(root)
                 target.scan()
-            }.onFailure { repositoryError.value = it.message ?: "Music folder could not be removed" }
+            }.onFailure { repositoryError.value = actionFailureText(it, "Music folder could not be removed") }
         }
     }
 
@@ -354,7 +354,7 @@ class SharedLibraryViewModel(
         val target = libraryManager ?: return
         viewModelScope.launch {
             runCatching { target.scan() }
-                .onFailure { repositoryError.value = it.message ?: "Library scan failed" }
+                .onFailure { repositoryError.value = actionFailureText(it, "Library scan failed") }
         }
     }
 
@@ -364,4 +364,12 @@ class SharedLibraryViewModel(
             emit(fallback)
         }
         ?: flowOf(fallback)
+}
+
+/** What the user sees when a library action fails; another device's refusal says why, never an error code. */
+fun actionFailureText(failure: Throwable?, fallback: String): String = when (failure) {
+    is com.tanos.inami.remote.backend.RemoteBackendException ->
+        com.tanos.inami.remote.ui.RemoteErrorMessages.forCode(failure.code, "")
+    null -> fallback
+    else -> failure.message ?: fallback
 }

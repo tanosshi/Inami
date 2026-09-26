@@ -49,6 +49,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import com.tanos.inami.remote.desktop.DesktopRemoteClient
 import com.tanos.inami.remote.desktop.DesktopRemoteSettingsController
+import com.tanos.inami.remote.host.RoomRemoteDownloads
 import com.tanos.inami.remote.host.desktop.DesktopPairedClientStore
 import com.tanos.inami.remote.host.desktop.DesktopRemoteAdvertiser
 import com.tanos.inami.remote.host.desktop.DesktopRemoteHostBackend
@@ -172,6 +173,10 @@ class DesktopRuntime private constructor(
                 playback = local.playback, playlists = local.playlists, favorites = local.favorites, lyrics = local.lyrics,
                 music = local.music, folderKeyFile = appDataDirectory.resolve(HOST_FOLDER_KEY_FILE), http = sharedHttpClient,
                 appSettings = ::currentSettings,
+                downloads = RoomRemoteDownloads(database.songDao(), ::currentSettings,
+                    start = { track, settings -> streamingService.download(track, settings.defaultDownloadFormat, settings) },
+                    current = { streamingService.downloads.value.map { RoomRemoteDownloads.HostDownload(it.id, it.track.title, it.state) } },
+                ),
             )
         }
         val keys = DesktopRemoteHostKeyStore(remoteCredentials)

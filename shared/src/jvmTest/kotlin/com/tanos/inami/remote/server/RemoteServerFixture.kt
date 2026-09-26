@@ -16,6 +16,8 @@ internal class RemoteServerFixture(continuousJournal: Boolean = false) {
     val lyricsState = MutableStateFlow<Lyrics>(Lyrics.None)
     var providerSource: RemoteHostProviderSource? = null
     var fileActionsSource: RemoteHostFileActions? = null
+    var metadataEditorSource: RemoteHostMetadataEditor? = null
+    var downloadsSource: RemoteHostDownloads? = null
     var songs = listOf(RemoteSongDto("1", title = "Private title", artists = listOf(RemoteArtistRef("2", "Private artist")),
         durationMs = 120000, playCount = 77, lastPlayedMs = 999,
         lookupIdentity = RemoteLookupIdentity("1", "Private title", listOf("Private artist"))),
@@ -60,7 +62,8 @@ internal class RemoteServerFixture(continuousJournal: Boolean = false) {
         override val identity = RemoteDeviceInfo("phone", "Phone", RemotePlatform.ANDROID, "test")
         override val platformCapabilities = MutableStateFlow(RemoteCapabilities(playback = true, queueEditing = true, stagedQueue = true,
             libraryBrowsing = true, playlistBrowsing = true, playlistEditing = true, favoritesEditing = true,
-            metadata = true, history = true, lyrics = true, artwork = true, fileActions = true, diagnostics = true))
+            metadata = true, history = true, lyrics = true, artwork = true, fileActions = true, diagnostics = true,
+            metadataEditing = true, downloads = true))
         override val sharing = this@RemoteServerFixture.sharing
         override val playback = player
         override val playlists: PlaylistRepository = proxy { null }
@@ -69,6 +72,8 @@ internal class RemoteServerFixture(continuousJournal: Boolean = false) {
         override val library = this@RemoteServerFixture.library
         override val providers get() = providerSource
         override val fileActions get() = fileActionsSource
+        override val metadataEditor get() = metadataEditorSource
+        override val downloads get() = downloadsSource
         override val artwork = object : RemoteHostArtworkSource {
             override suspend fun load(entity: RemoteArtworkEntity, id: String, size: RemoteArtworkSize): RemoteHostArtwork? = null
         }

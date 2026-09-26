@@ -46,7 +46,6 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
@@ -66,7 +65,6 @@ import javax.inject.Inject
 class SongActionsViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val musicRepository: MusicRepository,
-    private val recyclingBinRepository: RecyclingBinRepository,
     private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
 
@@ -111,18 +109,13 @@ class SongActionsViewModel @Inject constructor(
 
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
-    fun recycle(song: Song, onResult: (Boolean) -> Unit) {
-        viewModelScope.launch {
-            val success = recyclingBinRepository.recycle(listOf(song.id))
-            onResult(success)
-        }
-    }
+    fun recycle(song: Song, onResult: (Boolean) -> Unit) = recycle(setOf(song.id), onResult)
 
+    /** Through the library being shown: another device's songs go to its recycle bin, never this phone's. */
     fun recycle(songIds: Set<Long>, onResult: (Boolean) -> Unit = {}) {
         if (songIds.isNotEmpty()) {
             viewModelScope.launch {
-                val success = recyclingBinRepository.recycle(songIds.toList())
-                onResult(success)
+                onResult(runCatching { musicRepository.recycleSongs(songIds.toList()) }.getOrDefault(false))
             }
         } else onResult(false)
     }

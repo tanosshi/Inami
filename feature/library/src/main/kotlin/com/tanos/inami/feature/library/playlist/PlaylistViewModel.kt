@@ -8,7 +8,6 @@ import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
-import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.DownloadRequest
@@ -65,7 +64,6 @@ class PlaylistViewModel @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val streamingRepository: StreamingRepository,
     private val musicRepository: MusicRepository,
-    private val recyclingBinRepository: RecyclingBinRepository,
     private val downloadRepository: DownloadRepository,
     private val crossSyncTrackDownloader: CrossSyncTrackDownloader,
     private val resolveController: PlaylistResolveController,
@@ -516,8 +514,9 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.setPlaylistCover(playlistId, uri) }
     }
 
+    /** Through the library being shown: another device's songs go to its recycle bin, never this phone's. */
     fun recycleSong(songId: Long) {
-        viewModelScope.launch { recyclingBinRepository.recycle(listOf(songId)) }
+        viewModelScope.launch { runCatching { musicRepository.recycleSongs(listOf(songId)) } }
     }
 
     fun downloadOnlineTrack(track: RemoteTrack, format: DownloadFormat) {

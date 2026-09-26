@@ -45,6 +45,12 @@ data class BackendUiPolicy(
     val favoritesEditing get() = connected && capabilities.favoritesEditing
     val playlistEditing get() = connected && capabilities.playlistEditing
     val localFiles get() = !remote
+    /** Moving songs to the recycle bin: this device's own, or the host's when it allows file actions (G08). */
+    val recycleSongs get() = !remote || (connected && capabilities.fileActions)
+    /** The other device's own tag editor (G11); this device's songs use the normal tag editor. */
+    val remoteSongInfo get() = remote && connected && capabilities.metadataEditing && capabilities.libraryBrowsing
+    /** "Download on <device>" (G02): the other device downloads its own online songs. */
+    val remoteDownloads get() = remote && connected && capabilities.downloads && capabilities.libraryBrowsing
 }
 
 internal val LocalActiveDependencies = staticCompositionLocalOf<AppDependencies?> { null }
@@ -152,12 +158,14 @@ fun InamiApp(
         uiPreset = settings.uiPreset, animationSpeed = settings.animationSpeed,
     ) {
     val playHere = (services as? RemoteBackendServices)?.playHere
+    val remoteLibrary = rememberRemoteLibrary(services as? RemoteBackendServices, session)
     CompositionLocalProvider(
         LocalActiveDependencies provides active,
         LocalBackendUiPolicy provides policy,
         LocalDeviceControls provides controls,
         LocalSettingsDependencies provides dependencies,
         LocalPlayHere provides playHere,
+        LocalRemoteLibrary provides remoteLibrary,
         LocalRemoteHostSettings provides remoteHostSettings,
     ) {
         val remotePlayer = (services as? RemoteBackendServices)?.remotePlayer

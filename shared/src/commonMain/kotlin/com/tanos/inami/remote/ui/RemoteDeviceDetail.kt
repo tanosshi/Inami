@@ -44,6 +44,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteDownloadDto
+import com.tanos.inami.remote.protocol.RemoteDownloadStatus
 import com.tanos.inami.remote.protocol.RemoteProviderDto
 import com.tanos.inami.remote.protocol.RemoteProviderKind
 import com.tanos.inami.remote.transport.RemoteResult
@@ -70,6 +72,8 @@ data class RemoteDeviceDetail(
     val diagnostics: RemoteDiagnosticsDto? = null,
     /** The online services the host uses (G07); names only. */
     val providers: List<RemoteProviderDto> = emptyList(),
+    /** The host's own downloads (G02), newest first; null when this device may not see them. */
+    val downloads: List<RemoteDownloadDto>? = null,
 )
 
 /**
@@ -154,6 +158,15 @@ private fun RemoteDeviceDetailContent(
             }
         }
 
+        detail.downloads?.let { items ->
+            DetailSection("Downloads on ${device.displayName}")
+            if (items.isEmpty()) Text("No downloads", style = MaterialTheme.typography.bodyMedium)
+            items.take(MAX_SHOWN_DOWNLOADS).forEach { item ->
+                Text("${item.title.ifBlank { "Song" }}: ${downloadStatus(item)}", style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2)
+            }
+        }
+
         detail.diagnostics?.let { report ->
             DetailSection("Diagnostics")
             val secondary = MaterialTheme.colorScheme.onSurfaceVariant
@@ -225,6 +238,18 @@ private fun RemoteDeviceDetailContent(
 }
 
 private enum class DetailConfirmation { CLEAR, FORGET }
+
+internal fun downloadStatus(item: RemoteDownloadDto): String = when (item.status) {
+    RemoteDownloadStatus.QUEUED -> "Waiting"
+    RemoteDownloadStatus.RUNNING -> item.progress?.let { "${(it * 100).toInt()}%" } ?: "Downloading"
+    RemoteDownloadStatus.WAITING -> "Needs attention on the other device"
+    RemoteDownloadStatus.DONE -> "Done"
+    RemoteDownloadStatus.FAILED -> "Failed"
+    RemoteDownloadStatus.CANCELLED -> "Cancelled"
+    RemoteDownloadStatus.UNKNOWN -> "Waiting"
+}
+
+private const val MAX_SHOWN_DOWNLOADS = 20
 
 private fun providerKind(kind: RemoteProviderKind): String = when (kind) {
     RemoteProviderKind.STREAMING -> "streaming"
@@ -312,6 +337,17 @@ fun RemoteDeviceDetailHost(
         } else emptyList()
     }
     val syncStates by syncStatesFlow.collectAsState(initial = emptyList())
+    // Refreshed while the sheet is open, so progress moves.
+    val downloads by produceState<List<RemoteDownloadDto>?>(null, remote, connected, capabilities?.downloads, capabilities?.metadata) {
+        if (remote == null || !connected || capabilities?.downloads != true || capabilities?.metadata != true) {
+            value = null
+            return@produceState
+        }
+        while (true) {
+            (remote.context.transport.downloads() as? RemoteResult.Success)?.let { value = it.value.items.asReversed() }
+            delay(DOWNLOADS_REFRESH_MS)
+        }
+    }
     val now by produceState(Clock.System.now().toEpochMilliseconds()) {
         while (true) {
             delay(CLOCK_TICK_MS)
@@ -332,6 +368,7 @@ fun RemoteDeviceDetailHost(
         libraryRevision = libraryRow?.revision,
         diagnostics = diagnostics,
         providers = providers,
+        downloads = downloads,
     )
     RemoteDeviceDetailSheet(
         detail = detail,
@@ -346,3 +383,4 @@ fun RemoteDeviceDetailHost(
 }
 
 private const val CLOCK_TICK_MS = 30_000L
+private const val DOWNLOADS_REFRESH_MS = 3_000L

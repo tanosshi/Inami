@@ -84,7 +84,7 @@ fun CollectionActionsPresentation(
             else -> true
         }
     }
-    val deleteAction = if (policy.localFiles) CollectionActionItem("Delete", Icons.Filled.DeleteOutline, isDestructive = true) {
+    val deleteAction = if (policy.recycleSongs) CollectionActionItem("Delete", Icons.Filled.DeleteOutline, isDestructive = true) {
         closeAfter(onDelete)
     } else null
 

@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Playlist
@@ -44,7 +43,6 @@ class ArtistLibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playlistRepository: PlaylistRepository,
     private val favoritesRepository: FavoritesRepository,
-    private val recyclingBinRepository: RecyclingBinRepository,
 ) : ViewModel() {
     private val artistId = MutableStateFlow<Long?>(null)
     private val message = MutableStateFlow<String?>(null)
@@ -123,9 +121,10 @@ class ArtistLibraryViewModel @Inject constructor(
         val songIds = uiState.value.songs.map(Song::id)
         if (songIds.isEmpty()) return
         viewModelScope.launch {
-            runCatching { recyclingBinRepository.recycle(songIds) }
-                .onSuccess { message.value = "Moved ${songIds.size} songs to the recycling bin" }
-                .onFailure { message.value = it.userMessage ?: "Could not remove songs from library" }
+            // Through the library being shown: another device's songs go to its recycle bin, never this phone's.
+            runCatching { musicRepository.recycleSongs(songIds) }
+                .onSuccess { moved -> message.value = if (moved) "Moved ${songIds.size} songs to the recycling bin" else "Could not remove songs from library" }
+                .onFailure { message.value = com.tanos.inami.app.actionFailureText(it, it.userMessage ?: "Could not remove songs from library") }
         }
     }
 

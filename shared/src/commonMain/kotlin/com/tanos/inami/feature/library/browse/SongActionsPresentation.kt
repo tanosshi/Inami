@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -68,7 +70,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 
-private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete }
+private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
 
 private data class SongActionItem(
     val label: String,
@@ -97,6 +99,7 @@ fun SongActionsPresentation(
     dropdownOffset: Offset = Offset.Zero,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
+    val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
     var page by remember(song.id) { mutableStateOf(SongModalPage.Actions) }
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     when (page) {
@@ -112,10 +115,17 @@ fun SongActionsPresentation(
             onDismiss = { page = SongModalPage.Actions },
             onConfirm = {
                 onDelete { success ->
-                    if (success) onDismiss() else page = SongModalPage.ConfirmForceDelete
+                    // Another device's songs can only go to its recycle bin, never be deleted from here.
+                    if (success || !policy.localFiles) onDismiss() else page = SongModalPage.ConfirmForceDelete
                 }
             },
         )
+        SongModalPage.EditInfo -> remoteLibrary?.let {
+            com.tanos.inami.app.RemoteSongInfoEditor(song, it, onDismiss = { page = SongModalPage.Actions }, onSaved = onDismiss)
+        }
+        SongModalPage.Download -> remoteLibrary?.let {
+            com.tanos.inami.app.RemoteDownloadNotice(listOf(song.id), it, onDismiss = onDismiss)
+        }
         SongModalPage.ConfirmForceDelete -> ConfirmForceDeleteModal(
             song = song,
             onDismiss = { page = SongModalPage.Actions },
@@ -149,6 +159,13 @@ fun SongActionsPresentation(
                     if (onOpenProperties == null) page = SongModalPage.Properties else closeAfter(onOpenProperties)
                 } else null,
                 if (selectionCount == 1 && onSelect != null) SongActionItem("Select", Icons.Filled.CheckCircle) { closeAfter(onSelect) } else null,
+                // Done by the other device itself (G11, G02).
+                if (selectionCount == 1 && remoteLibrary != null && policy.remoteSongInfo) {
+                    SongActionItem("Edit info", Icons.Filled.Edit) { page = SongModalPage.EditInfo }
+                } else null,
+                if (selectionCount == 1 && remoteLibrary != null && policy.remoteDownloads) {
+                    SongActionItem("Download on ${remoteLibrary.deviceName}", Icons.Filled.Download) { page = SongModalPage.Download }
+                } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
             ).filterNotNull().filter { action ->
                 when (action.label) {
@@ -160,7 +177,7 @@ fun SongActionsPresentation(
                     else -> true
                 }
             }
-            val deleteAction = if (policy.localFiles) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
+            val deleteAction = if (policy.recycleSongs) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
                 page = SongModalPage.ConfirmDelete
             } else null
 

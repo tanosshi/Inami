@@ -8,7 +8,6 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlaylistResolveController
-import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
 import com.tanos.inami.data.StreamingRepository
@@ -107,7 +106,6 @@ class LibraryContractsTest {
             youtubeMusicRepository = youtubeMusicRepository,
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             musicRepository = mockk<MusicRepository>(relaxed = true),
-            recyclingBinRepository = mockk<RecyclingBinRepository>(relaxed = true),
             downloadRepository = mockk<DownloadRepository>(relaxed = true) {
                 every { observeAllDownloads() } returns flowOf(emptyList())
             },

@@ -441,6 +441,15 @@ class OkHttpRemoteTransport(
     override suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>> =
         safely { api<RemoteFileActionResult>("POST", listOf("songs", "restore"), body = encode(RemoteSongIdsRequest(songIds))) }.map { it.songIds }
 
+    /** The host's tag writer can take a while on large files. */
+    override suspend fun editSongMetadata(songId: String, request: RemoteMetadataEditRequest): RemoteResult<RemoteMetadataEditResult> =
+        safely { api("PATCH", listOf("songs", songId, "metadata"), body = encode(request), timeoutMs = slowTimeoutMs) }
+
+    override suspend fun downloads(): RemoteResult<RemoteDownloadsDto> = safely { api("GET", listOf("downloads")) }
+
+    override suspend fun startDownloads(songIds: List<String>): RemoteResult<RemoteDownloadStartResult> =
+        safely { api("POST", listOf("downloads"), body = encode(RemoteSongIdsRequest(songIds))) }
+
 
     override suspend fun artwork(ref: RemoteArtworkRef, maxDimensionPx: Int, ifNoneMatch: String?): RemoteResult<RemoteArtworkResponse> = safely {
         require(ref.entity in setOf("song", "album", "artist", "playlist") && maxDimensionPx in 1..1200)

@@ -23,6 +23,7 @@ import com.tanos.inami.remote.cache.RemoteSongQuery
 import com.tanos.inami.remote.protocol.RemoteAlbumDto
 import com.tanos.inami.remote.protocol.RemoteEntityType
 import com.tanos.inami.remote.protocol.RemoteLyricsKind
+import com.tanos.inami.remote.protocol.RemoteSongIdsRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
@@ -36,8 +37,8 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Remote device library read from its cache mirror (FOCUS §24, §38-40). Paging, sorting and search
- * run against the indexed cache; nothing is written to the local InamiDatabase. Removing files is a
- * host file action the Remote protocol does not offer, so recycle/delete report `false`.
+ * run against the indexed cache; nothing is written to the local InamiDatabase. Songs can only go to the
+ * host's recycle bin (G08); deleting files from another device is never offered.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRepository {
@@ -214,7 +215,18 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
         return songIds.mapNotNull { id -> byId[id]?.let(mapper::song) }
     }
 
-    override suspend fun recycleSongs(songIds: List<Long>): Boolean = false
+    /**
+     * Moves songs to the host's own recycle bin when it allows file actions (G08); its user can restore them there.
+     * The host's change journal then removes them from this device's mirror.
+     */
+    override suspend fun recycleSongs(songIds: List<Long>): Boolean {
+        if (songIds.isEmpty()) return false
+        context.requireWritable { it.fileActions }
+        val remoteIds = context.remoteSongIds(songIds).distinct()
+        val recycled = remoteIds.chunked(RemoteSongIdsRequest.MAX_SONGS)
+            .flatMap { context.transport.recycleSongs(it).orThrow() }
+        return recycled.isNotEmpty()
+    }
 
     override suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean = false
 

@@ -114,6 +114,10 @@ class RemoteBackendServices private constructor(
     /** The other device's player, in Control only. */
     val remotePlayer: RemotePlayerController? get() = playback as? RemotePlayerController
 
+    /** Song info edits and downloads done by the other device itself (G11, G02). */
+    val metadata = com.tanos.inami.remote.backend.RemoteMetadataRepository(context)
+    val downloads = com.tanos.inami.remote.backend.RemoteDownloadsRepository(context)
+
     /** Never pauses or stops host playback, nor this device's player; only cancels this client's work. */
     fun release() {
         playback.release()

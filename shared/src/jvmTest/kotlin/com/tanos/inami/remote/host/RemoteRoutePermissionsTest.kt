@@ -127,6 +127,28 @@ class RemoteRoutePermissionsTest {
     }
 
     @Test
+    fun songInfoEditsAndHostDownloadsAreCustomOnly() {
+        val full = access(RemoteAccessLevel.FULL_CONTROL)
+        listOf(RemoteRoute.SONG_METADATA, RemoteRoute.DOWNLOADS, RemoteRoute.DOWNLOADS_START).forEach {
+            assertFalse(it.name, RemoteRoutePermissions.isAllowed(it, full))
+        }
+        val custom = access(RemoteAccessLevel.CUSTOM, customGrants = setOf(RemotePermission.LIBRARY_BROWSE,
+            RemotePermission.METADATA_EDIT, RemotePermission.DOWNLOADS))
+        listOf(RemoteRoute.SONG_METADATA, RemoteRoute.DOWNLOADS, RemoteRoute.DOWNLOADS_START).forEach {
+            assertTrue(it.name, RemoteRoutePermissions.isAllowed(it, custom))
+        }
+        // Download titles are song info: a host that doesn't share it doesn't list them.
+        val unshared = access(RemoteAccessLevel.CUSTOM, RemoteSharingSettings(sendMetadata = false),
+            customGrants = setOf(RemotePermission.LIBRARY_BROWSE, RemotePermission.DOWNLOADS))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.DOWNLOADS, unshared))
+        assertTrue(RemoteRoutePermissions.isAllowed(RemoteRoute.DOWNLOADS_START, unshared))
+        // Without browsing, a device can't name songs to change or download.
+        val blind = access(RemoteAccessLevel.CUSTOM, customGrants = setOf(RemotePermission.METADATA_EDIT, RemotePermission.DOWNLOADS))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.SONG_METADATA, blind))
+        assertFalse(RemoteRoutePermissions.isAllowed(RemoteRoute.DOWNLOADS_START, blind))
+    }
+
+    @Test
     fun libraryScopedRoutesRejectArbitraryIdsWithoutLibraryAccess() {
         val playbackOnly = access(RemoteAccessLevel.PLAYBACK_ONLY)
         assertFalse(RemoteRoutePermissions.canTarget(RemoteRoute.QUEUE_ADD, playbackOnly, targetIsVisible = false))
