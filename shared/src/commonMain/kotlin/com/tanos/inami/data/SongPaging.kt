@@ -10,7 +10,7 @@ import com.tanos.inami.model.SortOrder
  * inlined. [folderUri] limits the result to songs directly inside that folder (it ends with "/");
  * [limit] bounds a play queue built from the same request.
  */
-fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null): RoomRawQuery {
+fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null, songIds: Collection<Long>? = null): RoomRawQuery {
     val arguments = mutableListOf<Any?>()
     val conditions = buildList {
         add("songs.isDeleted = 0")
@@ -26,6 +26,8 @@ fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null):
             add("$FOLDER_OF_SONG = ?")
             arguments += it
         }
+        // Inlined like the Liked filter: numbers only, and no bound-parameter limit for large folders.
+        songIds?.let { ids -> add(if (ids.isEmpty()) "0" else ids.joinToString(prefix = "songs.id IN (", postfix = ")")) }
         query?.trim()?.takeIf(String::isNotEmpty)?.let { text ->
             val pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             add("(songs.title LIKE ? ESCAPE '\\' OR songs.artist LIKE ? ESCAPE '\\' OR songs.album LIKE ? ESCAPE '\\')")

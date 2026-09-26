@@ -86,6 +86,7 @@ class MusicSearchTest {
             defaultDispatcher = Dispatchers.Unconfined,
             applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             recyclingBinRepository = mockk(relaxed = true),
+            folderIndex = mockk(relaxed = true),
         )
 
         val results = repository.searchByLyrics("hello world")

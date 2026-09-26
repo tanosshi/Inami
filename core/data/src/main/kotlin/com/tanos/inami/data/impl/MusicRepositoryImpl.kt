@@ -37,7 +37,10 @@ import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.data.metadata.LrcParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import com.tanos.inami.model.LibraryFolder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import com.tanos.inami.data.RecyclingBinRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -50,6 +53,7 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Singleton
 internal class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
@@ -61,6 +65,7 @@ internal class MusicRepositoryImpl @Inject constructor(
     private val recyclingBinRepository: RecyclingBinRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
+    private val folderIndex: LocalFolderIndex,
 ) : MusicRepository {
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
         songDao.observeAll()
@@ -91,15 +96,17 @@ internal class MusicRepositoryImpl @Inject constructor(
     }
 
     override fun pagedSongs(request: SongPagingRequest): Flow<PagingData<SongListItem>> =
-        Pager(
-            config = PagingConfig(
-                pageSize = SONG_PAGE_SIZE,
-                prefetchDistance = SONG_PREFETCH_DISTANCE,
-                enablePlaceholders = true,
-                initialLoadSize = SONG_PAGE_SIZE * 2,
-            ),
-            pagingSourceFactory = { songDao.pagingSource(request.toSqlQuery()) },
-        ).flow.map { pagingData ->
+        flow { emit(folderSongIds(request.folderId)) }.flatMapLatest { folderSongs ->
+            Pager(
+                config = PagingConfig(
+                    pageSize = SONG_PAGE_SIZE,
+                    prefetchDistance = SONG_PREFETCH_DISTANCE,
+                    enablePlaceholders = true,
+                    initialLoadSize = SONG_PAGE_SIZE * 2,
+                ),
+                pagingSourceFactory = { songDao.pagingSource(request.toSqlQuery(songIds = folderSongs)) },
+            ).flow
+        }.map { pagingData ->
             pagingData.map { row ->
                 row.toSongListItem().let { item ->
                     item.applyMinimalQuickFilter(request.excludeUnknownArtist) ?: item
@@ -108,7 +115,16 @@ internal class MusicRepositoryImpl @Inject constructor(
         }
 
     override suspend fun queueSongs(request: SongPagingRequest): List<Song> =
-        getSongs(songDao.rows(request.toSqlQuery(limit = MAX_QUEUE_SONGS)).map { it.id })
+        getSongs(songDao.rows(request.toSqlQuery(limit = MAX_QUEUE_SONGS, songIds = folderSongIds(request.folderId))).map { it.id })
+
+    override fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> =
+        folderIndex.snapshots.map { PagingData.from(it.tree.children(parentId)) }
+
+    override fun observeFolder(folderId: Long): Flow<LibraryFolder?> = folderIndex.snapshots.map { it.tree.folder(folderId) }
+
+    /** Songs of the open folder; a folder that no longer exists matches none rather than every song. */
+    private suspend fun folderSongIds(folderId: Long?): List<Long>? =
+        folderId?.let { id -> folderIndex.snapshots.first().songIds(id) }
 
     override suspend fun titlePosition(letter: Char): Int =
         songDao.titlePosition(letter.uppercaseChar().toString())

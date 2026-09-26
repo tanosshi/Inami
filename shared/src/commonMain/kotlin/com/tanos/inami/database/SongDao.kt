@@ -72,6 +72,9 @@ interface SongDao {
     )
     fun observeFolderCounts(): Flow<List<SongFolderCountRow>>
 
+    @Query("SELECT id, mediaUri, isSafSourced FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> ''")
+    fun observeFolderSources(): Flow<List<SongFolderSourceRow>>
+
     @Query(
         "SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
             "AND UPPER(SUBSTR(sortTitle, 1, 1)) < UPPER(:letter)",
