@@ -38,6 +38,17 @@ class DesktopRemoteDiscoveryTest {
         while (!condition()) delay(5)
     }
 
+    @Test fun announcementsSayWhichKindOfDeviceItIsWithOlderHostsBeingPhones() {
+        fun platform(value: String?) = RemoteMdns.parse(record(properties = buildMap {
+            put("id", "host-id"); put("name", "Host")
+            value?.let { put("platform", it) }
+        }))?.platform
+        assertEquals("WINDOWS", platform("WINDOWS"))
+        assertEquals("ANDROID", platform("ANDROID"))
+        assertEquals("ANDROID", platform(null))
+        assertEquals("ANDROID", platform("TOASTER"))
+    }
+
     @Test fun startsOnlyOnRequestAndStopsIdempotently() = runBlocking<Unit> {
         val factory = Factory()
         val enumerations = AtomicInteger()

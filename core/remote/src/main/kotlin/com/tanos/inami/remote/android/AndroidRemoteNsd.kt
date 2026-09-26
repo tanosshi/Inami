@@ -33,6 +33,7 @@ class AndroidRemoteNsd @Inject constructor(@ApplicationContext private val conte
             setAttribute("name", dnsName(name, 180))
             setAttribute("version", INAMI_REMOTE_PROTOCOL_VERSION.toString())
             setAttribute("pairingRequired", "true")
+            setAttribute("platform", "ANDROID")
         }
         try { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, registration.listener) }
         catch (_: Exception) {

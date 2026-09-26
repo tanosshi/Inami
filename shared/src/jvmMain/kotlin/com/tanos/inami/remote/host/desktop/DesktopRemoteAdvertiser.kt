@@ -2,6 +2,7 @@ package com.tanos.inami.remote.host.desktop
 
 import com.tanos.inami.remote.discovery.DesktopRemoteDiscovery
 import com.tanos.inami.remote.protocol.INAMI_REMOTE_PROTOCOL_VERSION
+import com.tanos.inami.remote.protocol.RemotePlatform
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -61,6 +62,7 @@ class DesktopRemoteAdvertiser(
             "name" to dnsName(configuration.name, 180),
             "version" to INAMI_REMOTE_PROTOCOL_VERSION.toString(),
             "pairingRequired" to "true",
+            "platform" to RemotePlatform.WINDOWS.name,
         ),
     )
 

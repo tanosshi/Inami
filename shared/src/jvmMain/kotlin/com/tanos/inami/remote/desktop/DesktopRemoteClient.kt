@@ -16,6 +16,7 @@ import com.tanos.inami.remote.okhttp.OkHttpRemoteTransport
 import com.tanos.inami.remote.protocol.RemoteClientInfo
 import com.tanos.inami.remote.protocol.RemotePlatform
 import com.tanos.inami.remote.session.DefaultInamiSessionManager
+import com.tanos.inami.remote.session.FileRemoteDeviceStore
 import com.tanos.inami.remote.session.LocalBackendServices
 import com.tanos.inami.remote.session.RemoteDiscovery
 import java.nio.file.Path
@@ -73,7 +74,7 @@ class DesktopRemoteClient(
                 client = RemoteClientInfo(id = installationId, name = deviceName, platform = RemotePlatform.WINDOWS),
                 cache = RoomRemoteCacheStore(database.remoteDao()),
                 credentials = DesktopRemoteCredentialStore(credentials),
-                deviceStore = DesktopRemoteDeviceStore(appDataDirectory.resolve(DEVICES_FILE)),
+                deviceStore = FileRemoteDeviceStore(appDataDirectory.resolve(DEVICES_FILE)),
                 artworkFiles = FileRemoteArtworkStore(appDataDirectory.resolve(ARTWORK_DIRECTORY)),
                 transportFactory = { OkHttpRemoteTransport() },
                 newClientSecret = { newClientSecret(random) },

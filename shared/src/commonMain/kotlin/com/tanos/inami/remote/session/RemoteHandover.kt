@@ -57,9 +57,11 @@ class RemoteHandover(
     private fun active(mode: RemoteSessionMode): RemoteBackendServices? =
         (manager.activeServices.value as? RemoteBackendServices)?.takeIf { it.mode == mode }
 
+    /** The other mode's services once its connection is up, so the first command isn't refused. */
     private suspend fun switchTo(deviceId: String, mode: RemoteSessionMode): RemoteBackendServices? {
         manager.connect(deviceId, mode)
         return withTimeoutOrNull(switchTimeoutMs) {
+            manager.activeSession.first { it is InamiSession.RemoteConnected && it.device.id == deviceId && it.mode == mode }
             manager.activeServices.first { it is RemoteBackendServices && it.context.deviceId == deviceId && it.mode == mode }
         } as RemoteBackendServices?
     }

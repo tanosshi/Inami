@@ -1,12 +1,6 @@
-package com.tanos.inami.remote.desktop
+package com.tanos.inami.remote.session
 
 import com.tanos.inami.remote.protocol.RemoteCapabilities
-import com.tanos.inami.remote.session.InamiDevice
-import com.tanos.inami.remote.session.RemoteDeviceCacheState
-import com.tanos.inami.remote.session.RemoteDeviceRegistry
-import com.tanos.inami.remote.session.RemoteDeviceStore
-import com.tanos.inami.remote.session.RemoteTargetValidation
-import com.tanos.inami.remote.session.RemoteTargetValidator
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
@@ -30,7 +24,7 @@ import kotlinx.serialization.json.Json
  * atomically replaced, so an in-process read must never overlap a save. A replacement blocked by
  * another process (indexer, antivirus) is retried briefly before the error is reported.
  */
-class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
+class FileRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
     private val io = Mutex()
 
     override suspend fun load(): RemoteDeviceRegistry = io.withLock { withContext(Dispatchers.IO) { read() } }
@@ -41,7 +35,7 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
 
     private fun read(): RemoteDeviceRegistry {
         val text = try {
-            Files.readString(file)
+            String(Files.readAllBytes(file), Charsets.UTF_8)
         } catch (_: NoSuchFileException) {
             return RemoteDeviceRegistry()
         }
@@ -91,7 +85,7 @@ class DesktopRemoteDeviceStore(private val file: Path) : RemoteDeviceStore {
         Files.createDirectories(directory)
         val temp = Files.createTempFile(directory, "remote_devices_", ".tmp")
         try {
-            Files.writeString(temp, json.encodeToString(StoredRegistry.serializer(), stored))
+            Files.write(temp, json.encodeToString(StoredRegistry.serializer(), stored).toByteArray(Charsets.UTF_8))
             replace(temp)
         } finally {
             Files.deleteIfExists(temp)

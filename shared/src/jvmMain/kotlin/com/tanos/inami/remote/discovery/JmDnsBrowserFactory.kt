@@ -23,7 +23,7 @@ internal object JmDnsBrowserFactory : MdnsBrowserFactory {
                 val info = event.info ?: return
                 // Copy just the public protocol fields, never arbitrary TXT or library/account data.
                 val values = linkedMapOf<String, String>()
-                for (key in listOf("id", "name", "version", "pairingRequired")) {
+                for (key in RemoteMdns.TXT_KEYS) {
                     val bytes = info.getPropertyBytes(key) ?: continue
                     if (bytes.size > 180) { listener.removed(event.name); return }
                     values[key] = bytes.toString(Charsets.UTF_8)
