@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.host
 
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.database.*
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.server.RemoteServerException
@@ -129,6 +130,8 @@ open class RoomRemoteLibrarySource(
                 durationMs = song.durationMs.coerceAtLeast(0), dateAddedMs = song.dateAddedSec * 1000,
                 lastPlayedMs = row.lastPlayedSec?.times(1000), playCount = row.playCount,
                 favourite = song.id in liked, available = !song.isUnavailable,
+                // Stored on this device, or only an online link it can download (G02); sent with the downloads right.
+                downloaded = !song.mediaUri.isOnlineMediaUri(),
                 artwork = song.artworkUri?.takeIf { it.isNotBlank() }?.let { RemoteArtworkRef("song", song.id.toString(), logicalHash(it, song.dateModifiedSec.toString())) },
                 lookupIdentity = RemoteLookupIdentity(song.id.toString(), song.title, listOf(song.artist), song.album,
                     durationMs = song.durationMs.takeIf { it > 0 }), revision = revision)

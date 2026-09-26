@@ -50,6 +50,25 @@ interface RemoteHostBackend {
 
     /** Moving this host's songs to its recycling bin and back (G08); null offers neither. */
     val fileActions: RemoteHostFileActions? get() = null
+
+    /** Changing this host's song info (G11); null when it has no tag writer. */
+    val metadataEditor: RemoteHostMetadataEditor? get() = null
+
+    /** This host's own downloads (G02); null when it can't download. */
+    val downloads: RemoteHostDownloads? get() = null
+}
+
+/** Writes new song info with the host's own tag editor (G11). [songId] is a host song ID. */
+fun interface RemoteHostMetadataEditor {
+    suspend fun edit(songId: String, request: com.tanos.inami.remote.protocol.RemoteMetadataEditRequest):
+        com.tanos.inami.remote.protocol.RemoteMetadataEditOutcome
+}
+
+/** Downloads on the host through its own pipeline (FOCUS §50); files never go to the asking device. */
+interface RemoteHostDownloads {
+    suspend fun downloads(): List<com.tanos.inami.remote.protocol.RemoteDownloadDto>
+
+    suspend fun download(songIds: List<String>): com.tanos.inami.remote.protocol.RemoteDownloadStartResult
 }
 
 /** Which online lookups a host can do (G07): names and kinds only, never keys, accounts or URLs. */

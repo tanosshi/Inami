@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.remote.host.RemoteHostAudioBackend
+import com.tanos.inami.remote.host.RemoteHostDownloads
 import com.tanos.inami.remote.host.RemoteHostSmartPlaylists
 import com.tanos.inami.remote.host.RemoteHostTransactions
 import com.tanos.inami.remote.host.RemoteHostProviderSource
@@ -46,6 +47,8 @@ class DesktopRemoteHostBackend(
     http: OkHttpClient? = null,
     /** The app's current settings, read when a device asks which providers this PC uses (G07). */
     appSettings: suspend () -> AppSettings = { AppSettings() },
+    /** This PC's download pipeline (G02); song info can't be edited here yet, as Windows has no tag writer. */
+    override val downloads: RemoteHostDownloads? = null,
     /** The desktop player takes calls from any thread; one at a time keeps commands in order. */
     playerDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
 ) : RemoteHostCommandBackend, RemoteHostAudioBackend {
@@ -56,6 +59,7 @@ class DesktopRemoteHostBackend(
         playback = true, queueEditing = true, stagedQueue = true, libraryBrowsing = true, playlistBrowsing = true,
         playlistEditing = true, favoritesEditing = true, metadata = true, history = true,
         lyrics = true, artwork = true, streamAudio = true, saveAudio = true, fileActions = true, diagnostics = true,
+        downloads = downloads != null,
     ))
 
     override val providers = RemoteHostProviderSource { appSettings().remoteProviders() }

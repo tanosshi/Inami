@@ -82,6 +82,7 @@ fun RemoteChrome(
         LocalBackendUiPolicy provides policy,
         LocalDeviceControls provides controls,
         LocalPlayHere provides playHere,
+        LocalRemoteLibrary provides rememberRemoteLibrary(remote, session),
         LocalRemoteHostSettings provides remoteHostSettings,
     ) {
         LaunchedEffect(remotePlayer) {

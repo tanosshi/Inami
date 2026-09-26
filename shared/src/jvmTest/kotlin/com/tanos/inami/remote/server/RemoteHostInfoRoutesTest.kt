@@ -111,4 +111,68 @@ class RemoteHostInfoRoutesTest {
         fixture.fileActionsSource = null
         assertEquals(HttpStatusCode.Forbidden, recycle("""{"songIds":["1"]}""").status)
     }
+    @Test fun songInfoEditsGoToTheHostsTagWriterAndReturnTheRedactedSong() = testApplication {
+        val fixture = RemoteServerFixture()
+        val edits = mutableListOf<Pair<String, RemoteMetadataEditRequest>>()
+        var outcome = RemoteMetadataEditOutcome.SAVED
+        fixture.metadataEditorSource = com.tanos.inami.remote.host.RemoteHostMetadataEditor { id, request ->
+            edits += id to request
+            outcome
+        }
+        application { installRemoteHost(fixture.server) }
+        suspend fun edit(body: String) = client.patch("/api/v1/songs/1/metadata") {
+            bearerAuth(fixture.token)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+
+        assertEquals(HttpStatusCode.Forbidden, edit("""{"title":"New"}""").status)
+        fixture.grant(RemotePermission.LIBRARY_BROWSE, RemotePermission.METADATA_EDIT)
+        assertEquals(HttpStatusCode.BadRequest, edit("{}").status)
+        assertEquals(HttpStatusCode.BadRequest, edit("""{"year":0}""").status)
+        assertTrue(edits.isEmpty())
+
+        val saved = RemoteProtocol.json.decodeFromString<RemoteMetadataEditResult>(edit("""{"title":"New","year":1999}""").bodyAsText())
+        assertEquals(RemoteMetadataEditOutcome.SAVED, saved.outcome)
+        assertEquals("1", saved.song?.id)
+        assertEquals(listOf("1" to RemoteMetadataEditRequest(title = "New", year = 1999)), edits)
+
+        outcome = RemoteMetadataEditOutcome.NEEDS_HOST_ACCESS
+        val refused = RemoteProtocol.json.decodeFromString<RemoteMetadataEditResult>(edit("""{"title":"New"}""").bodyAsText())
+        assertEquals(RemoteMetadataEditResult(RemoteMetadataEditOutcome.NEEDS_HOST_ACCESS), refused)
+
+        // A host without a tag writer refuses edits even for a granted device.
+        fixture.metadataEditorSource = null
+        assertEquals(HttpStatusCode.Forbidden, edit("""{"title":"New"}""").status)
+    }
+
+    @Test fun downloadsRunOnTheHostAndShowOnlyTitlesAndProgress() = testApplication {
+        val fixture = RemoteServerFixture()
+        val started = mutableListOf<List<String>>()
+        fixture.downloadsSource = object : com.tanos.inami.remote.host.RemoteHostDownloads {
+            override suspend fun downloads() = listOf(RemoteDownloadDto("d1", "Second", RemoteDownloadStatus.RUNNING, 0.5f))
+            override suspend fun download(songIds: List<String>) = RemoteDownloadStartResult(songIds.take(1)).also { started += songIds }
+        }
+        application { installRemoteHost(fixture.server) }
+        suspend fun start(body: String) = client.post("/api/v1/downloads") {
+            bearerAuth(fixture.token)
+            contentType(ContentType.Application.Json)
+            setBody(body)
+        }
+
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/downloads") { bearerAuth(fixture.token) }.status)
+        assertEquals(HttpStatusCode.Forbidden, start("""{"songIds":["2"]}""").status)
+        fixture.grant(RemotePermission.LIBRARY_BROWSE, RemotePermission.DOWNLOADS)
+
+        val list = RemoteProtocol.json.decodeFromString<RemoteDownloadsDto>(
+            client.get("/api/v1/downloads") { bearerAuth(fixture.token) }.bodyAsText())
+        assertEquals(listOf(RemoteDownloadDto("d1", "Second", RemoteDownloadStatus.RUNNING, 0.5f)), list.items)
+        val result = RemoteProtocol.json.decodeFromString<RemoteDownloadStartResult>(start("""{"songIds":["2","2","1"]}""").bodyAsText())
+        assertEquals(listOf("2"), result.songIds)
+        assertEquals(listOf(listOf("2", "1")), started)
+
+        // Titles are song info: a host that stops sharing it stops listing them.
+        fixture.sharing.value = fixture.sharing.value.copy(sendMetadata = false)
+        assertEquals(HttpStatusCode.Forbidden, client.get("/api/v1/downloads") { bearerAuth(fixture.token) }.status)
+    }
 }

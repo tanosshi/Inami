@@ -10,6 +10,10 @@ import com.tanos.inami.remote.protocol.RemotePlayReportResult
 import com.tanos.inami.remote.protocol.RemoteBootstrap
 import com.tanos.inami.remote.protocol.RemoteChanges
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteDownloadStartResult
+import com.tanos.inami.remote.protocol.RemoteDownloadsDto
+import com.tanos.inami.remote.protocol.RemoteMetadataEditRequest
+import com.tanos.inami.remote.protocol.RemoteMetadataEditResult
 import com.tanos.inami.remote.protocol.RemoteEventEnvelope
 import com.tanos.inami.remote.protocol.RemoteFavoriteDto
 import com.tanos.inami.remote.protocol.RemoteFolderDto
@@ -224,4 +228,12 @@ interface RemoteTransport {
     suspend fun recycleSongs(songIds: List<String>): RemoteResult<List<String>>
 
     suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>>
+
+    // Song info edits and downloads on the host (G11, G02).
+
+    suspend fun editSongMetadata(songId: String, request: RemoteMetadataEditRequest): RemoteResult<RemoteMetadataEditResult>
+
+    suspend fun downloads(): RemoteResult<RemoteDownloadsDto>
+
+    suspend fun startDownloads(songIds: List<String>): RemoteResult<RemoteDownloadStartResult>
 }

@@ -120,6 +120,19 @@ enum class RemoteRoute(
     /** Recycling and restoring host songs (G08); dangerous, so Custom-only. */
     SONGS_RECYCLE(RemoteHttpMethod.POST, "/api/v1/songs/recycle", setOf(RemoteRight.FILE_ACTIONS, RemoteRight.BROWSE_LIBRARY)),
     SONGS_RESTORE(RemoteHttpMethod.POST, "/api/v1/songs/restore", setOf(RemoteRight.FILE_ACTIONS, RemoteRight.BROWSE_LIBRARY)),
+
+    /** Changing a host song's info with the host's tag writer (G11); dangerous, so Custom-only. */
+    SONG_METADATA(
+        RemoteHttpMethod.PATCH,
+        "/api/v1/songs/{songId}/metadata",
+        setOf(RemoteRight.EDIT_METADATA, RemoteRight.BROWSE_LIBRARY),
+    ),
+
+    /** The host's own downloads (G02); titles are song info, so they follow metadata sharing too. */
+    DOWNLOADS(RemoteHttpMethod.GET, "/api/v1/downloads", setOf(RemoteRight.DOWNLOADS, RemoteRight.READ_METADATA)),
+
+    /** Asks the host to download songs itself (FOCUS §50); nothing is sent to the asking device. */
+    DOWNLOADS_START(RemoteHttpMethod.POST, "/api/v1/downloads", setOf(RemoteRight.DOWNLOADS, RemoteRight.BROWSE_LIBRARY)),
     ;
 
     companion object {

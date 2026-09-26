@@ -594,6 +594,7 @@ private fun PlaylistBuilderContent(
         }
     }
 
+    val backendPolicy = com.tanos.inami.app.LocalBackendUiPolicy.current
     songOptions?.let { song ->
         SongOptionsSheet(
             title = song.title,
@@ -607,11 +608,14 @@ private fun PlaylistBuilderContent(
                 SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) },
                 SheetOption("Go to album", Icons.Filled.Album) { songActions.onGoToAlbum(song) },
                 SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) { onRemoveFromPlaylist(song.id) },
-                SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) },
+                // The phone's properties screen reads its own files and stats.
+                SheetOption("Show properties", Icons.Filled.Info) { songActions.onSongProperties(song.id) }.takeIf { backendPolicy.localFiles },
                 SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id },
-                SheetOption("Delete", Icons.Filled.DeleteOutline) { songActions.onRecycleSong(song.id) },
-                SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) },
-            ),
+                SheetOption("Delete", Icons.Filled.DeleteOutline) { songActions.onRecycleSong(song.id) }
+                    .takeIf { backendPolicy.recycleSongs },
+                // Another device's songs have no file on this phone to share.
+                SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) }.takeIf { backendPolicy.localFiles },
+            ).filterNotNull(),
             onDismiss = { songOptions = null },
         )
     }

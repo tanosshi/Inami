@@ -2,6 +2,10 @@ package com.tanos.inami.remote.transport
 
 import com.tanos.inami.remote.protocol.RemoteAudioMode
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteDownloadStartResult
+import com.tanos.inami.remote.protocol.RemoteDownloadsDto
+import com.tanos.inami.remote.protocol.RemoteMetadataEditRequest
+import com.tanos.inami.remote.protocol.RemoteMetadataEditResult
 import com.tanos.inami.remote.protocol.RemoteFileActionResult
 import com.tanos.inami.remote.protocol.RemoteProviderDto
 import com.tanos.inami.remote.protocol.RemoteSongIdsRequest
@@ -369,6 +373,19 @@ class FakeRemoteTransport(private val host: FakeRemoteHost) : RemoteTransport {
     override suspend fun restoreSongs(songIds: List<String>): RemoteResult<List<String>> {
         val body = wire(RemoteSongIdsRequest(songIds))
         return connected("restoreSongs") { host.restoreSongs(it, body.songIds) }.map { wire(RemoteFileActionResult(it)).songIds }
+    }
+
+    override suspend fun editSongMetadata(songId: String, request: RemoteMetadataEditRequest): RemoteResult<RemoteMetadataEditResult> {
+        val body = wire(request)
+        return connected("editSongMetadata") { host.editSongMetadata(it, songId, body) }.map { wire(it) }
+    }
+
+    override suspend fun downloads(): RemoteResult<RemoteDownloadsDto> =
+        connected("downloads") { host.downloads(it) }.map { wire(it) }
+
+    override suspend fun startDownloads(songIds: List<String>): RemoteResult<RemoteDownloadStartResult> {
+        val body = wire(RemoteSongIdsRequest(songIds))
+        return connected("startDownloads") { host.startDownloads(it, body.songIds) }.map { wire(it) }
     }
 
     private fun player(name: String, command: () -> RemoteResult.Failure?): RemoteResult<RemotePlaybackSnapshot> =

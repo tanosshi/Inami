@@ -14,6 +14,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.remote.server.RemoteServerException
 
 /** Uses the application's existing player and repositories. Never owns or releases the local player. */
 @Singleton
@@ -30,6 +32,8 @@ class AndroidRemoteHostBackend @Inject constructor(
     override val audio: AndroidRemoteAudioSource,
     appSettings: SettingsRepository,
     songs: SongDao,
+    tagEdits: TagEditRepository,
+    downloadRepository: DownloadRepository,
 ) : RemoteHostCommandBackend, com.tanos.inami.remote.host.RemoteHostAudioBackend {
     @Suppress("DEPRECATION")
     override val identity: RemoteDeviceInfo get() = RemoteDeviceInfo(settings.deviceId,
@@ -40,12 +44,34 @@ class AndroidRemoteHostBackend @Inject constructor(
         playback = true, queueEditing = true, stagedQueue = true, libraryBrowsing = true, playlistBrowsing = true,
         playlistEditing = true, favoritesEditing = true, metadata = true, history = true,
         lyrics = true, artwork = true, streamAudio = true, saveAudio = true, fileActions = true, diagnostics = true,
+        metadataEditing = true, downloads = true,
     ))
 
     override val providers = RemoteHostProviderSource { appSettings.observeSettings().first().remoteProviders() }
 
     /** Media3 wants the queue cleanup on the main thread. */
     override val fileActions = RoomRemoteFileActions(songs, playback, Dispatchers.Main.immediate)
+
+    /** The phone's own tag editor, as used from its song screens (G11). */
+    override val metadataEditor = RemoteHostMetadataEditor { songId, request ->
+        val id = remoteId(songId)
+        if (songs.liveIds(listOf(id)).isEmpty()) throw RemoteServerException(RemoteErrorCode.NOT_FOUND)
+        val result = tagEdits.write(TagEditRequest(id, newTitle = request.title, newArtist = request.artist,
+            newAlbum = request.album, newGenre = request.genre, newYear = request.year, newTrackNumber = request.trackNumber))
+        when (result) {
+            TagWriteResult.Success -> RemoteMetadataEditOutcome.SAVED
+            is TagWriteResult.NeedsSafGrant -> RemoteMetadataEditOutcome.NEEDS_HOST_ACCESS
+            is TagWriteResult.Failed -> RemoteMetadataEditOutcome.FAILED
+        }
+    }
+
+    /** The phone's own download queue (G02, FOCUS §50). */
+    override val downloads = RoomRemoteDownloads(songs, { appSettings.observeSettings().first() },
+        start = { track, current ->
+            downloadRepository.enqueue(DownloadRequest(track, current.defaultDownloadFormat, requireNotNull(current.downloadTreeUri)))
+        },
+        current = { downloadRepository.observeAllDownloads().first().map { RoomRemoteDownloads.HostDownload(it.id, it.title, it.state) } },
+    )
 }
 
 /** The shared host mutations; Media3 wants its commands on the main thread. */

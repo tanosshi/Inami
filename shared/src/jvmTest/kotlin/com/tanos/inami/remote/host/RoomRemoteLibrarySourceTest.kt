@@ -39,6 +39,13 @@ class RoomRemoteLibrarySourceTest {
     private fun song(uri: String, title: String) =
         SongEntity(mediaUri = uri, displayName = title, title = title, artist = "Air", album = "Moon Safari", durationMs = 200_000)
 
+    @Test fun songsSayWhetherTheHostStoresThemOrOnlyLinksToThem() = runBlocking<Unit> {
+        val stored = database.songDao().insert(song("file:///C:/Music/01.flac", "Stored"))
+        val online = database.songDao().insert(song("https://music.youtube.com/watch?v=abc", "Online"))
+        val downloaded = source.songsByIds(listOf(stored, online).map(Long::toString)).associate { it.id to it.downloaded }
+        assertEquals(mapOf(stored.toString() to true, online.toString() to false), downloaded)
+    }
+
     @Test fun windowsSongsArePagedWithDriveFoldersAndNoPaths() = runBlocking<Unit> {
         val dao = database.songDao()
         val first = dao.insert(song("file:///C:/Music/Air/Moon%20Safari/01.flac", "La femme d'argent"))

@@ -429,6 +429,69 @@ class RemoteBackendRepositoriesTest {
     }
 
     @Test
+    fun recyclingMovesSongsToTheHostsBinOnlyWhenItAllowsFileActions() = runBlocking<Unit> {
+        host.permissions = host.permissions + RemotePermission.FILE_ACTIONS
+        host.capabilities = host.capabilities.copy(fileActions = true)
+        connectAndSync()
+        val music = RemoteMusicRepository(context)
+        val ids = listOf(songCacheId(songId(3)), songCacheId(songId(4)))
+
+        assertTrue(music.recycleSongs(ids + ids.first()))
+        assertEquals(listOf("recycleSongs"), transport.calls)
+        assertTrue(host.isRecycled(songId(3)) && host.isRecycled(songId(4)))
+        assertNull(host.song(songId(3)))
+
+        // Taken back mid-session: the next attempt is refused before anything is sent.
+        capabilities.value = capabilities.value.copy(fileActions = false)
+        assertEquals(RemoteErrorCode.PERMISSION_DENIED, failureOf { music.recycleSongs(listOf(songCacheId(songId(5)))) })
+        assertEquals(listOf("recycleSongs"), transport.calls)
+    }
+
+    @Test
+    fun songInfoEditsAreSavedByTheHostAndShowUpHereAtOnce() = runBlocking<Unit> {
+        host.permissions = host.permissions + RemotePermission.METADATA_EDIT
+        host.capabilities = host.capabilities.copy(metadataEditing = true)
+        connectAndSync()
+        val metadata = RemoteMetadataRepository(context)
+        val id = songCacheId(songId(3))
+
+        val request = com.tanos.inami.remote.protocol.RemoteMetadataEditRequest(title = "Renamed", year = 2001)
+        assertEquals(com.tanos.inami.remote.protocol.RemoteMetadataEditOutcome.SAVED, metadata.edit(id, request))
+        assertEquals("Renamed", host.song(songId(3))!!.title)
+        // The mirror has the saved song before any sync runs.
+        assertEquals(listOf("editSongMetadata"), transport.calls)
+        assertEquals("Renamed", RemoteMusicRepository(context).getSong(id)!!.title)
+
+        host.metadataOutcome = com.tanos.inami.remote.protocol.RemoteMetadataEditOutcome.NEEDS_HOST_ACCESS
+        assertEquals(com.tanos.inami.remote.protocol.RemoteMetadataEditOutcome.NEEDS_HOST_ACCESS,
+            metadata.edit(id, request.copy(title = "Again")))
+        assertEquals("Renamed", RemoteMusicRepository(context).getSong(id)!!.title)
+
+        capabilities.value = capabilities.value.copy(metadataEditing = false)
+        assertEquals(RemoteErrorCode.PERMISSION_DENIED, failureOf { metadata.edit(id, request) })
+    }
+
+    @Test
+    fun downloadsHappenOnTheHostOnlyForSongsItDoesNotStore() = runBlocking<Unit> {
+        host.permissions = host.permissions + RemotePermission.DOWNLOADS
+        host.capabilities = host.capabilities.copy(downloads = true)
+        host.upsertSong(host.song(songId(4))!!.copy(downloaded = false))
+        host.upsertSong(host.song(songId(5))!!.copy(downloaded = true))
+        connectAndSync()
+        val downloads = RemoteDownloadsRepository(context)
+
+        val result = downloads.download(listOf(songCacheId(songId(4)), songCacheId(songId(5))))
+        assertEquals(listOf(songId(4)), result.songIds)
+        assertEquals(listOf(songId(4)), downloads.downloads().map { it.id.removePrefix("d-") })
+
+        host.downloadFolderChosen = false
+        assertTrue(downloads.download(listOf(songCacheId(songId(4)))).destinationMissing)
+
+        capabilities.value = capabilities.value.copy(downloads = false)
+        assertEquals(RemoteErrorCode.PERMISSION_DENIED, failureOf { downloads.download(listOf(songCacheId(songId(4)))) })
+    }
+
+    @Test
     fun remoteMutationsAndReadsNeverTouchLocalWindowsStorage() = runBlocking<Unit> {
         connectAndSync()
         val localDatabase = com.tanos.inami.database.createDesktopInamiDatabase(directory.resolve("local.db").toString())
@@ -445,7 +508,8 @@ class RemoteBackendRepositoriesTest {
             RemoteFavoritesRepository(context).setFavorite(id, true)
             RemotePlaylistRepository(context).createPlaylist("Remote only")
             val music = RemoteMusicRepository(context)
-            assertFalse(music.recycleSongs(listOf(id)))
+            // The host doesn't allow file actions here, and deleting another device's files is never offered.
+            assertEquals(RemoteErrorCode.PERMISSION_DENIED, failureOf { music.recycleSongs(listOf(id)) })
             assertFalse(music.deleteSongsFromDevice(listOf(id)))
             assertEquals("local sentinel", Files.readString(file))
             assertEquals(setOf(Long.MAX_VALUE), localFavorites.observeFavorites().first())

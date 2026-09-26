@@ -14,7 +14,15 @@ import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.protocol.RemoteChange
 import com.tanos.inami.remote.protocol.RemoteChangeOperation
 import com.tanos.inami.remote.protocol.RemoteChanges
+import com.tanos.inami.remote.protocol.RemoteArtistRef
 import com.tanos.inami.remote.protocol.RemoteDiagnosticsDto
+import com.tanos.inami.remote.protocol.RemoteDownloadDto
+import com.tanos.inami.remote.protocol.RemoteDownloadStartResult
+import com.tanos.inami.remote.protocol.RemoteDownloadStatus
+import com.tanos.inami.remote.protocol.RemoteDownloadsDto
+import com.tanos.inami.remote.protocol.RemoteMetadataEditOutcome
+import com.tanos.inami.remote.protocol.RemoteMetadataEditRequest
+import com.tanos.inami.remote.protocol.RemoteMetadataEditResult
 import com.tanos.inami.remote.protocol.RemoteProviderDto
 import com.tanos.inami.remote.protocol.RemoteClientPermissions
 import com.tanos.inami.remote.protocol.RemoteDeviceInfo
@@ -172,6 +180,13 @@ class FakeRemoteHost(
     private val recycled = LinkedHashMap<String, RemoteSongDto>()
 
     fun isRecycled(id: String): Boolean = id in recycled
+
+    /** What the host's tag writer answers (G11). */
+    var metadataOutcome: RemoteMetadataEditOutcome = RemoteMetadataEditOutcome.SAVED
+
+    /** The host's own downloads (G02) and whether it has a download folder. */
+    val hostDownloads = mutableListOf<RemoteDownloadDto>()
+    var downloadFolderChosen: Boolean = true
 
     fun songCount(): Int = songs.size
 
@@ -583,6 +598,32 @@ class FakeRemoteHost(
             val done = ids.distinct().filter { it in recycled }
             done.forEach { id -> upsertSong(recycled.remove(id)!!) }
             RemoteResult.Success(done)
+        }
+
+    internal fun editSongMetadata(credential: RemoteCredential?, songId: String, request: RemoteMetadataEditRequest) =
+        authorized(credential, "editSongMetadata", RemotePermission.METADATA_EDIT) {
+            if (RemotePermission.LIBRARY_BROWSE !in permissions) return@authorized RemoteResult.Failure(RemoteErrorCode.PERMISSION_DENIED, 403)
+            val song = songs[songId] ?: return@authorized notFound()
+            if (metadataOutcome != RemoteMetadataEditOutcome.SAVED) return@authorized RemoteResult.Success(RemoteMetadataEditResult(metadataOutcome))
+            upsertSong(song.copy(
+                title = request.title ?: song.title,
+                artists = request.artist?.let { listOf(RemoteArtistRef(song.artists.firstOrNull()?.id ?: "artist-$songId", it)) } ?: song.artists,
+                year = request.year ?: song.year,
+                trackNumber = request.trackNumber ?: song.trackNumber,
+            ))
+            RemoteResult.Success(RemoteMetadataEditResult(RemoteMetadataEditOutcome.SAVED, songs.getValue(songId)))
+        }
+
+    internal fun downloads(credential: RemoteCredential?) =
+        authorized(credential, "downloads", RemotePermission.DOWNLOADS) { RemoteResult.Success(RemoteDownloadsDto(hostDownloads.toList())) }
+
+    internal fun startDownloads(credential: RemoteCredential?, ids: List<String>) =
+        authorized(credential, "startDownloads", RemotePermission.DOWNLOADS) {
+            if (RemotePermission.LIBRARY_BROWSE !in permissions) return@authorized RemoteResult.Failure(RemoteErrorCode.PERMISSION_DENIED, 403)
+            if (!downloadFolderChosen) return@authorized RemoteResult.Success(RemoteDownloadStartResult(destinationMissing = true))
+            val started = ids.distinct().filter { songs[it]?.downloaded == false }
+            started.forEach { hostDownloads += RemoteDownloadDto("d-$it", songs.getValue(it).title.orEmpty(), RemoteDownloadStatus.QUEUED) }
+            RemoteResult.Success(RemoteDownloadStartResult(started))
         }
 
     // Internals.

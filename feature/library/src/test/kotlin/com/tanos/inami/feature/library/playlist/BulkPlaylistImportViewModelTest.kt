@@ -6,7 +6,6 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlaylistResolveController
-import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -137,7 +136,6 @@ class BulkPlaylistImportViewModelTest {
             youtubeMusicRepository = youtube,
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             musicRepository = mockk<MusicRepository>(relaxed = true),
-            recyclingBinRepository = mockk<RecyclingBinRepository>(relaxed = true),
             downloadRepository = downloads,
             crossSyncTrackDownloader = crossSyncDownloads,
             resolveController = mockk<PlaylistResolveController>(relaxed = true),

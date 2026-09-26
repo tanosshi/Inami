@@ -338,9 +338,11 @@ fun ArtistLibraryScreen(
                 viewModel.showPlaylistPicker()
                 showPlaylistPicker = true
             }
-            ArtistActionRow("Remove all from library", Icons.Filled.DeleteOutline) {
-                showActions = false
-                showRemoveWarning = true
+            if (com.tanos.inami.app.LocalBackendUiPolicy.current.recycleSongs) {
+                ArtistActionRow("Remove all from library", Icons.Filled.DeleteOutline) {
+                    showActions = false
+                    showRemoveWarning = true
+                }
             }
         }
     }

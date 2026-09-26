@@ -254,6 +254,27 @@ class OkHttpRemoteTransportTest {
         assertEquals("/api/v1/songs/restore", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
     }
 
+    @Test fun songInfoEditsAndHostDownloadsUseTheirRoutes() = runBlocking<Unit> {
+        connect()
+        repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }
+        server.enqueue(json("""{"outcome":"SOMETHING_NEW"}"""))
+        // A newer host's unknown outcome reads as a failure, never as saved.
+        assertEquals(RemoteMetadataEditOutcome.FAILED,
+            transport.editSongMetadata("a/b", RemoteMetadataEditRequest(title = "New")).getOrNull()!!.outcome)
+        val edit = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("PATCH" to "/api/v1/songs/a%2Fb/metadata", edit.method to edit.path)
+        assertEquals("""{"title":"New"}""", edit.body.readUtf8())
+
+        server.enqueue(json("""{"items":[{"id":"d1","title":"Song","status":"RUNNING","progress":0.5}]}"""))
+        assertEquals(0.5f, transport.downloads().getOrNull()!!.items.single().progress)
+        assertEquals("/api/v1/downloads", server.takeRequest(2, TimeUnit.SECONDS)!!.path)
+
+        server.enqueue(json("""{"songIds":[],"destinationMissing":true}"""))
+        assertTrue(transport.startDownloads(listOf("1")).getOrNull()!!.destinationMissing)
+        val start = server.takeRequest(2, TimeUnit.SECONDS)!!
+        assertEquals("POST" to "/api/v1/downloads", start.method to start.path)
+    }
+
     @Test fun cancellationCancelsHttpWithoutClosingSession() = runBlocking<Unit> {
         connect()
         repeat(2) { server.takeRequest(2, TimeUnit.SECONDS) }
