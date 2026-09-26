@@ -1023,7 +1023,10 @@ class DefaultInamiSessionManager(
         if (failedGeneration != generation) return
         val current = session.value
         if (current is InamiSession.Remote && current !is InamiSession.ConnectionFailed) {
-            session.value = InamiSession.ConnectionFailed(current.device, InamiSessionFailure.UNKNOWN)
+            // Keeps the mode, so Play here doesn't read as a failed Control session.
+            val failed = InamiSession.ConnectionFailed(current.device, InamiSessionFailure.UNKNOWN, mode = current.mode)
+            session.value = failed
+            logSession(failed)
         }
     }
 

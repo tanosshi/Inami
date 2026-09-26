@@ -94,6 +94,8 @@ class DefaultInamiSessionManagerTest {
 
     /** Every call any local service receives; switching targets must not touch them at all. */
     private val localCalls = Collections.synchronizedList(mutableListOf<String>())
+    private val localPlayerState = kotlinx.coroutines.flow.MutableStateFlow(com.tanos.inami.model.PlaybackState())
+    private val localPositionState = kotlinx.coroutines.flow.MutableStateFlow(com.tanos.inami.model.PlaybackPositionState())
     /** Arguments of the local player's `setQueueAt`: items, start index and position. */
     private val handedOver = Collections.synchronizedList(mutableListOf<Any?>())
     private val local = LocalBackendServices(
@@ -841,6 +843,9 @@ class DefaultInamiSessionManagerTest {
                 "equals" -> proxy === args?.getOrNull(0)
                 "hashCode" -> System.identityHashCode(proxy)
                 "toString" -> "recording $name"
+                // Like a real player, the state flows exist; Play here's reporter and controls read them.
+                "getState", "getStructuralState" -> if (name == "player") localPlayerState else null
+                "getPositionState" -> if (name == "player") localPositionState else null
                 else -> {
                     localCalls += "$name.${method.name}"
                     if (method.name == "setQueueAt") handedOver.addAll(args!!)
