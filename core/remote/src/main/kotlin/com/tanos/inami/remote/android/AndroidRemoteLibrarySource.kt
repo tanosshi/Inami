@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.android
 
+import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.database.*
 import com.tanos.inami.remote.host.RoomRemoteLibrarySource
@@ -17,7 +18,7 @@ class AndroidRemoteLibrarySource @Inject constructor(
     playlists: PlaylistDao,
     history: PlayStatsDao,
     metadata: MetadataCacheDao,
-    favorites: FavoritesRepository,
+    @LocalBackend favorites: FavoritesRepository,
     playlistRevisions: AndroidPlaylistRevisions,
     smart: AndroidRemoteSmartPlaylists,
     folderResolver: AndroidRemoteFolderResolver,

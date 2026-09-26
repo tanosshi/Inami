@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.android
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import androidx.room.withTransaction
 import com.tanos.inami.data.*
@@ -18,10 +19,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class AndroidRemoteHostBackend @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: RemoteSettingsStore,
-    override val playback: PlayerController,
-    override val playlists: PlaylistRepository,
-    override val favorites: FavoritesRepository,
-    override val lyrics: LyricsRepository,
+    @param:LocalBackend override val playback: PlayerController,
+    @param:LocalBackend override val playlists: PlaylistRepository,
+    @param:LocalBackend override val favorites: FavoritesRepository,
+    @param:LocalBackend override val lyrics: LyricsRepository,
     override val library: AndroidRemoteLibrarySource,
     override val artwork: AndroidRemoteArtworkSource,
     override val commands: AndroidRemoteCommandGateway,
@@ -46,12 +47,12 @@ class AndroidRemoteCommandGateway @Inject constructor(
     songs: SongDao,
     albumDao: AlbumDao,
     playlistDao: PlaylistDao,
-    music: MusicRepository,
-    playlists: PlaylistRepository,
-    favorites: FavoritesRepository,
-    lyricsRepository: LyricsRepository,
+    @LocalBackend music: MusicRepository,
+    @LocalBackend playlists: PlaylistRepository,
+    @LocalBackend favorites: FavoritesRepository,
+    @LocalBackend lyricsRepository: LyricsRepository,
     library: AndroidRemoteLibrarySource,
-    player: PlayerController,
+    @LocalBackend player: PlayerController,
     smart: AndroidRemoteSmartPlaylists,
 ) : RoomRemoteCommandGateway(
     transactions = object : RemoteHostTransactions {

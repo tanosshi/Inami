@@ -20,7 +20,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.app.RemoteChrome
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.feature.shell.remote.BackendViewModelScope
+import com.tanos.inami.feature.shell.remote.RemoteClientViewModel
+import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -33,6 +37,7 @@ fun InamiAppContent(
     onFirstFrameRendered: () -> Unit = {},
     appViewModel: AppViewModel = hiltViewModel(),
     albumColorViewModel: AlbumColorViewModel = hiltViewModel(),
+    remoteClientViewModel: RemoteClientViewModel = hiltViewModel(),
 ) {
     val settingsState by appViewModel.settings.collectAsStateWithLifecycle()
     val settings = settingsState
@@ -92,13 +97,20 @@ fun InamiAppContent(
                 themedSettings.useDynamicColor,
             ),
         ) {
-            InamiShell(
-                settings = settings,
-                notificationAction = notificationAction,
-                onNotificationActionConsumed = onNotificationActionConsumed,
-                onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
-                modifier = modifier.fillMaxSize(),
-            )
+            val services by remoteClientViewModel.services.collectAsStateWithLifecycle()
+            val remoteClient by remoteClientViewModel.clientSettings.collectAsStateWithLifecycle()
+            RemoteChrome(remoteClient, services, InamiLayoutMode.Compact, modifier.fillMaxSize()) {
+                // Each library gets fresh screens; the previous device's state never shows (D12).
+                BackendViewModelScope(services.key) {
+                    InamiShell(
+                        settings = settings,
+                        notificationAction = notificationAction,
+                        onNotificationActionConsumed = onNotificationActionConsumed,
+                        onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
     }
 }

@@ -266,6 +266,8 @@ fun TopNavShell(
                             InamiTopBar(
                                 title = "Inami",
                                 actions = {
+                                    // Which library and player this is; opens the device selector (D12).
+                                    com.tanos.inami.app.DeviceTargetChip()
                                     DownloadsAction(
                                         visible = showDownloadsAction,
                                         onClick = onOpenDownloads,

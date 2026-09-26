@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
@@ -47,7 +48,7 @@ class SoulseekDownloadController @Inject constructor(
     private val settings: SettingsRepository,
     private val itunesLookup: ItunesLookup,
     private val streamServer: SoulseekStreamServer,
-    private val player: Lazy<PlayerController>,
+    @param:LocalBackend private val player: Lazy<PlayerController>,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val streamCounter = AtomicLong(0L)

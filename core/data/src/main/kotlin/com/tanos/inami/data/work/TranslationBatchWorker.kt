@@ -1,5 +1,6 @@
 package com.tanos.inami.data.work
 
+import com.tanos.inami.common.LocalBackend
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -44,7 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class TranslationBatchWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
-    private val lyricsRepository: LyricsRepository,
+    @param:LocalBackend private val lyricsRepository: LyricsRepository,
     private val settingsRepository: SettingsRepository,
     private val dao: MetadataCacheDao,
     private val controller: TranslationBatchController,

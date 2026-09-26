@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LocalBackend
 import android.app.RecoverableSecurityException
 import android.content.Context
 import android.net.Uri
@@ -38,7 +39,7 @@ import javax.inject.Singleton
 internal class RecyclingBinRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val songDao: SongDao,
-    private val playerController: Lazy<PlayerController>,
+    @param:LocalBackend private val playerController: Lazy<PlayerController>,
     private val workManager: Lazy<WorkManager>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RecyclingBinRepository {
