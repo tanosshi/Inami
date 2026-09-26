@@ -2,11 +2,11 @@ package com.tanos.inami.feature.library.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MusicRepository
-import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.model.Artist
-import com.tanos.inami.model.ArtistPlayCount
+import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -24,7 +25,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     musicRepository: MusicRepository,
-    playStatsRepository: PlayStatsRepository,
+    // Follows the library the phone shows, like [musicRepository], so its song and artist IDs always match.
+    homeStats: HomeStatsRepository,
     private val libraryRepository: LibraryRepository,
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
@@ -33,30 +35,30 @@ class HomeViewModel @Inject constructor(
         musicRepository.observeRecentlyAddedSongs(HOME_SUGGESTION_LIMIT)
 
     private val suggestedSongs =
-        playStatsRepository.observeTopSongs(HOME_SUGGESTION_LIMIT)
-            .flatMapLatest { counts ->
-                val songIds = counts.map { it.songId }
+        homeStats.state.map { it.topSongIds.take(HOME_SUGGESTION_LIMIT) }.distinctUntilChanged()
+            .flatMapLatest { songIds ->
                 if (songIds.isEmpty()) {
                     flowOf(emptyList())
                 } else {
                     musicRepository.observeSongs(songIds).map { songs ->
                         val songsById = songs.associateBy(Song::id)
-                        counts.mapNotNull { count -> songsById[count.songId] }
+                        songIds.mapNotNull(songsById::get)
                     }
                 }
             }
 
     private val homeArtists =
-        playStatsRepository.observeTopArtists(HOME_ITEM_LIMIT)
+        homeStats.state.map { stats -> stats.artistPlayCounts.entries.sortedByDescending { it.value }.take(HOME_ITEM_LIMIT) }
+            .distinctUntilChanged()
             .flatMapLatest { counts ->
-                val artistIds = counts.map { it.artistId }
+                val artistIds = counts.map { it.key }
                 if (artistIds.isEmpty()) {
                     musicRepository.observeMostPopulatedArtists(HOME_ITEM_LIMIT)
                         .map { artists -> artists.map(Artist::toHomeArtist) }
                 } else {
                     musicRepository.observeArtists(artistIds).map { artists ->
                         val artistsById = artists.associateBy(Artist::id)
-                        counts.map { count -> count.toHomeArtist(artistsById[count.artistId]) }
+                        counts.mapNotNull { (id, plays) -> artistsById[id]?.toHomeArtist(plays) }
                     }
                 }
             }
@@ -83,7 +85,8 @@ class HomeViewModel @Inject constructor(
 
     private val genreTags = combine(
         musicRepository.observeGenres().catch { emit(emptyList()) },
-        playStatsRepository.observeGenreHistogram().catch { emit(emptyList()) },
+        homeStats.state.map { stats -> stats.genrePlayCounts.map { (genre, plays) -> GenrePlayCount(genre, plays) } }
+            .catch { emit(emptyList()) },
         ::buildHomeGenreCloudTags,
     ).stateIn(
         scope = viewModelScope,
@@ -132,16 +135,9 @@ data class HomeArtist(
     val playCount: Int,
 )
 
-private fun Artist.toHomeArtist(): HomeArtist = HomeArtist(
+private fun Artist.toHomeArtist(playCount: Int = 0): HomeArtist = HomeArtist(
     id = id,
     name = name,
     artworkUri = imageUri,
-    playCount = 0,
-)
-
-private fun ArtistPlayCount.toHomeArtist(artist: Artist?): HomeArtist = HomeArtist(
-    id = artistId,
-    name = name,
-    artworkUri = artist?.imageUri,
     playCount = playCount,
 )

@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.entry
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.NavEntry
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
@@ -120,7 +122,7 @@ fun InamiNavDisplay(
                     animationSpec = tween(exitDuration),
                 ))
         },
-        entryProvider = entryProvider {
+        entryProvider = entryProvider<NavKey> {
             entry<Home> {
                 HomeScreen(
                     onOpenAlbum = onOpenAlbum,
@@ -539,8 +541,31 @@ fun InamiNavDisplay(
                 )
             }
 
-        },
+        }.onlyWhatThisLibrarySupports(com.tanos.inami.app.LocalBackendUiPolicy.current),
     )
+}
+
+/**
+ * Another device's library shows only screens that read it (D12). Every other screen works on this phone's
+ * own data, so under Remote it would show or change the wrong library: it isn't created at all.
+ */
+private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(policy: com.tanos.inami.app.BackendUiPolicy): (NavKey) -> NavEntry<NavKey> =
+    { key -> if (phoneSupports(key, policy)) this(key) else NavEntry(key) { NotAvailableForThisLibrary() } }
+
+/** Desktop's rule, minus the phone screens that read or write this phone's own statistics, folders or tags. */
+internal fun phoneSupports(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy): Boolean =
+    !policy.remote || route !is SongProperties && route != Folders && route != MostPlayed && route != RecentlyPlayed &&
+        com.tanos.inami.app.backendSupports(route, policy)
+
+@Composable
+private fun NotAvailableForThisLibrary() {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.material3.Text(
+            "Not available for another device's library",
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

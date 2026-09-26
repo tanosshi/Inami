@@ -70,7 +70,12 @@ fun RemoteChrome(
     val playHere = remote?.playHere
     val remotePlayer = remote?.remotePlayer
     val deviceName by rememberUpdatedState((session as? InamiSession.Remote)?.device?.displayName.orEmpty())
+    val capabilities by services.capabilities.collectAsState()
+    // What the screens may offer for this library, as on desktop.
+    val policy = BackendUiPolicy(services.key is BackendKey.Remote, capabilities,
+        session?.let { it.backendKey == services.key && it.allowsCommands } ?: true, capabilities.artwork)
     CompositionLocalProvider(
+        LocalBackendUiPolicy provides policy,
         LocalDeviceControls provides controls,
         LocalPlayHere provides playHere,
         LocalRemoteHostSettings provides remoteHostSettings,

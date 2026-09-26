@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings.remote
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,9 +70,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The shared Remote settings page (FOCUS §125-126): "Control other devices" and "Allow this device
- * to be controlled". A side whose controller is null is not available on this platform and says so
- * instead of pretending (Windows has no hosting yet; Android is not a controller yet).
+ * The shared Remote settings page on both platforms (FOCUS §125-126, D13): "Control other devices" and "Allow
+ * this device to be controlled". A side whose controller is null is not available and says so instead of
+ * pretending; platform differences (background availability) come from the controllers' state.
  */
 @Composable
 fun RemoteSettingsContent(
@@ -245,6 +246,11 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
     // Always edit the newest stored settings, not the ones this composition started with.
     fun update(transform: (RemoteSettings) -> RemoteSettings) =
         perform("Couldn't save that change. Try again") { host.updateSettings(transform(host.state.value.settings)) }
+    // While this page is open it shows pairing requests, and the app-wide dialog stays hidden (I12).
+    DisposableEffect(host) {
+        val release = com.tanos.inami.remote.ui.RemotePairingPromptOwner.claim()
+        onDispose { release() }
+    }
 
     SwitchRow(
         title = "Remote access",
@@ -271,7 +277,10 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
         text = when {
             !settings.enabled -> "Remote access is off"
             state.running -> RemoteSettingsText.addresses(state.addresses, state.port) ?: "Starting…"
-            else -> "Not running while Inami is in the background"
+            // A failed start is its own state, never mistaken for being in the background (I11).
+            state.error != null -> "Not running"
+            state.supportsBackgroundAvailability -> "Not running while Inami is in the background"
+            else -> "Starting…"
         },
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -283,12 +292,23 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
 
     SubsectionTitle("Sharing")
     val sharing = settings.sharing
+    SwitchRow("Playback control", "Let allowed devices play, pause, skip and change the queue here.", sharing.allowPlaybackControl, { on ->
+        update { it.copy(sharing = it.sharing.copy(allowPlaybackControl = on)) }
+    })
     SwitchRow("Send metadata", "Share song details such as album, genre and year.", sharing.sendMetadata, { on ->
         update { it.copy(sharing = it.sharing.copy(sendMetadata = on)) }
+    })
+    SwitchRow("Lookup details", "Let other devices find these songs in their own library or online.", sharing.allowLookupIdentity, { on ->
+        update { it.copy(sharing = it.sharing.copy(allowLookupIdentity = on)) }
     })
     SwitchRow("Send artwork", "Share album and artist artwork.", sharing.sendArtwork, { on ->
         update { it.copy(sharing = it.sharing.copy(sendArtwork = on)) }
     })
+    if (sharing.sendArtwork) {
+        SwitchRow("Full-size artwork", "Off sends large artwork at a medium size, which uses less data.", sharing.fullSizeArtwork, { on ->
+            update { it.copy(sharing = it.sharing.copy(fullSizeArtwork = on)) }
+        })
+    }
     SwitchRow("Send lyrics", "Share lyrics saved on this device.", sharing.sendLyrics, { on ->
         update { it.copy(sharing = it.sharing.copy(sendLyrics = on)) }
     })
@@ -305,13 +325,29 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
         update { it.copy(sharing = it.sharing.copy(playlistAccess = on)) }
     })
 
+    SubsectionTitle("Audio")
+    val audio = sharing.audio
+    SwitchRow("Allow streaming", "Let allowed devices play songs from this device on their own speakers.", audio.allowStreaming, { on ->
+        update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowStreaming = on))) }
+    })
+    SwitchRow("Allow saving", "Let allowed devices save copies of songs from this device.", audio.allowFullFileDownloads, { on ->
+        update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowFullFileDownloads = on))) }
+    })
+    SettingsSearchActionRow(
+        title = "Simultaneous transfers",
+        description = RemoteSettingsText.transfers(audio.maximumSimultaneousTransfers),
+        actionLabel = "Change",
+        onClick = { dialog = HostDialog.Transfers },
+    )
+
     SubsectionTitle("Security")
     SwitchRow(
         title = "Require approval for new devices",
         subtitle = "Every new device must be allowed here, with the same code shown on both devices.",
-        checked = true,
-        enabled = false,
-        onCheckedChange = {},
+        checked = settings.requirePairingApproval,
+        onCheckedChange = { on ->
+            if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval
+        },
     )
     SubsectionTitle("Paired devices")
     if (state.pairedDevices.isEmpty()) Hint("No devices can control this one yet.")
@@ -422,7 +458,60 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
             },
             onDismiss = { dialog = null },
         )
+        HostDialog.StopApproval -> ConfirmDialog(
+            title = "Stop asking before pairing?",
+            text = "Any Inami device on this network can then pair without your approval. It gets playback, " +
+                "library and playlist access; anything more still has to be allowed here. Only do this on a " +
+                "network you trust.",
+            confirmLabel = "Stop asking",
+            onConfirm = {
+                dialog = null
+                update { it.copy(requirePairingApproval = false) }
+            },
+            onDismiss = { dialog = null },
+        )
+        HostDialog.Transfers -> ChoiceDialog(
+            title = "Simultaneous transfers",
+            options = RemoteSettingsText.TRANSFER_CHOICES,
+            selected = settings.sharing.audio.maximumSimultaneousTransfers,
+            label = RemoteSettingsText::transfers,
+            onChoose = { count ->
+                dialog = null
+                update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(maximumSimultaneousTransfers = count))) }
+            },
+            onDismiss = { dialog = null },
+        )
     }
+}
+
+@Composable
+private fun <T> ChoiceDialog(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onChoose: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { option ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = option == selected, onClick = { onChoose(option) })
+                        Text(label(option), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private sealed interface HostDialog {
@@ -437,6 +526,10 @@ private sealed interface HostDialog {
     data class Revoke(val device: RemotePairedDeviceUi) : HostDialog
 
     data class Forget(val device: RemotePairedDeviceUi) : HostDialog
+
+    data object StopApproval : HostDialog
+
+    data object Transfers : HostDialog
 }
 
 @Composable

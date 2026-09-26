@@ -28,8 +28,13 @@ private data class HostPreferences(val deviceId: String, val settings: RemoteSet
 @Singleton
 class RemoteSettingsStore @Inject constructor(@ApplicationContext context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "inami_remote_settings.json"))
-    private var saved = read()?.let { runCatching { RemoteProtocol.json.decodeFromString<HostPreferences>(it) }.getOrNull() }
-        ?: HostPreferences(UUID.randomUUID().toString()).also { writeAtomic(file, RemoteProtocol.json.encodeToString(it)) }
+    private var saved = (read()?.let { runCatching { RemoteProtocol.json.decodeFromString<HostPreferences>(it) }.getOrNull() }
+        ?: HostPreferences(UUID.randomUUID().toString()).also { writeAtomic(file, RemoteProtocol.json.encodeToString(it)) })
+        .let { stored ->
+            // Other devices list this phone by its model until it is renamed (G09); the old fixed name counts as unset.
+            if (stored.settings.deviceName != LEGACY_DEFAULT_NAME) stored
+            else stored.copy(settings = stored.settings.copy(deviceName = defaultName()))
+        }
     val deviceId: String get() = saved.deviceId
     private val current = MutableStateFlow(saved.settings)
     val settings = current.asStateFlow()
@@ -48,6 +53,19 @@ class RemoteSettingsStore @Inject constructor(@ApplicationContext context: Conte
     }
 
     private fun read(): String? = runCatching { file.openRead().bufferedReader().use { it.readText() } }.getOrNull()
+
+    private companion object {
+        const val LEGACY_DEFAULT_NAME = "Inami"
+
+        fun defaultName(): String {
+            val model = android.os.Build.MODEL.orEmpty().trim()
+            val maker = android.os.Build.MANUFACTURER.orEmpty().trim()
+            val name = if (maker.isNotEmpty() && !model.startsWith(maker, ignoreCase = true)) {
+                "${maker.replaceFirstChar(Char::uppercaseChar)} $model"
+            } else model
+            return name.filterNot(Char::isISOControl).take(128).ifBlank { "Android" }
+        }
+    }
 }
 
 /** Only SHA-256 token hashes are persisted. Raw bearer credentials never enter this store. */

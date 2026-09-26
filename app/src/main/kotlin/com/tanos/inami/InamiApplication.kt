@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
@@ -11,6 +13,7 @@ import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.client.ActiveBackend
+import com.tanos.inami.remote.backend.RemoteArtworkInterceptor
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
@@ -59,6 +62,12 @@ class InamiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         RemoteLog.install { Log.i("InamiRemote", it) }
+        // Another device's artwork loads through its Remote files; every other image loads as before (D12).
+        SingletonImageLoader.setSafe { context ->
+            ImageLoader.Builder(context)
+                .components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
+                .build()
+        }
 
         applicationScope.launch {
             supervisorScope {

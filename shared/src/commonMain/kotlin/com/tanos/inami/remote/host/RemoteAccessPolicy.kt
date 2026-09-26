@@ -109,6 +109,7 @@ object RemoteAccessPolicy {
         val granted = permissionsFor(level, customGrants)
         val permissions = granted.filterTo(mutableSetOf()) { permission ->
             when (permission) {
+                RemotePermission.PLAYBACK_CONTROL, RemotePermission.QUEUE_EDIT -> sharing.allowPlaybackControl
                 RemotePermission.LIBRARY_BROWSE -> sharing.fullLibraryAccess
                 RemotePermission.PLAYLIST_EDIT -> sharing.playlistAccess
                 RemotePermission.LISTENING_HISTORY -> sharing.sendListeningHistory || sharing.sendPlayStatistics

@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun RemotePairingApproval(controller: RemoteHostController) {
         val settings by controller.settingsStore.settings.collectAsState()
+        val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsState()
+        // The Remote settings page shows the request itself while it is open (I12).
         val prompt by controller.pendingPairing.collectAsState()
         val scope = rememberCoroutineScope()
         var permissionHandled by rememberSaveable { mutableStateOf(false) }
@@ -121,7 +123,7 @@ class MainActivity : ComponentActivity() {
         }
         // The prompt also works when notifications are unavailable or declined.
         MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-            val request = prompt
+            val request = prompt?.takeIf { pageOpen == 0 }
             if (request != null && settings.enabled) {
                 key(request.challenge.requestId) {
                     var busy by remember { mutableStateOf(false) }
