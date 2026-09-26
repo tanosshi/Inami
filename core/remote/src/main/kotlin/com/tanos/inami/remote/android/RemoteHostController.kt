@@ -200,6 +200,12 @@ class RemoteHostController @Inject constructor(
         if (!enabled || !acceptingPairing) { pairing.deny(prompt.challenge.requestId); return }
         val now = System.currentTimeMillis()
         if (prompt.challenge.expiresAtEpochMs <= now) return
+        if (!settingsStore.settings.value.requirePairingApproval) {
+            // The user turned approval off (after a warning): only the safe set is granted, as from a prompt.
+            pairing.approve(prompt.challenge.requestId, prompt.challenge.code, prompt.requestedAccess,
+                RemoteClientPermissions(RemotePairingAccess.safePermissions(prompt)))
+            return
+        }
         waitingPrompts.removeAll { it.challenge.expiresAtEpochMs <= now }
         currentPrompt.value?.takeIf { it.challenge.expiresAtEpochMs <= now }?.let { clearPrompt(it.challenge.requestId) }
         if (currentPrompt.value == null) {

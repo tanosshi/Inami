@@ -52,7 +52,7 @@ class SwitchingBackendTest {
         val services = LocalBackendServices(BackendKey.Local(name), player, music, proxy<PlaylistRepository>(calls, name) { null },
             proxy<FavoritesRepository>(calls, name) { null },
             proxy<LyricsRepository>(calls, name) { if (it == "getLastSourceReport") MutableStateFlow(null) else null },
-            proxy<HomeStatsRepository>(calls, name) { null })
+            proxy<HomeStatsRepository>(calls, name) { if (it == "getState") MutableStateFlow(com.tanos.inami.data.HomeStats()) else null })
     }
 
     @Test fun screensFollowTheActiveBackendWithoutEverOwningAPlayer() = runBlocking<Unit> {

@@ -78,7 +78,7 @@ internal fun backendRoot(route: NavKey, policy: BackendUiPolicy): NavKey {
     return if (backendSupports(root, policy)) root else Home
 }
 
-internal fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
+fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
     if (!policy.remote) return true
     return when (route) {
         Home, Settings, Help -> true

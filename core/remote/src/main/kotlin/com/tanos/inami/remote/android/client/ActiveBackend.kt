@@ -7,10 +7,10 @@ import android.os.SystemClock
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.FavoritesRepository
-import com.tanos.inami.data.HomeStats
-import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayStatsHomeStats
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
@@ -58,10 +58,12 @@ class ActiveBackend @Inject constructor(
     @LocalBackend playlists: PlaylistRepository,
     @LocalBackend favorites: FavoritesRepository,
     @LocalBackend lyrics: LyricsRepository,
+    playStats: PlayStatsRepository,
     @param:ApplicationScope private val scope: CoroutineScope,
     private val hostSettings: Lazy<RemoteSettingsStore>,
 ) {
-    val local = LocalBackendServices(BackendKey.Local(LOCAL_KEY), player, music, playlists, favorites, lyrics, NoHomeStats)
+    val local = LocalBackendServices(BackendKey.Local(LOCAL_KEY), player, music, playlists, favorites, lyrics,
+        PlayStatsHomeStats(playStats, scope))
     private val current = MutableStateFlow<InamiBackendServices>(local)
     val services: StateFlow<InamiBackendServices> = current.asStateFlow()
     val switching = SwitchingBackend(services, scope)
@@ -110,12 +112,6 @@ class ActiveBackend @Inject constructor(
         )
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         return manager to AndroidRemoteClientSettings(manager, name, preferences)
-    }
-
-    /** The phone's Home reads its own play statistics; this is only the shared contract's placeholder. */
-    private object NoHomeStats : HomeStatsRepository {
-        override val state = MutableStateFlow(HomeStats())
-        override fun close() = Unit
     }
 
     private companion object {

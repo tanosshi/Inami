@@ -24,6 +24,8 @@ data class RemoteSettings(
 
 @Serializable
 data class RemoteSharingSettings(
+    /** Off: paired devices can browse but never play, pause, seek or change the queue here (G09). */
+    val allowPlaybackControl: Boolean = true,
     val sendMetadata: Boolean = true,
     val allowLookupIdentity: Boolean = true,
     val sendArtwork: Boolean = true,

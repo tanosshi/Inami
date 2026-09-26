@@ -118,6 +118,14 @@ class RemoteAccessPolicyTest {
         assertFalse(noContent.allows(RemoteRight.READ_ARTWORK))
         assertFalse(noContent.allows(RemoteRight.READ_LYRICS))
         assertFalse(noContent.capabilities.metadata)
+
+        // G09: browsing stays, but nothing can play, pause, seek or change the queue.
+        val noControl = access(RemoteAccessLevel.FULL_CONTROL, RemoteSharingSettings(allowPlaybackControl = false))
+        assertFalse(noControl.allows(RemoteRight.CONTROL_PLAYBACK))
+        assertFalse(noControl.allows(RemoteRight.READ_PLAYBACK))
+        assertFalse(noControl.allows(RemoteRight.EDIT_QUEUE))
+        assertTrue(noControl.allows(RemoteRight.BROWSE_LIBRARY))
+        assertFalse(noControl.capabilities.playback)
     }
 
     @Test

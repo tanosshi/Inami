@@ -26,6 +26,7 @@ class SwitchingBackend(val active: StateFlow<InamiBackendServices>, scope: Corou
     val playlists: PlaylistRepository = SwitchingPlaylistRepository(active)
     val favorites: FavoritesRepository = SwitchingFavoritesRepository(active)
     val lyrics: LyricsRepository = SwitchingLyricsRepository(active, scope)
+    val homeStats: HomeStatsRepository = SwitchingHomeStatsRepository(active, scope)
 }
 
 private fun <T> StateFlow<InamiBackendServices>.follow(select: (InamiBackendServices) -> Flow<T>): Flow<T> = flatMapLatest(select)
@@ -162,6 +163,13 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
     override suspend fun setAlbumFavorite(albumId: Long, favorite: Boolean) = current.setAlbumFavorite(albumId, favorite)
     override fun observeFavoritePlaylists() = active.follow { it.favorites.observeFavoritePlaylists() }
     override suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean) = current.setPlaylistFavorite(playlistId, favorite)
+}
+
+class SwitchingHomeStatsRepository(active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {
+    override val state: StateFlow<HomeStats> = active.followState(scope) { it.homeStats.state }
+
+    /** Each backend's statistics belong to its owner. */
+    override fun close() = Unit
 }
 
 class SwitchingLyricsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : LyricsRepository {

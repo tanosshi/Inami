@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.android.client
 
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
@@ -29,4 +30,7 @@ object RemoteClientModule {
 
     @Provides @Singleton
     fun lyricsRepository(active: ActiveBackend): LyricsRepository = active.switching.lyrics
+
+    @Provides @Singleton
+    fun homeStatsRepository(active: ActiveBackend): HomeStatsRepository = active.switching.homeStats
 }

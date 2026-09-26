@@ -16,6 +16,7 @@ import androidx.compose.ui.window.rememberWindowState
 import okhttp3.OkHttpClient
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import com.tanos.inami.remote.backend.RemoteArtworkInterceptor
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.app.AdaptiveInamiApp

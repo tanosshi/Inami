@@ -1,4 +1,4 @@
-package com.tanos.inami.desktop
+package com.tanos.inami.remote.backend
 
 import coil3.intercept.Interceptor
 import coil3.request.ErrorResult
@@ -8,8 +8,12 @@ import com.tanos.inami.remote.host.RemoteArtworkSize
 import com.tanos.inami.remote.session.InamiBackendServices
 import com.tanos.inami.remote.session.RemoteBackendServices
 
-/** Runs before Coil's engine cache; logical artwork references never reach the HTTP fetcher. */
-internal class RemoteArtworkInterceptor(
+/**
+ * Shows another device's artwork (`inami-remote:` references) through its Remote artwork files, only while
+ * that device is the active library and shares artwork. Runs before Coil's engine cache, so logical
+ * references never reach the HTTP fetcher.
+ */
+class RemoteArtworkInterceptor(
     private val active: () -> InamiBackendServices?,
 ) : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
