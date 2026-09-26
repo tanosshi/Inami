@@ -1,102 +1,104 @@
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.feature.library.model.FolderNode
-import com.tanos.inami.feature.library.model.UiState
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SongPagingRequest
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.Song
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * The phone's Folders destination (R06): the shared folder browser the desktop uses, over whichever library is
+ * shown. Folders come from the library's own paged tree, never from the whole song list.
+ */
+@HiltViewModel
+class FolderBrowserViewModel @Inject constructor(
+    val music: MusicRepository,
+    private val favorites: FavoritesRepository,
+    private val player: PlayerController,
+) : ViewModel() {
+    val favoriteIds = favorites.observeFavorites().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    fun play(songId: Long, queue: List<Song>) {
+        val songs = queue.ifEmpty { return }
+        player.setQueue(songs.map { it.toSpec() }, songs.indexOfFirst { it.id == songId }.coerceAtLeast(0))
+    }
+
+    fun setFavorite(songId: Long, favorite: Boolean) {
+        viewModelScope.launch { runCatching { favorites.setFavorite(songId, favorite) } }
+    }
+
+    private fun Song.toSpec() = MediaItemSpec(
+        id = id.toString(),
+        uri = sourceUri,
+        title = title,
+        artist = artist,
+        artworkUri = artworkUri,
+        source = source,
+        sourceUrl = streamSourceUrl,
+        sourceBackend = streamSourceBackend?.name,
+    )
+}
 
 @Composable
 fun FoldersScreen(
-    onFolderClick: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
-    viewModel: LibraryViewModel = hiltViewModel(),
+    onOpenArtist: (Long) -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
+    onOpenProperties: (Long) -> Unit = {},
+    onOpenFolderPicker: () -> Unit = {},
+    viewModel: FolderBrowserViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.folders.collectAsStateWithLifecycle()
-    FoldersContent(state = state, onFolderClick = onFolderClick, modifier = modifier, contentPadding = contentPadding)
-}
-
-@Composable
-private fun FoldersContent(
-    state: UiState<List<FolderNode>>,
-    onFolderClick: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-) {
-    LibraryStateHost(
-        state = state,
-        emptyMessage = "No folders yet",
-        emptyHint = "Add a folder or run a scan to populate this list.",
-        modifier = modifier,
-    ) { folders ->
-        val listState = rememberLazyListState()
-        val locale = LocalConfiguration.current.locales[0]
-        Box(Modifier.fillMaxSize()) {
-            InamiFastScrollbar(
-                listState = listState,
-                items = folders,
-                itemKey = FolderNode::path,
-                labelForItem = { folder, index, totalCount ->
-                    folderFastScrollLabel(folder, index, totalCount, shuffled = false, locale = locale)
-                },
-                contentPadding = contentPadding,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = contentPadding,
-            ) {
-                items(folders, key = { it.path }) { folder ->
-                    IconRow(
-                        title = folder.displayName,
-                        subtitle = "${folder.trackCount} ${if (folder.trackCount == 1) "track" else "tracks"}",
-                        modifier = Modifier.clickable { onFolderClick(folder.path) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Filled.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(40.dp),
-                            )
-                        },
-                    )
-                }
-            }
-            }
-        }
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val remote = com.tanos.inami.app.LocalBackendUiPolicy.current.remote
+    val request = remember { SongPagingRequest() }
+    var sheetSong by remember { mutableStateOf<Song?>(null) }
+    androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+        FolderBrowserContent(
+            music = viewModel.music,
+            request = request,
+            favoriteIds = favoriteIds,
+            selectedSongIds = emptySet(),
+            onPlay = viewModel::play,
+            onSongSelect = { song -> sheetSong = song },
+            onSongRangeSelect = { _, _ -> },
+            onSongOptions = { song, _ -> sheetSong = song },
+            onFavoriteChange = viewModel::setFavorite,
+            errorMessage = { failure -> com.tanos.inami.app.actionFailureText(failure, failure.userMessage ?: "Couldn't load these songs.") },
+            contentPadding = contentPadding,
+            emptyMessage = "No folders yet",
+            emptyHint = if (remote) "Folders appear here once the other device's library syncs."
+                else "Add music folders to browse them here. You can manage them in Settings → Library.",
+            emptyActionLabel = if (remote) null else "Add folder",
+            onEmptyAction = onOpenFolderPicker,
+        )
     }
-}
-
-@Preview
-@Composable
-private fun FoldersContentPreview() {
-    InamiTheme {
-        FoldersContent(
-            state = UiState.Content(
-                listOf(
-                    FolderNode("/storage/Music/Synthwave", "Synthwave", 12),
-                    FolderNode("/storage/Music/Indie", "Indie", 8),
-                ),
-            ),
-            onFolderClick = {},
+    sheetSong?.let { song ->
+        SongActionsSheet(
+            song = song,
+            onDismiss = { sheetSong = null },
+            onOpenArtist = onOpenArtist,
+            onOpenAlbum = onOpenAlbum,
+            onOpenProperties = onOpenProperties,
         )
     }
 }
