@@ -30,7 +30,7 @@ class RemoteHostService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!controller.enabled || !controller.settingsStore.settings.value.keepAvailableInBackground) stopSelf()
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED || !controller.enabled || !controller.settingsStore.settings.value.keepAvailableInBackground) stopSelf()
         return START_NOT_STICKY
     }
     override fun onBind(intent: Intent?): IBinder? = null

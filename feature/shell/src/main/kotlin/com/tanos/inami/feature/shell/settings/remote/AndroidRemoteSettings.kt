@@ -20,6 +20,7 @@ fun AndroidRemoteSettings(
     viewModel: AndroidRemoteSettingsViewModel = hiltViewModel(),
     clientViewModel: RemoteClientViewModel = hiltViewModel(),
 ) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val client by clientViewModel.clientSettings.collectAsStateWithLifecycle()
     BoxWithConstraints(modifier) {
         RemoteSettingsContent(

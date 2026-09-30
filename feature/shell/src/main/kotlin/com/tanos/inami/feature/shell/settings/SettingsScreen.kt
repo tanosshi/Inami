@@ -1745,8 +1745,19 @@ fun SettingsScreen(
             )
         }
 
-        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
-            remoteContent()
+        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+            settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
+                remoteContent()
+            }
+        } else if (visibleCategory == SettingsCategory.REMOTE) {
+            item(key = "content-REMOTE-disabled") {
+                Text(
+                    text = "Remote features are temporarily disabled.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {

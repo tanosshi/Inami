@@ -61,11 +61,17 @@ class InamiApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        RemoteLog.install { Log.i("InamiRemote", it) }
+        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+            RemoteLog.install { Log.i("InamiRemote", it) }
+        }
         // Another device's artwork loads through its Remote files; every other image loads as before (D12).
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
-                .components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
+                .apply {
+                    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+                        components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
+                    }
+                }
                 .build()
         }
 
@@ -90,8 +96,10 @@ class InamiApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             supervisorScope {
                 launch {
-                    runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
-                    runStartupTask("Other devices") { activeBackend.get().start() }
+                    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+                        runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
+                        runStartupTask("Other devices") { activeBackend.get().start() }
+                    }
                     runStartupTask("Recycling bin cleanup") {
                         recyclingBin.get().scheduleCleanup()
                     }

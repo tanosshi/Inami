@@ -49,6 +49,7 @@ class DeviceSelectorState {
 
 @Composable
 fun DeviceTargetChip(modifier: Modifier = Modifier) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val controls = LocalDeviceControls.current ?: return
     val session by controls.client.sessionManager.activeSession.collectAsState()
     RemoteTargetLabel(session, controls.showSelector, modifier, controls.client.thisDeviceName)
@@ -57,6 +58,7 @@ fun DeviceTargetChip(modifier: Modifier = Modifier) {
 /** The player overflow uses the same root-owned selector as the app bar. */
 @Composable
 fun DeviceControlOverflow() {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val controls = LocalDeviceControls.current ?: return
     val playHere = LocalPlayHere.current
     val session by controls.client.sessionManager.activeSession.collectAsState()

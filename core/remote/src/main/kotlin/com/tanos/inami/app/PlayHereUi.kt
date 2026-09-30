@@ -35,6 +35,7 @@ val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
 /** Where the current song's audio comes from ("Streaming from Galaxy · FLAC"); opens "Play from…". */
 @Composable
 fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val playHere = LocalPlayHere.current ?: return
     val current by playHere.current.collectAsState(null)
     val state = current ?: return
@@ -75,6 +76,7 @@ internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
 /** D6: online matches too uncertain to play automatically; the user picks one or streams instead. */
 @Composable
 internal fun OnlineMatchDialog(playHere: PlayHereControls, deviceName: String) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val choice by playHere.onlineChoice.collectAsState()
     val open: OnlineMatchChoice = choice ?: return
     AlertDialog(

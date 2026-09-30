@@ -69,6 +69,7 @@ fun DeviceSelector(
     /** Plays a paired device's library on this device instead of controlling its player (D1). */
     onPlayHere: ((InamiDevice) -> Unit)? = null,
 ) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     if (layoutMode == InamiLayoutMode.Compact) {
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
             DeviceSelectorContent(
