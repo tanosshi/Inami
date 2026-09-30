@@ -15,7 +15,8 @@ dependencies {
     api(project(":core:model"))
     implementation(project(":core:common"))
 
-    implementation(libs.room.paging)
+    api(libs.room.runtime)
+    api(libs.room.paging)
     implementation(libs.coroutines.android)
     implementation(libs.datastore.preferences)
 

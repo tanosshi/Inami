@@ -1,6 +1,7 @@
 plugins {
     id("inami.android.library")
     id("inami.android.hilt")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -25,6 +26,7 @@ dependencies {
 
     implementation(libs.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.serialization.json)
     // jaudiotagger: reflective tag read/write (R8 keep rules live in :app/proguard-rules.pro).
     implementation(libs.jaudiotagger)
 

@@ -1,5 +1,6 @@
 plugins {
     id("inami.android.library")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -9,7 +10,10 @@ android {
 dependencies {
     api(project(":core:model"))
 
-    implementation(libs.coroutines.android)
+    api(libs.coroutines.android)
+    api(libs.serialization.json)
+    api(libs.paging.common)
+    implementation(libs.okhttp)
     implementation(libs.javax.inject)
     // LocaleManagerCompat/ConfigurationCompat for device-language detection.
     implementation(libs.androidx.core.ktx)
@@ -18,5 +22,6 @@ dependencies {
     implementation(libs.compose.runtime)
 
     testImplementation(libs.junit4)
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.coroutines.test)
 }

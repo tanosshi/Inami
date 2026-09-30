@@ -11,7 +11,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.PlayerController
@@ -51,7 +51,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
         if (songIds.isNotEmpty()) {
             songDao.recycle(songIds, nowSec())
             playerController.get().removeRecycledSongs(songIds.toSet())
-            SharedHaptics.playDeleteItem(context)
+            PlaybackHaptics.playDeleteItem(context)
             true
         } else false
     }
@@ -115,7 +115,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 }
             }
             SystemDeleteOutcome.Completed(deleted, failed).also {
-                if (deleted.isNotEmpty()) SharedHaptics.playDeleteItem(context)
+                if (deleted.isNotEmpty()) PlaybackHaptics.playDeleteItem(context)
             }
         }
 
@@ -132,7 +132,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 songDao.purgeRecycled(listOf(id))
                 purgedAny = true
             }
-            if (purgedAny) SharedHaptics.playDeleteItem(context)
+            if (purgedAny) PlaybackHaptics.playDeleteItem(context)
         }
 
     override suspend fun emptyExpired(retentionDays: Int): ExpiredCleanupResult =

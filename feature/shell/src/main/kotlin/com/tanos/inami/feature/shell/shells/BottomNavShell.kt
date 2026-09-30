@@ -14,7 +14,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
+import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.feature.shell.nav.BOTTOM_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
@@ -63,7 +63,7 @@ fun BottomNavShell(
                     contentPadding = PaddingValues(8.dp),
                 )
             }
-            DesktopMiniPlayerHost {
+            WideMiniPlayerHost {
                 miniPlayer()
             }
         }

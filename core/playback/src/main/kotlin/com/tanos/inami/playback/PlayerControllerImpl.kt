@@ -14,7 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -466,12 +466,12 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun play() = ensureConnected {
         it.play()
-        SharedHaptics.playMasterPlay(context)
+        PlaybackHaptics.playMasterPlay(context)
     }
 
     override fun pause() = ensureConnected {
         it.pause()
-        SharedHaptics.playMasterPause(context)
+        PlaybackHaptics.playMasterPause(context)
     }
 
     override fun seekTo(positionMs: Long) = ensureConnected {
@@ -554,24 +554,24 @@ class PlayerControllerImpl @Inject constructor(
     override fun skipToNext() = ensureConnected {
         it.currentMediaItem?.mediaId?.let(recommendationRepository.get()::recordSongRadioSkip)
         it.seekToNextMediaItem()
-        SharedHaptics.playSkipNext(context)
+        PlaybackHaptics.playSkipNext(context)
     }
 
     override fun skipToPrevious() = ensureConnected {
         it.seekToPreviousMediaItem()
-        SharedHaptics.playSkipPrev(context)
+        PlaybackHaptics.playSkipPrev(context)
     }
 
     override fun setRepeatMode(mode: RepeatMode) = ensureConnected {
         it.repeatMode = mode.toPlayerRepeat()
         if (mode != RepeatMode.OFF) {
-            SharedHaptics.playRewindSlip(context)
+            PlaybackHaptics.playRewindSlip(context)
         }
     }
 
     override fun setShuffleEnabled(enabled: Boolean) = ensureConnected {
         it.shuffleModeEnabled = enabled
-        SharedHaptics.playSmartShuffle(context)
+        PlaybackHaptics.playSmartShuffle(context)
     }
 
     override fun setFavorite(mediaId: Long, favorite: Boolean) {
@@ -913,7 +913,7 @@ class PlayerControllerImpl @Inject constructor(
                     player.playbackState == Player.STATE_BUFFERING
                 if (stillBuffering) {
                     bufferingIndicatorVisible = true
-                    SharedHaptics.playBufferStutter(context)
+                    PlaybackHaptics.playBufferStutter(context)
                     pushState(player)
                 }
             }

@@ -2,7 +2,7 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.PlaylistRepository
@@ -492,12 +492,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 )
             },
         )
-        SharedHaptics.playAddLibrary(context)
+        PlaybackHaptics.playAddLibrary(context)
     }
 
     override suspend fun removeFromPlaylist(playlistId: Long, songId: Long) = withContext(ioDispatcher) {
         playlistDao.removeMember(playlistId, songId)
-        SharedHaptics.playDeleteItem(context)
+        PlaybackHaptics.playDeleteItem(context)
     }
 
     override suspend fun reorder(playlistId: Long, orderedSongIds: List<Long>) = withContext(ioDispatcher) {

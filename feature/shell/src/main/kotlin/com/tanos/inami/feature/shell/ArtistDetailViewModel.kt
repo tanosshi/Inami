@@ -13,7 +13,7 @@ class ArtistDetailViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
     playerController: PlayerController,
     soulseekController: SoulseekDownloadController,
-) : SharedArtistDetailViewModel(
+) : ArtistDetailStateModel(
     streamingRepository, settingsRepository, playerController,
     playSoulseek = { track ->
         soulseekController.streamItem(requireNotNull(track.soulseekItem), track.title, track.artist)

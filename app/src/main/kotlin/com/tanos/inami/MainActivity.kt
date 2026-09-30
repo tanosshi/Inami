@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.shell.InamiAppContent
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.pairingAccessDescription
-import com.tanos.inami.shared.SharedScaffoldCheckpoint
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -63,7 +62,6 @@ class MainActivity : ComponentActivity() {
         notificationAction.value = intent?.action
         setContent {
             var firstFrameReady by remember { mutableStateOf(false) }
-            SharedScaffoldCheckpoint(visible = false)
             InamiAppContent(
                 notificationAction = notificationAction.value,
                 onNotificationActionConsumed = { notificationAction.value = null },

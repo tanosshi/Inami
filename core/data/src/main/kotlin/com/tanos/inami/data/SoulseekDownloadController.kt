@@ -4,7 +4,7 @@ import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.SoulseekMatching
@@ -111,13 +111,13 @@ class SoulseekDownloadController @Inject constructor(
                         )
                         player.get().replaceCurrentIfStream(id, finalSpec)
                         _status.value = "Saved \"$title\" from Soulseek"
-                        SharedHaptics.playCastSearch(context)
+                        PlaybackHaptics.playCastSearch(context)
                     }
                 }
                 SoulseekStreamStatus.FAILED -> {
                     if (activeStreamId == id) {
                         _status.value = "Soulseek stream failed: ${result.message ?: "error"}"
-                        SharedHaptics.playCastSearch(context)
+                        PlaybackHaptics.playCastSearch(context)
                     }
                 }
                 SoulseekStreamStatus.DOWNLOADING -> Unit
@@ -221,7 +221,7 @@ class SoulseekDownloadController @Inject constructor(
         } else {
             "Soulseek download failed: ${result?.message ?: "error"}"
         }
-        SharedHaptics.playCastSearch(context)
+        PlaybackHaptics.playCastSearch(context)
     }
 
     suspend fun useYtDlp() {

@@ -50,7 +50,7 @@ import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.feature.shell.shells.DownloadsAction
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
+import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.model.AnimationSpeed
 
 import com.tanos.inami.designsystem.LocalHapticController
@@ -133,7 +133,7 @@ fun YtmShell(
         },
         bottomBar = {
             Column {
-                DesktopMiniPlayerHost { miniPlayer() }
+                WideMiniPlayerHost { miniPlayer() }
                 if (atRoot) NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                     NavigationBarItem(
                         selected = !samplesMode && !searchMode && backStack.topLevelRoute == Home,

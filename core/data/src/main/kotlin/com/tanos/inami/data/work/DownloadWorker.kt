@@ -18,7 +18,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.tanos.inami.common.ProviderDiagnostics
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SettingsRepository
@@ -227,7 +227,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 mediaScan(libraryUri)
                 runCatching { libraryRepository.addSafTree(destTreeUri) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
-                SharedHaptics.playCastSearch(appContext)
+                PlaybackHaptics.playCastSearch(appContext)
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
         }
@@ -390,7 +390,7 @@ internal class DownloadWorker @AssistedInject constructor(
     ): Result {
         val safeReason = ProviderDiagnostics.redact(reason).take(MAX_FAILURE_LENGTH)
         Log.e(TAG, "Download $id failed: $safeReason")
-        SharedHaptics.playCastSearch(appContext)
+        PlaybackHaptics.playCastSearch(appContext)
         return Result.failure(
             workDataOf(
                 KEY_FAILURE to safeReason,
