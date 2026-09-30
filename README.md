@@ -2,6 +2,10 @@
 
 # Inami
 
+This branch contains the Android app, built with Jetpack Compose and Media3. The Windows/Kotlin Multiplatform implementation is preserved on the `desktop-kmp` branch. Android Remote remains compatible with that desktop version.
+
+Build with JDK 21 and the Android SDK: `./gradlew :app:assembleDebug` (`.\gradlew.bat :app:assembleDebug` on Windows).
+
 🚧 **Work in Progress**, in early stage right now.
 
 _A music player that feels just like home, your new home._
