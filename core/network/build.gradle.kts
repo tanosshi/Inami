@@ -28,7 +28,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
-    api(project(":shared"))
+
     implementation(project(":core:common"))
 
     implementation(libs.coroutines.android)
@@ -38,5 +38,7 @@ dependencies {
     implementation(libs.javax.inject)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation("org.json:json:20240303")
     testImplementation(libs.coroutines.test)
 }

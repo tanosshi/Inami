@@ -80,7 +80,6 @@ fun FoldersScreen(
             selectedSongIds = emptySet(),
             onPlay = viewModel::play,
             onSongSelect = { song -> sheetSong = song },
-            onSongRangeSelect = { _, _ -> },
             onSongOptions = { song, _ -> sheetSong = song },
             onFavoriteChange = viewModel::setFavorite,
             errorMessage = { failure -> com.tanos.inami.app.actionFailureText(failure, failure.userMessage ?: "Couldn't load these songs.") },

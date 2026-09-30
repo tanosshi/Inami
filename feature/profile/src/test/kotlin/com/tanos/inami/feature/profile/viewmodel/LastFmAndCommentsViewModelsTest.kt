@@ -134,7 +134,11 @@ class LastFmAndCommentsViewModelsTest {
             every { observeComments(any()) } returns flowOf(emptyList())
         }
         val playback = MutableStateFlow(PlaybackState(positionMs = 123, durationMs = 456))
-        val player = mockk<PlayerController>(relaxed = true) { every { state } returns playback }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns playback
+            every { structuralState } returns playback
+            every { positionState } returns MutableStateFlow(com.tanos.inami.model.PlaybackPositionState(positionMs = 123))
+        }
         val viewModel = CommentsViewModel(comments, player)
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.bindTrack(7)

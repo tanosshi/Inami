@@ -7,6 +7,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:remote"))
+    implementation(project(":core:playback"))
     implementation(project(":core:playback"))
     implementation(libs.bundles.media3)
     implementation(project(":feature:lyrics"))

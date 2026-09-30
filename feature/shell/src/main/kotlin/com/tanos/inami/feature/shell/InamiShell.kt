@@ -61,7 +61,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
+import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.model.LibraryTab
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -880,7 +880,7 @@ fun InamiShell(
                     )
                 },
             bottomBar = {
-                DesktopMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                     ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
                 }
             },

@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
-import com.tanos.inami.designsystem.component.DesktopMiniPlayerHost
+import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiSwipeLinkedTabRow
@@ -359,7 +359,7 @@ fun TopNavShell(
             }
         },
         bottomBar = {
-            DesktopMiniPlayerHost {
+            WideMiniPlayerHost {
                 miniPlayer(selectionActive)
             }
         },

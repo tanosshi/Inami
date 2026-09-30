@@ -4,7 +4,7 @@ import com.tanos.inami.common.LocalBackend
 import android.content.Context
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
-import com.tanos.inami.common.SharedHaptics
+import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.impl.M3uPlaylistImporter
 import com.tanos.inami.data.internal.SoulseekMatching
@@ -363,7 +363,7 @@ class PlaylistResolveController @Inject constructor(
             updateItem(item.id) { ResolveItemState.Failed(result.message ?: "Soulseek download failed") }
             log("Failed: ${item.displayTitle} — ${result.message ?: "Soulseek download failed"}", isError = true)
         }
-        SharedHaptics.playCastSearch(context)
+        PlaybackHaptics.playCastSearch(context)
     }
 
     private suspend fun downloadViaYtDlp(

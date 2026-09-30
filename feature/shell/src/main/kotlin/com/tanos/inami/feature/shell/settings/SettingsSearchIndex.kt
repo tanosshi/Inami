@@ -1,0 +1,557 @@
+package com.tanos.inami.feature.shell.settings
+
+internal enum class SettingsSearchId {
+    CUSTOMIZE_ENRICHER,
+    YOUTUBE_ENGINE,
+    STREAMING_ENGINE,
+    DOWNLOAD_SOURCE,
+    DYNAMIC_COLOR,
+    AMOLED_DARK,
+    SYNC_THEME_TO_ALBUM,
+    UI_PRESETS,
+    EXPRESSIVE_VIBRATIONS,
+    EQUALIZER,
+    EXTERNAL_AUDIO,
+    GAPLESS_PLAYBACK,
+    SMART_SHUFFLE,
+    CROSSFADE,
+    VOLUME_NORMALIZING,
+    PLAYER_LOOK,
+    MINIMAL_QUICK_FILTER,
+    AUTO_ENRICH_METADATA,
+    STRICT_SEARCH,
+    ENSURE_MUSIC_RESULTS,
+    SEARCH_BY_LYRICS,
+    SOUNDCLOUD,
+    SOULSEEK,
+    DOWNLOAD_RESOLVED_SONGS,
+    DOWNLOAD_FOLDER,
+    EXTRA_SEARCH_INFORMATION,
+    FLOATING_LYRICS,
+    AUTOMATIC_SLEEP_TIMER,
+    REMOVE_DUPLICATES,
+    PROCESS_LYRICS,
+    AUTO_ENRICH_ONLINE_ONLY,
+    PRE_INDEX_LYRICS,
+    PLAYLIST_COVERS,
+    DEEZER_ARTIST_SEARCH,
+    FIND_MISSING_ALBUM_SONGS,
+    AUTOPLAY_ONLINE_RECOMMENDATIONS,
+    AUTO_DOWNLOAD_PLAYLISTS,
+    AUTO_DOWNLOAD_LIKED,
+    LASTFM_RECOMMENDATIONS,
+    LASTFM_SCROBBLING,
+    REPLACE_SETTINGS_WITH_PROFILE,
+    OFFLINE_MODE,
+    LASTFM_TRACKING,
+    AUTOMATIC_COMMENT_FETCH,
+    COMMENT_PROFILE_PICTURES,
+    ONLINE_TRANSLATIONS,
+    SINGLE_TRANSLATION_ENGINE,
+    AUTO_TRANSLATE_LYRICS,
+    ONLINE_SONG_PRELOADING,
+    TELEMETRY,
+    REMOTE_CONTROL_DEVICES,
+    REMOTE_RECONNECT,
+    REMOTE_ACCESS,
+    REMOTE_PAIRED_DEVICES,
+    REMOTE_PLAY_HERE,
+    REMOTE_SAVED_SONGS,
+    REMOTE_ONLINE_MATCHES,
+    REMOTE_REPORT_PLAYS,
+    REMOTE_SHARING,
+    REMOTE_AUDIO_SHARING,
+    REMOTE_REQUIRE_APPROVAL,
+}
+
+internal data class SettingsSearchEntry(
+    val id: SettingsSearchId,
+    val section: String,
+    val title: String,
+    val description: String,
+)
+
+internal val settingsSearchEntries = listOf(
+    SettingsSearchEntry(
+        SettingsSearchId.CUSTOMIZE_ENRICHER,
+        "Metadata",
+        "Customize enricher",
+        "Choose which providers fill missing artwork, lyrics, tags and other song information.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_ENGINE,
+        "Providers",
+        "Enable YouTube (NewPipe) engine",
+        "Shows the YTM search chip and enables online search and streaming.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.STREAMING_ENGINE,
+        "Providers",
+        "Streaming engine",
+        "Update the yt-dlp engine used for online playback and downloads.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_SOURCE,
+        "Downloads",
+        "Download source",
+        "Choose which enabled provider supplies online tracks when downloading.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DYNAMIC_COLOR,
+        "Theme",
+        "Material You dynamic color",
+        "Use the system wallpaper accent on supported Android versions.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AMOLED_DARK,
+        "Theme",
+        "AMOLED dark (pure black)",
+        "Use true black surfaces in dark mode to save power on OLED screens.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SYNC_THEME_TO_ALBUM,
+        "Theme",
+        "Sync theme to album cover",
+        "Morph the app colors to match the current song's artwork.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.UI_PRESETS,
+        "Personalization",
+        "App layout and visual style",
+        "Choose a preset for the app layout and visual style.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXPRESSIVE_VIBRATIONS,
+        "Personalization",
+        "Expressive Vibrations",
+        "Enable high-fidelity haptic feedback for almost every interaction.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EQUALIZER,
+        "Playback",
+        "Equalizer",
+        "Shape your sound with parametric filters, presets and live testing.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXTERNAL_AUDIO,
+        "External Audio",
+        "USB DAC",
+        "Detect, inspect and safely probe connected USB audio devices.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.GAPLESS_PLAYBACK,
+        "Playback",
+        "Gapless playback",
+        "Play queued tracks without added silence between them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SMART_SHUFFLE,
+        "Playback",
+        "Smart shuffle",
+        "Use local metadata and listening patterns to create a more related shuffle order. Works offline.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.CROSSFADE,
+        "Playback",
+        "Crossfade",
+        "Overlap tracks so the ending song fades out as the next fades in.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.VOLUME_NORMALIZING,
+        "Playback",
+        "Volume normalizing",
+        "Stop new songs from starting too loud by lowering the player's level.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PLAYER_LOOK,
+        "Player",
+        "Player look",
+        "Arrange player sections, actions and lyrics behavior.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.MINIMAL_QUICK_FILTER,
+        "Metadata",
+        "Minimal quick filter",
+        "Hide corrupted artists and remove release suffixes such as '- EP'.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_ENRICH_METADATA,
+        "Metadata",
+        "Auto-enrich metadata",
+        "Fetch missing artwork, lyrics and tags after a scan.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.STRICT_SEARCH,
+        "Search",
+        "Strict search",
+        "After the first three results, searching becomes stricter.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ENSURE_MUSIC_RESULTS,
+        "Search",
+        "Ensure results are music",
+        "Hide YouTube Music results marked as videos or non-song categories.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SEARCH_BY_LYRICS,
+        "Search",
+        "Search by lyrics",
+        "Search through cached lyrics to find songs by their words.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOUNDCLOUD,
+        "Providers",
+        "Enable SoundCloud",
+        "Shows the SoundCloud search chip and streams tracks without an API key.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOULSEEK,
+        "Providers",
+        "Enable Soulseek Engine",
+        "Shows the Soulseek search chip and downloads directly from other users.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
+        "Downloads",
+        "Download resolved songs",
+        "Save resolved online songs into the library and replace temporary entries.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_FOLDER,
+        "Downloads",
+        "Download folder",
+        "Choose where downloaded music files are stored.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.EXTRA_SEARCH_INFORMATION,
+        "Advanced",
+        "Show extra search information",
+        "Show the small playback and resolution status text.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.FLOATING_LYRICS,
+        "Playback",
+        "Floating lyrics",
+        "Show synced lyrics in an overlay window above other apps.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTOMATIC_SLEEP_TIMER,
+        "Playback",
+        "Automatic sleep timer",
+        "Schedule the sleep timer to start at midnight or when the phone is inactive.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOVE_DUPLICATES,
+        "Library",
+        "Remove duplicates",
+        "Hide duplicate song copies automatically and keep the best version.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PROCESS_LYRICS,
+        "Library",
+        "Process lyrics",
+        "Clean lyrics by removing credit lines and section markers.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,
+        "Metadata",
+        "Only enrich online songs",
+        "Limit automatic enrichment to app downloads and streamed songs.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PRE_INDEX_LYRICS,
+        "Search",
+        "Pre-index lyrics",
+        "Build a local index for faster searches by lyric text.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PLAYLIST_COVERS,
+        "Playlists",
+        "Show album covers",
+        "Show song artwork in playlists instead of track numbers.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DEEZER_ARTIST_SEARCH,
+        "Providers",
+        "Deezer artist searching",
+        "Find online artist matches and artwork with Deezer.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
+        "Networking",
+        "Disable checking for missing album songs",
+        "Disable showing songs not in your library on the album page.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
+        "YouTube Music",
+        "Autoplay online recommendations",
+        "Continue playback automatically with similar online songs.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS,
+        "YouTube Music",
+        "Download all playlist songs",
+        "Automatically queue every song from linked YouTube Music playlists.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_DOWNLOAD_LIKED,
+        "YouTube Music",
+        "Download all liked songs",
+        "Download YouTube Music liked songs as a playlist.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LASTFM_RECOMMENDATIONS,
+        "Last.fm",
+        "Improve Song Radio with Last.fm",
+        "Use cached listening profile data to improve related-track ordering.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LASTFM_SCROBBLING,
+        "Last.fm",
+        "Last.fm scrobbling",
+        "Submit completed plays to the connected Last.fm profile.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE,
+        "Last.fm",
+        "Replace settings with profile",
+        "Show the Last.fm profile button instead of the top-bar settings button.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.OFFLINE_MODE,
+        "Networking",
+        "Offline mode",
+        "Block every outgoing network request while keeping local and downloaded content available.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LASTFM_TRACKING,
+        "Networking",
+        "Last.fm tracking",
+        "Control background profile refreshes, startup fetching and enabled scrobbles.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
+        "Networking",
+        "Automatic comment fetching",
+        "Load comments shortly after an online song begins playing.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.COMMENT_PROFILE_PICTURES,
+        "Networking",
+        "Comment profile pictures",
+        "Load remote profile pictures beside song comments.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ONLINE_TRANSLATIONS,
+        "Networking",
+        "Online translations",
+        "Allow manual and automatic lyric or comment translation requests.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
+        "Networking",
+        "Use one translation engine",
+        "Contact only the first enabled translation engine instead of all engines in parallel.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.AUTO_TRANSLATE_LYRICS,
+        "Translation",
+        "Automatically translate lyrics",
+        "Translate lyrics automatically when a song is opened.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ONLINE_SONG_PRELOADING,
+        "Networking",
+        "Preload upcoming online songs",
+        "Resolve upcoming online queue items before playback reaches them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.TELEMETRY,
+        "Advanced",
+        "Telemetry",
+        "Extend local-only listening logs used for stats; nothing leaves the device.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_CONTROL_DEVICES,
+        "Remote",
+        "Control other devices",
+        "Connect to paired or nearby Inami devices and manage their saved connections.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_RECONNECT,
+        "Remote",
+        "Reconnect automatically",
+        "Reopen the last controlled device at startup and retry when a connection drops.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_ACCESS,
+        "Remote",
+        "Remote access",
+        "Allow other Inami devices on this local network to control this device.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_PAIRED_DEVICES,
+        "Remote",
+        "Paired devices",
+        "Rename, change access, revoke or forget devices that can control this one.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_PLAY_HERE,
+        "Remote",
+        "Playing other libraries here",
+        "Where another device's songs come from: this device's copy, a saved copy, a stream or an online match.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_SAVED_SONGS,
+        "Remote",
+        "Saved songs",
+        "Keep copies of other devices' songs, choose the space they may use, and clear them.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_ONLINE_MATCHES,
+        "Remote",
+        "Online matches",
+        "Play another device's song from online providers, and how certain a match must be.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_REPORT_PLAYS,
+        "Remote",
+        "Report plays",
+        "Add songs played here to the other device's history and statistics.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_SHARING,
+        "Remote",
+        "Sharing",
+        "What other devices may do and see: playback control, metadata, lookup details, artwork, lyrics and history.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_AUDIO_SHARING,
+        "Remote",
+        "Audio",
+        "Let other devices stream or save songs from this one, and how many at a time.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.REMOTE_REQUIRE_APPROVAL,
+        "Remote",
+        "Require approval for new devices",
+        "Allow each new device here, with the same code shown on both devices.",
+    ),
+)
+
+private val defaultSettingsSearchIds = listOf(
+    SettingsSearchId.CUSTOMIZE_ENRICHER,
+    SettingsSearchId.YOUTUBE_ENGINE,
+    SettingsSearchId.STREAMING_ENGINE,
+    SettingsSearchId.DOWNLOAD_SOURCE,
+)
+
+internal fun searchSettings(
+    query: String,
+    maxResults: Int = 10,
+): List<SettingsSearchEntry> {
+    if (query.isBlank()) {
+        return defaultSettingsSearchIds.mapNotNull { id ->
+            settingsSearchEntries.firstOrNull { it.id == id }
+        }
+    }
+
+    val normalizedQuery = normalizeSearchText(query)
+    val queryTokens = normalizedQuery.split(' ').filter { it.isNotBlank() }
+    val directMatches = settingsSearchEntries.mapNotNull { entry ->
+        val aliases = settingsSearchAliases[entry.id].orEmpty()
+        val normalizedTitle = normalizeSearchText(entry.title)
+        val normalizedDescription = normalizeSearchText(entry.description)
+        val normalizedSection = normalizeSearchText(entry.section)
+        val normalizedAliases = aliases.joinToString(" ") { normalizeSearchText(it) }
+        val candidateTokens = "$normalizedTitle $normalizedDescription $normalizedSection $normalizedAliases"
+            .split(' ')
+            .filter { it.isNotBlank() }
+            .distinct()
+        val tokenScores = queryTokens.map { queryToken ->
+            candidateTokens.maxOfOrNull { candidateToken ->
+                fuzzyTokenScore(queryToken, candidateToken)
+            } ?: 0
+        }
+        if (tokenScores.any { it < MINIMUM_TOKEN_SCORE }) {
+            null
+        } else {
+            val phraseBoost = when {
+                normalizedTitle.contains(normalizedQuery) -> 80
+                normalizedDescription.contains(normalizedQuery) -> 40
+                normalizedAliases.contains(normalizedQuery) -> 30
+                normalizedSection.contains(normalizedQuery) -> 20
+                else -> 0
+            }
+            entry to tokenScores.sum() + phraseBoost
+        }
+    }.sortedWith(
+        compareByDescending<Pair<SettingsSearchEntry, Int>> { it.second }
+            .thenBy { settingsSearchEntries.indexOf(it.first) },
+    ).map { it.first }
+
+    if (directMatches.isEmpty()) return emptyList()
+
+    val directIds = directMatches.mapTo(mutableSetOf()) { it.id }
+    val relatedSections = directMatches.take(MAX_RELATED_SECTIONS).mapTo(linkedSetOf()) { it.section }
+    val related = settingsSearchEntries.filter {
+        it.id !in directIds && it.section in relatedSections
+    }
+    return (directMatches + related).distinctBy { it.id }.take(maxResults)
+}
+
+private fun normalizeSearchText(value: String): String = buildString(value.length) {
+    var previousWasSpace = true
+    value.lowercase().forEach { character ->
+        when {
+            character.isLetterOrDigit() -> {
+                append(character)
+                previousWasSpace = false
+            }
+            !previousWasSpace -> {
+                append(' ')
+                previousWasSpace = true
+            }
+        }
+    }
+}.trim()
+
+private fun fuzzyTokenScore(query: String, candidate: String): Int {
+    if (query == candidate) return 100
+    if (candidate.startsWith(query)) return 90
+    if (candidate.length >= 4 && query.startsWith(candidate) && query.length - candidate.length <= 2) return 85
+    if (query.length >= 3 && candidate.contains(query)) return 80
+    val distance = levenshteinDistance(query, candidate)
+    val allowedDistance = when {
+        query.length <= 4 -> 1
+        query.length <= 8 -> 2
+        else -> 3
+    }
+    return if (distance <= allowedDistance) 75 - (distance * 8) else 0
+}
+
+private fun levenshteinDistance(left: String, right: String): Int {
+    if (left == right) return 0
+    if (left.isEmpty()) return right.length
+    if (right.isEmpty()) return left.length
+    var previous = IntArray(right.length + 1) { it }
+    var current = IntArray(right.length + 1)
+    left.forEachIndexed { leftIndex, leftCharacter ->
+        current[0] = leftIndex + 1
+        right.forEachIndexed { rightIndex, rightCharacter ->
+            current[rightIndex + 1] = minOf(
+                current[rightIndex] + 1,
+                previous[rightIndex + 1] + 1,
+                previous[rightIndex] + if (leftCharacter == rightCharacter) 0 else 1,
+            )
+        }
+        val swap = previous
+        previous = current
+        current = swap
+    }
+    return previous[right.length]
+}
+
+private const val MINIMUM_TOKEN_SCORE = 67
+private const val MAX_RELATED_SECTIONS = 2

@@ -54,6 +54,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import kotlinx.coroutines.flow.first
 import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -160,6 +161,7 @@ class StreamingViewModelsTest {
         val localResults = listOf(localSong, nextLocalSong, finalLocalSong)
         val music = mockk<MusicRepository> {
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(localResults)
+            every { observeRecentlyAddedSongs(any()) } returns flowOf(localResults)
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(localResults)
         }
@@ -192,6 +194,11 @@ class StreamingViewModelsTest {
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.phase is SearchPhase.Empty)
 
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(5_000) {
+                viewModel.uiState.first { it.localResults.size == localResults.size }
+            }
+        }
         viewModel.playLocal(nextLocalSong)
         viewModel.enqueue(track().copy(backend = StreamSource.SOULSEEK))
         advanceUntilIdle()
@@ -253,6 +260,7 @@ class StreamingViewModelsTest {
         val music = mockk<MusicRepository> {
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(listOf(visibleSong, hiddenSong))
+            every { observeRecentlyAddedSongs(any()) } returns flowOf(emptyList())
         }
         val player = mockk<PlayerController>(relaxed = true) {
             every { state } returns MutableStateFlow(PlaybackState())
@@ -280,6 +288,11 @@ class StreamingViewModelsTest {
         advanceTimeBy(351)
         advanceUntilIdle()
 
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(5_000) {
+                viewModel.uiState.first { it.localResults.map { song -> song.title } == listOf("Bloom") }
+            }
+        }
         val filteredPhase = viewModel.uiState.value.phase as SearchPhase.Results
         assertEquals(listOf("Bloom"), filteredPhase.tracks.map { it.title })
         assertEquals(listOf("Ichiko Aoba"), filteredPhase.artists.map { it.name })

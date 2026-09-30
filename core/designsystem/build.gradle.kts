@@ -10,6 +10,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    implementation(project(":core:common"))
 
     api(libs.compose.material3)
     api(libs.compose.material3.window)

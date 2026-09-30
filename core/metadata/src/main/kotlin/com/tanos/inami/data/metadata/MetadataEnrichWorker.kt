@@ -1,1 +1,0 @@
-package com.tanos.inami.data.metadata

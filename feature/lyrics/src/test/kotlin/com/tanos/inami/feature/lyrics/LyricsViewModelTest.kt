@@ -327,5 +327,8 @@ class LyricsViewModelTest {
         override suspend fun setYtDlpCustomArguments(arguments: String) = Unit
         override suspend fun setShowExtraSearchInformation(enabled: Boolean) = Unit
         override suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
+        override suspend fun setEqualizer(settings: com.tanos.inami.model.EqualizerAppSettings) = Unit
+        override suspend fun setExternalAudio(settings: com.tanos.inami.model.ExternalAudioSettings) = Unit
+        override suspend fun setNetworking(settings: com.tanos.inami.model.NetworkingSettings) = Unit
     }
 }

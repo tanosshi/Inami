@@ -7,6 +7,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:remote"))
     implementation(project(":core:metadata"))
     implementation(libs.documentfile)
     implementation(libs.work.runtime)

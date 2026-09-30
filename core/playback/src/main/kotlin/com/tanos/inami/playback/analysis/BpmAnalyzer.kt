@@ -71,8 +71,8 @@ class BpmAnalyzer @Inject constructor(
             },
         )
 
-        val shared = SharedTempoAnalyzer.analyzeEnergies(energies.toFloatArray(), sampleRate, FRAME_SIZE)
-        val windows = shared.windows.map { window ->
+        val analysis = TempoAnalyzer.analyzeEnergies(energies.toFloatArray(), sampleRate, FRAME_SIZE)
+        val windows = analysis.windows.map { window ->
             WindowBpm(
                 startMs = window.startMs,
                 endMs = window.endMs,
@@ -84,7 +84,7 @@ class BpmAnalyzer @Inject constructor(
 
         Result(
             windows = windows,
-            dominantBpm = shared.dominantBpm,
+            dominantBpm = analysis.dominantBpm,
             sampleRate = sampleRate,
             analysisTimeMs = System.currentTimeMillis() - startedAt,
         )
