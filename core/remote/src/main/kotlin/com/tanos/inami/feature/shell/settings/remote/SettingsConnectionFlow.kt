@@ -12,6 +12,7 @@ fun SettingsConnectionFlow(
     onDone: () -> Unit,
     modifier: Modifier,
 ) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val scope = rememberCoroutineScope()
     val flow = remember(sessionManager, scope) { RemoteConnectFlow(sessionManager, scope) }
     val screen by flow.screen.collectAsState()

@@ -117,6 +117,7 @@ internal fun downloadStartText(result: RemoteDownloadStartResult, requested: Int
 /** Edits another device's song info; that device's tag editor writes it (G11). */
 @Composable
 fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val original = remember(song.id) { SongInfoDraft.of(song) }
     var draft by remember(song.id) { mutableStateOf(original) }
     var saving by remember { mutableStateOf(false) }
@@ -192,6 +193,7 @@ private fun SongInfoField(
 /** Asks another device to download songs itself, then says how it went (FOCUS §50). */
 @Composable
 fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onDismiss: () -> Unit) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     var text by remember(songIds) { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(songIds) {
         text = try {

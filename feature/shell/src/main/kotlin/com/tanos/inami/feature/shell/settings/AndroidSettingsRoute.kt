@@ -428,7 +428,9 @@ fun SettingsRoute(
                 CrossSyncingSettingsContent(modifier = Modifier.fillMaxWidth())
             },
             remoteContent = {
-                AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
+                if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+                    AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
+                }
             },
             lastFmHistoryContent = {
                 LastFmHistorySettings(

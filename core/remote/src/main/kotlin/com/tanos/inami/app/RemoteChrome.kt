@@ -50,6 +50,20 @@ fun RemoteChrome(
     remoteHostSettings: RemoteHostSettingsController? = null,
     content: @Composable () -> Unit,
 ) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+        CompositionLocalProvider(
+            LocalBackendUiPolicy provides BackendUiPolicy(),
+            LocalDeviceControls provides null,
+            LocalPlayHere provides null,
+            LocalRemoteLibrary provides null,
+            LocalRemoteHostSettings provides null,
+        ) {
+            Box(modifier) {
+                content()
+            }
+        }
+        return
+    }
     val manager = remoteClientSettings?.sessionManager
     val session = manager?.activeSession?.collectAsState()?.value
     val selector = remember { DeviceSelectorState() }

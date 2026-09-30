@@ -275,9 +275,11 @@ fun NowPlayingScreen(
                     },
                     navigationIcon = Icons.Filled.ExpandMore,
                     actions = {
-                        com.tanos.inami.app.PlayHereSourceBadge()
-                        com.tanos.inami.app.DeviceTargetChip()
-                        com.tanos.inami.app.DeviceControlOverflow()
+                        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+                            com.tanos.inami.app.PlayHereSourceBadge()
+                            com.tanos.inami.app.DeviceTargetChip()
+                            com.tanos.inami.app.DeviceControlOverflow()
+                        }
                         val sleepLabel = state.sleepTimer.remainingLabel()
                         if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) {
                             topActions.forEach { actionButton(it) }

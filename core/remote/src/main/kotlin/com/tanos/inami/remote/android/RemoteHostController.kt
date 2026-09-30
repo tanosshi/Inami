@@ -66,12 +66,14 @@ class RemoteHostController @Inject constructor(
 
     /** Called once after the first frame. OFF creates no scope, observer, listener or service. */
     suspend fun startIfConfigured() {
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         val settings = settingsStore.settings.value
         if (settings.enabled && settings.startAutomatically) start()
         else if (settings.enabled) settingsStore.update(settings.copy(enabled = false))
     }
 
     suspend fun updateSettings(settings: RemoteSettings) {
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         lifecycle.withLock {
             val previous = settingsStore.settings.value
             settingsStore.update(settings)
@@ -87,7 +89,7 @@ class RemoteHostController @Inject constructor(
     }
 
     suspend fun start() = lifecycle.withLock {
-        if (!enabled) return@withLock
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED || !enabled) return@withLock
         ensureRuntime()
         if (foreground || settingsStore.settings.value.keepAvailableInBackground) startServer()
         updateBackgroundService()

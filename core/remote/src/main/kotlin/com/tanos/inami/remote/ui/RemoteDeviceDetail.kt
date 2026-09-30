@@ -299,6 +299,7 @@ fun RemoteDeviceDetailHost(
     layoutMode: InamiLayoutMode,
     onDismiss: () -> Unit,
 ) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val devices by sessionManager.knownDevices.collectAsState()
     val session by sessionManager.activeSession.collectAsState()
     val services by sessionManager.activeServices.collectAsState()

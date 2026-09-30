@@ -83,6 +83,7 @@ class ActiveBackend @Inject constructor(
     private val started = AtomicBoolean(false)
 
     fun start() {
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         if (!started.compareAndSet(false, true)) return
         scope.launch {
             val (manager, settings) = withContext(Dispatchers.IO) { createManager() }

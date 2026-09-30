@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun HostPairingDialog(host: RemoteHostSettingsController) {
+    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val state by host.state.collectAsState()
     val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsState()
     // The Remote settings page shows the request itself while it is open (I12).

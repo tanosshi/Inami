@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     firstFrameReady = true
                 },
             )
-            if (firstFrameReady) {
+            if (com.tanos.inami.remote.RemoteFeatures.ENABLED && firstFrameReady) {
                 val controller by produceState<RemoteHostController?>(null) {
                     value = withContext(Dispatchers.IO) {
                         // Optional Remote storage must not block rendering or crash the local app.
@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun RemotePairingApproval(controller: RemoteHostController) {
+        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         val settings by controller.settingsStore.settings.collectAsState()
         val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsState()
         // The Remote settings page shows the request itself while it is open (I12).
