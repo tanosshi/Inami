@@ -92,6 +92,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -173,7 +174,6 @@ import com.tanos.inami.feature.lyrics.overlay.OverlayPermission
 import com.tanos.inami.feature.player.SleepTimerSheet
 import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
-import com.tanos.inami.feature.shell.shells.animationDurationMillis
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.feature.streaming.download.YtDlpStatus
@@ -222,7 +222,6 @@ fun SettingsRoute(
     onConnectLastFm: () -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
-    onOpenPlayerPresets: () -> Unit = {},
     onOpenNotificationStyle: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenPlayerLook: () -> Unit = {},
@@ -476,7 +475,6 @@ fun SettingsRoute(
             onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
-            onOpenPlayerPresets = onOpenPlayerPresets,
             onOpenNotificationStyle = onOpenNotificationStyle,
             onOpenDownloads = onOpenDownloads,
             onOpenPlayerLook = onOpenPlayerLook,
@@ -880,7 +878,7 @@ fun BackupSelectionSheet(
         when (state) {
             BackupUiState.Idle, BackupUiState.LoadingExport, BackupUiState.LoadingImport -> {
                 Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    LoadingIndicator()
                 }
             }
             is BackupUiState.Export -> ExportBackupContent(state.catalog, onExport, onDismiss)
@@ -1191,7 +1189,7 @@ private fun LyricsIndexCard(
     ) {
         AnimatedContent(
             targetState = state,
-            transitionSpec = { fadeThroughTransition() },
+            transitionSpec = fadeThroughSpec(),
             contentKey = { it::class },
             modifier = Modifier.fillMaxWidth(),
             label = "Lyrics index state",
@@ -1222,7 +1220,7 @@ private fun LyricsIndexCard(
                         )
                         AnimatedContent(
                             targetState = displayedState.currentSong,
-                            transitionSpec = { fadeThroughTransition() },
+                            transitionSpec = fadeThroughSpec(),
                             contentKey = { it },
                             modifier = Modifier.fillMaxWidth(),
                             label = "Current indexed song",

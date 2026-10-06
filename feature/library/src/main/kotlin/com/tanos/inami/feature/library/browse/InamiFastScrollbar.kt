@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -224,6 +225,8 @@ private fun <T> FastScrollbarEngine(
         scrollRequests.trySend(safeIndex)
     }
 
+    val motion = InamiMotion.current
+
     fun scrollFromY(y: Float, fromDrag: Boolean) {
         val range = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
         val fraction = ((y - thumbHeightPx / 2f) / range).coerceIn(0f, 1f)
@@ -234,12 +237,12 @@ private fun <T> FastScrollbarEngine(
     val animatedProgress = if (isDragging) fastScrollFraction(lastDragIndex, items.size) else rawProgress
     val thumbWidth by animateDpAsState(
         targetValue = if (isDragging) 8.dp else 6.dp,
-        animationSpec = tween(110, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastSpatial(),
         label = "fast scrollbar width",
     )
     val thumbAlpha by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = tween(90),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "fast scrollbar emphasis",
     )
     val semanticsLabel = preview?.label ?: items.getOrNull(currentItemIndex)?.let {
@@ -352,14 +355,14 @@ private fun <T> FastScrollbarEngine(
             val visiblePreview = preview
             AnimatedVisibility(
                 visible = visiblePreview != null && isDragging,
-                enter = fadeIn(tween(150)) +
-                    scaleIn(tween(150, easing = FastOutSlowInEasing), initialScale = 0.9f) +
-                    slideInHorizontally(tween(150, easing = FastOutSlowInEasing)) { width ->
+                enter = fadeIn(InamiMotion.current.fastEffects()) +
+                    scaleIn(InamiMotion.current.fastSpatial(), initialScale = 0.9f) +
+                    slideInHorizontally(InamiMotion.current.fastSpatial()) { width ->
                         if (layoutDirection == LayoutDirection.Ltr) width / 5 else -width / 5
                     },
-                exit = fadeOut(tween(150)) +
-                    scaleOut(tween(150), targetScale = 0.92f) +
-                    slideOutHorizontally(tween(150)) { width ->
+                exit = fadeOut(InamiMotion.current.fastEffects()) +
+                    scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f) +
+                    slideOutHorizontally(InamiMotion.current.fastSpatial()) { width ->
                         if (layoutDirection == LayoutDirection.Ltr) width / 5 else -width / 5
                     },
                 modifier = Modifier
@@ -377,16 +380,16 @@ private fun <T> FastScrollbarEngine(
                     shape = RoundedCornerShape(22.dp),
                     tonalElevation = 3.dp,
                     modifier = Modifier.animateContentSize(
-                        animationSpec = tween(120, easing = FastOutSlowInEasing),
+                        animationSpec = InamiMotion.current.fastSpatial(),
                     ),
                 ) {
                     AnimatedContent(
                         targetState = visiblePreview ?: FastScrollPreview(0, ""),
                         transitionSpec = {
                             val direction = if (targetState.index >= initialState.index) 1 else -1
-                            (slideInVertically(tween(100)) { it * direction / 2 } + fadeIn(tween(100)))
+                            (slideInVertically(motion.fastSpatial()) { it * direction / 2 } + fadeIn(motion.fastEffects()))
                                 .togetherWith(
-                                    slideOutVertically(tween(100)) { -it * direction / 2 } + fadeOut(tween(80)),
+                                    slideOutVertically(motion.fastSpatial()) { -it * direction / 2 } + fadeOut(motion.fastEffects()),
                                 )
                         },
                         contentKey = FastScrollPreview::label,

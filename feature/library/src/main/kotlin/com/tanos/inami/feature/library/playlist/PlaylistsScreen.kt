@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.common.userMessage
 
 import android.provider.OpenableColumns
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
+import com.tanos.inami.feature.library.browse.PlaylistLeadingArtwork
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -281,7 +284,7 @@ fun PlaylistsScreen(
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("Loading playlists…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+                            LoadingIndicator(modifier = Modifier.padding(top = 16.dp))
                         }
                     }
                 } else {
@@ -534,6 +537,7 @@ fun YouTubeMusicPlaylistContent(
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
 ) {
+    val motion = InamiMotion.current
     val listState = rememberLazyListState()
     val locale = LocalConfiguration.current.locales[0]
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
@@ -561,8 +565,8 @@ fun YouTubeMusicPlaylistContent(
                         if (state.tracks.isNotEmpty()) {
                             AnimatedVisibility(
                                 visible = !isFastScrollbarDragging,
-                                enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
-                                exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
+                                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
+                                exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
                             ) {
                                 IconButton(onClick = {
                                     haptic.successPulse()
@@ -582,7 +586,7 @@ fun YouTubeMusicPlaylistContent(
                         ) {
                             AnimatedContent(
                                 targetState = state.isInLibrary,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
                                 label = "online playlist library state",
                             ) { isInLibrary ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -771,28 +775,7 @@ private fun PlaylistRow(
                     if (playlist.trackCount == 1) "song" else "songs",
             )
         },
-        leadingContent = {
-            val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
-            if (artwork != null) {
-                ArtworkImage(
-                    model = artwork,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    crossfade = false,
-                )
-            } else {
-                Icon(
-                    imageVector = if (playlist.isSmart) {
-                        Icons.Filled.AutoMode
-                    } else {
-                        Icons.AutoMirrored.Filled.PlaylistPlay
-                    },
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        },
+        leadingContent = { PlaylistLeadingArtwork(playlist) },
         trailingContent = {
             if (playlist.isSmart) {
                 Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist")

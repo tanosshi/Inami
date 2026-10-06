@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -415,6 +416,8 @@ private fun PlaylistBuilderContent(
     val allSelectableCount = detail.tracks.size + detail.onlineTracks.size
     val allSelected = allSelectableCount > 0 && selectionCount == allSelectableCount
 
+    val motion = InamiMotion.current
+
     fun clearSelection() {
         selectedSongIds = emptySet()
         selectedOnlineTrackIds = emptySet()
@@ -457,7 +460,7 @@ private fun PlaylistBuilderContent(
         topBar = {
             AnimatedContent(
                 targetState = selectionActive,
-                transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(90)) },
+                transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
                 label = "playlistSelectionHeader",
             ) { selecting ->
                 Row(
@@ -1205,6 +1208,7 @@ private fun PlaylistHeader(
     hasResolveLogs: Boolean = false,
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
+    val motion = InamiMotion.current
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val liked = playlist.id in favoritePlaylistIds
     var showActionsSheet by remember { mutableStateOf(false) }
@@ -1284,7 +1288,7 @@ private fun PlaylistHeader(
                 ) {
                     AnimatedContent(
                         targetState = onlinePlaylistInLibrary,
-                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
                         label = "online playlist library state",
                     ) { isInLibrary ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1300,8 +1304,8 @@ private fun PlaylistHeader(
             } else {
                 AnimatedVisibility(
                     visible = !fastScrollDragging,
-                    enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
-                    exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
+                    enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
+                    exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
                     modifier = Modifier.weight(1f),
                 ) {
                     OutlinedButton(
@@ -1371,12 +1375,12 @@ internal fun PlaylistTrackRow(
             isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else -> Color.Transparent
         },
-        animationSpec = tween(220),
+        animationSpec = InamiMotion.current.effects(),
         label = "current playlist song highlight",
     )
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(220),
+        animationSpec = InamiMotion.current.effects(),
         label = "current playlist song title",
     )
     Row(
@@ -1775,12 +1779,12 @@ private fun OnlineTrackRow(
             isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else -> Color.Transparent
         },
-        animationSpec = tween(220),
+        animationSpec = InamiMotion.current.effects(),
         label = "current online song highlight",
     )
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(220),
+        animationSpec = InamiMotion.current.effects(),
         label = "current online song title",
     )
     Row(

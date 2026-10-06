@@ -68,6 +68,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.pressScale
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.data.LibraryManagementState
 import com.tanos.inami.data.LibraryScanPhase
@@ -309,9 +313,12 @@ fun AlbumTile(
     subtitle: String = album.artistName,
 ) {
     val haptic = LocalHapticController.current
-    val shape = RoundedCornerShape(12.dp)
+    val shape = InamiArtworkShapes.tile
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
-        modifier = modifier.fillMaxWidth().aspectRatio(1f).clip(shape).combinedClickable(
+        modifier = modifier.fillMaxWidth().aspectRatio(1f).pressScale(interactionSource).clip(shape).combinedClickable(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
             onClick = {
                 haptic.microDialPrecision()
                 onClick()
@@ -336,16 +343,16 @@ fun AlbumTile(
             ).padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
             Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.72f),
+                album.name,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                album.name,
-                style = MaterialTheme.typography.titleSmall,
-                color = Color.White,
+                subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.78f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -481,9 +488,8 @@ fun InamiPlaylistsContent(
 private fun PlaylistSectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLargeEmphasized,
         color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
     )
 }
@@ -507,13 +513,13 @@ private fun YouTubeMusicPlaylistRow(
                     model = playlist.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                     crossfade = false,
                 )
             } else {
                 Surface(
                     modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                     color = if (playlist.isLikedSongs) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -611,24 +617,7 @@ private fun PlaylistRow(
         supportingContent = {
             Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}")
         },
-        leadingContent = {
-            val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
-            if (artwork != null) {
-                ArtworkImage(
-                    model = artwork,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    crossfade = false,
-                )
-            } else {
-                Icon(
-                    if (playlist.isSmart) Icons.Filled.AutoMode else Icons.AutoMirrored.Filled.PlaylistPlay,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        },
+        leadingContent = { PlaylistLeadingArtwork(playlist) },
         trailingContent = if (playlist.isSmart) {
             { Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist") }
         } else {
@@ -638,11 +627,42 @@ private fun PlaylistRow(
 }
 
 @Composable
+internal fun PlaylistLeadingArtwork(playlist: Playlist) {
+    val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
+    if (artwork != null) {
+        ArtworkImage(
+            model = artwork,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            shape = InamiArtworkShapes.thumbnail,
+            crossfade = false,
+        )
+    } else {
+        Surface(
+            modifier = Modifier.size(48.dp),
+            shape = InamiArtworkShapes.thumbnail,
+            color = if (playlist.isSmart) {
+                MaterialTheme.colorScheme.tertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (playlist.isSmart) Icons.Filled.AutoMode else Icons.AutoMirrored.Filled.PlaylistPlay,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun FavouriteSectionHeader(title: String) {
     Text(
         title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.titleLargeEmphasized,
         modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp),
     )
 }
@@ -666,9 +686,9 @@ private fun FavouriteEntityRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkImage(artwork, null, Modifier.size(56.dp), RoundedCornerShape(12.dp))
+        ArtworkImage(artwork, null, Modifier.size(56.dp), InamiArtworkShapes.thumbnail)
         Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.bodyLargeEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,

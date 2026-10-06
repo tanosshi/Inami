@@ -1,9 +1,12 @@
 package com.tanos.inami.designsystem.component
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,24 +15,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonGroup
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun InamiTrackInfo(
@@ -45,7 +57,7 @@ fun InamiTrackInfo(
     ) {
         TaggedTitle(
             title = song.title,
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             maxLines = 2,
             onTextLayout = { onTitleLineCountChanged(it.lineCount) },
         )
@@ -88,65 +100,167 @@ fun InamiTransportControls(
     modifier: Modifier = Modifier,
 ) {
     val playbackEnabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
+    val haptic = LocalHapticController.current
     val playButtonSize = if (isBottomPref) 66.dp else 72.dp
-    val effectiveRadiusDp = if (playButtonAnimateRadius && isPlaying) {
+    val skipButtonSize = playButtonSize - 16.dp
+    val playInteraction = remember { MutableInteractionSource() }
+    val playPressed by playInteraction.collectIsPressedAsState()
+    val restingRadiusDp = if (playButtonAnimateRadius && isPlaying) {
         playButtonPlayingRadiusDp
     } else {
         playButtonCornerRadiusDp
     }
+    val restingRadius = (restingRadiusDp.coerceIn(0, 36) / 36f) * (playButtonSize.value / 2f)
     val animatedRadiusDp by animateFloatAsState(
-        targetValue = (effectiveRadiusDp.coerceIn(0, 36) / 36f) * (playButtonSize.value / 2f),
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        targetValue = if (playPressed) restingRadius * PressedRadiusFraction else restingRadius,
+        animationSpec = InamiMotion.current.fastSpatial(),
         label = "playButtonRadius",
     )
+    val playColors = if (isBottomPref) {
+        IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else {
+        IconButtonDefaults.filledIconButtonColors()
+    }
+    val skipShapes = IconButtonDefaults.shapes()
+    val previousInteraction = remember { MutableInteractionSource() }
+    val nextInteraction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (startActionContent != null) startActionContent() else Spacer(Modifier.size(48.dp))
-        IconButton(onClick = onSkipPrevious, enabled = playbackEnabled && hasPrevious) {
-            Icon(
-                imageVector = Icons.Filled.SkipPrevious,
-                contentDescription = "Previous",
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        FilledIconButton(
-            onClick = onPlayPause,
-            enabled = playbackEnabled,
-            modifier = if (playButtonWide) {
-                Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
-            } else {
-                Modifier.size(playButtonSize)
-            },
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(animatedRadiusDp.dp),
-            colors = if (isBottomPref) {
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            } else {
-                IconButtonDefaults.filledIconButtonColors()
-            },
+        ButtonGroup(
+            overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            if (isBuffering) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(36.dp),
-                    strokeWidth = 3.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                MorphingPlayPauseIcon(isPlaying = isPlaying, modifier = Modifier.size(40.dp))
-            }
-        }
-        IconButton(onClick = onSkipNext, enabled = playbackEnabled && hasNext) {
-            Icon(
-                imageVector = Icons.Filled.SkipNext,
-                contentDescription = "Next",
-                modifier = Modifier.size(36.dp),
+            customItem(
+                buttonGroupContent = {
+                    // Same height as the play button so the group stays vertically centred.
+                    Box(
+                        modifier = Modifier
+                            .animateWidth(previousInteraction)
+                            .height(playButtonSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconButton(
+                            onClick = {
+                                haptic.raindropSplashClean()
+                                onSkipPrevious()
+                            },
+                            enabled = playbackEnabled && hasPrevious,
+                            shapes = skipShapes,
+                            interactionSource = previousInteraction,
+                            modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipPrevious,
+                                contentDescription = "Previous",
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                    }
+                },
+                menuContent = { menuState ->
+                    TransportMenuItem("Previous", Icons.Filled.SkipPrevious, playbackEnabled && hasPrevious) {
+                        menuState.dismiss()
+                        onSkipPrevious()
+                    }
+                },
+            )
+            customItem(
+                buttonGroupContent = {
+                    FilledIconButton(
+                        onClick = onPlayPause,
+                        enabled = playbackEnabled,
+                        interactionSource = playInteraction,
+                        modifier = Modifier
+                            .animateWidth(playInteraction)
+                            .then(
+                                if (playButtonWide) {
+                                    Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
+                                } else {
+                                    Modifier.size(playButtonSize)
+                                },
+                            ),
+                        shape = RoundedCornerShape(animatedRadiusDp.coerceAtLeast(0f).dp),
+                        colors = playColors,
+                    ) {
+                        if (isBuffering) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(44.dp),
+                                color = LocalContentColor.current,
+                            )
+                        } else {
+                            MorphingPlayPauseIcon(isPlaying = isPlaying, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                },
+                menuContent = { menuState ->
+                    TransportMenuItem(
+                        if (isPlaying) "Pause" else "Play",
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        playbackEnabled,
+                    ) {
+                        menuState.dismiss()
+                        onPlayPause()
+                    }
+                },
+            )
+            customItem(
+                buttonGroupContent = {
+                    Box(
+                        modifier = Modifier
+                            .animateWidth(nextInteraction)
+                            .height(playButtonSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        IconButton(
+                            onClick = {
+                                haptic.raindropSplashClean()
+                                onSkipNext()
+                            },
+                            enabled = playbackEnabled && hasNext,
+                            shapes = skipShapes,
+                            interactionSource = nextInteraction,
+                            modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SkipNext,
+                                contentDescription = "Next",
+                                modifier = Modifier.size(36.dp),
+                            )
+                        }
+                    }
+                },
+                menuContent = { menuState ->
+                    TransportMenuItem("Next", Icons.Filled.SkipNext, playbackEnabled && hasNext) {
+                        menuState.dismiss()
+                        onSkipNext()
+                    }
+                },
             )
         }
         if (endActionContent != null) endActionContent() else Spacer(Modifier.size(48.dp))
     }
 }
+
+@Composable
+private fun TransportMenuItem(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
+private const val PressedRadiusFraction = 0.55f

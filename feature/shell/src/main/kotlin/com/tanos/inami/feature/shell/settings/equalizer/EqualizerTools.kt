@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -79,7 +80,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier.animateContentSize(
-            animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing),
+            animationSpec = InamiMotion.current.spatial(),
         ),
     ) {
         Column(
@@ -113,8 +114,8 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
             }
             AnimatedVisibility(
                 visible = size != ListeningLabSize.COLLAPSED,
-                enter = fadeIn(tween(160)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -131,8 +132,8 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                     }
                     AnimatedVisibility(
                         visible = size != ListeningLabSize.COLLAPSED,
-                        enter = fadeIn(tween(190)) + expandVertically(tween(210)),
-                        exit = fadeOut(tween(160)) + shrinkVertically(tween(180)),
+                        enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                        exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(onClick = { showSongPicker = true }) { Text("Choose song") }
@@ -352,8 +353,8 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
             }
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(170)),
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),

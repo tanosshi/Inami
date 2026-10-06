@@ -2,6 +2,9 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.AnimatedContentTransitionScope
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -127,7 +130,6 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.theme.ThemePresets
-import com.tanos.inami.feature.shell.shells.animationDurationMillis
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
@@ -173,7 +175,7 @@ private fun LyricsIndexCard(
     ) {
         AnimatedContent(
             targetState = state,
-            transitionSpec = { fadeThroughTransition() },
+            transitionSpec = fadeThroughSpec(),
             contentKey = { it::class },
             modifier = Modifier.fillMaxWidth(),
             label = "Lyrics index state",
@@ -204,7 +206,7 @@ private fun LyricsIndexCard(
                         )
                         AnimatedContent(
                             targetState = displayedState.currentSong,
-                            transitionSpec = { fadeThroughTransition() },
+                            transitionSpec = fadeThroughSpec(),
                             contentKey = { it },
                             modifier = Modifier.fillMaxWidth(),
                             label = "Current indexed song",
@@ -341,7 +343,6 @@ fun SettingsScreen(
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
-    onOpenPlayerPresets: () -> Unit = {},
     onOpenNotificationStyle: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenPlayerLook: () -> Unit = {},
@@ -451,6 +452,7 @@ fun SettingsScreen(
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
 ) {
+    val motion = InamiMotion.current
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
@@ -523,7 +525,7 @@ fun SettingsScreen(
     ) {
         AnimatedContent(
             targetState = searchActive,
-            transitionSpec = { fadeThroughTransition() },
+            transitionSpec = fadeThroughSpec(),
             contentKey = { if (it) "search" else "sections" },
             label = "Settings search transition",
         ) { searching ->
@@ -566,7 +568,7 @@ fun SettingsScreen(
                                 .padding(contentPadding)
                                 .padding(horizontal = 16.dp),
                             contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (visibleCategory == null) 0.dp else 16.dp),
                         ) {
                             if (visibleCategory == null) {
                                 item(key = "settings-intro") {
@@ -622,163 +624,8 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-        settingsSection(
-            visibleCategory = visibleCategory,
-            onOpenCategory = onOpenCategory,
-            title = "YouTube Music",
-            enabled = settings.streamingEnabled,
-            description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
-        ) {
-                Text(
-                    "Link your account, tune recommendations and manage automatic downloads.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                SwitchRow(
-                    title = "Autoplay online recommendations",
-                    subtitle = "Automatically continue with similar online songs after playing a song.",
-                    checked = settings.autoplaySimilarSongs,
-                    onCheckedChange = onAutoplaySimilarSongsChange,
-                )
-                when (val connection = youtubeMusicConnection) {
-                    YouTubeMusicConnection.Disconnected -> {
-                        Text("Link your account to show its playlists in the Playlists tab.")
-                        run {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Button(
-                                    onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                                    Spacer(Modifier.size(8.dp))
-                                    Text("Log in with browser")
-                                }
-                                OutlinedButton(
-                                    onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Choose cookies file") }
-                            }
-                        }
-                    }
-                    YouTubeMusicConnection.Loading -> Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                        Text("Loading your YouTube Music library…")
-                    }
-                    is YouTubeMusicConnection.Error -> {
-                        Text(connection.message, color = MaterialTheme.colorScheme.error)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
-                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
-                        }
-                    }
-                    is YouTubeMusicConnection.Connected -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Account linked", style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    "${connection.library.playlists.size} playlists available",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
-                            }
-                            TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
-                        }
-                    }
-                }
-                SwitchRow(
-                    title = "Download all playlist songs",
-                    subtitle = "Automatically queue every song in your YouTube Music playlists.",
-                    checked = settings.youtubeMusicAutoDownloadPlaylists,
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                    onCheckedChange = { enabled ->
-                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                        else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
-                    },
-                )
-                SwitchRow(
-                    title = "Download all liked songs",
-                    subtitle = "Treat Liked songs as a playlist and download it too.",
-                    checked = settings.youtubeMusicAutoDownloadLiked,
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                    onCheckedChange = { enabled ->
-                        if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                        else onYouTubeMusicAutoDownloadLikedChange(enabled)
-                    },
-                )
-                Button(
-                    onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
-                    enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
-                        !settings.downloadTreeUri.isNullOrBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Filled.Download, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Start all downloads now")
-                }
-        }
-
-        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
-            lastFmHistoryContent()
-            SwitchRow(
-                title = "Improve Song Radio with Last.fm",
-                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
-                checked = settings.lastFmRecommendationImprovementEnabled,
-                enabled = profile.isLoggedIn,
-                onCheckedChange = onLastFmRecommendationImprovementChange,
-            )
-            SwitchRow(
-                title = "Last.fm scrobbling",
-                subtitle = "Submit plays to your Last.fm profile.",
-                checked = settings.scrobblingEnabled,
-                onCheckedChange = onScrobblingChange,
-            )
-            SwitchRow(
-                title = "Replace settings with profile",
-                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
-                checked = settings.replaceSettingsWithProfile,
-                onCheckedChange = onReplaceSettingsWithProfileChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (profile.isLoggedIn) {
-                            "Your plays are linked to this Last.fm account."
-                        } else {
-                            "Sign in to scrobble and show your profile in the top bar."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
-                } else {
-                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
-                }
-            }
-        }
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Theme") {
-            Text("App theme", style = MaterialTheme.typography.titleMedium)
+            SettingsSubheader("App theme")
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
             run {
                 SwitchRow(
@@ -800,12 +647,12 @@ fun SettingsScreen(
                 enabled = settings.themeMode != ThemeMode.LIGHT,
                 onCheckedChange = onAmoledDarkChange,
             )
-            Text("Preset", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Preset")
             PresetPicker(
                 selected = settings.themePresetId.takeIf { settings.customSeedColor == null },
                 onSelect = onThemePresetChange,
             )
-            Text("Custom accent", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Custom accent")
             AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
             SwitchRow(
                 title = "Sync theme to album cover",
@@ -816,49 +663,23 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("Choose the app layout and visual style.", modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenUiPresets() }) { Text("Choose") }
-            }
-            FontPicker(
-                selected = settings.appFont,
-                onSelect = onAppFontChange,
-                allowAutomatic = allowAutomaticFont,
+            PersonalizationSettingsContent(
+                uiPreset = settings.uiPreset,
+                appFont = settings.appFont,
+                allowAutomaticFont = allowAutomaticFont,
+                cornerRadiusDp = settings.cornerRadiusDp,
+                tabIndicatorStyle = settings.tabIndicatorStyle,
+                expressiveVibrations = settings.expressiveVibrationsEnabled,
+                onOpenUiPresets = onOpenUiPresets,
+                onAppFontChange = onAppFontChange,
+                onCornerRadiusChange = onCornerRadiusChange,
+                onTabIndicatorStyleChange = onTabIndicatorStyleChange,
+                onManageTabs = { showManageTabs = true },
+                onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
             )
-            run {
-                SwitchRow(
-                    title = "Expressive Vibrations",
-                    subtitle = "Enable high-fidelity haptic feedback for almost every interaction.",
-                    checked = settings.expressiveVibrationsEnabled,
-                    onCheckedChange = onExpressiveVibrationsEnabledChange,
-                )
-            }
-            Text("Corner radius", style = MaterialTheme.typography.titleSmall)
-            CornerRadiusControl(settings.cornerRadiusDp, onCornerRadiusChange)
-            run {
-                Text("Tab indicator", style = MaterialTheme.typography.titleSmall)
-                TabIndicatorStyleSelector(
-                    selected = settings.tabIndicatorStyle,
-                    onSelect = onTabIndicatorStyleChange,
-                )
-            }
-            OutlinedButton(
-                onClick = {
-                    haptic.quickClick()
-                    showManageTabs = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Manage tabs")
-            }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -930,9 +751,9 @@ fun SettingsScreen(
             AnimatedVisibility(
                 visible = settings.crossfadeEnabled,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -971,9 +792,9 @@ fun SettingsScreen(
                     AnimatedVisibility(
                         visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
                         enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                        exit = fadeOut(InamiMotion.current.effects()) +
+                            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
                     ) {
                         CustomCrossfadeCurveEditor(
                             strength = settings.customCrossfadeCurveStrength,
@@ -991,9 +812,9 @@ fun SettingsScreen(
             AnimatedVisibility(
                 visible = settings.volumeNormalizationEnabled,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Strength", style = MaterialTheme.typography.titleSmall)
@@ -1028,9 +849,9 @@ fun SettingsScreen(
             AnimatedVisibility(
                 visible = settings.floatingLyricsEnabled,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Row(
                     modifier = Modifier
@@ -1071,7 +892,6 @@ fun SettingsScreen(
                 }
                 OutlinedButton(onClick = { haptic.quickClick(); onOpenNotificationStyle() }) { Text("Change") }
             }
-            }
         }
 
         settingsSection(
@@ -1079,23 +899,7 @@ fun SettingsScreen(
             onOpenCategory = onOpenCategory,
             title = "External Audio",
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("USB DAC", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Detect, inspect and safely probe connected USB audio devices.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenExternalAudio() }) {
-                    Text("Open")
-                }
-            }
+            ExternalAudioCategoryContent()
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {
@@ -1105,29 +909,14 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Select preset", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Start from a premade player layout and tweak it from there.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerPresets() }) { Text("Presets") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
                     Text("Player look", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        "Arrange player sections, actions and lyrics behavior.",
+                        "Pick a layout, then arrange sections, actions and lyrics.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Change") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Customize") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1261,7 +1050,7 @@ fun SettingsScreen(
                 checked = settings.hideDuplicatesEnabled,
                 onCheckedChange = onHideDuplicatesChange,
             )
-            Text("Lyrics source", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Lyrics source")
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
                 onSelect = { haptic.quickClick(); onLyricsSourceChange(it) },
@@ -1276,9 +1065,9 @@ fun SettingsScreen(
                 visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
                     settings.lyricsSource == LyricsSource.PREFER_ONLINE,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1491,9 +1280,9 @@ fun SettingsScreen(
             AnimatedVisibility(
                 visible = settings.searchByLyricsEnabled,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                     SwitchRow(
@@ -1516,6 +1305,167 @@ fun SettingsScreen(
             }
         }
 
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
+            SwitchRow(
+                title = "Show album covers",
+                subtitle = "Show each song's cover in playlists instead of its number.",
+                checked = settings.playlistShowCovers,
+                onCheckedChange = onPlaylistShowCoversChange,
+            )
+        }
+
+        settingsSection(
+            visibleCategory = visibleCategory,
+            onOpenCategory = onOpenCategory,
+            title = "YouTube Music",
+            enabled = settings.streamingEnabled,
+            description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
+        ) {
+            SettingsNote("Link your account, tune recommendations and manage automatic downloads.")
+            SwitchRow(
+                title = "Autoplay online recommendations",
+                subtitle = "Automatically continue with similar online songs after playing a song.",
+                checked = settings.autoplaySimilarSongs,
+                onCheckedChange = onAutoplaySimilarSongsChange,
+            )
+            when (val connection = youtubeMusicConnection) {
+                YouTubeMusicConnection.Disconnected -> {
+                    Text("Link your account to show its playlists in the Playlists tab.")
+                    run {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Button(
+                                onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                                Spacer(Modifier.size(8.dp))
+                                Text("Log in with browser")
+                            }
+                            OutlinedButton(
+                                onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Choose cookies file") }
+                        }
+                    }
+                }
+                YouTubeMusicConnection.Loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Text("Loading your YouTube Music library…")
+                }
+                is YouTubeMusicConnection.Error -> {
+                    Text(connection.message, color = MaterialTheme.colorScheme.error)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
+                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                    }
+                }
+                is YouTubeMusicConnection.Connected -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Account linked", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "${connection.library.playlists.size} playlists available",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
+                        }
+                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                    }
+                }
+            }
+            SwitchRow(
+                title = "Download all playlist songs",
+                subtitle = "Automatically queue every song in your YouTube Music playlists.",
+                checked = settings.youtubeMusicAutoDownloadPlaylists,
+                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                onCheckedChange = { enabled ->
+                    if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                    else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
+                },
+            )
+            SwitchRow(
+                title = "Download all liked songs",
+                subtitle = "Treat Liked songs as a playlist and download it too.",
+                checked = settings.youtubeMusicAutoDownloadLiked,
+                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
+                onCheckedChange = { enabled ->
+                    if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
+                    else onYouTubeMusicAutoDownloadLikedChange(enabled)
+                },
+            )
+            Button(
+                onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
+                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
+                    !settings.downloadTreeUri.isNullOrBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Download, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
+                Text("Start all downloads now")
+            }
+        }
+
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
+            lastFmHistoryContent()
+            SwitchRow(
+                title = "Improve Song Radio with Last.fm",
+                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
+                checked = settings.lastFmRecommendationImprovementEnabled,
+                enabled = profile.isLoggedIn,
+                onCheckedChange = onLastFmRecommendationImprovementChange,
+            )
+            SwitchRow(
+                title = "Last.fm scrobbling",
+                subtitle = "Submit plays to your Last.fm profile.",
+                checked = settings.scrobblingEnabled,
+                onCheckedChange = onScrobblingChange,
+            )
+            SwitchRow(
+                title = "Replace settings with profile",
+                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
+                checked = settings.replaceSettingsWithProfile,
+                onCheckedChange = onReplaceSettingsWithProfileChange,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = if (profile.isLoggedIn) {
+                            "Your plays are linked to this Last.fm account."
+                        } else {
+                            "Sign in to scrobble and show your profile in the top bar."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (profile.isLoggedIn) {
+                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
+                } else {
+                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
+                }
+            }
+        }
+
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Translation") {
             TranslationSettingsSection(
                 settings = settings,
@@ -1532,15 +1482,6 @@ fun SettingsScreen(
                 onCancel = onCancelTranslations,
                 onRetry = onRetryTranslations,
                 onShowIconChange = onShowTranslateIconChange,
-            )
-        }
-
-        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
-            SwitchRow(
-                title = "Show album covers",
-                subtitle = "Show each song's cover in playlists instead of its number.",
-                checked = settings.playlistShowCovers,
-                onCheckedChange = onPlaylistShowCoversChange,
             )
         }
 
@@ -1566,14 +1507,14 @@ fun SettingsScreen(
             AnimatedVisibility(
                 visible = settings.soulseekSearchEnabled,
                 enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                    shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AnimatedContent(
                         targetState = soulseekState.connectedUsername,
-                        transitionSpec = { fadeThroughTransition() },
+                        transitionSpec = fadeThroughSpec(),
                         contentKey = { it ?: "logged-out" },
                         label = "Soulseek account state",
                     ) { connectedUsername ->
@@ -1605,11 +1546,11 @@ fun SettingsScreen(
                     AnimatedVisibility(
                         visible = showSoulseekLogin && soulseekState.connectedUsername == null,
                         enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top) +
-                            slideInVertically(tween(FADE_THROUGH_ENTER_MS)) { it / 10 },
-                        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top) +
-                            slideOutVertically(tween(FADE_THROUGH_EXIT_MS)) { -it / 12 },
+                            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top) +
+                            slideInVertically(InamiMotion.current.spatial()) { it / 10 },
+                        exit = fadeOut(InamiMotion.current.effects()) +
+                            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top) +
+                            slideOutVertically(InamiMotion.current.spatial()) { -it / 12 },
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedTextField(
@@ -1641,7 +1582,7 @@ fun SettingsScreen(
                             ) {
                                 AnimatedContent(
                                     targetState = soulseekState.isLoggingIn,
-                                    transitionSpec = { fadeThroughTransition() },
+                                    transitionSpec = fadeThroughSpec(),
                                     label = "Soulseek login progress",
                                 ) { loggingIn ->
                                     Text(if (loggingIn) "Logging in..." else "Log in")
@@ -1694,7 +1635,7 @@ fun SettingsScreen(
                 onCheckedChange = { disabled -> onFindMissingAlbumSongsChange(!disabled) },
             )
 
-            Text("Background activity", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Background activity")
             SwitchRow(
                 title = "Last.fm tracking",
                 subtitle = "Refresh profile data in the background and submit enabled scrobbles.",
@@ -1717,8 +1658,7 @@ fun SettingsScreen(
                 onCheckedChange = onCommentProfilePicturesChange,
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("Translations", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Translations")
             SwitchRow(
                 title = "Online translations",
                 subtitle = "Allow manual and automatic lyric or comment translation requests.",
@@ -1734,8 +1674,7 @@ fun SettingsScreen(
                 onCheckedChange = onSingleTranslationEngineChange,
             )
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text("Streaming", style = MaterialTheme.typography.titleSmall)
+            SettingsSubheader("Streaming")
             SwitchRow(
                 title = "Preload upcoming online songs",
                 subtitle = "Resolve upcoming online queue items in advance for faster transitions.",
@@ -1747,7 +1686,7 @@ fun SettingsScreen(
 
         if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
             settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
-                remoteContent()
+                Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
             }
         } else if (visibleCategory == SettingsCategory.REMOTE) {
             item(key = "content-REMOTE-disabled") {
@@ -1761,14 +1700,15 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {
-            crossSyncingContent()
+            Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { crossSyncingContent() }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Downloads") {
             var concurrencySlider by remember(settings.maxConcurrentDownloads) {
                 mutableFloatStateOf(settings.maxConcurrentDownloads.toFloat())
             }
-            Text("Concurrent downloads", style = MaterialTheme.typography.titleSmall)
+            Column {
+            Text("Concurrent downloads", style = MaterialTheme.typography.bodyLarge)
             Text(
                 "${concurrencySlider.roundToInt()} downloads at once · default is 4",
                 style = MaterialTheme.typography.bodySmall,
@@ -1786,7 +1726,8 @@ fun SettingsScreen(
                     onMaxConcurrentDownloadsChange(concurrencySlider.roundToInt())
                 },
             )
-            Text("Download source", style = MaterialTheme.typography.titleSmall)
+            }
+            SettingsSubheader("Download source")
             StreamLikeDownloadSourceSelector(
                 selected = settings.streamLikeDownloadSource,
                 soulseekEnabled = settings.soulseekSearchEnabled,
@@ -1817,11 +1758,8 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Backup & sync") {
-            Text(
-                text = "Export or restore your playlists, smart playlists and play stats as a " +
-                    "local JSON backup.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsNote(
+                "Export or restore your playlists, smart playlists and play stats as a local JSON backup.",
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1837,34 +1775,31 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {
-            Text(
-                text = "Deleted songs are kept here before being removed for good.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "Keep deleted songs for ${settings.recycleBinRetentionDays} " +
-                    if (settings.recycleBinRetentionDays == 1) "day" else "days",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Slider(
-                value = settings.recycleBinRetentionDays.toFloat().coerceIn(1f, 14f),
-                onValueChange = {
-                    if (it.toInt() != settings.recycleBinRetentionDays) haptic.infiniteScrollTick()
-                    onRecycleBinRetentionChange(it.toInt())
-                },
-                valueRange = 1f..14f,
-                steps = 12,
-            )
+            SettingsNote("Deleted songs are kept here before being removed for good.")
+            Column {
+                Text(
+                    "Keep deleted songs for ${settings.recycleBinRetentionDays} " +
+                        if (settings.recycleBinRetentionDays == 1) "day" else "days",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Slider(
+                    value = settings.recycleBinRetentionDays.toFloat().coerceIn(1f, 14f),
+                    onValueChange = {
+                        if (it.toInt() != settings.recycleBinRetentionDays) haptic.infiniteScrollTick()
+                        onRecycleBinRetentionChange(it.toInt())
+                    },
+                    valueRange = 1f..14f,
+                    steps = 12,
+                )
+            }
             OutlinedButton(onClick = { haptic.quickClick(); onOpenRecyclingBin() }, modifier = Modifier.fillMaxWidth()) {
                 Text("Open recycling bin")
             }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Advanced") {
-            Text(
-                text = "Technical options can affect search quality, diagnostics and app stability.",
-                style = MaterialTheme.typography.bodySmall,
+            SettingsNote(
+                "Technical options can affect search quality, diagnostics and app stability.",
                 color = MaterialTheme.colorScheme.error,
             )
             NewPipeResolveAmountControl(
@@ -1985,28 +1920,25 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    val navigationDuration = animationDurationMillis(
-                        settings.vendorAnimationSpeed,
-                        fastDurationMillis = 240,
-                    )
+                    val navigationMotion = InamiMotion(MaterialTheme.motionScheme, settings.vendorAnimationSpeed)
                     AnimatedContent(
                         targetState = selectedCategory,
                         transitionSpec = {
                             if (targetState != null) {
                                 (
-                                    slideInHorizontally(tween(navigationDuration)) { it / 4 } +
-                                        fadeIn(tween(navigationDuration))
+                                    slideInHorizontally(navigationMotion.spatial()) { it / 4 } +
+                                        fadeIn(navigationMotion.effects())
                                     ) togetherWith (
-                                    slideOutHorizontally(tween(navigationDuration)) { -it / 6 } +
-                                        fadeOut(tween(navigationDuration / 2))
+                                    slideOutHorizontally(navigationMotion.spatial()) { -it / 6 } +
+                                        fadeOut(navigationMotion.effects())
                                     )
                             } else {
                                 (
-                                    slideInHorizontally(tween(navigationDuration)) { -it / 6 } +
-                                        fadeIn(tween(navigationDuration))
+                                    slideInHorizontally(navigationMotion.spatial()) { -it / 6 } +
+                                        fadeIn(navigationMotion.effects())
                                     ) togetherWith (
-                                    slideOutHorizontally(tween(navigationDuration)) { it / 4 } +
-                                        fadeOut(tween(navigationDuration / 2))
+                                    slideOutHorizontally(navigationMotion.spatial()) { it / 4 } +
+                                        fadeOut(navigationMotion.effects())
                                     )
                             }
                         },
@@ -2153,7 +2085,7 @@ fun FontPicker(
     }
 }
 
-private fun appFontLabel(font: AppFont): String = when (font) {
+internal fun appFontLabel(font: AppFont): String = when (font) {
     AppFont.AUTO -> "Automatic"
     AppFont.SYSTEM, AppFont.DEFAULT_SANS -> "System"
     AppFont.GOOGLE_SANS -> "Google Sans"
@@ -2165,8 +2097,6 @@ private fun appFontLabel(font: AppFont): String = when (font) {
 
 internal val LocalSettingsSectionStyle =
     compositionLocalOf { UiPreset.DEFAULT }
-
-private val RadiusPresets = listOf(0, 4, 8, 12, 16, 20, 24, 28, 32)
 
 private fun LazyListScope.settingsSection(
     title: String,
@@ -2193,12 +2123,7 @@ private fun LazyListScope.settingsSection(
             )
         }
         visibleCategory == category -> item(key = "content-${category.name}") {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                content()
-            }
+            SettingsGroupedColumn { content() }
         }
     }
 }
@@ -2350,7 +2275,7 @@ fun SwitchRow(
         } else {
             Color.Transparent
         },
-        animationSpec = tween(180),
+        animationSpec = InamiMotion.current.effects(),
         label = "Settings search target",
     )
     LaunchedEffect(isSearchTarget) {
@@ -2418,106 +2343,6 @@ internal fun PlayerSwipeModeSelector(
 }
 
 @Composable
-private fun TabIndicatorStyleSelector(
-    selected: TabIndicatorStyle,
-    onSelect: (TabIndicatorStyle) -> Unit,
-) {
-    val entries = listOf(TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL)
-    val haptic = LocalHapticController.current
-    Column(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        entries.forEachIndexed { index, style ->
-            TabIndicatorStyleRow(
-                shape = segmentShape(index, entries.lastIndex),
-                isSelected = style == selected,
-                onClick = { haptic.quickClick(); onSelect(style) },
-                label = when (style) {
-                    TabIndicatorStyle.UNDERLINE -> "Under pill"
-                    TabIndicatorStyle.PILL -> "Filled indicator"
-                },
-                style = style,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TabIndicatorStyleRow(
-    shape: RoundedCornerShape,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    style: TabIndicatorStyle,
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
-    )
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-                color = contentColor,
-            )
-            TabIndicatorSample(style = style, color = contentColor)
-        }
-    }
-}
-
-@Composable
-private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
-    when (style) {
-        TabIndicatorStyle.UNDERLINE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
-            Spacer(Modifier.height(3.dp))
-            Box(
-                Modifier
-                    .size(width = 34.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(color),
-            )
-        }
-        TabIndicatorStyle.PILL -> Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(color.copy(alpha = 0.16f))
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
-        }
-    }
-}
-
-@Composable
 private fun AutomaticSleepTimerSettings(
     settings: AppSettings,
     onEnabledChange: (Boolean) -> Unit,
@@ -2537,9 +2362,9 @@ private fun AutomaticSleepTimerSettings(
     AnimatedVisibility(
         visible = settings.automaticSleepTimerEnabled,
         enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-            expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-        exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-            shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(InamiMotion.current.effects()) +
+            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Activate from", style = MaterialTheme.typography.titleSmall)
@@ -2558,7 +2383,7 @@ private fun AutomaticSleepTimerSettings(
             }
             AnimatedContent(
                 targetState = selectedSchedule,
-                transitionSpec = { fadeThroughTransition() },
+                transitionSpec = fadeThroughSpec(),
             ) { schedule ->
                 when (schedule) {
                     AutomaticSleepTimerSchedule.MIDNIGHT -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2645,71 +2470,6 @@ private fun formatSleepTimerClockTime(minutesOfDay: Int): String {
     val displayHour = (hour % 12).takeIf { it != 0 } ?: 12
     val period = if (hour < 12) "AM" else "PM"
     return "$displayHour:${minute.toString().padStart(2, '0')} $period"
-}
-
-@Composable
-private fun CornerRadiusControl(valueDp: Int?, onChange: (Int?) -> Unit) {
-    var showCustomDialog by remember { mutableStateOf(false) }
-    val haptic = LocalHapticController.current
-    Column {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = valueDp?.let { "$it px" } ?: "Preset default",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }) {
-                Icon(Icons.Filled.Edit, contentDescription = "Custom radius in px")
-            }
-            if (valueDp != null) {
-                TextButton(onClick = { haptic.quickClick(); onChange(null) }) { Text("Reset") }
-            }
-        }
-        Slider(
-            value = (valueDp ?: 16).toFloat(),
-            onValueChange = { raw ->
-                val rounded = raw.roundToInt().coerceIn(0, 32)
-                if (rounded != (valueDp ?: 16)) haptic.infiniteScrollTick()
-                onChange(rounded)
-            },
-            valueRange = 0f..32f,
-            steps = RadiusPresets.size - 2,
-        )
-    }
-
-    if (showCustomDialog) {
-        var text by remember { mutableStateOf(valueDp?.toString() ?: "") }
-        AlertDialog(
-            onDismissRequest = { showCustomDialog = false },
-            title = { Text("Custom corner radius") },
-            text = {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.filter(Char::isDigit).take(3) },
-                    label = { Text("Radius (px)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        text.toIntOrNull()?.let { onChange(it.coerceIn(0, 48)) }
-                        showCustomDialog = false
-                    },
-                    enabled = text.toIntOrNull() != null,
-                ) { Text("Apply") }
-            },
-            dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); showCustomDialog = false }) { Text("Cancel") }
-            },
-        )
-    }
 }
 
 @Composable
@@ -2913,7 +2673,7 @@ private fun SegmentRow(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        animationSpec = InamiMotion.current.effects(),
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -2921,7 +2681,7 @@ private fun SegmentRow(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        animationSpec = InamiMotion.current.effects(),
     )
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -2946,8 +2706,8 @@ private fun SegmentRow(
             )
             AnimatedVisibility(
                 visible = isSelected,
-                enter = fadeIn(tween(SELECTOR_COLOR_MOTION_MS)) + scaleIn(tween(SELECTOR_COLOR_MOTION_MS)),
-                exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) + scaleOut(tween(FADE_THROUGH_EXIT_MS)),
+                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + scaleOut(InamiMotion.current.spatial()),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Check,
@@ -2972,7 +2732,7 @@ private fun AnimatedSettingsChip(
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        animationSpec = InamiMotion.current.effects(),
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) {
@@ -2980,7 +2740,7 @@ private fun AnimatedSettingsChip(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(SELECTOR_COLOR_MOTION_MS),
+        animationSpec = InamiMotion.current.effects(),
     )
     Surface(
         onClick = onClick,
@@ -2997,23 +2757,32 @@ private fun AnimatedSettingsChip(
     }
 }
 
-fun fadeThroughTransition(): ContentTransform =
+@Composable
+fun <S> fadeThroughSpec(): AnimatedContentTransitionScope<S>.() -> ContentTransform {
+    val motion = InamiMotion.current
+    return { fadeThroughTransition(motion) }
+}
+
+// The incoming fade keeps a delayed tween: fade-through needs the outgoing content gone first,
+// which a spring cannot express.
+fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
     (fadeIn(
-        animationSpec = tween(
-            durationMillis = FADE_THROUGH_ENTER_MS,
-            delayMillis = FADE_THROUGH_DELAY_MS,
-        ),
-    ) + slideInVertically(tween(FADE_THROUGH_ENTER_MS)) { it / 10 }) togetherWith
-        (fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-            slideOutVertically(tween(FADE_THROUGH_EXIT_MS)) { -it / 12 })
+        animationSpec = if (motion.enabled) {
+            tween(durationMillis = FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)
+        } else {
+            snap()
+        },
+    ) + slideInVertically(motion.spatial()) { it / 10 }) togetherWith
+        (fadeOut(motion.effects()) +
+            slideOutVertically(motion.spatial()) { -it / 12 })
 
 internal const val FADE_THROUGH_ENTER_MS = 420
 internal const val FADE_THROUGH_EXIT_MS = 260
 internal const val FADE_THROUGH_DELAY_MS = 60
-private const val SELECTOR_COLOR_MOTION_MS = 300
 
 @Composable
 private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    val motion = InamiMotion.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),

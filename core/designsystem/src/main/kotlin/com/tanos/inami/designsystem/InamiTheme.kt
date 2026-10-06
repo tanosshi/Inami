@@ -5,7 +5,8 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -20,6 +21,7 @@ import androidx.core.view.WindowCompat
 import com.tanos.inami.designsystem.theme.LocalThemePreset
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
@@ -49,6 +51,7 @@ fun InamiTheme(
         cornerRadiusDp = settings.cornerRadiusDp,
         typographyOverride = inamiTypography(preset.typography, settings.appFont, settings.uiPreset),
         hapticController = hapticController,
+        animationSpeed = settings.animationSpeed,
         content = content,
     )
 }
@@ -78,6 +81,7 @@ fun InamiTheme(
     cornerRadiusDp: Int? = null,
     typographyOverride: Typography? = null,
     hapticController: HapticController = rememberHapticController(),
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     content: @Composable () -> Unit,
 ) {
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
@@ -99,9 +103,11 @@ fun InamiTheme(
     CompositionLocalProvider(
         LocalThemePreset provides preset,
         LocalHapticController provides hapticController,
+        LocalAnimationSpeed provides animationSpeed,
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
             typography = typographyOverride ?: preset.typography,
             shapes = cornerRadiusDp?.let(::shapesFromRadius) ?: preset.shapes,
             content = content,

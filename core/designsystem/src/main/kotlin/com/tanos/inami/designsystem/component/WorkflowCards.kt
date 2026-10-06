@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.model.AnimationSpeed
 
 @Composable
@@ -42,11 +43,11 @@ fun WorkflowStatusCard(
     indeterminateProgress: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val durationMillis = animationSpeed.workflowDurationMillis()
+    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(tween(durationMillis)),
+            .animateContentSize(motion.spatial()),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -67,7 +68,7 @@ fun WorkflowStatusCard(
                 AnimatedContent(
                     targetState = WorkflowStatusContent(statusKey, title, supportingText),
                     transitionSpec = {
-                        fadeIn(tween(durationMillis)) togetherWith fadeOut(tween(durationMillis))
+                        fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects())
                     },
                     label = "workflow status",
                     modifier = Modifier.weight(1f),
@@ -110,7 +111,7 @@ fun WorkflowSection(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(tween(animationSpeed.workflowDurationMillis())),
+            .animateContentSize(InamiMotion(MaterialTheme.motionScheme, animationSpeed).spatial()),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
@@ -129,12 +130,6 @@ fun WorkflowSection(
             content()
         }
     }
-}
-
-private fun AnimationSpeed.workflowDurationMillis(): Int = when (this) {
-    AnimationSpeed.NONE -> 0
-    AnimationSpeed.FAST -> 180
-    AnimationSpeed.SLOW -> 360
 }
 
 private data class WorkflowStatusContent(

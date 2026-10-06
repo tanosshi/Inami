@@ -1,87 +1,93 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerActionPosition
-import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerTopBarStyle
+import kotlin.math.roundToInt
 
-private enum class PlayerLookSection(val title: String, val hint: String) {
-    TOP_BAR("Top bar", "Back, actions and song properties"),
-    ARTWORK("Album cover", "Artwork and lyrics behaviour"),
-    TRACK_INFO("Track details", "Title, artist, comments and like"),
-    PROGRESS("Progress bar", "Style and movement"),
-    CONTROLS("Player controls", "Shuffle, transport and repeat"),
-    BOTTOM("Bottom actions", "Layout and utility actions"),
-}
+private val GroupOuterCorner = 24.dp
+private val GroupInnerCorner = 6.dp
+private val GroupGap = 3.dp
+private const val MaxPlayRadiusDp = 36
 
 @Composable
 fun PlayerLookScreen(
@@ -92,6 +98,7 @@ fun PlayerLookScreen(
     onOpenProgressStyles: () -> Unit,
     canUndo: Boolean,
     onUndo: () -> Unit,
+    onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
     onActionPositionChange: (PlayerCustomAction, PlayerActionPosition) -> Unit,
     onMoveAction: (PlayerCustomAction, Int) -> Unit,
@@ -107,429 +114,611 @@ fun PlayerLookScreen(
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
+    onFluidChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    var selected by remember { mutableStateOf(PlayerLookSection.TOP_BAR) }
-    var collapsed by remember { mutableStateOf(false) }
-    var dragAmount by remember { mutableFloatStateOf(0f) }
-    val sheetOffset by animateDpAsState(if (collapsed) 292.dp else 0.dp, label = "playerLookSheet")
+    val haptic = LocalHapticController.current
+    var selected by rememberSaveable { mutableStateOf(PlayerLookSection.TOP_BAR) }
+    var panelOpen by rememberSaveable { mutableStateOf(true) }
+    // Slider drafts drive the preview live; settings are written once the drag ends.
+    var cornerDraft by remember { mutableStateOf<Int?>(null) }
+    var playingCornerDraft by remember { mutableStateOf<Int?>(null) }
+    val previewRadius = if (settings.playerPlayButtonAnimateRadius) {
+        playingCornerDraft ?: settings.playerPlayButtonPlayingRadiusDp
+    } else {
+        cornerDraft ?: settings.playerPlayButtonCornerRadiusDp
+    }
 
     fun select(section: PlayerLookSection) {
-        if (section == PlayerLookSection.PROGRESS) onOpenProgressStyles()
-        else {
-            selected = section
-            collapsed = false
+        if (section == selected && panelOpen) return
+        haptic.quickClick()
+        selected = section
+        if (!panelOpen) {
+            panelOpen = true
+            haptic.sectionOpen()
         }
     }
 
-    Box(
+    fun togglePanel(open: Boolean) {
+        if (open == panelOpen) return
+        panelOpen = open
+        if (open) haptic.sectionOpen() else haptic.sectionClose()
+    }
+
+    val controls: @Composable ColumnScope.() -> Unit = {
+        SectionControls(
+            section = selected,
+            settings = settings,
+            onOpenProgressStyles = onOpenProgressStyles,
+            onTopBarStyleChange = onTopBarStyleChange,
+            onActionPositionChange = onActionPositionChange,
+            onMoveAction = onMoveAction,
+            onArtworkTapLyricsChange = onArtworkTapLyricsChange,
+            onAlwaysLyricsChange = onAlwaysLyricsChange,
+            onCenterTrackInfoChange = onCenterTrackInfoChange,
+            onPlayCornerDraft = { cornerDraft = it },
+            onPlayCornerRadiusChange = { cornerDraft = null; onPlayCornerRadiusChange(it) },
+            onPlayWideChange = onPlayWideChange,
+            onPlayAnimateRadiusChange = onPlayAnimateRadiusChange,
+            onPlayPlayingDraft = { playingCornerDraft = it },
+            onPlayPlayingRadiusChange = { playingCornerDraft = null; onPlayPlayingRadiusChange(it) },
+            onOneLineLyricChange = onOneLineLyricChange,
+            onShowSeparatorChange = onShowSeparatorChange,
+            onBackChange = onBackChange,
+            onSongPropertiesChange = onSongPropertiesChange,
+            onFallbackChange = onFallbackChange,
+            onFluidChange = onFluidChange,
+        )
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(contentPadding)
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(contentPadding),
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "Tap any part of the player to change it",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(onClick = onUndo, enabled = canUndo) { Text("Undo") }
-            }
+        val preview: @Composable (Modifier) -> Unit = { previewModifier ->
             PlayerLookPreview(
                 settings = settings,
                 songTitle = songTitle,
                 songArtist = songArtist,
                 artworkUri = artworkUri,
-                selected = selected,
+                playButtonRadiusDp = previewRadius,
+                selected = selected.takeIf { panelOpen || maxWidth >= 600.dp },
                 onSelect = ::select,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                modifier = previewModifier,
             )
         }
 
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(340.dp)
-                .offset(y = sheetOffset)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .pointerInput(collapsed) {
-                    detectVerticalDragGestures(
-                        onDragStart = { dragAmount = 0f },
-                        onVerticalDrag = { change, amount ->
-                            change.consume()
-                            dragAmount += amount
-                        },
-                        onDragEnd = {
-                            collapsed = when {
-                                dragAmount > 45f -> true
-                                dragAmount < -35f -> false
-                                else -> collapsed
+        if (maxWidth >= 600.dp) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LayoutHeader(settings.defaultPlayerLayout, canUndo, onLayoutChange, onUndo)
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        preview(Modifier.fitToHeight().widthIn(max = 420.dp).fillMaxWidth())
+                    }
+                }
+                Surface(
+                    modifier = Modifier.width(400.dp).fillMaxHeight(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column {
+                        SectionSelector(selected = selected, onSelect = ::select, modifier = Modifier.padding(top = 16.dp))
+                        SectionBody(selected, Modifier.weight(1f, fill = false), controls)
+                    }
+                }
+            }
+        } else {
+            val panelMaxHeight = maxHeight * 0.46f
+            Column(Modifier.fillMaxSize()) {
+                LayoutHeader(
+                    layout = settings.defaultPlayerLayout,
+                    canUndo = canUndo,
+                    onLayoutChange = onLayoutChange,
+                    onUndo = onUndo,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    preview(Modifier.fitToHeight().widthIn(max = 420.dp).fillMaxWidth())
+                }
+                ControlsSheet(
+                    selected = selected,
+                    open = panelOpen,
+                    maxBodyHeight = panelMaxHeight,
+                    onSelect = ::select,
+                    onToggle = ::togglePanel,
+                    content = controls,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutHeader(
+    layout: DefaultPlayerLayout,
+    canUndo: Boolean,
+    onLayoutChange: (DefaultPlayerLayout) -> Unit,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            InamiConnectedChoiceGroup(
+                options = DefaultPlayerLayout.entries,
+                selected = layout,
+                onSelect = {
+                    haptic.quickClick()
+                    onLayoutChange(it)
+                },
+                label = { it.label() },
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalIconButton(
+                onClick = {
+                    haptic.quickClick()
+                    onUndo()
+                },
+                enabled = canUndo,
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+            }
+        }
+        Text(
+            "Switching layout moves every action to that layout's spots. Tap the preview to fine-tune.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ControlsSheet(
+    selected: PlayerLookSection,
+    open: Boolean,
+    maxBodyHeight: Dp,
+    onSelect: (PlayerLookSection) -> Unit,
+    onToggle: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = InamiMotion.current
+    var dragTotal by remember { mutableStateOf(0f) }
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.navigationBarsPadding()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .draggable(
+                        state = rememberDraggableState { dragTotal += it },
+                        orientation = Orientation.Vertical,
+                        onDragStarted = { dragTotal = 0f },
+                        onDragStopped = {
+                            when {
+                                dragTotal > 40f -> onToggle(false)
+                                dragTotal < -40f -> onToggle(true)
                             }
                         },
                     )
-                }
-                .clickable(enabled = collapsed) { collapsed = false },
-            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 12.dp,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier
-                        .padding(top = 10.dp, bottom = 8.dp)
-                        .width(42.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f)),
-                )
-                Text(
-                    selected.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    selected.hint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(top = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    when (selected) {
-                        PlayerLookSection.TOP_BAR -> {
-                            ChoiceRow(
-                                title = "Top actions",
-                                choices = listOf("Icons", "Collapsible"),
-                                selected = if (settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE) 1 else 0,
-                            ) {
-                                onTopBarStyleChange(
-                                    if (it == 0) PlayerTopBarStyle.ACTIONS else PlayerTopBarStyle.COLLAPSIBLE,
-                                )
-                            }
-                            LookSwitch("Back button", settings.playerTopShowBack, onBackChange)
-                            LookSwitch(
-                                "Song properties",
-                                settings.playerTopShowSongProperties,
-                                onSongPropertiesChange,
-                            )
-                            Text("Actions placed in the top bar use this presentation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        PlayerLookSection.ARTWORK -> {
-                            LookSwitch("Show one-line lyric above title", settings.playerShowOneLineLyric, onOneLineLyricChange)
-                            LookSwitch("Tap cover to show lyrics", settings.playerArtworkTapShowsLyrics, onArtworkTapLyricsChange)
-                            LookSwitch("Always start with lyrics", settings.playerAlwaysShowLyrics, onAlwaysLyricsChange)
-                            LookSwitch("Use artwork when lyrics are missing", settings.playerBottomPrefAutoArtworkFallback, onFallbackChange)
-                        }
-                        PlayerLookSection.TRACK_INFO -> {
-                            LookSwitch("Center title and artist", settings.playerCenterTrackInfo, onCenterTrackInfoChange)
-                            LookSwitch("Section separator", settings.playerShowSectionSeparator, onShowSeparatorChange)
-                            ActionPlacementRow(PlayerCustomAction.LIKE, settings.playerLikePosition, onActionPositionChange, onMoveAction)
-                            ActionPlacementRow(PlayerCustomAction.COMMENTS, settings.playerCommentsPosition, onActionPositionChange, onMoveAction)
-                            ActionPlacementRow(PlayerCustomAction.LYRICS, settings.playerLyricsPosition, onActionPositionChange, onMoveAction)
-                        }
-                        PlayerLookSection.CONTROLS -> {
-                            Text("Play button corner radius: ${settings.playerPlayButtonCornerRadiusDp} dp", style = MaterialTheme.typography.labelLarge)
-                            Slider(
-                                value = settings.playerPlayButtonCornerRadiusDp.toFloat(),
-                                onValueChange = { onPlayCornerRadiusChange(it.toInt()) },
-                                valueRange = 0f..36f,
-                                steps = 35,
-                            )
-                            LookSwitch("Wide play button", settings.playerPlayButtonWide, onPlayWideChange)
-                            LookSwitch("Animate radius when playing", settings.playerPlayButtonAnimateRadius, onPlayAnimateRadiusChange)
-                            if (settings.playerPlayButtonAnimateRadius) {
-                                Text("Playing corner radius: ${settings.playerPlayButtonPlayingRadiusDp} dp", style = MaterialTheme.typography.labelLarge)
-                                Slider(
-                                    value = settings.playerPlayButtonPlayingRadiusDp.toFloat(),
-                                    onValueChange = { onPlayPlayingRadiusChange(it.toInt()) },
-                                    valueRange = 0f..36f,
-                                    steps = 35,
-                                )
-                            }
-                            ActionPlacementRow(PlayerCustomAction.SHUFFLE, settings.playerShufflePosition, onActionPositionChange, onMoveAction)
-                            ActionPlacementRow(PlayerCustomAction.REPEAT, settings.playerRepeatPosition, onActionPositionChange, onMoveAction)
-                            ActionPlacementRow(PlayerCustomAction.LIKE, settings.playerLikePosition, onActionPositionChange, onMoveAction)
-                        }
-                        PlayerLookSection.BOTTOM -> {
-                            Text("Place every action", style = MaterialTheme.typography.titleSmall)
-                            PlayerCustomAction.entries.forEach { action ->
-                                ActionPlacementRow(action, settings.positionOf(action), onActionPositionChange, onMoveAction)
-                            }
-                        }
-                        PlayerLookSection.PROGRESS -> Unit
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
+                    .clickable(onClickLabel = if (open) "Collapse settings" else "Expand settings") { onToggle(!open) }
+                    .semantics { stateDescription = if (open) "Expanded" else "Collapsed" },
+                contentAlignment = Alignment.Center,
+            ) {
+                BottomSheetDefaults.DragHandle()
+            }
+            SectionSelector(selected = selected.takeIf { open }, onSelect = onSelect)
+            AnimatedVisibility(
+                visible = open,
+                enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+                exit = shrinkVertically(motion.spatial()) + fadeOut(motion.fastEffects()),
+            ) {
+                SectionBody(selected, Modifier.heightIn(max = maxBodyHeight), content)
             }
         }
     }
 }
 
 @Composable
-private fun PlayerLookPreview(
-    settings: AppSettings,
-    songTitle: String,
-    songArtist: String,
-    artworkUri: String?,
-    selected: PlayerLookSection,
+private fun SectionSelector(
+    selected: PlayerLookSection?,
     onSelect: (PlayerLookSection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bottom = settings.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
-    Surface(
-        modifier = modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(26.dp)),
-        shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.padding(horizontal = 17.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            PreviewSection(PlayerLookSection.TOP_BAR, selected, onSelect) {
-                Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (settings.playerTopShowBack) Icon(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(20.dp))
-                    Spacer(Modifier.weight(1f))
-                    when (settings.playerTopBarStyle) {
-                        PlayerTopBarStyle.COLLAPSIBLE ->
-                            Icon(Icons.Filled.ChevronLeft, "Expand player actions")
-                        PlayerTopBarStyle.ACTIONS,
-                        PlayerTopBarStyle.OVERFLOW,
-                        -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach {
-                            PreviewIcon(it.previewIcon())
-                        }
-                    }
-                    if (settings.playerTopShowSongProperties) {
-                        Icon(Icons.Filled.MoreHoriz, "Song properties")
-                    }
-                }
+        PlayerLookSection.entries.forEach { section ->
+            ToggleButton(
+                checked = section == selected,
+                onCheckedChange = { onSelect(section) },
+                shapes = ToggleButtonDefaults.shapes(),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+            ) {
+                Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(section.title)
             }
-            PreviewSection(PlayerLookSection.ARTWORK, selected, onSelect) {
-                if (settings.playerAlwaysShowLyrics || bottom) {
-                    Column(
-                        Modifier.fillMaxWidth().height(155.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text("And you don't seem to understand", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        Text("A shame, you seemed an honest man", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                        Text("And all the fears you hold so dear", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    }
-                } else {
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ArtworkImage(
-                            model = artworkUri,
-                            contentDescription = "Current album cover",
-                            modifier = Modifier.size(155.dp).aspectRatio(1f),
-                            shape = RoundedCornerShape(18.dp),
+        }
+    }
+}
+
+@Composable
+private fun SectionBody(
+    section: PlayerLookSection,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = section,
+        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+        modifier = modifier,
+        label = "playerLookSection",
+    ) { shown ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                shown.hint,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SectionControls(
+    section: PlayerLookSection,
+    settings: AppSettings,
+    onOpenProgressStyles: () -> Unit,
+    onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
+    onActionPositionChange: (PlayerCustomAction, PlayerActionPosition) -> Unit,
+    onMoveAction: (PlayerCustomAction, Int) -> Unit,
+    onArtworkTapLyricsChange: (Boolean) -> Unit,
+    onAlwaysLyricsChange: (Boolean) -> Unit,
+    onCenterTrackInfoChange: (Boolean) -> Unit,
+    onPlayCornerDraft: (Int) -> Unit,
+    onPlayCornerRadiusChange: (Int) -> Unit,
+    onPlayWideChange: (Boolean) -> Unit,
+    onPlayAnimateRadiusChange: (Boolean) -> Unit,
+    onPlayPlayingDraft: (Int) -> Unit,
+    onPlayPlayingRadiusChange: (Int) -> Unit,
+    onOneLineLyricChange: (Boolean) -> Unit,
+    onShowSeparatorChange: (Boolean) -> Unit,
+    onBackChange: (Boolean) -> Unit,
+    onSongPropertiesChange: (Boolean) -> Unit,
+    onFallbackChange: (Boolean) -> Unit,
+    onFluidChange: (Boolean) -> Unit,
+) {
+    val actionRow: @Composable (PlayerCustomAction) -> Unit = { action ->
+        ActionPlacementRow(action, settings, onActionPositionChange, onMoveAction)
+    }
+    when (section) {
+        PlayerLookSection.TOP_BAR -> {
+            LookGroup {
+                LookItem {
+                    Text("Top actions", style = MaterialTheme.typography.titleSmall)
+                    InamiConnectedChoiceGroup(
+                        options = listOf(PlayerTopBarStyle.ACTIONS, PlayerTopBarStyle.COLLAPSIBLE),
+                        selected = if (settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE) {
+                            PlayerTopBarStyle.COLLAPSIBLE
+                        } else {
+                            PlayerTopBarStyle.ACTIONS
+                        },
+                        onSelect = onTopBarStyleChange,
+                        label = { if (it == PlayerTopBarStyle.COLLAPSIBLE) "Collapsible" else "Icons" },
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                LookSwitch("Back button", null, settings.playerTopShowBack, onBackChange)
+                LookSwitch("Song properties", "Overflow button with details and tags", settings.playerTopShowSongProperties, onSongPropertiesChange)
+            }
+            ActionsAt("In the top bar", settings, listOf(PlayerActionPosition.TOP_BAR), actionRow)
+        }
+        PlayerLookSection.ARTWORK -> LookGroup {
+            LookSwitch("Tap cover for lyrics", "Swap the artwork for synced lyrics", settings.playerArtworkTapShowsLyrics, onArtworkTapLyricsChange)
+            LookSwitch("Start with lyrics", "Open the player on lyrics instead of artwork", settings.playerAlwaysShowLyrics, onAlwaysLyricsChange)
+            LookSwitch("Artwork when lyrics are missing", "Lyrics-first layout falls back to the cover", settings.playerBottomPrefAutoArtworkFallback, onFallbackChange)
+        }
+        PlayerLookSection.TRACK_INFO -> {
+            LookGroup {
+                LookSwitch("Center title and artist", null, settings.playerCenterTrackInfo, onCenterTrackInfoChange)
+                LookSwitch("One-line lyric above title", "Shows the current line while artwork is visible", settings.playerShowOneLineLyric, onOneLineLyricChange)
+                LookSwitch("Section separator", "Divider under the track details", settings.playerShowSectionSeparator, onShowSeparatorChange)
+            }
+            ActionsAt(
+                "Beside the title",
+                settings,
+                listOf(PlayerActionPosition.TRACK_INFO_START, PlayerActionPosition.TRACK_INFO),
+                actionRow,
+            )
+        }
+        PlayerLookSection.PROGRESS -> LookGroup {
+            LookItem(interaction = Modifier.clickable(onClick = onOpenProgressStyles)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Style", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            settings.progressBarStyle.displayName(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-            PreviewSection(PlayerLookSection.TRACK_INFO, selected, onSelect) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    settings.actionsAt(PlayerActionPosition.TRACK_INFO_START).forEach { PreviewIcon(it.previewIcon()) }
-                    Column(
-                        Modifier.weight(1f),
-                        horizontalAlignment = if (settings.playerCenterTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
-                    ) {
-                        Text(songTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (settings.playerCenterTrackInfo) TextAlign.Center else TextAlign.Start)
-                        Text(songArtist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = if (settings.playerCenterTrackInfo) TextAlign.Center else TextAlign.Start)
+                    FilledTonalButton(onClick = onOpenProgressStyles) {
+                        Text("Browse")
+                        Spacer(Modifier.size(6.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
-                    settings.actionsAt(PlayerActionPosition.TRACK_INFO).forEach { PreviewIcon(it.previewIcon()) }
                 }
-                if (settings.playerShowSectionSeparator) HorizontalDivider(Modifier.padding(top = 5.dp))
             }
-            PreviewSection(PlayerLookSection.PROGRESS, selected, onSelect) {
-                PlaybackProgressBar(
-                    progress = .38f,
-                    onProgressChange = {},
-                    onProgressChangeFinished = {},
-                    style = settings.progressBarStyle,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
-                    fluid = settings.fluidProgressEnabled,
-                    modifier = Modifier.fillMaxWidth(),
+            LookSwitch("Fluid movement", "Glide between positions instead of stepping", settings.fluidProgressEnabled, onFluidChange)
+        }
+        PlayerLookSection.CONTROLS -> {
+            LookGroup {
+                RadiusSlider(
+                    title = if (settings.playerPlayButtonAnimateRadius) "Paused corner radius" else "Play button corner radius",
+                    value = settings.playerPlayButtonCornerRadiusDp,
+                    onDraft = onPlayCornerDraft,
+                    onCommit = onPlayCornerRadiusChange,
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("1:41", style = MaterialTheme.typography.labelSmall)
-                    Text("4:18", style = MaterialTheme.typography.labelSmall)
+                LookSwitch("Wide play button", null, settings.playerPlayButtonWide, onPlayWideChange)
+                LookSwitch("Morph while playing", "Animate to a second radius during playback", settings.playerPlayButtonAnimateRadius, onPlayAnimateRadiusChange)
+                if (settings.playerPlayButtonAnimateRadius) {
+                    RadiusSlider(
+                        title = "Playing corner radius",
+                        value = settings.playerPlayButtonPlayingRadiusDp,
+                        onDraft = onPlayPlayingDraft,
+                        onCommit = onPlayPlayingRadiusChange,
+                    )
                 }
             }
-            PreviewSection(PlayerLookSection.CONTROLS, selected, onSelect) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    settings.actionsAt(PlayerActionPosition.TRANSPORT_START).firstOrNull()?.let { PreviewIcon(it.previewIcon()) }
-                    PreviewIcon(Icons.Filled.SkipPrevious)
-                    val previewRadius = settings.playerPlayButtonCornerRadiusDp.coerceIn(0, 36) / 36f * 24f
-                    Surface(Modifier.size(48.dp), shape = RoundedCornerShape(previewRadius.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Pause, null) }
-                    }
-                    PreviewIcon(Icons.Filled.SkipNext)
-                    settings.actionsAt(PlayerActionPosition.TRANSPORT_END).firstOrNull()?.let { PreviewIcon(it.previewIcon()) }
-                }
-            }
-            PreviewSection(PlayerLookSection.BOTTOM, selected, onSelect) {
-                Row(Modifier.fillMaxWidth().height(30.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    val bottomActions = settings.actionsAt(PlayerActionPosition.BOTTOM)
-                    if (bottomActions.isNotEmpty()) {
-                        bottomActions.forEach { PreviewIcon(it.previewIcon()) }
-                        Icon(Icons.Filled.MoreHoriz, null, Modifier.size(19.dp))
-                    } else Text("Tap to choose the bottom-style layout", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            ActionsAt(
+                "Beside play",
+                settings,
+                listOf(PlayerActionPosition.TRANSPORT_START, PlayerActionPosition.TRANSPORT_END),
+                actionRow,
+            )
+        }
+        PlayerLookSection.BOTTOM -> LookGroup {
+            PlayerCustomAction.entries.forEach { actionRow(it) }
         }
     }
 }
 
 @Composable
-private fun PreviewSection(section: PlayerLookSection, selected: PlayerLookSection, onSelect: (PlayerLookSection) -> Unit, content: @Composable () -> Unit) {
-    val color by animateColorAsState(if (selected == section) MaterialTheme.colorScheme.primary else Color.Transparent, label = "section")
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(1.5.dp, color, RoundedCornerShape(12.dp)).clickable { onSelect(section) }.padding(5.dp),
-    ) { Column(Modifier.fillMaxWidth()) { content() } }
+private fun ActionsAt(
+    title: String,
+    settings: AppSettings,
+    positions: List<PlayerActionPosition>,
+    actionRow: @Composable (PlayerCustomAction) -> Unit,
+) {
+    val actions = positions.flatMap(settings::actionsAt)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        if (actions.isEmpty()) {
+            LookGroup {
+                LookItem {
+                    Text(
+                        "Nothing here yet. Move an action here from Actions.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            LookGroup { actions.forEach { actionRow(it) } }
+        }
+    }
+}
+
+/** Connected list group: the outer clip rounds the ends, items keep small inner corners between gaps. */
+@Composable
+private fun LookGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(GroupOuterCorner)),
+        verticalArrangement = Arrangement.spacedBy(GroupGap),
+        content = content,
+    )
+}
+
+/** [interaction] is applied above the fill so its ripple stays visible. */
+@Composable
+private fun LookItem(
+    interaction: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(GroupInnerCorner))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .then(interaction)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        content = content,
+    )
 }
 
 @Composable
-private fun PreviewIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    Icon(icon, null, Modifier.padding(horizontal = 4.dp).size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun LookSwitch(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onCheckedChange(!checked) }.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(checked, onCheckedChange = onCheckedChange)
+private fun LookSwitch(title: String, supporting: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val haptic = LocalHapticController.current
+    LookItem(
+        interaction = Modifier.toggleable(value = checked, role = Role.Switch) {
+            haptic.toggleSwitch()
+            onCheckedChange(it)
+        },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (supporting != null) {
+                    Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                thumbContent = if (checked) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                } else {
+                    null
+                },
+            )
+        }
     }
 }
 
 @Composable
-private fun ChoiceRow(title: String, choices: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.forEachIndexed { index, label ->
-                Surface(
-                    modifier = Modifier.weight(1f).clickable { onSelect(index) },
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (selected == index) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                ) { Text(label, Modifier.padding(10.dp), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium) }
-            }
+private fun RadiusSlider(title: String, value: Int, onDraft: (Int) -> Unit, onCommit: (Int) -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging?.roundToInt() ?: value
+    LookItem {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                "$shown dp",
+                style = MaterialTheme.typography.labelLarge.tabularFigures(),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
+        Slider(
+            value = dragging ?: value.toFloat(),
+            onValueChange = {
+                dragging = it
+                onDraft(it.roundToInt())
+            },
+            onValueChangeFinished = {
+                dragging?.let { onCommit(it.roundToInt()) }
+                dragging = null
+            },
+            valueRange = 0f..MaxPlayRadiusDp.toFloat(),
+            steps = MaxPlayRadiusDp - 1,
+            modifier = Modifier.semantics { contentDescription = title },
+        )
     }
 }
 
 @Composable
 private fun ActionPlacementRow(
     action: PlayerCustomAction,
-    position: PlayerActionPosition,
+    settings: AppSettings,
     onPositionChange: (PlayerCustomAction, PlayerActionPosition) -> Unit,
     onMoveAction: (PlayerCustomAction, Int) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(action.label(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        IconButton(onClick = { onMoveAction(action, -1) }, enabled = position.supportsOrdering()) {
-            Icon(Icons.Filled.ChevronLeft, contentDescription = "Move ${action.label()} left")
-        }
-        IconButton(onClick = { onMoveAction(action, 1) }, enabled = position.supportsOrdering()) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = "Move ${action.label()} right")
-        }
-        Box {
-            OutlinedButton(onClick = { expanded = true }) { Text(position.label()) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                PlayerActionPosition.entries.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(option.label()) },
-                        onClick = {
-                            expanded = false
-                            onPositionChange(action, option)
+    val haptic = LocalHapticController.current
+    val position = settings.effectivePositionOf(action)
+    val siblings = settings.actionsAt(position)
+    val index = siblings.indexOf(action)
+    val canReorder = position.supportsOrdering() && siblings.size > 1
+    var menuOpen by remember { mutableStateOf(false) }
+    LookItem(interaction = Modifier.clickable(onClickLabel = "Change placement") { menuOpen = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(
+                action.icon(),
+                contentDescription = null,
+                tint = if (position == PlayerActionPosition.HIDDEN) {
+                    MaterialTheme.colorScheme.outline
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Text(action.label(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        position.label(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (position == PlayerActionPosition.HIDDEN) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.primary
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (canReorder) {
+                        DropdownMenuItem(
+                            text = { Text("Move earlier") },
+                            leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) },
+                            enabled = index > 0,
+                            onClick = {
+                                menuOpen = false
+                                haptic.quickClick()
+                                onMoveAction(action, -1)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Move later") },
+                            leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) },
+                            enabled = index in 0 until siblings.lastIndex,
+                            onClick = {
+                                menuOpen = false
+                                haptic.quickClick()
+                                onMoveAction(action, 1)
+                            },
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    PlayerActionPosition.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label()) },
+                            leadingIcon = {
+                                when {
+                                    option == position -> Icon(Icons.Filled.Check, null)
+                                    option == PlayerActionPosition.HIDDEN -> Icon(Icons.Filled.VisibilityOff, null)
+                                    else -> Spacer(Modifier.size(24.dp))
+                                }
+                            },
+                            onClick = {
+                                menuOpen = false
+                                if (option != position) {
+                                    haptic.quickClick()
+                                    onPositionChange(action, option)
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun PlayerActionPosition.supportsOrdering(): Boolean = when (this) {
-    PlayerActionPosition.TOP_BAR,
-    PlayerActionPosition.TRACK_INFO_START,
-    PlayerActionPosition.TRACK_INFO,
-    PlayerActionPosition.BOTTOM,
-    -> true
-    else -> false
-}
-
-private fun PlayerActionPosition.label(): String = when (this) {
-    PlayerActionPosition.HIDDEN -> "Hidden"
-    PlayerActionPosition.TOP_BAR -> "Top"
-    PlayerActionPosition.TRACK_INFO_START -> "Left of title"
-    PlayerActionPosition.TRACK_INFO -> "Right of title"
-    PlayerActionPosition.TRANSPORT_START -> "Left control"
-    PlayerActionPosition.TRANSPORT_END -> "Right control"
-    PlayerActionPosition.BOTTOM -> "Bottom"
-}
-
-private fun PlayerCustomAction.label(): String = when (this) {
-    PlayerCustomAction.LIKE -> "Like"
-    PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
-    PlayerCustomAction.LYRICS -> "Lyrics"
-    PlayerCustomAction.QUEUE -> "Queue"
-    PlayerCustomAction.SHUFFLE -> "Shuffle"
-    PlayerCustomAction.REPEAT -> "Repeat"
-    PlayerCustomAction.COMMENTS -> "Comments"
-}
-
-private fun PlayerCustomAction.previewIcon() = when (this) {
-    PlayerCustomAction.LIKE -> Icons.Filled.FavoriteBorder
-    PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
-    PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
-    PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
-    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
-    PlayerCustomAction.REPEAT -> Icons.Filled.Repeat
-    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
-}
-
-private fun AppSettings.positionOf(action: PlayerCustomAction): PlayerActionPosition = when (action) {
-    PlayerCustomAction.LIKE -> playerLikePosition
-    PlayerCustomAction.SLEEP_TIMER -> playerSleepTimerPosition
-    PlayerCustomAction.LYRICS -> playerLyricsPosition
-    PlayerCustomAction.QUEUE -> playerQueuePosition
-    PlayerCustomAction.SHUFFLE -> playerShufflePosition
-    PlayerCustomAction.REPEAT -> playerRepeatPosition
-    PlayerCustomAction.COMMENTS -> playerCommentsPosition
-}
-
-private fun AppSettings.actionsAt(position: PlayerActionPosition): List<PlayerCustomAction> =
-    playerActionOrder.filter { positionOf(it) == position && isActionEnabled(it) }
-
-private fun AppSettings.isActionEnabled(action: PlayerCustomAction): Boolean = when (action) {
-    PlayerCustomAction.LIKE -> playerShowLike
-    PlayerCustomAction.SLEEP_TIMER -> playerTopShowSleepTimer
-    PlayerCustomAction.LYRICS -> playerTopShowLyrics && playerShowLyrics
-    PlayerCustomAction.QUEUE -> playerTopShowQueue
-    PlayerCustomAction.SHUFFLE -> playerShowShuffle
-    PlayerCustomAction.REPEAT -> playerShowRepeat
-    PlayerCustomAction.COMMENTS -> playerCommentButtonEnabled
+private fun DefaultPlayerLayout.label(): String = when (this) {
+    DefaultPlayerLayout.CLASSIC -> "Artwork first"
+    DefaultPlayerLayout.BOTTOM_PREF -> "Lyrics first"
 }

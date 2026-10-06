@@ -1,8 +1,7 @@
 package com.tanos.inami.designsystem.component
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,7 +21,7 @@ fun MorphingPlayPauseIcon(
 ) {
     val progress by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastSpatial(),
         label = "playPauseMorph",
     )
     val color = LocalContentColor.current

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -81,12 +82,12 @@ fun FloatingPlayerCard(
 
         val cardWidth by animateDpAsState(
             targetValue = if (mode == FloatingMode.EXPANDED) screenW * 0.98f else 300.dp,
-            animationSpec = tween(280),
+            animationSpec = InamiMotion.current.spatial(),
             label = "floatingCardWidth",
         )
         val cardHeight by animateDpAsState(
             targetValue = if (mode == FloatingMode.EXPANDED) screenH * 0.95f else 84.dp,
-            animationSpec = tween(280),
+            animationSpec = InamiMotion.current.spatial(),
             label = "floatingCardHeight",
         )
         // Keep the card fully on screen as it drags / resizes.

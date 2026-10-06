@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -84,199 +85,197 @@ internal fun TranslationSettingsSection(
     val order = settings.translationProviderOrder
     val effective = effectiveTranslationProviders(order, enabled)
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { showProvidersDialog = true }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Translation engines", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = if (enabled.isEmpty()) {
-                        "Tap to enable at least one engine"
-                    } else {
-                        enabled.joinToString { it.label }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (enabled.isEmpty()) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = if (enabled.isEmpty()) {
-                    MaterialTheme.colorScheme.errorContainer
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showProvidersDialog = true }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Translation engines", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = if (enabled.isEmpty()) {
+                    "Tap to enable at least one engine"
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    enabled.joinToString { it.label }
                 },
-            ) {
-                Text(
-                    text = "${enabled.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (enabled.isEmpty()) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled.isEmpty()) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-
-        AnimatedVisibility(
-            visible = effective.size >= 2,
-            enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                expandVertically(tween(FADE_THROUGH_ENTER_MS), expandFrom = Alignment.Top),
-            exit = fadeOut(tween(FADE_THROUGH_EXIT_MS)) +
-                shrinkVertically(tween(FADE_THROUGH_EXIT_MS), shrinkTowards = Alignment.Top),
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (enabled.isEmpty()) {
+                MaterialTheme.colorScheme.errorContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Provider priority", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Hold and drag to reorder. The topmost available result is used.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ProviderPriorityBox(
-                    providers = effective,
-                    onOrderChange = { reordered ->
-                        // Keep disabled providers in the stored order, after the enabled ones.
-                        onOrderChange(reordered + order.filter { it !in enabled })
-                    },
-                )
-            }
+            Text(
+                text = "${enabled.size}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled.isEmpty()) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
+    }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { showLanguageDialog = true }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Language to translate to", style = MaterialTheme.typography.bodyLarge)
-                AnimatedContent(
-                    targetState = settings.translationTargetLanguage,
-                    transitionSpec = { fadeThroughTransition() },
-                    label = "translationLanguageDescription",
-                ) { code ->
-                    Text(
-                        text = if (code.isBlank()) {
-                            "Following device language (${languageDisplayName(deviceLanguage)})"
-                        } else {
-                            languageDisplayName(code)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+    AnimatedVisibility(
+        visible = effective.size >= 2,
+        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(InamiMotion.current.effects()) +
+            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Provider priority", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Hold and drag to reorder. The topmost available result is used.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ProviderPriorityBox(
+                providers = effective,
+                onOrderChange = { reordered ->
+                    // Keep disabled providers in the stored order, after the enabled ones.
+                    onOrderChange(reordered + order.filter { it !in enabled })
+                },
+            )
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { showLanguageDialog = true }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Language to translate to", style = MaterialTheme.typography.bodyLarge)
             AnimatedContent(
                 targetState = settings.translationTargetLanguage,
-                transitionSpec = { fadeThroughTransition() },
-                label = "translationLanguageChip",
+                transitionSpec = fadeThroughSpec(),
+                label = "translationLanguageDescription",
             ) { code ->
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = if (code.isBlank()) "AUTO" else code.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-        }
-
-        SwitchRow(
-            title = "Automatically translate lyrics",
-            subtitle = "Translate lyrics to your language as soon as they load.",
-            checked = settings.autoTranslateLyrics,
-            onCheckedChange = onAutoTranslateChange,
-            enabled = effective.isNotEmpty(),
-        )
-        SwitchRow(
-            title = "Automatically translate comments",
-            subtitle = "Translate comments written in another language as soon as they load.",
-            checked = settings.autoTranslateComments,
-            onCheckedChange = onAutoTranslateCommentsChange,
-            enabled = effective.any { it != TranslationProvider.MUSIXMATCH },
-        )
-        SwitchRow(
-            title = "Auto save translations",
-            subtitle = "Every song will be translated in the background.",
-            checked = settings.autoSaveTranslations,
-            onCheckedChange = onAutoSaveChange,
-            enabled = effective.isNotEmpty(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Translate every song with lyrics to your selected language.",
+                    text = if (code.isBlank()) {
+                        "Following device language (${languageDisplayName(deviceLanguage)})"
+                    } else {
+                        languageDisplayName(code)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(
-                onClick = if (batchState is TranslationBatchState.Failed) onRetry else onSaveAll,
-                enabled = effective.isNotEmpty() && batchState !is TranslationBatchState.Running,
-            ) { Text(if (batchState is TranslationBatchState.Failed) "Retry" else "Save all") }
         }
-        when (batchState) {
-            TranslationBatchState.Idle -> Unit
-            TranslationBatchState.Cancelled -> Text("Translation cancelled", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            is TranslationBatchState.Running -> {
-                androidx.compose.material3.LinearProgressIndicator(
-                    progress = { batchState.completed.toFloat() / batchState.total.coerceAtLeast(1) },
-                    modifier = Modifier.fillMaxWidth(),
+        AnimatedContent(
+            targetState = settings.translationTargetLanguage,
+            transitionSpec = fadeThroughSpec(),
+            label = "translationLanguageChip",
+        ) { code ->
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Text(
+                    text = if (code.isBlank()) "AUTO" else code.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${batchState.completed}/${batchState.total} · ${batchState.currentTitle}",
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = onCancel) { Text("Cancel") }
-                }
             }
-            is TranslationBatchState.Completed -> Text(
-                "${batchState.translated} translated · ${batchState.skipped} current · ${batchState.failed} failed",
-                color = if (batchState.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+    }
+
+    SwitchRow(
+        title = "Automatically translate lyrics",
+        subtitle = "Translate lyrics to your language as soon as they load.",
+        checked = settings.autoTranslateLyrics,
+        onCheckedChange = onAutoTranslateChange,
+        enabled = effective.isNotEmpty(),
+    )
+    SwitchRow(
+        title = "Automatically translate comments",
+        subtitle = "Translate comments written in another language as soon as they load.",
+        checked = settings.autoTranslateComments,
+        onCheckedChange = onAutoTranslateCommentsChange,
+        enabled = effective.any { it != TranslationProvider.MUSIXMATCH },
+    )
+    SwitchRow(
+        title = "Auto save translations",
+        subtitle = "Every song will be translated in the background.",
+        checked = settings.autoSaveTranslations,
+        onCheckedChange = onAutoSaveChange,
+        enabled = effective.isNotEmpty(),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Translate every song with lyrics to your selected language.",
                 style = MaterialTheme.typography.bodySmall,
-            )
-            is TranslationBatchState.Failed -> Text(
-                batchState.message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        SwitchRow(
-            title = "Show translate icon on lyrics",
-            subtitle = "Show a translate button in the corner of the lyrics view.",
-            checked = settings.showTranslateIconOnLyrics,
-            onCheckedChange = onShowIconChange,
+        OutlinedButton(
+            onClick = if (batchState is TranslationBatchState.Failed) onRetry else onSaveAll,
+            enabled = effective.isNotEmpty() && batchState !is TranslationBatchState.Running,
+        ) { Text(if (batchState is TranslationBatchState.Failed) "Retry" else "Save all") }
+    }
+    when (batchState) {
+        TranslationBatchState.Idle -> Unit
+        TranslationBatchState.Cancelled -> Text("Translation cancelled", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        is TranslationBatchState.Running -> {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { batchState.completed.toFloat() / batchState.total.coerceAtLeast(1) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${batchState.completed}/${batchState.total} · ${batchState.currentTitle}",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(onClick = onCancel) { Text("Cancel") }
+            }
+        }
+        is TranslationBatchState.Completed -> Text(
+            "${batchState.translated} translated · ${batchState.skipped} current · ${batchState.failed} failed",
+            color = if (batchState.failed > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        is TranslationBatchState.Failed -> Text(
+            batchState.message,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
+    SwitchRow(
+        title = "Show translate icon on lyrics",
+        subtitle = "Show a translate button in the corner of the lyrics view.",
+        checked = settings.showTranslateIconOnLyrics,
+        onCheckedChange = onShowIconChange,
+    )
 
     if (showProvidersDialog) {
         TranslationProvidersDialog(

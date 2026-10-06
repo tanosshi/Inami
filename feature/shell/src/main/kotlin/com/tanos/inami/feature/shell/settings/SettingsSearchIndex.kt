@@ -136,7 +136,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.EXTERNAL_AUDIO,
         "External Audio",
         "USB DAC",
-        "Detect, inspect and safely probe connected USB audio devices.",
+        "Bit-perfect USB DAC output, Bluetooth and speaker sample-rate matching, Dolby Atmos, FFmpeg decoding and diagnostics.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.GAPLESS_PLAYBACK,

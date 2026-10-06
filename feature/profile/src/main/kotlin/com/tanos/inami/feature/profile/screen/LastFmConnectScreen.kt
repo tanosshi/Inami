@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -279,7 +280,7 @@ private fun ConnectPrompt(onConnect: () -> Unit) {
 
 @Composable
 private fun LoadingState(message: String) {
-    CircularProgressIndicator()
+    LoadingIndicator()
     Text(
         text = message,
         style = MaterialTheme.typography.bodyMedium,
