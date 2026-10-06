@@ -1,0 +1,63 @@
+package com.tanos.inami.playback.audio
+
+import android.content.Context
+import android.os.Handler
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.RendererCapabilities
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+
+/**
+ * Device-codec renderer placed ahead of FFmpeg. It always claims Dolby and DTS streams for the
+ * licensed decoders: FFmpeg only decodes the E-AC-3 core, dropping the Atmos (JOC) objects that
+ * Samsung's Dolby decoder renders, and it cannot pass bitstreams through to an AV receiver. When
+ * [preferDeviceDecoder] is true it claims every other format too, which turns software decoding off
+ * at the next track selection without rebuilding the player.
+ */
+@UnstableApi
+internal class ImmersiveAudioRenderer(
+    context: Context,
+    mediaCodecSelector: MediaCodecSelector,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler?,
+    eventListener: AudioRendererEventListener?,
+    audioSink: AudioSink,
+    private val preferDeviceDecoder: () -> Boolean,
+) : MediaCodecAudioRenderer(
+    context,
+    mediaCodecSelector,
+    enableDecoderFallback,
+    eventHandler,
+    eventListener,
+    audioSink,
+) {
+    override fun getName(): String = "ImmersiveAudioRenderer"
+
+    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int {
+        if (format.sampleMimeType !in IMMERSIVE_MIME_TYPES && !preferDeviceDecoder()) {
+            return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
+        }
+        return super.supportsFormat(mediaCodecSelector, format)
+    }
+
+    companion object {
+        val IMMERSIVE_MIME_TYPES = setOf(
+            MimeTypes.AUDIO_AC3,
+            MimeTypes.AUDIO_E_AC3,
+            MimeTypes.AUDIO_E_AC3_JOC,
+            MimeTypes.AUDIO_AC4,
+            MimeTypes.AUDIO_TRUEHD,
+            MimeTypes.AUDIO_DTS,
+            MimeTypes.AUDIO_DTS_HD,
+            MimeTypes.AUDIO_DTS_EXPRESS,
+            MimeTypes.AUDIO_DTS_X,
+            MimeTypes.AUDIO_MPEGH_MHA1,
+            MimeTypes.AUDIO_MPEGH_MHM1,
+        )
+    }
+}

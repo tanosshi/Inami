@@ -1,0 +1,167 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#include "pcm_convert.h"
+#include "pcm_ring_buffer.h"
+#include "sample_rate_converter.h"
+#include "usb_io.h"
+
+struct usbdevfs_urb;
+
+namespace inami::audio {
+
+struct EngineConfig {
+    int fd = -1;
+    int interface_number = -1;
+    int alternate_setting = -1;
+    int endpoint_address = 0;
+    int maximum_packet_size = 0;
+    int interval = 1;
+    int feedback_endpoint_address = 0;
+    int feedback_maximum_packet_size = 0;
+    usb::ClockRoute clock;
+    int source_rate = 0;
+    int output_rate = 0;
+    int channels = 2;
+    SourceEncoding source_encoding = SourceEncoding::kS16;
+    SlotFormat slot;
+    ResamplerQuality quality = ResamplerQuality::kVeryHigh;
+    int ring_buffer_frames = 0;
+    int packets_per_urb = 8;
+    int urb_count = 8;
+    bool keep_alive_while_paused = true;
+};
+
+// Indexes of the stats array returned to Kotlin.
+enum StatIndex : int {
+    kStatWrittenFrames = 0,
+    kStatPlayedFrames,
+    kStatBufferedFrames,
+    kStatUnderruns,
+    kStatPacketErrors,
+    kStatShortTransfers,
+    kStatLastError,
+    kStatFeedbackErrors,
+    kStatMeasuredRateMilliHz,
+    kStatDriftPpm,
+    kStatInexactSamples,
+    kStatResampling,
+    kStatKernelDriverDetached,
+    kStatCount,
+};
+
+class UsbAudioEngine {
+public:
+    explicit UsbAudioEngine(const EngineConfig& config);
+    ~UsbAudioEngine();
+    UsbAudioEngine(const UsbAudioEngine&) = delete;
+    UsbAudioEngine& operator=(const UsbAudioEngine&) = delete;
+
+    int initialize();
+
+    // Consumes source PCM; returns bytes accepted (whole frames only) or a negative errno.
+    int64_t write(const uint8_t* source, size_t length);
+    void play();
+    void pause();
+    void flush();
+    // Plays out everything already written, then idles.
+    void drain();
+    void release();
+    void set_volume(float volume);
+
+    int64_t position_frames() const { return played_frames_.load(); }
+    int64_t buffered_frames() const;
+    bool stalled() const;
+    bool drained() const { return drained_.load(); }
+    std::vector<int64_t> stats() const;
+
+private:
+    struct UrbSlot;
+    struct FeedbackSlot;
+
+    static int64_t now_ns();
+    int prefill_frames() const;
+    size_t write_direct(const uint8_t* source, size_t frames);
+    size_t write_processed(const uint8_t* source, size_t frames);
+    void push_float(const float* samples, size_t frames);
+    void apply_volume(float* samples, size_t frames);
+    void transfer_loop();
+    bool should_stream() const;
+    void fill_slot(UrbSlot& slot, bool deliver_audio);
+    bool submit(UrbSlot& slot, bool deliver_audio);
+    bool submit_feedback();
+    void reap_available();
+    void inspect_audio(UrbSlot& slot);
+    void inspect_feedback(FeedbackSlot& slot);
+    int frames_for_next_packet();
+    void discard_submitted();
+    void release_interfaces();
+
+    EngineConfig config_;
+    int fd_ = -1;
+    int max_packet_bytes_ = 0;
+    int feedback_packet_bytes_ = 0;
+    int intervals_per_second_ = 1000;
+    int microframes_per_interval_ = 1;
+    bool high_speed_ = false;
+    int output_frame_bytes_ = 0;
+    int input_frame_bytes_ = 0;
+    int max_frames_per_packet_ = 0;
+    bool resampling_ = false;
+
+    PcmPacker packer_;
+    SampleRateConverter resampler_;
+    PcmRingBuffer ring_;
+    std::mutex writer_mutex_;
+    std::vector<uint8_t> pack_scratch_;
+    std::vector<float> float_input_;
+    std::vector<float> float_output_;
+
+    std::vector<std::unique_ptr<UrbSlot>> slots_;
+    std::unique_ptr<FeedbackSlot> feedback_slot_;
+    std::thread transfer_thread_;
+
+    bool streaming_claimed_ = false;
+    bool streaming_detached_ = false;
+    bool control_claimed_ = false;
+    bool control_detached_ = false;
+
+    int64_t nominal_accumulator_ = 0;
+    int64_t feedback_accumulator_ = 0;
+    int feedback_shift_ = 0;
+    bool feedback_shift_locked_ = false;
+    float applied_volume_ = 1.0f;
+
+    std::atomic<float> target_volume_{1.0f};
+    std::atomic<bool> running_{false};
+    std::atomic<bool> playing_{false};
+    std::atomic<bool> primed_{false};
+    std::atomic<bool> stream_started_{false};
+    std::atomic<bool> draining_{false};
+    std::atomic<bool> drained_{false};
+    std::atomic<bool> released_{false};
+    std::atomic<int> in_flight_{0};
+    std::atomic<bool> feedback_in_flight_{false};
+    std::atomic<int64_t> feedback_q16_{0};
+    std::atomic<uint64_t> epoch_{0};
+    std::atomic<int64_t> written_frames_{0};
+    std::atomic<int64_t> played_frames_{0};
+    std::atomic<int64_t> underruns_{0};
+    std::atomic<int64_t> packet_errors_{0};
+    std::atomic<int64_t> short_transfers_{0};
+    std::atomic<int64_t> feedback_errors_{0};
+    std::atomic<int64_t> measured_rate_millihz_{0};
+    std::atomic<int64_t> drift_ppm_{0};
+    std::atomic<int64_t> inexact_samples_{0};
+    std::atomic<int64_t> last_completion_ns_{0};
+    std::atomic<int64_t> last_error_{0};
+};
+
+}  // namespace inami::audio

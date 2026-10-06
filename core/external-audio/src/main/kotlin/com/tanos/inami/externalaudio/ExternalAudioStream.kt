@@ -1,18 +1,55 @@
 package com.tanos.inami.externalaudio
 
 import com.tanos.inami.model.UsbBufferProfile
+import com.tanos.inami.model.UsbResamplerQuality
 import java.nio.ByteBuffer
+
+/** PCM layouts Media3 hands to the USB output. [nativeId] is shared with the JNI engine. */
+enum class UsbPcmEncoding(
+    val nativeId: Int,
+    val bytesPerSample: Int,
+    /** Integer resolution the samples can carry exactly; float carries a 24-bit mantissa. */
+    val significantBits: Int,
+    val label: String,
+) {
+    PCM_16(1, 2, 16, "16-bit"),
+    PCM_24(2, 3, 24, "24-bit"),
+    PCM_32(3, 4, 32, "32-bit"),
+    PCM_FLOAT(4, 4, 24, "32-bit float"),
+}
 
 data class UsbPcmRequest(
     val sampleRateHz: Int,
     val channelCount: Int,
-    val bytesPerSampleSlot: Int,
-    val validBitsPerSample: Int,
+    val encoding: UsbPcmEncoding,
+) {
+    val bytesPerFrame: Int get() = channelCount * encoding.bytesPerSample
+    val label: String get() = "${sampleRateHz / 1_000.0} kHz · ${encoding.label} · $channelCount ch"
+}
+
+/** A path from the streaming terminal to one UAC2 clock source, through an optional clock selector. */
+data class UsbClockPath(
+    val clockSourceId: Int,
+    val selectorId: Int = 0,
+    val selectorPin: Int = 0,
 )
+
+/** How a source stream is delivered: which alternate setting, at what hardware rate, on which clock. */
+data class UsbOutputPlan(
+    val format: UsbAudioFormat,
+    val sourceRateHz: Int,
+    val outputRateHz: Int,
+    val clockPath: UsbClockPath?,
+) {
+    val resampling: Boolean get() = sourceRateHz != outputRateHz
+}
 
 data class UsbDirectStreamRequest(
     val pcm: UsbPcmRequest,
+    val plan: UsbOutputPlan,
     val bufferProfile: UsbBufferProfile,
+    val resamplerQuality: UsbResamplerQuality,
+    val keepAliveWhilePaused: Boolean,
 )
 
 data class UsbDirectStreamStats(
@@ -26,6 +63,10 @@ data class UsbDirectStreamStats(
     val measuredRateMilliHz: Long = 0,
     val driftPpm: Long = 0,
     val lastNativeError: Int = 0,
+    /** Samples that could not be delivered bit for bit (resampling, volume or narrowing). */
+    val inexactSampleCount: Long = 0,
+    val resampling: Boolean = false,
+    val kernelDriverDetached: Boolean = false,
 )
 
 class ExternalAudioStreamException(
@@ -34,6 +75,8 @@ class ExternalAudioStreamException(
 
 interface ExternalAudioStream {
     val sampleRateHz: Int
+    /** Hardware rate the DAC clock runs at; differs from [sampleRateHz] only while resampling. */
+    val outputSampleRateHz: Int
     val channelCount: Int
     val bytesPerFrame: Int
     val bufferSizeInFrames: Long
@@ -42,9 +85,12 @@ interface ExternalAudioStream {
     fun pause()
     fun write(buffer: ByteBuffer): Int
     fun flush()
-    fun stop()
+    /** Plays out everything written so far; playback then idles until flushed. */
+    fun drain()
+    fun setVolume(volume: Float)
     fun release()
     fun positionUs(): Long
     fun isStalled(): Boolean
+    fun isDrained(): Boolean
     fun stats(): UsbDirectStreamStats
 }

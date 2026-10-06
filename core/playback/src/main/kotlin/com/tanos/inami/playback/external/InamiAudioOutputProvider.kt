@@ -1,16 +1,17 @@
 package com.tanos.inami.playback.external
 
 import android.content.Context
-import android.media.AudioFormat
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioStreamException
+import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.ExternalAudioMode
 import java.util.Collections
@@ -33,6 +34,7 @@ internal class InamiAudioOutputProvider(
     private val coordinator: ExternalAudioOutputCoordinator,
     private val externalAudioManager: ExternalAudioManager,
     private val allowDirectOutput: Boolean,
+    private val isDspTransparent: () -> Boolean,
 ) : AudioOutputProvider {
     private val androidProvider = AudioTrackAudioOutputProvider.Builder(context).build()
     private val listeners = CopyOnWriteArraySet<AudioOutputProvider.Listener>()
@@ -49,14 +51,9 @@ internal class InamiAudioOutputProvider(
         return when (decision) {
             is ExternalAudioRouteDecision.Android -> androidProvider.getFormatSupport(formatConfig)
             is ExternalAudioRouteDecision.Stop -> AudioOutputProvider.FormatSupport.UNSUPPORTED
+            // Every linear PCM layout is packed natively, so decoders may hand over float or 24-bit PCM.
             is ExternalAudioRouteDecision.Direct -> AudioOutputProvider.FormatSupport.Builder()
-                .setFormatSupportLevel(
-                    if (decision.supportWithTranscoding) {
-                        AudioOutputProvider.FORMAT_SUPPORTED_WITH_TRANSCODING
-                    } else {
-                        AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY
-                    },
-                )
+                .setFormatSupportLevel(AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY)
                 .build()
         }
     }
@@ -69,19 +66,14 @@ internal class InamiAudioOutputProvider(
             is ExternalAudioRouteDecision.Android -> androidProvider.getOutputConfig(formatConfig)
             is ExternalAudioRouteDecision.Stop -> throw AudioOutputProvider.ConfigurationException(decision.reason)
             is ExternalAudioRouteDecision.Direct -> {
-                val outputEncoding = if (decision.repackPacked24To32) {
-                    C.ENCODING_PCM_24BIT
-                } else {
-                    encodingFor(decision.streamRequest.pcm.bytesPerSampleSlot)
-                }
-                val outputFrameBytes = decision.streamRequest.pcm.channelCount * bytesPerSample(outputEncoding)
+                val pcm = decision.streamRequest.pcm
                 val config = AudioOutputProvider.OutputConfig.Builder()
-                    .setEncoding(outputEncoding)
-                    .setSampleRate(decision.streamRequest.pcm.sampleRateHz)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .setEncoding(formatConfig.format.pcmEncoding)
+                    .setSampleRate(pcm.sampleRateHz)
+                    .setChannelMask(Util.getAudioTrackChannelConfig(pcm.channelCount))
                     .setIsTunneling(false)
                     .setIsOffload(false)
-                    .setBufferSize(bufferFrames(decision) * outputFrameBytes)
+                    .setBufferSize(bufferFrames(decision) * pcm.bytesPerFrame)
                     .setAudioAttributes(formatConfig.audioAttributes)
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
@@ -98,11 +90,7 @@ internal class InamiAudioOutputProvider(
         val decision = routes.remove(config) ?: return androidProvider.getAudioOutput(config)
         return try {
             val stream = externalAudioManager.openDirectStream(decision.streamRequest)
-            UsbDirectAudioOutput(
-                stream = stream,
-                inputEncoding = config.encoding,
-                decision = decision,
-            )
+            UsbDirectAudioOutput(stream = stream, decision = decision)
         } catch (error: ExternalAudioStreamException) {
             throw AudioOutputProvider.InitializationException(error)
         } catch (error: RuntimeException) {
@@ -154,28 +142,20 @@ internal class InamiAudioOutputProvider(
             return null
         }
         val format = config.format
-        if (format.sampleMimeType != MimeTypes.AUDIO_RAW || format.sampleRate <= 0 || format.channelCount != 2) {
-            return ExternalAudioRouteDecision.Stop("Direct USB requires decoded stereo PCM")
+        if (format.sampleMimeType != MimeTypes.AUDIO_RAW || format.sampleRate <= 0 || format.channelCount !in 1..8) {
+            return ExternalAudioRouteDecision.Stop("Direct USB requires decoded PCM")
         }
-        val request = when (format.pcmEncoding) {
-            C.ENCODING_PCM_16BIT -> UsbPcmRequest(format.sampleRate, 2, 2, 16)
-            C.ENCODING_PCM_24BIT -> UsbPcmRequest(format.sampleRate, 2, 3, 24)
-            C.ENCODING_PCM_32BIT -> UsbPcmRequest(format.sampleRate, 2, 4, 32)
-            C.ENCODING_PCM_FLOAT,
-            C.ENCODING_PCM_8BIT -> UsbPcmRequest(format.sampleRate, 2, 2, 16)
-            else -> return ExternalAudioRouteDecision.Stop("Unsupported decoded PCM encoding")
+        val encoding = when (format.pcmEncoding) {
+            C.ENCODING_PCM_16BIT -> UsbPcmEncoding.PCM_16
+            C.ENCODING_PCM_24BIT -> UsbPcmEncoding.PCM_24
+            C.ENCODING_PCM_32BIT -> UsbPcmEncoding.PCM_32
+            C.ENCODING_PCM_FLOAT -> UsbPcmEncoding.PCM_FLOAT
+            else -> return ExternalAudioRouteDecision.Android("Unsupported decoded PCM encoding")
         }
-        val decision = coordinator.decide(request)
-        if (format.pcmEncoding !in setOf(C.ENCODING_PCM_FLOAT, C.ENCODING_PCM_8BIT)) return decision
-        return if (decision is ExternalAudioRouteDecision.Direct) {
-            decision.copy(
-                supportWithTranscoding = true,
-                bitPerfectActive = false,
-                bitPerfectInactiveReason = "Format conversion required",
-            )
-        } else {
-            decision
-        }
+        return coordinator.decide(
+            UsbPcmRequest(format.sampleRate, format.channelCount, encoding),
+            dspTransparent = isDspTransparent(),
+        )
     }
 
     private fun bufferFrames(decision: ExternalAudioRouteDecision.Direct): Int =
@@ -184,18 +164,4 @@ internal class InamiAudioOutputProvider(
             com.tanos.inami.model.UsbBufferProfile.BALANCED -> decision.streamRequest.pcm.sampleRateHz / 4
             com.tanos.inami.model.UsbBufferProfile.LOW_LATENCY -> decision.streamRequest.pcm.sampleRateHz / 10
         }.coerceAtLeast(256)
-
-    private fun encodingFor(bytesPerSample: Int): Int = when (bytesPerSample) {
-        2 -> C.ENCODING_PCM_16BIT
-        3 -> C.ENCODING_PCM_24BIT
-        4 -> C.ENCODING_PCM_32BIT
-        else -> C.ENCODING_INVALID
-    }
-
-    private fun bytesPerSample(encoding: Int): Int = when (encoding) {
-        C.ENCODING_PCM_16BIT -> 2
-        C.ENCODING_PCM_24BIT -> 3
-        C.ENCODING_PCM_32BIT -> 4
-        else -> 2
-    }
 }

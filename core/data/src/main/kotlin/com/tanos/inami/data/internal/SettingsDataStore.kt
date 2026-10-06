@@ -161,6 +161,12 @@ internal class SettingsDataStore(
         fun setExternalAudio(settings: ExternalAudioSettings) {
             prefs[Keys.EXTERNAL_AUDIO_SETTINGS] = settingsJson.encodeToString(settings)
         }
+        fun updateExternalAudio(transform: (ExternalAudioSettings) -> ExternalAudioSettings) {
+            val current = prefs[Keys.EXTERNAL_AUDIO_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ExternalAudioSettings>(encoded) }.getOrNull() }
+                ?: AppSettings().externalAudio
+            setExternalAudio(transform(current))
+        }
         fun setNetworking(settings: NetworkingSettings) {
             prefs[Keys.NETWORKING_SETTINGS] = settingsJson.encodeToString(settings)
         }

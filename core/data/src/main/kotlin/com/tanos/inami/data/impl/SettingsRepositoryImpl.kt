@@ -151,6 +151,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setEqualizer(settings) }
     override suspend fun setExternalAudio(settings: ExternalAudioSettings) =
         store.edit { it.setExternalAudio(settings) }
+    override suspend fun updateExternalAudio(transform: (ExternalAudioSettings) -> ExternalAudioSettings) =
+        store.edit { it.updateExternalAudio(transform) }
     override suspend fun setNetworking(settings: NetworkingSettings) =
         store.edit { it.setNetworking(settings) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
