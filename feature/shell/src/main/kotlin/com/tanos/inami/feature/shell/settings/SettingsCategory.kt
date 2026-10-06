@@ -21,7 +21,7 @@ enum class SettingsCategory(
     ),
     EXTERNAL_AUDIO(
         title = "External Audio",
-        description = "USB DAC detection, access and compatibility",
+        description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
     ),
     PLAYER(
         title = "Player",
@@ -38,6 +38,14 @@ enum class SettingsCategory(
     SEARCH(
         title = "Search",
         description = "Online result filtering and searchable lyrics",
+    ),
+    YOUTUBE_MUSIC(
+        title = "YouTube Music",
+        description = "Account, recommendations and offline library downloads",
+    ),
+    LAST_FM(
+        title = "Last.fm",
+        description = "Account history, recommendations, scrobbling and profile sync",
     ),
     TRANSLATION(
         title = "Translation",
@@ -66,14 +74,6 @@ enum class SettingsCategory(
     DOWNLOADS(
         title = "Downloads",
         description = "Sources, storage, concurrency and automatic downloads",
-    ),
-    YOUTUBE_MUSIC(
-        title = "YouTube Music",
-        description = "Account, recommendations and offline library downloads",
-    ),
-    LAST_FM(
-        title = "Last.fm",
-        description = "Account history, recommendations, scrobbling and profile sync",
     ),
     BACKUP_SYNC(
         title = "Backup & sync",

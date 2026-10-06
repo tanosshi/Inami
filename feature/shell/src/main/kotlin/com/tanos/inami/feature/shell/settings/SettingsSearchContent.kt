@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,6 +77,7 @@ internal fun SettingsSearchContent(
     excludedSections: Set<String> = emptySet(),
     itemContent: @Composable (SettingsSearchEntry) -> Unit,
 ) {
+    val motion = InamiMotion.current
     val focusRequester = remember { FocusRequester() }
     val results = remember(query, excludedTitles, excludedSections) {
         searchSettings(query).filterNot { it.title in excludedTitles || it.section in excludedSections }
@@ -124,9 +126,9 @@ internal fun SettingsSearchContent(
             AnimatedContent(
                 targetState = groupedResults,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 12 })
+                    (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 12 })
                         .togetherWith(
-                            fadeOut(tween(90)) + slideOutVertically(tween(90)) { -it / 16 },
+                            fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 16 },
                         )
                 },
                 contentKey = { groups ->

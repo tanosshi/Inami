@@ -2,7 +2,6 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,25 +11,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.model.AppSettings
-
-@Composable
-fun PlayerPresetRoute(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-    onApplied: () -> Unit = {},
-    viewModel: SettingsViewModel = hiltViewModel(),
-) {
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    PlayerPresetScreen(
-        settings = settings,
-        onApply = { layout, options ->
-            viewModel.applyPlayerCustomization(layout, options)
-            onApplied()
-        },
-        modifier = modifier,
-        contentPadding = contentPadding,
-    )
-}
 
 @Composable
 fun ProgressBarStyleRoute(
@@ -73,6 +53,7 @@ fun PlayerLookRoute(
             undoSnapshot?.let(settingsViewModel::restorePlayerLook)
             undoSnapshot = null
         },
+        onLayoutChange = { rememberUndo(); settingsViewModel.applyPlayerLayout(it) },
         onTopBarStyleChange = { rememberUndo(); settingsViewModel.setPlayerTopBarStyle(it) },
         onActionPositionChange = { action, position -> rememberUndo(); settingsViewModel.setPlayerActionPosition(action, position) },
         onMoveAction = { action, direction -> rememberUndo(); settingsViewModel.movePlayerAction(action, direction) },
@@ -88,6 +69,7 @@ fun PlayerLookRoute(
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
         onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
         onFallbackChange = { rememberUndo(); settingsViewModel.setPlayerBottomPrefAutoArtworkFallback(it) },
+        onFluidChange = { rememberUndo(); settingsViewModel.setFluidProgressEnabled(it) },
         modifier = modifier,
     )
 }

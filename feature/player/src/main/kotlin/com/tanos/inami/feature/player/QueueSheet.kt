@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +38,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.NowPlayingBars
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -204,13 +206,16 @@ internal fun QueueSheetRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = InamiArtworkShapes.thumbnail,
             )
             Column(Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    style = if (isCurrent) {
+                        MaterialTheme.typography.titleSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -222,12 +227,12 @@ internal fun QueueSheetRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (isCurrent && isPlaying) {
-                Icon(
-                    imageVector = Icons.Filled.GraphicEq,
-                    contentDescription = "Now playing",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+            if (isCurrent) {
+                NowPlayingBars(
+                    playing = isPlaying,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .semantics { contentDescription = if (isPlaying) "Now playing" else "Paused" },
                 )
             }
             IconButton(onClick = onRemove) {

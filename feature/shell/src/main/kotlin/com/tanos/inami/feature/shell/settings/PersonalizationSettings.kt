@@ -1,0 +1,344 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.appFontFamily
+import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.model.AppFont
+import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.UiPreset
+import kotlin.math.roundToInt
+
+private const val MaxSliderRadius = 32
+private const val MaxCustomRadius = 48
+private const val DefaultRadius = 16
+
+/** Personalization category: style, shape, navigation and feel, grouped like the settings root. */
+@Composable
+internal fun PersonalizationSettingsContent(
+    uiPreset: UiPreset,
+    appFont: AppFont,
+    allowAutomaticFont: Boolean,
+    cornerRadiusDp: Int?,
+    tabIndicatorStyle: TabIndicatorStyle,
+    expressiveVibrations: Boolean,
+    onOpenUiPresets: () -> Unit,
+    onAppFontChange: (AppFont) -> Unit,
+    onCornerRadiusChange: (Int?) -> Unit,
+    onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
+    onManageTabs: () -> Unit,
+    onExpressiveVibrationsChange: (Boolean) -> Unit,
+) {
+    SettingsSubheader("Style")
+    SettingsNavigationRow(
+        icon = Icons.Filled.Dashboard,
+        title = "App layout",
+        subtitle = "${uiPreset.label()} · navigation, player and visual style",
+        onClick = onOpenUiPresets,
+        iconContainer = MaterialTheme.colorScheme.primaryContainer,
+        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
+    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
+
+    SettingsSubheader("Shape")
+    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
+
+    SettingsSubheader("Navigation")
+    TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
+    SettingsNavigationRow(
+        icon = Icons.Filled.Tab,
+        title = "Manage tabs",
+        subtitle = "Show, hide and reorder library tabs",
+        onClick = onManageTabs,
+    )
+
+    SettingsSubheader("Feel")
+    SwitchRow(
+        title = "Expressive vibrations",
+        subtitle = "High-fidelity haptic feedback for almost every interaction.",
+        checked = expressiveVibrations,
+        onCheckedChange = onExpressiveVibrationsChange,
+    )
+}
+
+@Composable
+private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (AppFont) -> Unit) {
+    val haptic = LocalHapticController.current
+    var expanded by remember { mutableStateOf(false) }
+    val options = remember(allowAutomatic) {
+        AppFont.entries.filterNot { it == AppFont.DEFAULT_SANS || !allowAutomatic && it == AppFont.AUTO }
+    }
+    SettingsNavigationRow(
+        icon = Icons.Filled.TextFields,
+        title = "Font",
+        subtitle = "Typeface used across the app",
+        onClick = { expanded = true },
+        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+        trailing = {
+            Box {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        appFontLabel(selected),
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = appFontFamily(selected)),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    options.forEach { font ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    appFontLabel(font),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily(font)),
+                                )
+                            },
+                            leadingIcon = {
+                                if (font == selected) Icon(Icons.Filled.Check, null) else Spacer(Modifier.size(24.dp))
+                            },
+                            onClick = {
+                                expanded = false
+                                if (font != selected) {
+                                    haptic.quickClick()
+                                    onSelect(font)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    var draft by remember { mutableStateOf<Float?>(null) }
+    var showCustomDialog by remember { mutableStateOf(false) }
+    val shown = draft?.roundToInt() ?: valueDp
+    val sampleCorner by animateDpAsState((shown ?: DefaultRadius).coerceIn(0, MaxCustomRadius).dp, motion.fastSpatial(), label = "radiusSample")
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(sampleCorner.coerceAtMost(24.dp)))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            )
+            Column(Modifier.weight(1f)) {
+                Text("Corner radius", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    shown?.let { "$it dp" } ?: "Layout default",
+                    style = MaterialTheme.typography.bodyMedium.tabularFigures(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }) {
+                Icon(Icons.Filled.Edit, contentDescription = "Enter a custom radius")
+            }
+            IconButton(
+                onClick = { haptic.quickClick(); onChange(null) },
+                enabled = valueDp != null,
+            ) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to layout default")
+            }
+        }
+        Slider(
+            value = draft ?: (valueDp ?: DefaultRadius).coerceIn(0, MaxSliderRadius).toFloat(),
+            onValueChange = { raw ->
+                val previous = draft?.roundToInt() ?: valueDp
+                draft = raw
+                if (raw.roundToInt() != previous) haptic.infiniteScrollTick()
+            },
+            // The whole theme rebuilds on a radius change, so it is written once the drag ends.
+            onValueChangeFinished = {
+                draft?.let { onChange(it.roundToInt()) }
+                draft = null
+            },
+            valueRange = 0f..MaxSliderRadius.toFloat(),
+            steps = MaxSliderRadius / 4 - 1,
+            modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "Corner radius" },
+        )
+    }
+
+    if (showCustomDialog) {
+        var text by remember { mutableStateOf(valueDp?.toString().orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showCustomDialog = false },
+            title = { Text("Custom corner radius") },
+            text = {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.filter(Char::isDigit).take(2) },
+                    label = { Text("Radius (dp)") },
+                    supportingText = { Text("0 to $MaxCustomRadius dp") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        text.toIntOrNull()?.let { onChange(it.coerceIn(0, MaxCustomRadius)) }
+                        showCustomDialog = false
+                    },
+                    enabled = text.toIntOrNull() != null,
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Tab indicator", style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(TabIndicatorStyle.UNDERLINE, TabIndicatorStyle.PILL).forEach { style ->
+                TabIndicatorTile(
+                    style = style,
+                    selected = style == selected,
+                    onClick = { onSelect(style) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabIndicatorTile(
+    style: TabIndicatorStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        motion.effects(),
+        label = "tabTileContainer",
+    )
+    val content by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        motion.effects(),
+        label = "tabTileContent",
+    )
+    val corner by animateDpAsState(if (selected) 12.dp else 20.dp, motion.fastSpatial(), label = "tabTileCorner")
+    val shape = RoundedCornerShape(corner)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(container, shape)
+            .selectable(selected = selected, role = Role.RadioButton) {
+                if (!selected) {
+                    haptic.quickClick()
+                    onClick()
+                }
+            }
+            .padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+            TabIndicatorSample(style = style, color = content)
+        }
+        Text(
+            if (style == TabIndicatorStyle.PILL) "Filled" else "Underline",
+            style = MaterialTheme.typography.labelLarge,
+            color = content,
+        )
+    }
+}
+
+@Composable
+private fun TabIndicatorSample(style: TabIndicatorStyle, color: Color) {
+    when (style) {
+        TabIndicatorStyle.UNDERLINE -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
+            Spacer(Modifier.height(3.dp))
+            Box(
+                Modifier
+                    .size(width = 34.dp, height = 3.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(color),
+            )
+        }
+        TabIndicatorStyle.PILL -> Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(color.copy(alpha = 0.16f))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Tab", style = MaterialTheme.typography.labelLarge, color = color)
+        }
+    }
+}
+
+private fun UiPreset.label(): String = when (this) {
+    UiPreset.DEFAULT -> "Inami"
+    UiPreset.SPOTIFY -> "Spotify"
+    UiPreset.YOUTUBE_MUSIC -> "YouTube Music"
+    UiPreset.SAMSUNG_MUSIC -> "Samsung Music"
+}

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -30,11 +31,11 @@ internal fun SettingsStyleScreenEntrance(
         visible = visible,
         modifier = modifier.fillMaxSize(),
         enter = fadeIn(
-            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastEffects(),
             initialAlpha = 0.6f,
         ) + scaleIn(
             initialScale = 0.992f,
-            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastSpatial(),
         ),
     ) {
         content()

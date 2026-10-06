@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.shells
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -76,7 +77,6 @@ import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSheet
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.hasActiveSortOrFilter
-import com.tanos.inami.feature.library.browse.withDateAddedSortPreset
 import com.tanos.inami.feature.library.browse.rememberTrackSelectionController
 import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.Albums
@@ -88,6 +88,7 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.routeMeta
 import com.tanos.inami.feature.shell.nav.topNavRoutesWithTransientSelection
 import com.tanos.inami.feature.shell.screens.TabPageContent
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.delay
@@ -98,6 +99,10 @@ import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.runtime.remember
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import androidx.compose.animation.core.MutableTransitionState
+
+private const val DetailScale = 0.96f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,11 +141,13 @@ fun TopNavShell(
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in visibleTabs
     val trackSelection = rememberTrackSelectionController()
     val selectionActive = atTabRoot && backStack.topLevelRoute == Tracks && trackSelection.isActive
-    val detailVisible = remember { mutableStateOf(!atTabRoot) }
+    // Driven directly: MutableTransitionState is snapshot-backed, so writes from effects animate immediately.
+    val detailTransition = remember { MutableTransitionState(!atTabRoot) }
+    val motion = InamiMotion.current
     val closingDetail = remember { mutableStateOf(false) }
     LaunchedEffect(atTabRoot) {
-        if (!atTabRoot && !closingDetail.value) detailVisible.value = true
-        if (atTabRoot) detailVisible.value = false
+        if (!atTabRoot && !closingDetail.value) detailTransition.targetState = true
+        if (atTabRoot) detailTransition.targetState = false
     }
     LaunchedEffect(backStack.topLevelRoute) {
         if (backStack.topLevelRoute != Tracks) trackSelection.clear()
@@ -149,12 +156,16 @@ fun TopNavShell(
         when {
             backStack.currentTabDepth > 2 -> backStack.removeLast()
             backStack.currentTabDepth == 2 && !closingDetail.value -> {
+                val closingKey = backStack.currentTop
                 closingDetail.value = true
-                detailVisible.value = false
+                detailTransition.targetState = false
                 scope.launch {
-                    delay(90)
-                    backStack.removeLast()
+                    // Pop only once the exit spring settles so the leaving screen never swaps mid-motion.
+                    snapshotFlow { detailTransition.isIdle && !detailTransition.currentState }.first { it }
+                    // Remove the screen that was closing, not whatever a tap pushed during the exit.
+                    if (closingKey != null) backStack.removeFromCurrentTab(closingKey)
                     closingDetail.value = false
+                    if (backStack.currentTabDepth > 1) detailTransition.targetState = true
                 }
             }
         }
@@ -179,261 +190,224 @@ fun TopNavShell(
         scope.launch {
             when (animationSpeed) {
                 AnimationSpeed.NONE -> pagerState.scrollToPage(index)
-                AnimationSpeed.FAST -> pagerState.animateScrollToPage(
+                AnimationSpeed.FAST, AnimationSpeed.SLOW -> pagerState.animateScrollToPage(
                     page = index,
-                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                )
-                AnimationSpeed.SLOW -> pagerState.animateScrollToPage(
-                    page = index,
-                    animationSpec = tween(durationMillis = 450),
+                    animationSpec = motion.spatial(),
                 )
             }
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            AnimatedVisibility(
-                visible = atTabRoot,
-                enter = fadeIn(tween(150)) + expandVertically(tween(200)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
-            ) {
-                AnimatedContent(
-                    targetState = selectionActive,
-                    transitionSpec = {
-                        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
-                    },
-                    label = "trackSelectionHeader",
-                ) { selecting ->
-                    if (selecting) {
-                        TopAppBar(
-                            title = {
-                                Text(
-                                    text = "${trackSelection.selectedIds.size} selected",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            actions = {
-                                IconButton(onClick = trackSelection::selectAll) {
-                                    Icon(
-                                        imageVector = if (trackSelection.allSelected) {
-                                            Icons.Filled.CheckCircle
-                                        } else {
-                                            Icons.Filled.RadioButtonUnchecked
-                                        },
-                                        contentDescription = "Select all tracks",
+    val useNavigationRail = supportsTwoPane()
+    Row(modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = useNavigationRail && atTabRoot,
+            enter = fadeIn(InamiMotion.current.effects()) +
+                expandHorizontally(InamiMotion.current.spatial(), expandFrom = Alignment.Start),
+            exit = fadeOut(InamiMotion.current.fastEffects()) +
+                shrinkHorizontally(InamiMotion.current.spatial(), shrinkTowards = Alignment.Start),
+        ) {
+            TopNavRail(
+                tabs = visibleTabs,
+                selectedIndex = selectedIndex,
+                enabled = !selectionActive,
+                onSelect = ::goToPage,
+            )
+        }
+        Scaffold(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            topBar = {
+                AnimatedVisibility(
+                    visible = atTabRoot,
+                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+                ) {
+                    AnimatedContent(
+                        targetState = selectionActive,
+                        transitionSpec = {
+                            fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects())
+                        },
+                        label = "trackSelectionHeader",
+                    ) { selecting ->
+                        if (selecting) {
+                            TopAppBar(
+                                title = {
+                                    Text(
+                                        text = "${trackSelection.selectedIds.size} selected",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                }
-                                if (showDownloadsAction) {
-                                    IconButton(onClick = {}, enabled = false) {
-                                        Icon(Icons.Filled.Download, contentDescription = "Downloads disabled")
-                                    }
-                                }
-                                IconButton(onClick = {}, enabled = false) {
-                                    Icon(Icons.Filled.Search, contentDescription = "Search disabled")
-                                }
-                                if (showProfileAction) {
-                                    IconButton(onClick = {}, enabled = false) {
-                                        if (avatarUrl.isNullOrEmpty()) {
-                                            Icon(
-                                                Icons.Filled.AccountCircle,
-                                                contentDescription = "Profile disabled",
-                                                modifier = Modifier.size(32.dp),
-                                            )
-                                        } else {
-                                            ArtworkImage(
-                                                model = avatarUrl,
-                                                contentDescription = "Profile disabled",
-                                                modifier = Modifier.size(32.dp).alpha(0.38f),
-                                                shape = CircleShape,
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    IconButton(onClick = {}, enabled = false) {
-                                        Icon(Icons.Filled.Settings, contentDescription = "Settings disabled")
-                                    }
-                                }
-                                IconButton(onClick = trackSelection::clear) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Close selection")
-                                }
-                            },
-                        )
-                    } else {
-                        Column {
-                            InamiTopBar(
-                                title = "Inami",
+                                },
                                 actions = {
-                                    // Which library and player this is; opens the device selector (D12).
-                                    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                                        com.tanos.inami.app.DeviceTargetChip()
+                                    IconButton(onClick = trackSelection::selectAll) {
+                                        Icon(
+                                            imageVector = if (trackSelection.allSelected) {
+                                                Icons.Filled.CheckCircle
+                                            } else {
+                                                Icons.Filled.RadioButtonUnchecked
+                                            },
+                                            contentDescription = "Select all tracks",
+                                        )
                                     }
-                                    DownloadsAction(
-                                        visible = showDownloadsAction,
-                                        onClick = onOpenDownloads,
-                                    )
-                                    IconButton(onClick = onOpenSearch) {
-                                        Icon(Icons.Filled.Search, contentDescription = "Search")
-                                    }
-                                    AnimatedVisibility(
-                                        visible = libraryEntityType != null,
-                                        enter = fadeIn(
-                                            animationSpec = tween(
-                                                animationDurationMillis(animationSpeed, fastDurationMillis = 150),
-                                                easing = LinearOutSlowInEasing,
-                                            ),
-                                        ) + expandHorizontally(
-                                            expandFrom = Alignment.End,
-                                            animationSpec = tween(
-                                                animationDurationMillis(animationSpeed, fastDurationMillis = 180),
-                                                easing = FastOutSlowInEasing,
-                                            ),
-                                        ),
-                                        exit = fadeOut(
-                                            animationSpec = tween(
-                                                animationDurationMillis(animationSpeed, fastDurationMillis = 120),
-                                            ),
-                                        ) + shrinkHorizontally(
-                                            shrinkTowards = Alignment.End,
-                                            animationSpec = tween(
-                                                animationDurationMillis(animationSpeed, fastDurationMillis = 180),
-                                                easing = FastOutSlowInEasing,
-                                            ),
-                                        ),
-                                    ) {
-                                        IconButton(onClick = { showLibrarySortFilter.value = true }) {
-                                            Box(modifier = Modifier.size(24.dp)) {
-                                                Icon(
-                                                    Icons.Filled.FilterList,
-                                                    contentDescription = "Sort and filter",
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
-                                                if (showLibrarySortFilterIndicator) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .size(6.dp)
-                                                            .background(
-                                                                MaterialTheme.colorScheme.primary,
-                                                                CircleShape,
-                                                            ),
-                                                    )
-                                                }
-                                            }
+                                    if (showDownloadsAction) {
+                                        IconButton(onClick = {}, enabled = false) {
+                                            Icon(Icons.Filled.Download, contentDescription = "Downloads disabled")
                                         }
+                                    }
+                                    IconButton(onClick = {}, enabled = false) {
+                                        Icon(Icons.Filled.Search, contentDescription = "Search disabled")
                                     }
                                     if (showProfileAction) {
-                                        IconButton(onClick = onOpenProfile) {
+                                        IconButton(onClick = {}, enabled = false) {
                                             if (avatarUrl.isNullOrEmpty()) {
                                                 Icon(
                                                     Icons.Filled.AccountCircle,
-                                                    contentDescription = "Profile",
+                                                    contentDescription = "Profile disabled",
                                                     modifier = Modifier.size(32.dp),
                                                 )
                                             } else {
                                                 ArtworkImage(
                                                     model = avatarUrl,
-                                                    contentDescription = "Profile",
-                                                    modifier = Modifier.size(32.dp),
+                                                    contentDescription = "Profile disabled",
+                                                    modifier = Modifier.size(32.dp).alpha(0.38f),
                                                     shape = CircleShape,
                                                 )
                                             }
                                         }
                                     } else {
-                                        IconButton(onClick = onOpenSettings) {
-                                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                        IconButton(onClick = {}, enabled = false) {
+                                            Icon(Icons.Filled.Settings, contentDescription = "Settings disabled")
                                         }
+                                    }
+                                    IconButton(onClick = trackSelection::clear) {
+                                        Icon(Icons.Filled.Close, contentDescription = "Close selection")
                                     }
                                 },
                             )
-                            InamiSwipeLinkedTabRow(
-                                labels = visibleTabs.map { routeMeta(it).label },
-                                pagerState = pagerState,
-                                selectedIndex = selectedIndex,
-                                indicatorStyle = tabIndicatorStyle,
-                                onTabClick = ::goToPage,
-                            )
+                        } else {
+                            Column {
+                                InamiTopBar(
+                                    title = "Inami",
+                                    actions = {
+                                        // Which library and player this is; opens the device selector (D12).
+                                        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
+                                            com.tanos.inami.app.DeviceTargetChip()
+                                        }
+                                        DownloadsAction(
+                                            visible = showDownloadsAction,
+                                            onClick = onOpenDownloads,
+                                        )
+                                        IconButton(onClick = onOpenSearch) {
+                                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                                        }
+                                        AnimatedVisibility(
+                                            visible = libraryEntityType != null,
+                                            enter = fadeIn(motion.fastEffects()) +
+                                                expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.End),
+                                            exit = fadeOut(motion.fastEffects()) +
+                                                shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
+                                        ) {
+                                            IconButton(onClick = { showLibrarySortFilter.value = true }) {
+                                                Box(modifier = Modifier.size(24.dp)) {
+                                                    Icon(
+                                                        Icons.Filled.FilterList,
+                                                        contentDescription = "Sort and filter",
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                    if (showLibrarySortFilterIndicator) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopEnd)
+                                                                .size(6.dp)
+                                                                .background(
+                                                                    MaterialTheme.colorScheme.primary,
+                                                                    CircleShape,
+                                                                ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (showProfileAction) {
+                                            IconButton(onClick = onOpenProfile) {
+                                                if (avatarUrl.isNullOrEmpty()) {
+                                                    Icon(
+                                                        Icons.Filled.AccountCircle,
+                                                        contentDescription = "Profile",
+                                                        modifier = Modifier.size(32.dp),
+                                                    )
+                                                } else {
+                                                    ArtworkImage(
+                                                        model = avatarUrl,
+                                                        contentDescription = "Profile",
+                                                        modifier = Modifier.size(32.dp),
+                                                        shape = CircleShape,
+                                                    )
+                                                }
+                                            }
+                                        } else {
+                                            IconButton(onClick = onOpenSettings) {
+                                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                            }
+                                        }
+                                    },
+                                )
+                                if (!useNavigationRail) {
+                                    InamiSwipeLinkedTabRow(
+                                        labels = visibleTabs.map { routeMeta(it).label },
+                                        pagerState = pagerState,
+                                        selectedIndex = selectedIndex,
+                                        indicatorStyle = tabIndicatorStyle,
+                                        onTabClick = ::goToPage,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        },
-        bottomBar = {
-            WideMiniPlayerHost {
-                miniPlayer(selectionActive)
-            }
-        },
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize()) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 1,
-                userScrollEnabled = !selectionActive,
-            ) { page ->
-                TabPageContent(
-                    route = visibleTabs[page],
-                    backStack = backStack,
-                    contentPadding = innerPadding,
-                    onOpenSettings = onOpenSettings,
-                    miniPlayerActive = miniPlayerActive,
-                    trackSelectionController = trackSelection,
-                    libraryViewModel = libraryViewModel,
-                    onOpenTracks = {
-                        libraryViewModel.applySortFilter(
-                            librarySortFilter.withDateAddedSortPreset(),
-                        )
-                        val tracksPage = visibleTabs.indexOf(Tracks)
-                        if (tracksPage >= 0) {
-                            goToPage(tracksPage)
-                        } else {
-                            backStack.switchTo(Tracks)
-                        }
-                    },
-                )
-            }
-
-            AnimatedVisibility(
-                visible = detailVisible.value,
-                modifier = Modifier.fillMaxSize(),
-                enter = fadeIn(
-                    animationSpec = tween(
-                        animationDurationMillis(animationSpeed, fastDurationMillis = 60),
-                        easing = LinearOutSlowInEasing,
-                    ),
-                    initialAlpha = 0.6f,
-                ) + scaleIn(
-                    initialScale = 0.992f,
-                    animationSpec = tween(
-                        animationDurationMillis(animationSpeed, fastDurationMillis = 90),
-                        easing = LinearOutSlowInEasing,
-                    ),
-                ),
-                exit = fadeOut(
-                    animationSpec = tween(
-                        animationDurationMillis(animationSpeed, fastDurationMillis = 60),
-                        easing = LinearOutSlowInEasing,
-                    ),
-                    targetAlpha = 0.6f,
-                ) + scaleOut(
-                    targetScale = 0.992f,
-                    animationSpec = tween(
-                        animationDurationMillis(animationSpeed, fastDurationMillis = 90),
-                        easing = LinearOutSlowInEasing,
-                    ),
-                ),
-            ) {
-                InamiNavDisplay(
-                    backStack = backStack,
+            },
+            bottomBar = {
+                WideMiniPlayerHost {
+                    miniPlayer(selectionActive)
+                }
+            },
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize()) {
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = innerPadding,
-                    animationSpeed = animationSpeed,
-                    onNavigateBack = navigateBack,
-                    onOpenSettings = onOpenSettings,
-                    onOpenDownloads = onOpenDownloads,
-                )
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !selectionActive,
+                ) { page ->
+                    TabPageContent(
+                        route = visibleTabs[page],
+                        backStack = backStack,
+                        contentPadding = innerPadding,
+                        onOpenSettings = onOpenSettings,
+                        miniPlayerActive = miniPlayerActive,
+                        trackSelectionController = trackSelection,
+                        libraryViewModel = libraryViewModel,
+                    )
+                }
+
+                androidx.compose.animation.AnimatedVisibility(
+                    visibleState = detailTransition,
+                    modifier = Modifier.fillMaxSize(),
+                    enter = fadeIn(motion.fastEffects(), initialAlpha = 0.6f) +
+                        scaleIn(motion.fastSpatial(), initialScale = DetailScale),
+                    exit = fadeOut(motion.fastEffects(), targetAlpha = 0.6f) +
+                        scaleOut(motion.fastSpatial(), targetScale = DetailScale),
+                ) {
+                    InamiNavDisplay(
+                        backStack = backStack,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = innerPadding,
+                        animationSpeed = animationSpeed,
+                        onNavigateBack = navigateBack,
+                        onOpenSettings = onOpenSettings,
+                        onOpenDownloads = onOpenDownloads,
+                    )
+                }
             }
         }
     }

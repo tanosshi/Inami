@@ -222,7 +222,7 @@ private enum class ProgressBarStyleTarget(val label: String) {
     PAUSED("Paused"),
 }
 
-private fun ProgressBarStyle.displayName(): String = when (this) {
+internal fun ProgressBarStyle.displayName(): String = when (this) {
     ProgressBarStyle.ROUNDED -> "Rounded"
     ProgressBarStyle.WAVY -> "Wavy"
     ProgressBarStyle.FLAT -> "Flat"

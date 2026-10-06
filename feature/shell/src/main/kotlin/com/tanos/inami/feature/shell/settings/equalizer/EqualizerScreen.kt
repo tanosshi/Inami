@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -213,13 +214,14 @@ private fun EqualizerOverview(
     onRevert: () -> Unit,
     modifier: Modifier,
 ) {
+    val motion = InamiMotion.current
     val statusColor by animateColorAsState(
         targetValue = if (state.isDirty) {
             MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "Equalizer save status color",
     )
     val revertContentColor by animateColorAsState(
@@ -228,7 +230,7 @@ private fun EqualizerOverview(
         } else {
             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         },
-        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "Equalizer revert color",
     )
     val saveContainerColor by animateColorAsState(
@@ -237,7 +239,7 @@ private fun EqualizerOverview(
         } else {
             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         },
-        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "Equalizer save container color",
     )
     val saveContentColor by animateColorAsState(
@@ -246,7 +248,7 @@ private fun EqualizerOverview(
         } else {
             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
         },
-        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "Equalizer save content color",
     )
 
@@ -254,8 +256,8 @@ private fun EqualizerOverview(
         AnimatedContent(
             targetState = state.activePreset.name,
             transitionSpec = {
-                (fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 3 }) togetherWith
-                    (fadeOut(tween(140)) + slideOutVertically(tween(140)) { -it / 3 })
+                (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 3 }) togetherWith
+                    (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 3 })
             },
             label = "Preset name",
         ) { name ->
@@ -264,10 +266,10 @@ private fun EqualizerOverview(
         AnimatedContent(
             targetState = state.activePreset.description ?: "Custom equalizer preset",
             transitionSpec = {
-                (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 4 }) togetherWith
-                    (fadeOut(tween(170)) + slideOutVertically(tween(170)) { -it / 4 })
+                (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 4 }) togetherWith
+                    (fadeOut(motion.effects()) + slideOutVertically(motion.spatial()) { -it / 4 })
             },
-            modifier = Modifier.animateContentSize(tween(190, easing = FastOutSlowInEasing)),
+            modifier = Modifier.animateContentSize(InamiMotion.current.spatial()),
             label = "Preset description",
         ) { description ->
             Text(
@@ -284,8 +286,8 @@ private fun EqualizerOverview(
             AnimatedContent(
                 targetState = state.isDirty,
                 transitionSpec = {
-                    (fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 2 }) togetherWith
-                        (fadeOut(tween(100)) + slideOutVertically(tween(100)) { -it / 2 })
+                    (fadeIn(motion.fastEffects()) + slideInVertically(motion.fastSpatial()) { it / 2 }) togetherWith
+                        (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 2 })
                 },
                 modifier = Modifier.weight(1f),
                 label = "Equalizer save status",
@@ -330,6 +332,7 @@ private fun PresetCarousel(
     onPresetSelected: (String) -> Unit,
     modifier: Modifier,
 ) {
+    val motion = InamiMotion.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Presets", style = MaterialTheme.typography.titleMedium)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -343,8 +346,8 @@ private fun PresetCarousel(
                         AnimatedContent(
                             targetState = if (edited) "${preset.name} · Edited" else preset.name,
                             transitionSpec = {
-                                (fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 2 }) togetherWith
-                                    (fadeOut(tween(100)) + slideOutVertically(tween(100)) { -it / 2 })
+                                (fadeIn(motion.fastEffects()) + slideInVertically(motion.fastSpatial()) { it / 2 }) togetherWith
+                                    (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 2 })
                             },
                             label = "Preset edited state",
                         ) { label ->
@@ -364,7 +367,7 @@ private fun EqualizerModeSelector(
     modifier: Modifier,
 ) {
     Row(
-        modifier.animateContentSize(tween(190, easing = FastOutSlowInEasing)),
+        modifier.animateContentSize(InamiMotion.current.spatial()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         EqualizerUiMode.entries.forEach { mode ->

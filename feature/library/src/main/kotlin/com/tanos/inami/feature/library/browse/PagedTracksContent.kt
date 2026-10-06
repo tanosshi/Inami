@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -171,7 +173,7 @@ private fun PagedTrackList(
                 when (songs.loadState.append) {
                     is LoadState.Loading -> item(key = "paging-loading", contentType = "paging-state") {
                         Box(Modifier.fillParentMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            LoadingIndicator()
                         }
                     }
                     is LoadState.Error -> item(key = "paging-error", contentType = "paging-state") {
@@ -191,8 +193,8 @@ private fun PagedTrackList(
 
         AnimatedVisibility(
             visible = !isFastScrollbarDragging,
-            enter = fadeIn(tween(190)) + scaleIn(tween(190), initialScale = 0.92f),
-            exit = fadeOut(tween(130)) + scaleOut(tween(130), targetScale = 0.92f),
+            enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
+            exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 20.dp, bottom = if (miniPlayerActive) 92.dp else 20.dp),

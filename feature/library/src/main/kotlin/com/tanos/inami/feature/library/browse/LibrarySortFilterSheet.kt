@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,9 +27,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +67,7 @@ fun LibrarySortFilterSheet(
     onDismiss: () -> Unit,
     initialSection: LibrarySortFilterSection = LibrarySortFilterSection.SORT,
 ) {
+    val motion = InamiMotion.current
     val haptics = LocalHapticController.current
     var staged by remember(current, entityType) { mutableStateOf(current.validFor(entityType)) }
     var showingFilters by remember(initialSection) {
@@ -95,8 +95,8 @@ fun LibrarySortFilterSheet(
                 AnimatedContent(
                     targetState = showingFilters,
                     transitionSpec = {
-                        fadeIn(tween(durationMillis = 180)) togetherWith
-                            fadeOut(tween(durationMillis = 140))
+                        fadeIn(motion.effects()) togetherWith
+                            fadeOut(motion.fastEffects())
                     },
                     label = "library-sort-filter-title",
                     modifier = Modifier.weight(1f),
@@ -115,8 +115,8 @@ fun LibrarySortFilterSheet(
                     AnimatedContent(
                         targetState = showingFilters,
                         transitionSpec = {
-                            fadeIn(tween(durationMillis = 180)) togetherWith
-                                fadeOut(tween(durationMillis = 140))
+                            fadeIn(motion.effects()) togetherWith
+                                fadeOut(motion.fastEffects())
                         },
                         label = "library-sort-filter-switch",
                     ) { filters ->
@@ -190,6 +190,7 @@ private fun SortChoices(
     state: LibrarySortFilterState,
     onStateChange: (LibrarySortFilterState) -> Unit,
 ) {
+    val motion = InamiMotion.current
     val haptics = LocalHapticController.current
     var showingMore by remember(choices, state.field) {
         mutableStateOf(state.field !in sortChoicesPage(choices, showingMore = false))
@@ -199,8 +200,8 @@ private fun SortChoices(
         AnimatedContent(
             targetState = showingMore,
             transitionSpec = {
-                fadeIn(tween(durationMillis = 180)) togetherWith
-                    fadeOut(tween(durationMillis = 140))
+                fadeIn(motion.effects()) togetherWith
+                    fadeOut(motion.fastEffects())
             },
             label = "library-sort-page",
             modifier = Modifier
@@ -245,8 +246,8 @@ private fun SortChoices(
                 AnimatedContent(
                     targetState = showingMore,
                     transitionSpec = {
-                        fadeIn(tween(durationMillis = 180)) togetherWith
-                            fadeOut(tween(durationMillis = 140))
+                        fadeIn(motion.effects()) togetherWith
+                            fadeOut(motion.fastEffects())
                     },
                     label = "library-sort-more",
                 ) { more ->
@@ -263,34 +264,23 @@ private fun SortChoices(
         }
 
         if (state.field != LibrarySortField.SHUFFLED) {
-            SingleChoiceSegmentedButtonRow(
+            InamiConnectedChoiceGroup(
+                options = LibrarySortDirection.entries,
+                selected = state.direction,
+                onSelect = { direction ->
+                    haptics.toggleSwitch()
+                    onStateChange(state.copy(direction = direction))
+                },
+                label = { direction ->
+                    when (direction) {
+                        LibrarySortDirection.ASCENDING -> "Ascending"
+                        LibrarySortDirection.DESCENDING -> "Descending"
+                    }
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
-            ) {
-                LibrarySortDirection.entries.forEachIndexed { index, direction ->
-                    SegmentedButton(
-                        selected = state.direction == direction,
-                        onClick = {
-                            haptics.toggleSwitch()
-                            onStateChange(state.copy(direction = direction))
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = LibrarySortDirection.entries.size,
-                        ),
-                        modifier = Modifier.weight(1f),
-                        label = {
-                            Text(
-                                when (direction) {
-                                    LibrarySortDirection.ASCENDING -> "Ascending"
-                                    LibrarySortDirection.DESCENDING -> "Descending"
-                                },
-                            )
-                        },
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -341,25 +331,16 @@ private fun FilterChoices(
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
-        SingleChoiceSegmentedButtonRow(
+        InamiConnectedChoiceGroup(
+            options = LibraryFilterMode.entries,
+            selected = mode,
+            onSelect = { option ->
+                haptics.toggleSwitch()
+                onModeChange(option)
+            },
+            label = { it.name },
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            LibraryFilterMode.entries.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = mode == option,
-                    onClick = {
-                        haptics.toggleSwitch()
-                        onModeChange(option)
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = LibraryFilterMode.entries.size,
-                    ),
-                    modifier = Modifier.weight(1f),
-                    label = { Text(option.name) },
-                )
-            }
-        }
+        )
     }
 }
 

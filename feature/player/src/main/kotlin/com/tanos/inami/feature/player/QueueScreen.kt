@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.NowPlayingBars
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.reorderableRow
@@ -174,12 +176,16 @@ internal fun QueueRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = InamiArtworkShapes.thumbnail,
             )
             Column(Modifier.weight(1f)) {
                 Text(
                     text = song.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (isCurrent) {
+                        MaterialTheme.typography.titleSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -191,12 +197,12 @@ internal fun QueueRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (isCurrent && isPlaying) {
-                Icon(
-                    imageVector = Icons.Filled.GraphicEq,
-                    contentDescription = "Now playing",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+            if (isCurrent) {
+                NowPlayingBars(
+                    playing = isPlaying,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .semantics { contentDescription = if (isPlaying) "Now playing" else "Paused" },
                 )
             } else {
                 Text(

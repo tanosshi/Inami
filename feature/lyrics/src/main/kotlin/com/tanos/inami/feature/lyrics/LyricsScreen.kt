@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.lyrics
 
+import com.tanos.inami.designsystem.InamiMotion
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -184,7 +185,7 @@ fun YoutubeLyricsPanel(
                 // Quick fade between the original and translated lyrics.
                 Crossfade(
                     targetState = state.displayedLyrics,
-                    animationSpec = tween(250),
+                    animationSpec = InamiMotion.current.effects(),
                     label = "lyricsSwap",
                 ) { lyrics ->
                     when (lyrics) {
@@ -254,7 +255,7 @@ internal fun TranslateIconButton(
 ) {
     val alpha by animateFloatAsState(
         targetValue = if (isActive || isTranslating) 0.9f else 0.35f,
-        animationSpec = tween(200),
+        animationSpec = InamiMotion.current.effects(),
         label = "translateAlpha",
     )
     Box(

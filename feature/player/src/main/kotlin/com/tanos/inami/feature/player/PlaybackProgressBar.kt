@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -113,6 +115,26 @@ fun PlaybackProgressBar(
         if (interactionFraction == selected) interactionFraction = null
     }
 
+    val waveStyleActive = effectiveStyle == ProgressBarStyle.WAVY
+    val waveAmplitude by animateFloatAsState(
+        targetValue = if (waveStyleActive && isPlaying && !isPointerHeld && !isScrubbing) 1f else 0f,
+        animationSpec = InamiMotion.current.slowSpatial(),
+        label = "waveAmplitude",
+    )
+    val wavePhase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(waveStyleActive, isPlaying) {
+        if (!waveStyleActive || !isPlaying) return@LaunchedEffect
+        var lastFrame = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                val elapsedSeconds = (now - lastFrame) / 1_000_000_000f
+                wavePhase.floatValue = (wavePhase.floatValue + elapsedSeconds / WAVE_PERIOD_SECONDS) % 1f
+                lastFrame = now
+            }
+        }
+    }
+    val wavePath = remember { Path() }
+
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
     val haptics = LocalHapticController.current
     var lastHapticBucket by remember { mutableStateOf(-1) }
@@ -188,7 +210,7 @@ fun PlaybackProgressBar(
         Crossfade(
             targetState = effectiveStyle,
             modifier = Modifier.fillMaxSize(),
-            animationSpec = tween(durationMillis = STYLE_MORPH_ANIMATION_MS),
+            animationSpec = InamiMotion.current.effects(),
             label = "progressBarStyleMorph",
         ) { animatedStyle ->
             Canvas(
@@ -217,18 +239,46 @@ fun PlaybackProgressBar(
                 drawCircle(activeColor, roundedThumbRadius.toPx(), Offset(activeX, centerY))
             }
             ProgressBarStyle.WAVY -> {
-                drawLine(inactiveColor, Offset(0f, centerY), Offset(size.width, centerY), 3.dp.toPx(), StrokeCap.Round)
-                val path = Path().apply {
-                    moveTo(0f, centerY)
-                    var x = 0f
-                    while (x <= activeX) {
-                        val y = centerY + sin((x / 22.dp.toPx()) * PI * 2).toFloat() * 5.dp.toPx()
-                        lineTo(x, y)
-                        x += 2.dp.toPx()
-                    }
+                val stroke = WaveStrokeWidth.toPx()
+                val halfStroke = stroke / 2f
+                val gap = WaveTrackGap.toPx()
+                val thumbHalfWidth = WaveThumbWidth.toPx() / 2f
+                val thumbX = activeX.coerceIn(thumbHalfWidth, size.width - thumbHalfWidth)
+                val activeEnd = thumbX - thumbHalfWidth - gap
+                val inactiveStart = thumbX + thumbHalfWidth + gap
+                if (inactiveStart < size.width - halfStroke) {
+                    drawLine(
+                        inactiveColor,
+                        Offset(inactiveStart + halfStroke, centerY),
+                        Offset(size.width - halfStroke, centerY),
+                        stroke,
+                        StrokeCap.Round,
+                    )
+                    drawCircle(activeColor, WaveStopIndicatorRadius.toPx(), Offset(size.width - halfStroke, centerY))
                 }
-                drawPath(path, activeColor, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
-                drawCircle(activeColor, 5.dp.toPx(), Offset(activeX, centerY))
+                if (activeEnd > halfStroke) {
+                    val wavelength = WaveWavelength.toPx()
+                    val amplitude = WaveAmplitude.toPx() * waveAmplitude.coerceAtLeast(0f)
+                    val phase = wavePhase.floatValue
+                    val step = WaveSampleStep.toPx()
+                    wavePath.reset()
+                    var x = halfStroke
+                    wavePath.moveTo(x, centerY)
+                    while (x < activeEnd) {
+                        x = (x + step).coerceAtMost(activeEnd)
+                        // Ramp the wave in over the first wavelength so it leaves the start cap flat.
+                        val ramp = ((x - halfStroke) / wavelength).coerceIn(0f, 1f)
+                        val angle = ((x / wavelength) - phase) * 2f * PI.toFloat()
+                        wavePath.lineTo(x, centerY + sin(angle) * amplitude * ramp)
+                    }
+                    drawPath(wavePath, activeColor, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(thumbX - thumbHalfWidth, centerY - WaveThumbHeight.toPx() / 2f),
+                    size = Size(thumbHalfWidth * 2f, WaveThumbHeight.toPx()),
+                    cornerRadius = CornerRadius(thumbHalfWidth),
+                )
             }
             ProgressBarStyle.FLAT -> {
                 drawRect(inactiveColor, Offset(0f, centerY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
@@ -347,7 +397,17 @@ fun PlaybackProgressBar(
 }
 
 private val MinimumProgressBarTouchHeight = 48.dp
-private const val STYLE_MORPH_ANIMATION_MS = 240
+// From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
+// enlarged for a touch seek bar; that sizing is Inami's own decision, not an M3 value.
+private val WaveWavelength = 40.dp
+private val WaveAmplitude = 4.dp
+private val WaveStrokeWidth = 5.dp
+private val WaveTrackGap = 4.dp
+private val WaveStopIndicatorRadius = 2.dp
+private val WaveThumbWidth = 4.dp
+private val WaveThumbHeight = 24.dp
+private val WaveSampleStep = 2.dp
+private const val WAVE_PERIOD_SECONDS = 1.6f
 private const val FLUID_ANIMATION_MS = 420
 private const val WAVEFORM_LOAD_ANIMATION_MS = 140
 private const val SEEK_JUMP_THRESHOLD = 0.015f

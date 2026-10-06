@@ -3,6 +3,7 @@ package com.tanos.inami.designsystem
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.tanos.inami.model.AppFont
@@ -75,20 +76,38 @@ fun inamiTypography(
     return remember(base, family) { base.withFontFamily(family) }
 }
 
-private fun Typography.withFontFamily(family: FontFamily) = copy(
-    displayLarge = displayLarge.copy(fontFamily = family),
-    displayMedium = displayMedium.copy(fontFamily = family),
-    displaySmall = displaySmall.copy(fontFamily = family),
-    headlineLarge = headlineLarge.copy(fontFamily = family),
-    headlineMedium = headlineMedium.copy(fontFamily = family),
-    headlineSmall = headlineSmall.copy(fontFamily = family),
-    titleLarge = titleLarge.copy(fontFamily = family),
-    titleMedium = titleMedium.copy(fontFamily = family),
-    titleSmall = titleSmall.copy(fontFamily = family),
-    bodyLarge = bodyLarge.copy(fontFamily = family),
-    bodyMedium = bodyMedium.copy(fontFamily = family),
-    bodySmall = bodySmall.copy(fontFamily = family),
-    labelLarge = labelLarge.copy(fontFamily = family),
-    labelMedium = labelMedium.copy(fontFamily = family),
-    labelSmall = labelSmall.copy(fontFamily = family),
-)
+private fun Typography.withFontFamily(family: FontFamily): Typography {
+    fun TextStyle.withFamily() = copy(fontFamily = family)
+    return copy(
+        displayLarge = displayLarge.withFamily(),
+        displayMedium = displayMedium.withFamily(),
+        displaySmall = displaySmall.withFamily(),
+        headlineLarge = headlineLarge.withFamily(),
+        headlineMedium = headlineMedium.withFamily(),
+        headlineSmall = headlineSmall.withFamily(),
+        titleLarge = titleLarge.withFamily(),
+        titleMedium = titleMedium.withFamily(),
+        titleSmall = titleSmall.withFamily(),
+        bodyLarge = bodyLarge.withFamily(),
+        bodyMedium = bodyMedium.withFamily(),
+        bodySmall = bodySmall.withFamily(),
+        labelLarge = labelLarge.withFamily(),
+        labelMedium = labelMedium.withFamily(),
+        labelSmall = labelSmall.withFamily(),
+        displayLargeEmphasized = displayLargeEmphasized.withFamily(),
+        displayMediumEmphasized = displayMediumEmphasized.withFamily(),
+        displaySmallEmphasized = displaySmallEmphasized.withFamily(),
+        headlineLargeEmphasized = headlineLargeEmphasized.withFamily(),
+        headlineMediumEmphasized = headlineMediumEmphasized.withFamily(),
+        headlineSmallEmphasized = headlineSmallEmphasized.withFamily(),
+        titleLargeEmphasized = titleLargeEmphasized.withFamily(),
+        titleMediumEmphasized = titleMediumEmphasized.withFamily(),
+        titleSmallEmphasized = titleSmallEmphasized.withFamily(),
+        bodyLargeEmphasized = bodyLargeEmphasized.withFamily(),
+        bodyMediumEmphasized = bodyMediumEmphasized.withFamily(),
+        bodySmallEmphasized = bodySmallEmphasized.withFamily(),
+        labelLargeEmphasized = labelLargeEmphasized.withFamily(),
+        labelMediumEmphasized = labelMediumEmphasized.withFamily(),
+        labelSmallEmphasized = labelSmallEmphasized.withFamily(),
+    )
+}

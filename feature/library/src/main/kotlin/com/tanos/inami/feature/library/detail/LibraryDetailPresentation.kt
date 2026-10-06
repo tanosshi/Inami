@@ -5,6 +5,7 @@
 
 package com.tanos.inami.feature.library.detail
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -73,7 +75,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
+import com.tanos.inami.designsystem.component.NowPlayingBars
+import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.ReorderState
 import com.tanos.inami.designsystem.component.rememberReorderState
@@ -259,8 +270,8 @@ private fun CollectionHero(
             ArtworkImage(
                 model = artworkUri,
                 contentDescription = "$title artwork",
-                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(284.dp),
+                shape = InamiArtworkShapes.hero,
                 contentScale = ContentScale.Crop,
             )
             Spacer(Modifier.height(18.dp))
@@ -275,7 +286,7 @@ private fun CollectionHero(
                     model = artworkUri,
                     contentDescription = "$title artwork",
                     modifier = Modifier.size(160.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = InamiArtworkShapes.tile,
                 )
                 CollectionMetadata(
                     title,
@@ -290,28 +301,11 @@ private fun CollectionHero(
             }
         }
         Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onPlay,
-                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                shape = RoundedCornerShape(23.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Play", fontSize = 16.sp)
-            }
-            OutlinedButton(
-                onClick = onShuffle,
-                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                shape = RoundedCornerShape(23.dp),
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Shuffle", fontSize = 16.sp)
-            }
-        }
+        CollectionPlayActions(
+            enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+        )
         if (vertical && kind == CollectionDetailKind.Playlist) {
             Text(
                 "Right-click or use ⋮ for actions.",
@@ -319,6 +313,42 @@ private fun CollectionHero(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 16.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun CollectionPlayActions(
+    enabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    modifier: Modifier = Modifier,
+    secondaryLabel: String = "Shuffle",
+    secondaryIcon: ImageVector = Icons.Filled.Shuffle,
+) {
+    val height = ButtonDefaults.MediumContainerHeight
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = onPlay,
+            enabled = enabled,
+            shapes = ButtonDefaults.shapesFor(height),
+            contentPadding = ButtonDefaults.contentPaddingFor(height),
+            modifier = Modifier.weight(1f).heightIn(min = height),
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+            Text("Play", style = ButtonDefaults.textStyleFor(height))
+        }
+        FilledTonalButton(
+            onClick = onShuffle,
+            enabled = enabled,
+            shapes = ButtonDefaults.shapesFor(height),
+            contentPadding = ButtonDefaults.contentPaddingFor(height),
+            modifier = Modifier.weight(1f).heightIn(min = height),
+        ) {
+            Icon(secondaryIcon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+            Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+            Text(secondaryLabel, style = ButtonDefaults.textStyleFor(height))
         }
     }
 }
@@ -337,8 +367,7 @@ private fun CollectionMetadata(
     Column(modifier) {
         Text(
             title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -491,17 +520,16 @@ private fun CollectionSongRow(
     val color by animateColorAsState(
         when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
-            current -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else -> Color.Transparent
         },
-        animationSpec = tween(180),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "detail-song-color",
     )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(color)
             .combinedClickable(
                 onClick = onClick,
@@ -511,19 +539,38 @@ private fun CollectionSongRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showCover) {
-            ArtworkImage(song.artworkUri, null, Modifier.size(50.dp), RoundedCornerShape(8.dp))
+            val artworkShape = InamiArtworkShapes.thumbnail
+            Box(Modifier.size(50.dp)) {
+                ArtworkImage(song.artworkUri, null, Modifier.fillMaxSize(), artworkShape)
+                if (current) {
+                    NowPlayingArtworkOverlay(playing = false, shape = artworkShape, modifier = Modifier.fillMaxSize())
+                }
+            }
             Spacer(Modifier.width(12.dp))
         } else {
             Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                if (current) Icon(Icons.Filled.PlayArrow, "Currently playing", tint = MaterialTheme.colorScheme.primary)
-                else Text((index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (current) {
+                    NowPlayingBars(
+                        playing = false,
+                        modifier = Modifier.size(20.dp).semantics { contentDescription = "Currently playing" },
+                    )
+                } else {
+                    Text(
+                        (index + 1).toString(),
+                        style = MaterialTheme.typography.labelLarge.tabularFigures(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         Column(Modifier.weight(1f)) {
             Text(
                 song.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (current) FontWeight.Bold else FontWeight.Normal,
+                style = if (current) {
+                    MaterialTheme.typography.titleMediumEmphasized
+                } else {
+                    MaterialTheme.typography.titleMedium
+                },
                 color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -644,7 +691,7 @@ fun YouTubeMusicPlaylistPresentation(
                 if (loading) {
                     item {
                         Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            LoadingIndicator()
                         }
                     }
                 }
@@ -680,12 +727,12 @@ private fun OnlineCollectionHero(
             ArtworkImage(
                 model = artworkUri,
                 contentDescription = "$title artwork",
-                modifier = Modifier.fillMaxWidth().height(284.dp).clip(RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(284.dp),
+                shape = InamiArtworkShapes.hero,
                 contentScale = ContentScale.Crop,
             )
             Spacer(Modifier.height(18.dp))
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Row(
@@ -697,37 +744,20 @@ private fun OnlineCollectionHero(
                     model = artworkUri,
                     contentDescription = "$title artwork",
                     modifier = Modifier.size(160.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = InamiArtworkShapes.tile,
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onPlay,
-                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                shape = RoundedCornerShape(23.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Play", fontSize = 16.sp)
-            }
-            OutlinedButton(
-                onClick = onShuffle,
-                enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
-                modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                shape = RoundedCornerShape(23.dp),
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Shuffle", fontSize = 16.sp)
-            }
-        }
+        CollectionPlayActions(
+            enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+        )
     }
 }
 
@@ -757,7 +787,7 @@ private fun OnlineTrackList(
         if (loading) {
             item {
                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    LoadingIndicator()
                 }
             }
         }
@@ -925,24 +955,20 @@ private fun ArtistDetailColumn(
                     }
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp, 16.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text(title, style = MaterialTheme.typography.displaySmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(12.dp, 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onPlay, enabled = songs.isNotEmpty() || onlineSongs.isNotEmpty(), modifier = Modifier.weight(1f).height(46.dp)) {
-                    Icon(Icons.Filled.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Play")
-                }
-                OutlinedButton(onClick = onRadio, enabled = songs.isNotEmpty() || onlineSongs.isNotEmpty(), modifier = Modifier.weight(1f).height(46.dp)) {
-                    Icon(Icons.Filled.Radio, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Radio")
-                }
-            }
+            CollectionPlayActions(
+                enabled = songs.isNotEmpty() || onlineSongs.isNotEmpty(),
+                onPlay = onPlay,
+                onShuffle = onRadio,
+                secondaryLabel = "Radio",
+                secondaryIcon = Icons.Filled.Radio,
+                modifier = Modifier.fillMaxWidth().padding(16.dp, 14.dp),
+            )
         }
         if (songs.isNotEmpty()) {
             item { ArtistSectionHeader("Songs", onOpenLocalSongs) }
@@ -1022,7 +1048,7 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?) {
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
         if (onClick != null) IconButton(onClick) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
         }

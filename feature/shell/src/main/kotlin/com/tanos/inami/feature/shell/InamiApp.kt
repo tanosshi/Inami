@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
@@ -120,6 +121,7 @@ private fun SmoothThemeTransition(
     transitionKey: Any,
     content: @Composable () -> Unit,
 ) {
+    val motion = InamiMotion.current
     val currentSurface = androidx.compose.material3.MaterialTheme.colorScheme.surface
     var previousSurface by remember { mutableStateOf(currentSurface) }
     var previousKey by remember { mutableStateOf(transitionKey) }
@@ -144,7 +146,7 @@ private fun SmoothThemeTransition(
             overlayAlpha.snapTo(0.86f)
             overlayAlpha.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                animationSpec = motion.effects(),
             )
         }
         previousSurface = currentSurface

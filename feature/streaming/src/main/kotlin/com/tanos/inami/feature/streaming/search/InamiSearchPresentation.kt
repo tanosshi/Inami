@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -70,6 +71,7 @@ fun InamiSearchPresentation(
     onFilterChange: ((SearchFilter) -> Unit)? = null,
     resultContent: @Composable (SearchFilter) -> Unit,
 ) {
+    val motion = InamiMotion.current
     var rememberedFilter by remember { mutableStateOf(SearchFilter.All) }
     val selectedFilter = activeFilter ?: rememberedFilter
     val selectFilter: (SearchFilter) -> Unit = { rememberedFilter = it; onFilterChange?.invoke(it) }
@@ -129,10 +131,10 @@ fun InamiSearchPresentation(
                 transitionSpec = {
                     val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                     (fadeIn(tween(170, delayMillis = 35)) +
-                        slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { direction * it / 10 })
+                        slideInHorizontally(motion.spatial()) { direction * it / 10 })
                         .togetherWith(
-                            fadeOut(tween(120)) +
-                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -direction * it / 12 },
+                            fadeOut(motion.fastEffects()) +
+                                slideOutHorizontally(motion.spatial()) { -direction * it / 12 },
                         )
                 },
                 contentKey = { it },
@@ -157,17 +159,17 @@ private fun SearchFilters(
             val isSelected = selected == filter
             val containerColor by animateColorAsState(
                 targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                animationSpec = InamiMotion.current.effects(),
                 label = "${filter.label} chip color",
             )
             val labelColor by animateColorAsState(
                 targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                animationSpec = InamiMotion.current.effects(),
                 label = "${filter.label} chip label color",
             )
             val scale by animateFloatAsState(
                 targetValue = if (isSelected) 1f else 0.97f,
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                animationSpec = InamiMotion.current.spatial(),
                 label = "${filter.label} chip scale",
             )
             FilterChip(

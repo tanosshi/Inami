@@ -1,6 +1,7 @@
 package com.tanos.inami.designsystem.component
 
 import androidx.compose.animation.core.Animatable
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -62,6 +63,7 @@ fun SongSwipeContainer(
     var widthPx by remember { mutableFloatStateOf(0f) }
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val motion = InamiMotion.current
     val latestCurrentSong by rememberUpdatedState(currentSong)
     var displayedSong by remember { mutableStateOf(currentSong) }
     var pendingCommit by remember { mutableStateOf<SwipeSkipDirection?>(null) }
@@ -93,7 +95,7 @@ fun SongSwipeContainer(
         delay(COMMIT_TIMEOUT_MS)
         if (pendingCommit == inFlight) {
             // Timeout reached, forced reset
-            offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+            offset.animateTo(0f, motion.spatial())
             displayedSong = latestCurrentSong
             pendingCommit = null
             pendingSong = null
@@ -132,14 +134,14 @@ fun SongSwipeContainer(
                     scope.launch {
                         when {
                             width <= 0f -> {
-                                offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                offset.animateTo(0f, motion.spatial())
                                 dragDirection = null
                             }
                             commitNext -> {
                                 pendingCommit = SwipeSkipDirection.NEXT
                                 pendingSong = nextSong
                                 onCommit(SwipeSkipDirection.NEXT)
-                                offset.animateTo(-width, tween(durationMillis = 250))
+                                offset.animateTo(-width, motion.fastSpatial(), initialVelocity = velocity)
                                 displayedSong = latestCurrentSong
                                 offset.snapTo(0f)
                                 pendingCommit = null
@@ -150,7 +152,7 @@ fun SongSwipeContainer(
                                 pendingCommit = SwipeSkipDirection.PREVIOUS
                                 pendingSong = previousSong
                                 onCommit(SwipeSkipDirection.PREVIOUS)
-                                offset.animateTo(width, tween(durationMillis = 250))
+                                offset.animateTo(width, motion.fastSpatial(), initialVelocity = velocity)
                                 displayedSong = latestCurrentSong
                                 offset.snapTo(0f)
                                 pendingCommit = null
@@ -158,7 +160,7 @@ fun SongSwipeContainer(
                                 dragDirection = null
                             }
                             else -> {
-                                offset.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+                                offset.animateTo(0f, motion.spatial(), initialVelocity = velocity)
                                 dragDirection = null
                             }
                         }

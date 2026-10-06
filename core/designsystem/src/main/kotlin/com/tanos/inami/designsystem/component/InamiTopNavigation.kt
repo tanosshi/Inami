@@ -1,7 +1,6 @@
 package com.tanos.inami.designsystem.component
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -45,6 +44,7 @@ fun InamiSwipeLinkedTabRow(
     if (labels.isEmpty()) return
 
     val scrollState = rememberScrollState()
+    val motion = InamiMotion.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -83,10 +83,7 @@ fun InamiSwipeLinkedTabRow(
                     if (target != null && target != scrollState.value) {
                         scrollState.animateScrollTo(
                             value = target,
-                            animationSpec = tween(
-                                durationMillis = TopNavigationScrollDurationMillis,
-                                easing = FastOutSlowInEasing,
-                            ),
+                            animationSpec = motion.spatial(),
                         )
                     }
                 }
@@ -138,7 +135,18 @@ fun InamiSwipeLinkedTabRow(
                                 TabIndicatorStyle.PILL -> MaterialTheme.colorScheme.onSecondaryContainer
                             },
                             unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = {
+                                Text(
+                                    label,
+                                    style = if (index == selectedIndex) {
+                                        MaterialTheme.typography.titleSmallEmphasized
+                                    } else {
+                                        MaterialTheme.typography.titleSmall
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
                 }
@@ -171,4 +179,3 @@ internal fun topNavigationScrollTarget(
 private val MinimumTopNavigationTabWidth = 88.dp
 private val MaximumTopNavigationTabWidth = 144.dp
 private const val PreferredVisibleTopNavigationTabs = 4
-private const val TopNavigationScrollDurationMillis = 240

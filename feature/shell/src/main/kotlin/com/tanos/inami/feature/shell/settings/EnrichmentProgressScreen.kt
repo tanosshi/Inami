@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -174,12 +175,12 @@ fun EnrichmentProgressScreen(
                 item {
                     AnimatedVisibility(
                         visible = displayedProcessing != null,
-                        enter = fadeIn(tween(320)) +
-                            expandVertically(tween(380), expandFrom = Alignment.Top) +
-                            scaleIn(tween(380), initialScale = 0.97f),
-                        exit = fadeOut(tween(220)) +
-                            shrinkVertically(tween(340), shrinkTowards = Alignment.Top) +
-                            scaleOut(tween(280), targetScale = 0.98f),
+                        enter = fadeIn(InamiMotion.current.effects()) +
+                            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top) +
+                            scaleIn(InamiMotion.current.spatial(), initialScale = 0.97f),
+                        exit = fadeOut(InamiMotion.current.effects()) +
+                            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top) +
+                            scaleOut(InamiMotion.current.spatial(), targetScale = 0.98f),
                         label = "now enriching visibility",
                     ) {
                         Column {
@@ -434,7 +435,7 @@ private fun MetadataFileApplyHero(
     val progress = if (total > 0) completed.toFloat() / total else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(500),
+        animationSpec = InamiMotion.current.slowEffects(),
         label = "file apply progress",
     )
     val applied = when (phase) {
@@ -516,9 +517,10 @@ private fun ServiceLogCard(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
+    val motion = InamiMotion.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(220),
+        animationSpec = InamiMotion.current.spatial(),
         label = "service activity arrow",
     )
     Card(
@@ -554,8 +556,8 @@ private fun ServiceLogCard(
             AnimatedContent(
                 targetState = expanded,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 10 }) togetherWith
-                        (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 12 })
+                    (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 10 }) togetherWith
+                        (fadeOut(motion.fastEffects()) + slideOutVertically(motion.spatial()) { -it / 12 })
                 },
                 label = "service activity expansion",
             ) { showAll ->
@@ -596,6 +598,7 @@ private fun ProgressHero(
     onRetryFailed: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val motion = InamiMotion.current
     val status = state.status
     val run = state.run
     val completed = when (status) {
@@ -625,7 +628,7 @@ private fun ProgressHero(
     val progress = if (total > 0) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(500),
+        animationSpec = InamiMotion.current.slowEffects(),
         label = "enrichment progress",
     )
     val (label, detail) = when {
@@ -644,12 +647,12 @@ private fun ProgressHero(
             status is EnrichmentStatus.Completed -> MaterialTheme.colorScheme.secondaryContainer
             else -> MaterialTheme.colorScheme.primaryContainer
         },
-        animationSpec = tween(350),
+        animationSpec = InamiMotion.current.effects(),
         label = "enrichment panel color",
     )
     val heroPadding by animateDpAsState(
         targetValue = if (isRunning) 22.dp else 20.dp,
-        animationSpec = tween(260),
+        animationSpec = InamiMotion.current.spatial(),
         label = "enrichment panel padding",
     )
 
@@ -679,8 +682,8 @@ private fun ProgressHero(
                     targetState = label to detail,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 5 }) togetherWith
-                            (fadeOut(tween(120)) + slideOutVertically(tween(180)) { -it / 5 })
+                        (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 5 }) togetherWith
+                            (fadeOut(motion.fastEffects()) + slideOutVertically(motion.spatial()) { -it / 5 })
                     },
                     label = "enrichment status text",
                 ) { (animatedLabel, animatedDetail) ->
@@ -712,8 +715,8 @@ private fun ProgressHero(
                 targetState = Triple(isRunning, needsAttention, status is EnrichmentStatus.Paused),
                 modifier = Modifier.fillMaxWidth(),
                 transitionSpec = {
-                    (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.96f)) togetherWith
-                        (fadeOut(tween(130)) + scaleOut(tween(170), targetScale = 0.98f))
+                    (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.96f)) togetherWith
+                        (fadeOut(motion.fastEffects()) + scaleOut(motion.spatial(), targetScale = 0.98f))
                 },
                 label = "enrichment controls",
             ) { (running, attention, paused) ->
@@ -754,6 +757,7 @@ private fun ProgressHero(
 
 @Composable
 private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
+    val motion = InamiMotion.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -767,11 +771,11 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                 targetState = song,
                 contentKey = { it.id },
                 transitionSpec = {
-                    (fadeIn(tween(420)) +
-                        scaleIn(tween(420), initialScale = 0.99f) +
-                        slideInVertically(tween(420)) { it / 10 }) togetherWith
-                        (fadeOut(tween(260)) +
-                            slideOutVertically(tween(260)) { -it / 14 }) using
+                    (fadeIn(motion.slowEffects()) +
+                        scaleIn(motion.slowSpatial(), initialScale = 0.99f) +
+                        slideInVertically(motion.slowSpatial()) { it / 10 }) togetherWith
+                        (fadeOut(motion.effects()) +
+                            slideOutVertically(motion.spatial()) { -it / 14 }) using
                         SizeTransform(clip = false)
                 },
                 label = "current song fade through",
@@ -832,7 +836,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                         Text("Current step", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         AnimatedContent(
                             targetState = step,
-                            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(100)) },
+                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
                             label = "current enrichment step",
                         ) { animatedStep ->
                             Text(animatedStep, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

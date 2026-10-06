@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -7,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +17,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -31,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.InamiDecorativeShape
+import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
 import com.tanos.inami.designsystem.highlightSearchMatch
 import com.tanos.inami.feature.library.model.UiState
 
@@ -55,7 +62,7 @@ fun LoadingState(modifier: Modifier = Modifier) {
         },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        LoadingIndicator()
     }
 }
 
@@ -75,13 +82,17 @@ fun EmptyState(
                 liveRegion = LiveRegionMode.Polite
             },
         ) {
-            Icon(
-                imageVector = Icons.Outlined.MusicOff,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            StateIllustration(
+                icon = Icons.Outlined.MusicOff,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             )
-            Text(message, style = MaterialTheme.typography.titleMedium)
+            Text(
+                message,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
             if (hint != null) {
                 Text(
                     hint,
@@ -93,7 +104,7 @@ fun EmptyState(
             if (actionLabel != null) {
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(24.dp),
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
                     Text(actionLabel)
@@ -111,12 +122,44 @@ fun ErrorState(message: String, modifier: Modifier = Modifier) {
         },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center,
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(24.dp),
+        ) {
+            StateIllustration(
+                icon = Icons.Outlined.ErrorOutline,
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StateIllustration(
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(96.dp)
+            .background(containerColor, InamiDecorativeShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(40.dp),
+            tint = contentColor,
         )
     }
 }
@@ -131,12 +174,13 @@ fun <T> LibraryStateHost(
     onEmptyAction: () -> Unit = {},
     content: @Composable (List<T>) -> Unit,
 ) {
+    val motion = InamiMotion.current
     AnimatedContent(
         targetState = state,
         contentKey = { it::class },
         transitionSpec = {
             fadeIn(tween(durationMillis = 140, delayMillis = 30)) togetherWith
-                fadeOut(tween(durationMillis = 90))
+                fadeOut(motion.fastEffects())
         },
         label = "library-state",
     ) { targetState ->
@@ -163,6 +207,7 @@ fun SongRow(
     trailing: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
     isCurrent: Boolean = false,
+    isPlaying: Boolean = false,
     enabled: Boolean = true,
     searchQuery: String = "",
     lyricsQuery: String? = null,
@@ -193,10 +238,15 @@ fun SongRow(
     val containerColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
-            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             else -> Color.Transparent
         },
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "songRowColor",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = InamiMotion.current.effects(),
+        label = "songRowTitleColor",
     )
     ListItem(
         modifier = modifier.then(clickModifier).semantics {
@@ -205,7 +255,17 @@ fun SongRow(
         colors = ListItemDefaults.colors(containerColor = containerColor),
         headlineContent = {
             val highlightedTitle = remember(title, searchQuery) { highlightSearchMatch(title, searchQuery) }
-            Text(highlightedTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                highlightedTitle,
+                style = if (isCurrent) {
+                    MaterialTheme.typography.bodyLargeEmphasized
+                } else {
+                    MaterialTheme.typography.bodyLarge
+                },
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         supportingContent = {
             Column {
@@ -228,14 +288,24 @@ fun SongRow(
             }
         },
         leadingContent = {
-            ArtworkImage(
-                model = artworkUri,
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                requestSizePx = artworkRequestSizePx,
-                crossfade = false,
-            )
+            val artworkShape = InamiArtworkShapes.thumbnail
+            Box(Modifier.size(48.dp)) {
+                ArtworkImage(
+                    model = artworkUri,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = artworkShape,
+                    requestSizePx = artworkRequestSizePx,
+                    crossfade = false,
+                )
+                if (isCurrent) {
+                    NowPlayingArtworkOverlay(
+                        playing = isPlaying,
+                        shape = artworkShape,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         },
         trailingContent = trailing,
     )

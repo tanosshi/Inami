@@ -1,6 +1,10 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,13 +43,68 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+
+enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCategory>) {
+    APPEARANCE(
+        "Appearance",
+        listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION),
+    ),
+    PLAYBACK(
+        "Playback & audio",
+        listOf(SettingsCategory.PLAYBACK, SettingsCategory.EXTERNAL_AUDIO, SettingsCategory.PLAYER),
+    ),
+    LIBRARY(
+        "Library",
+        listOf(SettingsCategory.LIBRARY, SettingsCategory.METADATA, SettingsCategory.SEARCH, SettingsCategory.PLAYLISTS),
+    ),
+    SERVICES(
+        "Services & accounts",
+        listOf(
+            SettingsCategory.YOUTUBE_MUSIC,
+            SettingsCategory.LAST_FM,
+            SettingsCategory.TRANSLATION,
+            SettingsCategory.PROVIDERS,
+        ),
+    ),
+    CONNECTIVITY(
+        "Connectivity & sync",
+        listOfNotNull(
+            SettingsCategory.NETWORKING,
+            SettingsCategory.REMOTE.takeIf { com.tanos.inami.remote.RemoteFeatures.ENABLED },
+            SettingsCategory.CROSS_SYNCING,
+            SettingsCategory.DOWNLOADS,
+            SettingsCategory.BACKUP_SYNC,
+        ),
+    ),
+    SYSTEM(
+        "System",
+        listOf(SettingsCategory.RECYCLING_BIN, SettingsCategory.ADVANCED, SettingsCategory.DIAGNOSTICS),
+    ),
+    ;
+
+    companion object {
+        private val byCategory: Map<SettingsCategory, SettingsCategoryGroup> =
+            entries.flatMap { group -> group.members.map { it to group } }.toMap()
+
+        fun of(category: SettingsCategory): SettingsCategoryGroup? = byCategory[category]
+    }
+}
+
+private val GroupOuterCorner = 28.dp
+private val GroupInnerCorner = 6.dp
+private val PressedInnerCorner = 20.dp
+private val GroupItemGap = 3.dp
 
 @Composable
 fun InamiSettingsCategoryRow(
@@ -56,45 +115,92 @@ fun InamiSettingsCategoryRow(
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.62f)
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(enabled = enabled) {
+    val group = remember(category) { SettingsCategoryGroup.of(category) }
+    val index = group?.members?.indexOf(category) ?: 0
+    val isFirst = index == 0
+    val isLast = group == null || index == group.members.lastIndex
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val cornerSpring = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+    val innerCorner by animateDpAsState(
+        targetValue = if (pressed) PressedInnerCorner else GroupInnerCorner,
+        animationSpec = cornerSpring,
+        label = "settingsRowInnerCorner",
+    )
+    val top = if (isFirst) GroupOuterCorner else innerCorner
+    val bottom = if (isLast) GroupOuterCorner else innerCorner
+    val colors = MaterialTheme.colorScheme
+    val (iconContainer, iconTint) = when {
+        selected -> colors.primary to colors.onPrimary
+        index % 3 == 0 -> colors.primaryContainer to colors.onPrimaryContainer
+        index % 3 == 1 -> colors.tertiaryContainer to colors.onTertiaryContainer
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = if (isFirst) 0.dp else GroupItemGap)) {
+        if (isFirst && group != null) {
+            Text(
+                text = group.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp),
+            )
+        }
+        Surface(
+            onClick = {
                 haptic.screenTransition()
                 onClick()
+            },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.62f),
+            shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+            color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
+            interactionSource = interactionSource,
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = iconContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = settingsCategoryIcon(category),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                            tint = iconTint,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = category.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = description ?: category.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                    tint = colors.onSurfaceVariant,
+                )
             }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = settingsCategoryIcon(category),
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
         }
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = category.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = description ?: category.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Icon(
-            imageVector = Icons.Filled.ChevronRight,
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

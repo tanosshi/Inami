@@ -47,6 +47,9 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.LyricsLook
@@ -349,17 +352,8 @@ class SettingsViewModel @Inject constructor(
         val order = current.playerActionOrder.toMutableList()
         val from = order.indexOf(action)
         if (from < 0) return@launchUpdate
-        fun positionOf(candidate: com.tanos.inami.model.PlayerCustomAction) = when (candidate) {
-            com.tanos.inami.model.PlayerCustomAction.LIKE -> current.playerLikePosition
-            com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER -> current.playerSleepTimerPosition
-            com.tanos.inami.model.PlayerCustomAction.LYRICS -> current.playerLyricsPosition
-            com.tanos.inami.model.PlayerCustomAction.QUEUE -> current.playerQueuePosition
-            com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> current.playerShufflePosition
-            com.tanos.inami.model.PlayerCustomAction.REPEAT -> current.playerRepeatPosition
-            com.tanos.inami.model.PlayerCustomAction.COMMENTS -> current.playerCommentsPosition
-        }
-        val targetPosition = positionOf(action)
-        val candidates = order.indices.filter { it != from && positionOf(order[it]) == targetPosition }
+        val targetPosition = current.effectivePositionOf(action)
+        val candidates = order.indices.filter { it != from && current.effectivePositionOf(order[it]) == targetPosition }
         val to = if (direction < 0) candidates.lastOrNull { it < from } else candidates.firstOrNull { it > from }
         if (to != null) {
             val other = order[to]
@@ -395,6 +389,13 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.setPlayerPlayButtonCornerRadiusDp(snapshot.playerPlayButtonCornerRadiusDp)
         settingsRepository.setPlayerShowSectionSeparator(snapshot.playerShowSectionSeparator)
         settingsRepository.setPlayerActionOrder(snapshot.playerActionOrder)
+        settingsRepository.setPlayerPlayButtonWide(snapshot.playerPlayButtonWide)
+        settingsRepository.setPlayerPlayButtonAnimateRadius(snapshot.playerPlayButtonAnimateRadius)
+        settingsRepository.setPlayerPlayButtonPlayingRadiusDp(snapshot.playerPlayButtonPlayingRadiusDp)
+        settingsRepository.setPlayerShowOneLineLyric(snapshot.playerShowOneLineLyric)
+        settingsRepository.setProgressBarStyle(snapshot.progressBarStyle)
+        settingsRepository.setFluidProgressEnabled(snapshot.fluidProgressEnabled)
+        settingsRepository.setUiPreset(snapshot.uiPreset)
     }
     fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
@@ -407,54 +408,30 @@ class SettingsViewModel @Inject constructor(
     fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         launchUpdate { settingsRepository.setDefaultPlayerLayout(layout) }
 
-    fun applyPlayerCustomization(
-        layout: DefaultPlayerLayout,
-        options: PlayerPreviewOptions,
-    ) = launchUpdate {
-        settingsRepository.setUiPreset(UiPreset.DEFAULT)
-        settingsRepository.setPlayerActionOrder(com.tanos.inami.model.PlayerCustomAction.entries)
-        when (layout) {
-            DefaultPlayerLayout.CLASSIC -> {
-                settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.CLASSIC)
-                settingsRepository.setProgressBarStyle(ProgressBarStyle.CAPSULE)
-                settingsRepository.setFluidProgressEnabled(true)
-                settingsRepository.setPlayerTopBarStyle(com.tanos.inami.model.PlayerTopBarStyle.ACTIONS)
-                settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.TRACK_INFO)
-                settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
-                settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
-                settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.TOP_BAR)
-                settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START)
-                settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END)
-                settingsRepository.setPlayerCommentsPosition(if (options.showComments) com.tanos.inami.model.PlayerActionPosition.TRACK_INFO else com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-                settingsRepository.setPlayerCenterTrackInfo(false)
-                settingsRepository.setPlayerPlayButtonCornerRadiusDp(36)
-            }
-            DefaultPlayerLayout.BOTTOM_PREF -> {
-                settingsRepository.setDefaultPlayerLayout(DefaultPlayerLayout.BOTTOM_PREF)
-                settingsRepository.setProgressBarStyle(ProgressBarStyle.SPLIT_MARKER)
-                settingsRepository.setFluidProgressEnabled(false)
-                settingsRepository.setPlayerTopBarStyle(com.tanos.inami.model.PlayerTopBarStyle.ACTIONS)
-                settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START)
-                settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
-                settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
-                settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
-                settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.BOTTOM)
-                settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END)
-                settingsRepository.setPlayerCommentsPosition(if (options.showComments) com.tanos.inami.model.PlayerActionPosition.BOTTOM else com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-                settingsRepository.setPlayerCenterTrackInfo(true)
-                settingsRepository.setPlayerPlayButtonCornerRadiusDp(20)
-            }
+    /** Moves every action to [layout]'s default slot while keeping which actions the user has hidden. */
+    fun applyPlayerLayout(layout: DefaultPlayerLayout) = launchUpdate {
+        val classic = layout == DefaultPlayerLayout.CLASSIC
+        val commentsPosition = when {
+            !settings.value.playerCommentButtonEnabled -> PlayerActionPosition.HIDDEN
+            classic -> PlayerActionPosition.TRACK_INFO
+            else -> PlayerActionPosition.BOTTOM
         }
-        settingsRepository.setPlayerTopShowBack(options.showBack)
-        settingsRepository.setPlayerTopShowSleepTimer(options.showSleepTimer)
-        settingsRepository.setPlayerTopShowLyrics(options.showLyrics)
-        settingsRepository.setPlayerShowLyrics(options.showLyrics)
-        settingsRepository.setPlayerTopShowQueue(options.showQueue)
-        settingsRepository.setPlayerShowShuffle(options.showShuffle)
-        settingsRepository.setPlayerShowRepeat(options.showRepeat)
-        settingsRepository.setPlayerShowLike(options.showLike)
-        settingsRepository.setPlayerCommentButtonEnabled(options.showComments)
-        settingsRepository.setPlayerBottomPrefAutoArtworkFallback(options.showBottomPrefAutoArtworkFallback)
+        val utilityPosition = if (classic) PlayerActionPosition.TOP_BAR else PlayerActionPosition.BOTTOM
+        settingsRepository.setUiPreset(UiPreset.DEFAULT)
+        settingsRepository.setDefaultPlayerLayout(layout)
+        settingsRepository.setPlayerActionOrder(PlayerCustomAction.entries)
+        settingsRepository.setPlayerTopBarStyle(PlayerTopBarStyle.ACTIONS)
+        settingsRepository.setProgressBarStyle(if (classic) ProgressBarStyle.CAPSULE else ProgressBarStyle.SPLIT_MARKER)
+        settingsRepository.setFluidProgressEnabled(classic)
+        settingsRepository.setPlayerLikePosition(if (classic) PlayerActionPosition.TRACK_INFO else PlayerActionPosition.TRANSPORT_START)
+        settingsRepository.setPlayerSleepTimerPosition(utilityPosition)
+        settingsRepository.setPlayerLyricsPosition(utilityPosition)
+        settingsRepository.setPlayerQueuePosition(utilityPosition)
+        settingsRepository.setPlayerShufflePosition(if (classic) PlayerActionPosition.TRANSPORT_START else PlayerActionPosition.BOTTOM)
+        settingsRepository.setPlayerRepeatPosition(PlayerActionPosition.TRANSPORT_END)
+        settingsRepository.setPlayerCommentsPosition(commentsPosition)
+        settingsRepository.setPlayerCenterTrackInfo(!classic)
+        settingsRepository.setPlayerPlayButtonCornerRadiusDp(if (classic) 36 else 20)
     }
     fun setFluidProgressEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFluidProgressEnabled(enabled) }
