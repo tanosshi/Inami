@@ -1,10 +1,17 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -98,6 +105,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.component.expandedPlayerArtwork
+import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.InamiTrackInfo
 import com.tanos.inami.designsystem.component.InamiTransportControls
@@ -242,6 +252,16 @@ fun NowPlayingScreen(
         }
     }
     var showLyricsSources by remember { mutableStateOf(false) }
+    val artworkPlaybackScale by animateFloatAsState(
+        targetValue = if (state.isPlaying || animationSpeed == AnimationSpeed.NONE) 1f else PausedArtworkScale,
+        animationSpec = if (animationSpeed == AnimationSpeed.NONE) {
+            snap()
+        } else {
+            InamiMotion.current.slowSpatial()
+        },
+        label = "artworkPlaybackScale",
+    )
+    val heroArtworkShape = InamiArtworkShapes.hero
     val actionButton: @Composable (PlayerCustomAction) -> Unit = { action ->
         PlayerActionButton(
             action = action,
@@ -407,8 +427,17 @@ fun NowPlayingScreen(
                                 ArtworkImage(
                                     model = song.artworkUri,
                                     contentDescription = "Album art for ${song.title}",
-                                    modifier = Modifier.fillMaxHeight().aspectRatio(1f),
-                                    shape = RoundedCornerShape(24.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .aspectRatio(1f)
+                                        .then(
+                                            if (isPreview || artworkPreview) Modifier else Modifier.expandedPlayerArtwork(),
+                                        )
+                                        .graphicsLayer {
+                                            scaleX = artworkPlaybackScale
+                                            scaleY = artworkPlaybackScale
+                                        },
+                                    shape = heroArtworkShape,
                                     crossfade = false,
                                 )
                             }
@@ -640,6 +669,9 @@ fun NowPlayingScreen(
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
                                     .offset(y = artworkOffsetDp.dp)
+                                    .then(
+                                        if (isPreview || artworkPreview) Modifier else Modifier.expandedPlayerArtwork(),
+                                    )
                                     .graphicsLayer {
                                         scaleX = artworkScale
                                         scaleY = artworkScale
@@ -653,8 +685,13 @@ fun NowPlayingScreen(
                                             }
                                         }
                                     }
+                                    // Applied after measuring so pausing never feeds back into the adaptive layout.
+                                    .graphicsLayer {
+                                        scaleX = artworkPlaybackScale
+                                        scaleY = artworkPlaybackScale
+                                    }
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
-                                shape = RoundedCornerShape(24.dp),
+                                shape = heroArtworkShape,
                                 crossfade = false,
                             )
                         }
@@ -1024,14 +1061,23 @@ private fun SeekBar(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            val timeStyle = MaterialTheme.typography.labelMedium.tabularFigures()
             Text(
                 text = formatTime(shownPositionMs),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (scrubFraction != null) {
+                    MaterialTheme.typography.labelMediumEmphasized.tabularFigures()
+                } else {
+                    timeStyle
+                },
+                color = if (scrubFraction != null) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
             Text(
                 text = formatTime(durationMs),
-                style = MaterialTheme.typography.labelMedium,
+                style = timeStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
             )
@@ -1127,19 +1173,41 @@ internal fun PlayerActionButton(
     val iconTint by animateColorAsState(
         targetValue = when {
             !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-            active -> MaterialTheme.colorScheme.primary
+            active -> MaterialTheme.colorScheme.onSecondaryContainer
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "playerActionTint",
     )
+    val containerColor by animateColorAsState(
+        targetValue = if (active && enabled) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0f)
+        },
+        animationSpec = InamiMotion.current.fastEffects(),
+        label = "playerActionContainer",
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // Toggle shape language: round at rest, square when selected or pressed.
+    val cornerPercent by animateIntAsState(
+        targetValue = if (active || pressed) ActiveActionCornerPercent else 50,
+        animationSpec = InamiMotion.current.fastSpatial(),
+        label = "playerActionCorner",
+    )
+    val shape = RoundedCornerShape(cornerPercent.coerceIn(0, 50))
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .padding(2.dp)
+            .clip(shape)
+            .drawBehind { drawRect(containerColor) }
             .semantics { this.selected = active }
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
@@ -1162,3 +1230,6 @@ internal fun PlayerActionButton(
     }
 }
 
+
+private const val PausedArtworkScale = 0.88f
+private const val ActiveActionCornerPercent = 30

@@ -39,9 +39,6 @@ data class SettingsCategoryDetail(
 ) : NavKey
 
 @Serializable
-data object PlayerPresets : NavKey
-
-@Serializable
 data object PlayerLook : NavKey
 
 @Serializable
@@ -145,6 +142,17 @@ data object MostPlayed : NavKey
 
 @Serializable
 data object RecentlyPlayed : NavKey
+
+@Serializable
+data object RecentlyAdded : NavKey
+
+/** Favourites opened as a pushed screen (with a back bar) rather than as a top-level tab. */
+@Serializable
+data object FavouritesDetail : NavKey
+
+/** All genres opened as a pushed screen (with a back bar) rather than as a top-level tab. */
+@Serializable
+data object GenresDetail : NavKey
 
 @Serializable
 data object FolderPicker : NavKey

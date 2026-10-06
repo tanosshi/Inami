@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,9 @@ import com.tanos.inami.feature.shell.screens.SongPropertiesScreen
 import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
+import com.tanos.inami.feature.shell.screens.PushedFavouritesScreen
+import com.tanos.inami.feature.shell.screens.PushedGenresScreen
+import com.tanos.inami.feature.shell.screens.RecentlyAddedRoute
 import com.tanos.inami.feature.shell.screens.RecentlyPlayedScreen
 import com.tanos.inami.feature.shell.screens.PlaylistCrossSyncScreen
 import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
@@ -63,12 +67,11 @@ import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.TrueSongsScreen
-import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
-import com.tanos.inami.feature.shell.shells.animationDurationMillis
+import androidx.compose.material3.MaterialTheme
 import com.tanos.inami.model.AnimationSpeed
 
 @Composable
@@ -83,43 +86,40 @@ fun InamiNavDisplay(
     onOpenSettings: () -> Unit = {},
     onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
+    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
     val twoPane = supportsTwoPane()
-    val enterFadeDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 90)
-    val enterScaleDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 140)
-    val exitDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 70)
-    val settingsNavigationDuration = animationDurationMillis(animationSpeed, fastDurationMillis = 240)
     NavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(tween(enterFadeDuration)) + scaleIn(
+            (fadeIn(motion.effects()) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
+                animationSpec = motion.spatial(),
             )) togetherWith
-                (fadeOut(tween(exitDuration)) + scaleOut(
+                (fadeOut(motion.effects()) + scaleOut(
                     targetScale = 0.995f,
-                    animationSpec = tween(exitDuration),
+                    animationSpec = motion.spatial(),
                 ))
         },
         popTransitionSpec = {
-            (fadeIn(tween(enterFadeDuration)) + scaleIn(
+            (fadeIn(motion.effects()) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
+                animationSpec = motion.spatial(),
             )) togetherWith
-                (fadeOut(tween(exitDuration)) + scaleOut(
+                (fadeOut(motion.effects()) + scaleOut(
                     targetScale = 0.995f,
-                    animationSpec = tween(exitDuration),
+                    animationSpec = motion.spatial(),
                 ))
         },
         predictivePopTransitionSpec = {
-            (fadeIn(tween(enterFadeDuration)) + scaleIn(
+            (fadeIn(motion.effects()) + scaleIn(
                 initialScale = 0.985f,
-                animationSpec = tween(enterScaleDuration, easing = FastOutSlowInEasing),
+                animationSpec = motion.spatial(),
             )) togetherWith
-                (fadeOut(tween(exitDuration)) + scaleOut(
+                (fadeOut(motion.effects()) + scaleOut(
                     targetScale = 0.995f,
-                    animationSpec = tween(exitDuration),
+                    animationSpec = motion.spatial(),
                 ))
         },
         entryProvider = entryProvider<NavKey> {
@@ -131,10 +131,10 @@ fun InamiNavDisplay(
                     onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
                     onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
                     onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
-                    onOpenTracks = { backStack.openHomeDestination(Tracks) },
-                    onOpenFavourites = { backStack.openHomeDestination(Favourites) },
+                    onOpenRecentlyAdded = { backStack.openHomeDestination(RecentlyAdded) },
+                    onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
                     onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
-                    onOpenGenres = { backStack.openHomeDestination(Genres) },
+                    onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
@@ -364,6 +364,27 @@ fun InamiNavDisplay(
                     onOpenProperties = { backStack.add(SongProperties(it)) },
                 )
             }
+            entry<RecentlyAdded> {
+                RecentlyAddedRoute(
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
+                )
+            }
+            entry<FavouritesDetail> {
+                PushedFavouritesScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
+                    onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+                    onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+                )
+            }
+            entry<GenresDetail> {
+                PushedGenresScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
+                    contentPadding = contentPadding,
+                )
+            }
             entry<MostPlayed> {
                 MostPlayedScreen(
                     onNavigateUp = { onNavigateBack() },
@@ -386,7 +407,6 @@ fun InamiNavDisplay(
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
-                    onOpenPlayerPresets = { backStack.add(PlayerPresets) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
@@ -401,27 +421,27 @@ fun InamiNavDisplay(
             entry<SettingsCategoryDetail>(
                 metadata = NavDisplay.transitionSpec {
                     (
-                        slideInHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
-                            fadeIn(tween(settingsNavigationDuration))
+                        slideInHorizontally(motion.spatial()) { it / 4 } +
+                            fadeIn(motion.effects())
                         ) togetherWith (
-                        slideOutHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
-                            fadeOut(tween(settingsNavigationDuration / 2))
+                        slideOutHorizontally(motion.spatial()) { -it / 6 } +
+                            fadeOut(motion.effects())
                         )
                 } + NavDisplay.popTransitionSpec {
                     (
-                        slideInHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
-                            fadeIn(tween(settingsNavigationDuration))
+                        slideInHorizontally(motion.spatial()) { -it / 6 } +
+                            fadeIn(motion.effects())
                         ) togetherWith (
-                        slideOutHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
-                            fadeOut(tween(settingsNavigationDuration / 2))
+                        slideOutHorizontally(motion.spatial()) { it / 4 } +
+                            fadeOut(motion.effects())
                         )
                 } + NavDisplay.predictivePopTransitionSpec {
                     (
-                        slideInHorizontally(tween(settingsNavigationDuration)) { -it / 6 } +
-                            fadeIn(tween(settingsNavigationDuration))
+                        slideInHorizontally(motion.spatial()) { -it / 6 } +
+                            fadeIn(motion.effects())
                         ) togetherWith (
-                        slideOutHorizontally(tween(settingsNavigationDuration)) { it / 4 } +
-                            fadeOut(tween(settingsNavigationDuration / 2))
+                        slideOutHorizontally(motion.spatial()) { it / 4 } +
+                            fadeOut(motion.effects())
                         )
                 },
             ) { key ->
@@ -440,7 +460,6 @@ fun InamiNavDisplay(
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
-                    onOpenPlayerPresets = { backStack.add(PlayerPresets) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
@@ -457,9 +476,6 @@ fun InamiNavDisplay(
             }
             entry<CrossSyncing> {
                 CrossSyncingScreen(onNavigateUp = { onNavigateBack() })
-            }
-            entry<PlayerPresets> {
-                PlayerPresetRoute(onApplied = { onNavigateBack() })
             }
             entry<PlayerLook> {
                 PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })

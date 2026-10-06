@@ -25,7 +25,6 @@ class NavigationLogicTest {
             Genres,
             Favourites,
             Settings,
-            PlayerPresets,
             PlayerLook,
             NotificationStyle,
             ProgressBarStyles,
@@ -151,25 +150,27 @@ class NavigationLogicTest {
     }
 
     @Test
-    fun `home shortcuts switch tabs and push collection screens`() {
-        val tabStack = TopLevelBackStack(Home)
+    fun `home shortcuts push onto the home stack without switching tabs`() {
+        listOf(RecentlyPlayed, MostPlayed, RecentlyAdded, FavouritesDetail, GenresDetail).forEach { destination ->
+            val stack = TopLevelBackStack(Home)
+            stack.openHomeDestination(destination)
+            assertEquals(Home, stack.topLevelRoute)
+            assertEquals(destination, stack.currentTop)
+            assertEquals(2, stack.currentTabDepth)
+            assertEquals(destination, resolveKey(keyId(destination)))
+        }
+    }
 
-        tabStack.openHomeDestination(Favourites)
+    @Test
+    fun `removeFromCurrentTab pops the closing screen even when another was pushed above it`() {
+        val stack = TopLevelBackStack(Home)
+        stack.add(RecentlyPlayed)
+        stack.add(AlbumDetail("x"))
 
-        assertEquals(Favourites, tabStack.topLevelRoute)
-        assertEquals(Favourites, tabStack.currentTop)
-        assertEquals(1, tabStack.currentTabDepth)
+        stack.removeFromCurrentTab(RecentlyPlayed)
 
-        val recentStack = TopLevelBackStack(Home)
-        recentStack.openHomeDestination(RecentlyPlayed)
-        assertEquals(Home, recentStack.topLevelRoute)
-        assertEquals(RecentlyPlayed, recentStack.currentTop)
-        assertEquals(2, recentStack.currentTabDepth)
-
-        val mostPlayedStack = TopLevelBackStack(Home)
-        mostPlayedStack.openHomeDestination(MostPlayed)
-        assertEquals(Home, mostPlayedStack.topLevelRoute)
-        assertEquals(MostPlayed, mostPlayedStack.currentTop)
-        assertEquals(2, mostPlayedStack.currentTabDepth)
+        assertEquals(listOf(Home, AlbumDetail("x")), stack.snapshotStacks()[Home])
+        stack.removeFromCurrentTab(Home)
+        assertEquals(2, stack.currentTabDepth)
     }
 }

@@ -10,6 +10,7 @@ import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,10 +34,11 @@ class HomeViewModel @Inject constructor(
     private val refreshing = MutableStateFlow(false)
 
     private val recentSongs =
-        musicRepository.observeRecentlyAddedSongs(HOME_SUGGESTION_LIMIT)
+        musicRepository.observeRecentlyAddedSongs(CANDIDATE_SONG_LIMIT)
+            .flowOn(Dispatchers.Default)
 
     private val suggestedSongs =
-        homeStats.state.map { it.topSongIds.take(HOME_SUGGESTION_LIMIT) }.distinctUntilChanged()
+        homeStats.state.map { it.topSongIds.take(CANDIDATE_SONG_LIMIT) }.distinctUntilChanged()
             .flatMapLatest { songIds ->
                 if (songIds.isEmpty()) {
                     flowOf(emptyList())
@@ -46,6 +49,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
+            .flowOn(Dispatchers.Default)
 
     private val homeArtists =
         homeStats.state.map { stats -> stats.artistPlayCounts.entries.sortedByDescending { it.value }.take(HOME_ITEM_LIMIT) }
@@ -62,6 +66,7 @@ class HomeViewModel @Inject constructor(
                     }
                 }
             }
+            .flowOn(Dispatchers.Default)
 
     private val dashboardState = combine(
         recentSongs,
@@ -71,13 +76,17 @@ class HomeViewModel @Inject constructor(
     ) { recent, suggestions, artists, isRefreshing ->
         HomeUiState(
             recentSongs = recent.take(HOME_ITEM_LIMIT),
-            suggestions = (suggestions + recent)
-                .distinctBy(Song::id)
-                .take(HOME_SUGGESTION_LIMIT),
+            suggestions = distinctAlbumSuggestions(
+                songs = suggestions + recent,
+                limit = HOME_SUGGESTION_LIMIT,
+            ),
             topArtists = artists,
             isRefreshing = isRefreshing,
+            isLoaded = true,
         )
-    }.stateIn(
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
@@ -88,7 +97,9 @@ class HomeViewModel @Inject constructor(
         homeStats.state.map { stats -> stats.genrePlayCounts.map { (genre, plays) -> GenrePlayCount(genre, plays) } }
             .catch { emit(emptyList()) },
         ::buildHomeGenreCloudTags,
-    ).stateIn(
+    )
+    .flowOn(Dispatchers.Default)
+    .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
@@ -96,7 +107,9 @@ class HomeViewModel @Inject constructor(
 
     val uiState: StateFlow<HomeUiState> = combine(dashboardState, genreTags) { dashboard, tags ->
         dashboard.copy(genreTags = tags)
-    }.stateIn(
+    }
+    .flowOn(Dispatchers.Default)
+    .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = HomeUiState(),
@@ -117,7 +130,34 @@ class HomeViewModel @Inject constructor(
     private companion object {
         const val HOME_ITEM_LIMIT = 8
         const val HOME_SUGGESTION_LIMIT = 9
+        const val CANDIDATE_SONG_LIMIT = 30
     }
+}
+
+internal fun distinctAlbumSuggestions(songs: List<Song>, limit: Int): List<Song> {
+    val seenKeys = mutableSetOf<String>()
+    val result = ArrayList<Song>(limit)
+    for (song in songs) {
+        val key = song.suggestionAlbumKey()
+        if (seenKeys.add(key)) {
+            result.add(song)
+            if (result.size == limit) break
+        }
+    }
+    return result
+}
+
+private fun Song.suggestionAlbumKey(): String {
+    val art = artworkUri?.trim()
+    if (!art.isNullOrEmpty()) {
+        return "art:$art"
+    }
+    val normAlbum = album.trim().lowercase()
+    val normArtist = artist.trim().lowercase()
+    if (normAlbum.isNotEmpty() && normAlbum != "unknown album" && normAlbum != "<unknown>" && normAlbum != "unknown") {
+        return "album:$normAlbum|$normArtist"
+    }
+    return "id:$id"
 }
 
 data class HomeUiState(
@@ -126,6 +166,7 @@ data class HomeUiState(
     val topArtists: List<HomeArtist> = emptyList(),
     val genreTags: List<GenreCloudTag> = emptyList(),
     val isRefreshing: Boolean = false,
+    val isLoaded: Boolean = false,
 )
 
 data class HomeArtist(

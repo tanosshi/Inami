@@ -1,41 +1,46 @@
 package com.tanos.inami.feature.library.home
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
+/**
+ * Sort, filter and date sit in a connected toggle group whose checked state shows what is active;
+ * pressing one opens its picker rather than flipping state. "Pick random" is a separate action.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ListeningHistoryToolbar(
     sortActive: Boolean,
@@ -49,113 +54,90 @@ internal fun ListeningHistoryToolbar(
     dateDescription: (LocalDate) -> String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(58.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            HistoryToolbarSegment(
-                icon = Icons.Filled.SwapVert,
+    val haptic = LocalHapticController.current
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            HistoryToggle(
+                icon = Icons.Rounded.SwapVert,
                 label = "Sort",
-                description = if (sortActive) "Sort, selected" else "Sort, not selected",
-                selected = sortActive,
-                selectable = true,
+                description = if (sortActive) "Sort, customised" else "Sort",
+                checked = sortActive,
+                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
                 onClick = onSortClick,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f),
             )
-            HistoryToolbarDivider()
-            HistoryToolbarSegment(
-                icon = Icons.Filled.FilterList,
+            HistoryToggle(
+                icon = Icons.Rounded.FilterList,
                 label = "Filter",
-                description = if (filterActive) "Filter, selected" else "Filter, not selected",
-                selected = filterActive,
-                selectable = true,
+                description = if (filterActive) "Filter, active" else "Filter",
+                checked = filterActive,
+                shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
                 onClick = onFilterClick,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1f),
             )
-            HistoryToolbarDivider()
-            HistoryToolbarSegment(
-                icon = Icons.Filled.CalendarMonth,
-                label = "Date",
-                description = selectedDate?.let { "Date, ${dateDescription(it)}, selected" }
-                    ?: "Choose date, not selected",
-                selected = selectedDate != null,
-                selectable = true,
+            HistoryToggle(
+                icon = Icons.Rounded.CalendarMonth,
+                label = selectedDate?.format(ShortDate) ?: "Date",
+                description = selectedDate?.let { "Date, ${dateDescription(it)}" } ?: "Choose date",
+                checked = selectedDate != null,
+                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
                 onClick = onDateClick,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                modifier = Modifier.weight(1.15f),
             )
-            HistoryToolbarDivider()
-            HistoryToolbarSegment(
-                icon = Icons.Filled.Casino,
-                label = "Random",
-                description = "Choose random item",
-                selected = false,
-                selectable = false,
-                enabled = randomEnabled,
-                onClick = onRandomClick,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalIconButton(
+            onClick = {
+                haptic.elasticBounce()
+                onRandomClick()
+            },
+            enabled = randomEnabled,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = "Pick a random song" },
+        ) {
+            Icon(Icons.Rounded.Casino, contentDescription = null)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HistoryToolbarSegment(
+private fun HistoryToggle(
     icon: ImageVector,
     label: String,
     description: String,
-    selected: Boolean,
-    selectable: Boolean,
-    enabled: Boolean = true,
+    checked: Boolean,
+    shapes: ToggleButtonShapes,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.semantics {
-            contentDescription = description
-            role = Role.Button
-            if (selectable) this.selected = selected
+    val haptic = LocalHapticController.current
+    ToggleButton(
+        checked = checked,
+        onCheckedChange = {
+            haptic.quickClick()
+            onClick()
         },
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f)
-        } else {
-            Color.Transparent
-        },
+        shapes = shapes,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = description },
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
-        }
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }
 
-@Composable
-private fun HistoryToolbarDivider() {
-    Box(
-        Modifier
-            .width(1.dp)
-            .height(28.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
-    )
-}
+private val ShortDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())

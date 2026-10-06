@@ -1,0 +1,200 @@
+package com.tanos.inami.feature.shell
+
+import com.tanos.inami.designsystem.InamiMotion
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.LocalExpandedPlayerVisibilityScope
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/**
+ * The default preset's full player, hosted in the app window instead of a modal sheet so its artwork
+ * can share an element with the mini player. Keeps the sheet's behaviour: drag down (or over-scroll
+ * lyrics) to dismiss, and predictive back shrinks it before closing.
+ */
+@Composable
+internal fun ExpandedPlayerOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    theme: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
+    content: @Composable () -> Unit,
+) {
+    val spatial = InamiMotion.current.spatial<IntOffset>()
+    val enterAlphaSpec = InamiMotion.current.effects<Float>()
+    val exitAlphaSpec = InamiMotion.current.fastEffects<Float>()
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically(spatial) { it / 4 },
+        exit = slideOutVertically(spatial) { it / 4 },
+    ) {
+        val alpha = transition.animateFloat(
+            transitionSpec = {
+                if (targetState == EnterExitState.Visible) enterAlphaSpec else exitAlphaSpec
+            },
+            label = "ExpandedPlayerAlpha",
+        ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
+        val exiting = transition.targetState == EnterExitState.PostExit
+        // The exit outlives the fade while the slide and shared artwork springs settle. Clipping to an
+        // empty outline once faded drops the overlay out of hit testing so the screen beneath responds.
+        Box(
+            Modifier.graphicsLayer {
+                val faded = transition.targetState == EnterExitState.PostExit &&
+                    alpha.value < HitTestAlphaCutoff
+                this.alpha = if (faded) 0f else alpha.value
+                clip = faded
+                shape = if (faded) NoHitShape else RectangleShape
+            },
+        ) {
+            CompositionLocalProvider(LocalExpandedPlayerVisibilityScope provides this@AnimatedVisibility) {
+                theme {
+                    DismissiblePlayerSurface(
+                        interactive = !exiting,
+                        onDismiss = onDismiss,
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DismissiblePlayerSurface(
+    interactive: Boolean,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val scope = rememberCoroutineScope()
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var backProgress by remember { mutableFloatStateOf(0f) }
+    val detached by remember { derivedStateOf { dragOffset > 0f || backProgress > 0f } }
+    val settleSpec = InamiMotion.current.spatial<Float>()
+    val backResetSpec = InamiMotion.current.fastSpatial<Float>()
+    val velocityThreshold = with(LocalDensity.current) { DismissVelocity.toPx() }
+
+    PredictiveBackHandler(enabled = interactive) { progress ->
+        try {
+            progress.collect { event -> backProgress = event.progress }
+            currentOnDismiss()
+        } catch (cancelled: CancellationException) {
+            Animatable(backProgress).animateTo(0f, backResetSpec) { backProgress = value }
+            throw cancelled
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val dismissDistance = constraints.maxHeight * DismissFraction
+        fun settle(velocity: Float) {
+            scope.launch {
+                if (dragOffset > dismissDistance || velocity > velocityThreshold) {
+                    currentOnDismiss()
+                } else {
+                    animate(dragOffset, 0f, velocity, settleSpec) { value, _ -> dragOffset = value }
+                }
+            }
+        }
+        val nestedScroll = remember(dismissDistance) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y >= 0f || dragOffset <= 0f) return Offset.Zero
+                    val consumed = maxOf(available.y, -dragOffset)
+                    dragOffset += consumed
+                    return Offset(0f, consumed)
+                }
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                    dragOffset += available.y
+                    return Offset(0f, available.y)
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (dragOffset <= 0f) return Velocity.Zero
+                    settle(available.y)
+                    return available
+                }
+            }
+        }
+        val draggableState = rememberDraggableState { delta ->
+            dragOffset = (dragOffset + delta).coerceAtLeast(0f)
+        }
+        val cornerRadius = if (detached) DraggedCornerRadius else 0.dp
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset { IntOffset(0, dragOffset.roundToInt()) }
+                .graphicsLayer {
+                    val scale = 1f - backProgress * PredictiveBackShrink
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .nestedScroll(nestedScroll)
+                .draggable(
+                    state = draggableState,
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { velocity -> settle(velocity) },
+                ),
+            shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            content()
+        }
+    }
+}
+
+private const val DismissFraction = 0.22f
+private const val HitTestAlphaCutoff = 0.05f
+private const val PredictiveBackShrink = 0.1f
+private val DismissVelocity = 1_200.dp
+private val DraggedCornerRadius = 28.dp
+
+private object NoHitShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect.Zero)
+}

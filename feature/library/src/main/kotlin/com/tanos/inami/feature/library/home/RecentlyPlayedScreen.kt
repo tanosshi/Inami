@@ -15,7 +15,6 @@ internal fun filterRecentlyPlayedSongs(
 fun RecentlyPlayedScreen(
     onNavigateUp: () -> Unit,
     onSongClick: (Long) -> Unit,
-    onPlayClick: (Long) -> Unit = onSongClick,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenArtist: (Long) -> Unit = {},
@@ -27,7 +26,6 @@ fun RecentlyPlayedScreen(
         mode = ListeningHistoryMode.RECENTLY_PLAYED,
         onNavigateUp = onNavigateUp,
         onSongClick = onSongClick,
-        onPlayClick = onPlayClick,
         modifier = modifier,
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,

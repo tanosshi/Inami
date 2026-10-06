@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -129,6 +130,9 @@ import com.tanos.inami.feature.shell.nav.Genres
 import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.MostPlayed
 import com.tanos.inami.feature.shell.nav.RecentlyPlayed
+import com.tanos.inami.feature.shell.nav.RecentlyAdded
+import com.tanos.inami.feature.shell.nav.FavouritesDetail
+import com.tanos.inami.feature.shell.nav.GenresDetail
 import com.tanos.inami.feature.shell.nav.openHomeDestination
 import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
@@ -149,7 +153,7 @@ fun HomeScreen(
     onOpenSmartPlaylist: (Long) -> Unit = {},
     onOpenRecentlyPlayed: () -> Unit = {},
     onOpenMostPlayed: () -> Unit = {},
-    onOpenTracks: () -> Unit = {},
+    onOpenRecentlyAdded: () -> Unit = {},
     onOpenFavourites: () -> Unit = {},
     onGenreClick: (Long, String) -> Unit = { _, _ -> },
     onOpenGenres: () -> Unit = {},
@@ -165,7 +169,7 @@ fun HomeScreen(
             onSongClick(songId)
         },
         onArtistClick = { artistId -> onOpenArtist(ArtistDetail(artistId.toString())) },
-        onOpenTracks = onOpenTracks,
+        onOpenRecentlyAdded = onOpenRecentlyAdded,
         onOpenRecentlyPlayed = onOpenRecentlyPlayed,
         onOpenMostPlayed = onOpenMostPlayed,
         onOpenFavourites = onOpenFavourites,
@@ -285,7 +289,6 @@ fun TabPageContent(
     miniPlayerActive: Boolean = false,
     trackSelectionController: TrackSelectionController? = null,
     libraryViewModel: LibraryViewModel = hiltViewModel(),
-    onOpenTracks: (() -> Unit)? = null,
 ) {
     when (route) {
         Home -> HomeScreen(
@@ -295,10 +298,10 @@ fun TabPageContent(
             onOpenSmartPlaylist = { id -> backStack.add(SmartPlaylistEditor(id)) },
             onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
             onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
-            onOpenTracks = onOpenTracks ?: { backStack.openHomeDestination(Tracks) },
-            onOpenFavourites = { backStack.openHomeDestination(Favourites) },
+            onOpenRecentlyAdded = { backStack.openHomeDestination(RecentlyAdded) },
+            onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
-            onOpenGenres = { backStack.openHomeDestination(Genres) },
+            onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenSettings = onOpenSettings,
             contentPadding = contentPadding,
@@ -476,7 +479,6 @@ fun RecentlyPlayedScreen(
     LibraryRecentlyPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = { songId -> handoff.playSong(songId) },
-        onPlayClick = { songId -> handoff.toggleSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,
@@ -498,7 +500,6 @@ fun MostPlayedScreen(
     LibraryMostPlayedScreen(
         onNavigateUp = onNavigateUp,
         onSongClick = { songId -> handoff.playSong(songId) },
-        onPlayClick = { songId -> handoff.toggleSong(songId) },
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
         onOpenArtist = onOpenArtist,
@@ -764,7 +765,7 @@ fun ArtistOnlineSongsScreen(
             if (state.isLoading) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        LoadingIndicator()
                     }
                 }
             } else if (state.songs.isEmpty()) {
