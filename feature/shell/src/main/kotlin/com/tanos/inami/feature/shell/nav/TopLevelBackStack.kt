@@ -67,6 +67,13 @@ class TopLevelBackStack(
         }
     }
 
+    /** Pops [key] from the active tab's stack wherever it sits above the tab root. */
+    fun removeFromCurrentTab(key: NavKey) {
+        val current = stacks[topLevelRoute] ?: return
+        val index = current.lastIndexOf(key)
+        if (index > 0) current.removeAt(index)
+    }
+
     fun contains(key: NavKey): Boolean = stacks.values.any { key in it }
 
     fun remove(key: NavKey) {
@@ -120,7 +127,6 @@ fun keyId(key: NavKey): String = when (key) {
     Genres -> "genres"
     Favourites -> "favourites"
     Settings -> "settings"
-    PlayerPresets -> "playerPresets"
     PlayerLook -> "playerLook"
     NotificationStyle -> "notificationStyle"
     ProgressBarStyles -> "progressStyles"
@@ -164,6 +170,9 @@ fun keyId(key: NavKey): String = when (key) {
     ).joinToString("|") { encodeRoutePart(it) }.let { "onlineSongProps:$it" }
     MostPlayed -> "mostPlayed"
     RecentlyPlayed -> "recentlyPlayed"
+    RecentlyAdded -> "recentlyAdded"
+    FavouritesDetail -> "favouritesDetail"
+    GenresDetail -> "genresDetail"
     FolderPicker -> "folderPicker"
     Lyrics -> "lyrics"
     Streaming -> "streaming"
@@ -185,7 +194,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "genres" -> Genres
     id == "favourites" -> Favourites
     id == "settings" -> Settings
-    id == "playerPresets" -> PlayerPresets
+    id == "playerPresets" -> PlayerLook
     id == "playerLook" -> PlayerLook
     id == "notificationStyle" -> NotificationStyle
     id == "progressStyles" -> ProgressBarStyles
@@ -257,6 +266,9 @@ fun resolveKey(id: String): NavKey? = when {
     }
     id == "mostPlayed" -> MostPlayed
     id == "recentlyPlayed" -> RecentlyPlayed
+    id == "recentlyAdded" -> RecentlyAdded
+    id == "favouritesDetail" -> FavouritesDetail
+    id == "genresDetail" -> GenresDetail
     id == "folderPicker" -> FolderPicker
     id == "lyrics" -> Lyrics
     id == "streaming" -> Streaming

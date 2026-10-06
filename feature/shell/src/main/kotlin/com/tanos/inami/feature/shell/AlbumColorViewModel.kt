@@ -6,7 +6,11 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.ArtworkColorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.tanos.inami.designsystem.component.ArtworkSchemes
+import com.tanos.inami.designsystem.theme.ThemePresets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +36,22 @@ class AlbumColorViewModel @Inject constructor(
         ) { artworkUri, enabled -> if (enabled) artworkUri else null }
             .distinctUntilChanged()
             .mapLatest(artworkColors::colorFor)
+            .catch { emit(null) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Light and dark schemes from the current artwork, used only inside the expanded player. */
+    val playerSchemes: StateFlow<ArtworkSchemes?> =
+        playerController.state.map { it.currentSong?.artworkUri }
+            .distinctUntilChanged()
+            .mapLatest { uri ->
+                artworkColors.colorFor(uri)?.let { seed ->
+                    ArtworkSchemes(
+                        light = ThemePresets.schemeFromSeed(seed, dark = false),
+                        dark = ThemePresets.schemeFromSeed(seed, dark = true),
+                    )
+                }
+            }
+            .flowOn(Dispatchers.Default)
             .catch { emit(null) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

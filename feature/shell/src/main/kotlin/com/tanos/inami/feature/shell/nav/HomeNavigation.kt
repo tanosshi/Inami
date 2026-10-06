@@ -11,10 +11,10 @@ internal fun topNavRoutesWithTransientSelection(
     configuredRoutes
 }
 
+/** Home shortcuts always push a screen onto the Home stack so back returns to Home and no tab state changes. */
 internal fun TopLevelBackStack.openHomeDestination(destination: NavKey) {
     when (destination) {
-        Tracks, Favourites -> switchTo(destination)
-        RecentlyPlayed, MostPlayed -> add(destination)
+        RecentlyPlayed, MostPlayed, RecentlyAdded, FavouritesDetail, GenresDetail -> add(destination)
         else -> error("Unsupported Home destination: $destination")
     }
 }

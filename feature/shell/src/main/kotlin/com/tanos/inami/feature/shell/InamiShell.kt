@@ -1,8 +1,14 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
+import com.tanos.inami.designsystem.component.PlayerSharedTransition
+import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -86,7 +92,6 @@ import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.settings.ExternalAudioRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
-import com.tanos.inami.feature.shell.settings.PlayerPresetRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
@@ -203,7 +208,6 @@ fun InamiShell(
     var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
-    var showPlayerPresets by rememberSaveable { mutableStateOf(false) }
     var showPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showNotificationStyle by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
@@ -426,8 +430,6 @@ fun InamiShell(
         }
     }
 
-    shellContent()
-
     if (showProfileSheet) {
         val profileSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val profileSheetScope = rememberCoroutineScope()
@@ -522,6 +524,42 @@ fun InamiShell(
         }
     }
 
+    val inWindowPlayer = settings.uiPreset == UiPreset.DEFAULT && !settings.playerFloatingCard
+    val albumColorViewModel: AlbumColorViewModel = hiltViewModel()
+    val closeInWindowPlayer: () -> Unit = {
+        showFullPlayer = false
+        showDefaultComments = false
+    }
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalPlayerSharedTransition provides if (inWindowPlayer) {
+                PlayerSharedTransition(scope = this, expanded = showFullPlayer)
+            } else {
+                null
+            },
+        ) {
+            shellContent()
+            if (inWindowPlayer) {
+                ExpandedPlayerOverlay(
+                    visible = showFullPlayer,
+                    onDismiss = closeInWindowPlayer,
+                    theme = { themed ->
+                        val schemes by albumColorViewModel.playerSchemes.collectAsStateWithLifecycle()
+                        PlayerArtworkTheme(schemes = schemes, content = themed)
+                    },
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        defaultPlayerContent(closeInWindowPlayer)
+                        PlayerSheetPill(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     if (showFullPlayer && settings.uiPreset == UiPreset.DEFAULT && settings.playerFloatingCard) {
         FloatingPlayerCard(
             hidden = playerCardHidden,
@@ -537,7 +575,7 @@ fun InamiShell(
             },
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         )
-    } else if (showFullPlayer) {
+    } else if (showFullPlayer && !inWindowPlayer) {
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val playerSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val sheetScope = rememberCoroutineScope()
@@ -620,30 +658,30 @@ fun InamiShell(
                 )
             }
         }
+    }
 
-        if (showDefaultComments && settings.uiPreset == UiPreset.DEFAULT) {
-            val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-            val commentsScope = rememberCoroutineScope()
-            val closeComments: () -> Unit = {
-                commentsScope.launch { commentsSheetState.hide() }.invokeOnCompletion {
-                    showDefaultComments = false
-                }
+    if (showFullPlayer && showDefaultComments && settings.uiPreset == UiPreset.DEFAULT) {
+        val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val commentsScope = rememberCoroutineScope()
+        val closeComments: () -> Unit = {
+            commentsScope.launch { commentsSheetState.hide() }.invokeOnCompletion {
+                showDefaultComments = false
             }
-            ModalBottomSheet(
-                onDismissRequest = { showDefaultComments = false },
-                sheetState = commentsSheetState,
-                contentWindowInsets = { WindowInsets(0) },
-                dragHandle = null,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                containerColor = MaterialTheme.colorScheme.background,
-            ) {
-                DefaultCommentsOverlay(
-                    onBack = closeComments,
-                    allowNetworkFetch = !settings.networking.offlineMode,
-                    showProfilePictures = settings.networking.commentProfilePicturesEnabled &&
-                        !settings.networking.offlineMode,
-                )
-            }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showDefaultComments = false },
+            sheetState = commentsSheetState,
+            contentWindowInsets = { WindowInsets(0) },
+            dragHandle = null,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
+            DefaultCommentsOverlay(
+                onBack = closeComments,
+                allowNetworkFetch = !settings.networking.offlineMode,
+                showProfilePictures = settings.networking.commentProfilePicturesEnabled &&
+                    !settings.networking.offlineMode,
+            )
         }
     }
 
@@ -692,7 +730,6 @@ fun InamiShell(
                 onOpenLibrarySources = { showLibrarySources = true },
                 onOpenUiPresets = { showUiPresets = true },
                 onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
-                onOpenPlayerPresets = { showPlayerPresets = true },
                 onOpenNotificationStyle = { showNotificationStyle = true },
                 onOpenDownloads = openDownloads,
                 onConnectLastFm = { showLastFmConnect = true },
@@ -791,15 +828,6 @@ fun InamiShell(
             returnToPlayerLook = false
         }) { padding ->
             ProgressBarStyleRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showPlayerPresets) {
-        FullScreenOverlay(title = "Player presets", onBack = { showPlayerPresets = false }) { padding ->
-            PlayerPresetRoute(
-                contentPadding = padding,
-                onApplied = { showPlayerPresets = false },
-            )
         }
     }
 
@@ -939,7 +967,7 @@ fun InamiShell(
                 showSearch = false
                 showUiPresets = false
                 showProgressStyles = false
-                showPlayerPresets = false
+                showPlayerLook = false
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
@@ -968,7 +996,7 @@ fun InamiShell(
                 showSearch = false
                 showUiPresets = false
                 showProgressStyles = false
-                showPlayerPresets = false
+                showPlayerLook = false
                 showLogs = false
                 showDebug = false
                 showBpmPredictor = false
@@ -1060,18 +1088,18 @@ private fun AnimatedScreen(
         visible = visible,
         modifier = Modifier.fillMaxSize(),
         enter = fadeIn(
-            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastEffects(),
             initialAlpha = 0.6f,
         ) + scaleIn(
             initialScale = 0.992f,
-            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastSpatial(),
         ),
         exit = fadeOut(
-            animationSpec = tween(60, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastEffects(),
             targetAlpha = 0.6f,
         ) + scaleOut(
             targetScale = 0.992f,
-            animationSpec = tween(90, easing = LinearOutSlowInEasing),
+            animationSpec = InamiMotion.current.fastSpatial(),
         ),
     ) {
         content()

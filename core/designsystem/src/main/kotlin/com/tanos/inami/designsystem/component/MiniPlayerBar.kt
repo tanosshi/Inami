@@ -1,11 +1,30 @@
 package com.tanos.inami.designsystem.component
 
+import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.asPaddingValues
@@ -16,20 +35,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.model.PlaybackState
@@ -40,6 +59,11 @@ import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.designsystem.LocalHapticController
 
 private val MiniPlayerContentHeight = 83.dp
+private val SwipeOpenDistance = 56.dp
+private val SwipeOpenVelocity = 900.dp
+private const val SwipeResistance = 0.5f
+private const val MaxStretchFactor = 1.5f
+private val StretchedTopCorner = 28.dp
 
 internal fun miniPlayerTopCornerRadius(selectionActive: Boolean) =
     if (selectionActive) 0.dp else 16.dp
@@ -60,142 +84,191 @@ fun MiniPlayerBar(
     val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topCornerRadius = animateDpAsState(
         targetValue = miniPlayerTopCornerRadius(selectionActive),
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = InamiMotion.current.fastSpatial(),
         label = "mini-player-corner-radius",
     ).value
-    Surface(
+    val density = LocalDensity.current
+    val openDistance = with(density) { SwipeOpenDistance.toPx() }
+    val openVelocity = with(density) { SwipeOpenVelocity.toPx() }
+    val settleSpec = InamiMotion.current.spatial<Float>()
+    val latestOnClick by rememberUpdatedState(onClick)
+    val maxStretch = openDistance * MaxStretchFactor
+    val openThreshold = openDistance * SwipeResistance
+    val stretchedCornerPx = with(density) { StretchedTopCorner.toPx() }
+    val restingCornerPx = with(density) { topCornerRadius.coerceAtLeast(0.dp).toPx() }
+    val containerColor = MaterialTheme.colorScheme.surfaceContainer
+    val containerPath = remember { Path() }
+    // Upward drag stretches the container from its anchored bottom edge; all reads happen in
+    // draw/layer phases so following the finger never recomposes the bar.
+    var swipeOffset by remember { mutableFloatStateOf(0f) }
+    val swipeState = rememberDraggableState { delta ->
+        val previous = swipeOffset
+        swipeOffset = (swipeOffset + delta * SwipeResistance).coerceIn(-maxStretch, 0f)
+        if (previous > -openThreshold && swipeOffset <= -openThreshold) haptic.quickClick()
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(MiniPlayerContentHeight + navigationBarHeight),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = topCornerRadius, topEnd = topCornerRadius),
+            .height(MiniPlayerContentHeight + navigationBarHeight)
+            // Like Surface: swallow taps on empty areas so they never reach the list underneath.
+            .pointerInput(Unit) {}
+            .drawBehind {
+                val stretch = -swipeOffset
+                val corner = lerp(restingCornerPx, stretchedCornerPx, (stretch / maxStretch).coerceIn(0f, 1f))
+                containerPath.reset()
+                containerPath.addRoundRect(
+                    RoundRect(
+                        left = 0f,
+                        top = -stretch,
+                        right = size.width,
+                        bottom = size.height,
+                        topLeftCornerRadius = CornerRadius(corner),
+                        topRightCornerRadius = CornerRadius(corner),
+                    ),
+                )
+                drawPath(containerPath, containerColor)
+            }
+            .draggable(
+                state = swipeState,
+                orientation = Orientation.Vertical,
+                onDragStopped = { velocity ->
+                    if (swipeOffset <= -openThreshold || velocity <= -openVelocity) {
+                        latestOnClick()
+                    }
+                    animate(swipeOffset, 0f, velocity * SwipeResistance, settleSpec) { value, _ ->
+                        swipeOffset = value
+                    }
+                },
+            ),
     ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onClick)
-                    .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SongSwipeContainer(
-                    enabled = playbackEnabled,
-                    nextSong = state.visualNextSong(),
-                    previousSong = state.visualPreviousSong(),
-                    currentSong = song,
-                    onCommit = { direction ->
-                        if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
-                    },
-                    modifier = Modifier.weight(1f),
-                    previewContent = { preview -> MiniSongSwipePreview(preview) },
-                ) { displayedSong ->
-                    val visibleSong = displayedSong ?: song
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(Modifier.graphicsLayer { translationY = swipeOffset }) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onClick)
+                        .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SongSwipeContainer(
+                        enabled = playbackEnabled,
+                        nextSong = state.visualNextSong(),
+                        previousSong = state.visualPreviousSong(),
+                        currentSong = song,
+                        onCommit = { direction ->
+                            if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
+                        },
+                        modifier = Modifier.weight(1f),
+                        previewContent = { preview -> MiniSongSwipePreview(preview) },
+                    ) { displayedSong ->
+                        val visibleSong = displayedSong ?: song
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier ->
+                                ArtworkImage(
+                                    model = visibleSong.artworkUri,
+                                    contentDescription = null,
+                                    modifier = sharedModifier.size(52.dp),
+                                    shape = InamiArtworkShapes.thumbnail,
+                                    crossfade = false,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = visibleSong.title,
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = state.miniPlayerSubtitle(visibleSong.artist),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    FilledTonalIconButton(
+                        enabled = playbackEnabled,
+                        onClick = {
+                            haptic.raindropSplashClean()
+                            onPlayPause()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        ArtworkImage(
-                            model = visibleSong.artworkUri,
-                            contentDescription = null,
-                            modifier = Modifier.size(52.dp),
-                            shape = RoundedCornerShape(5.dp),
-                            crossfade = false,
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = visibleSong.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        if (state.isBufferingIndicatorVisible && song.source == SongSource.STREAM) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(32.dp),
+                                color = LocalContentColor.current,
                             )
-                            Text(
-                                text = state.miniPlayerSubtitle(visibleSong.artist),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                        } else {
+                            MorphingPlayPauseIcon(
+                                isPlaying = state.isPlaying,
+                                modifier = Modifier.size(26.dp),
                             )
                         }
                     }
-                }
-                IconButton(
-                    enabled = playbackEnabled,
-                    onClick = { 
-                        haptic.raindropSplashClean()
-                        onPlayPause() 
-                    }, 
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    if (state.isBufferingIndicatorVisible && song.source == SongSource.STREAM) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        MorphingPlayPauseIcon(
-                            isPlaying = state.isPlaying,
-                            modifier = Modifier.size(26.dp),
+                    IconButton(
+                        onClick = onSkipNext,
+                        enabled = playbackEnabled,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.SkipNext,
+                            contentDescription = "Skip to next",
+                            modifier = Modifier.size(27.dp),
                         )
                     }
                 }
-                IconButton(
-                    onClick = onSkipNext,
-                    enabled = playbackEnabled,
-                    modifier = Modifier.size(48.dp)
+                val progress = if (state.durationMs > 0L) {
+                    (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val progressColor = MaterialTheme.colorScheme.primary
+                val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(3.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.SkipNext,
-                        contentDescription = "Skip to next",
-                        modifier = Modifier.size(27.dp),
-                    )
-                }
-            }
-            val progress = if (state.durationMs > 0L) {
-                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
-            val progressColor = MaterialTheme.colorScheme.primary
-            val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(3.dp),
-            ) {
-                val playhead = size.width * progress
-                val halfGap = if (state.durationMs > 0L) 3.dp.toPx() else 0f
-                val playedEnd = (playhead - halfGap).coerceAtLeast(0f)
-                val remainingStart = (playhead + halfGap).coerceAtMost(size.width)
+                    val playhead = size.width * progress
+                    val halfGap = if (state.durationMs > 0L) 3.dp.toPx() else 0f
+                    val playedEnd = (playhead - halfGap).coerceAtLeast(0f)
+                    val remainingStart = (playhead + halfGap).coerceAtMost(size.width)
 
-                if (playedEnd > 0f) {
-                    drawLine(
-                        color = progressColor,
-                        start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
-                        end = androidx.compose.ui.geometry.Offset(playedEnd, size.height / 2f),
-                        strokeWidth = size.height,
-                        cap = StrokeCap.Round,
-                    )
+                    if (playedEnd > 0f) {
+                        drawLine(
+                            color = progressColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, size.height / 2f),
+                            end = androidx.compose.ui.geometry.Offset(playedEnd, size.height / 2f),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                    if (remainingStart < size.width) {
+                        drawLine(
+                            color = trackColor,
+                            start = androidx.compose.ui.geometry.Offset(remainingStart, size.height / 2f),
+                            end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
+                            strokeWidth = size.height,
+                            cap = StrokeCap.Round,
+                        )
+                    }
                 }
-                if (remainingStart < size.width) {
-                    drawLine(
-                        color = trackColor,
-                        start = androidx.compose.ui.geometry.Offset(remainingStart, size.height / 2f),
-                        end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2f),
-                        strokeWidth = size.height,
-                        cap = StrokeCap.Round,
-                    )
-                }
+                androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.layout.Spacer(
+                    Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
+                )
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-            androidx.compose.foundation.layout.Spacer(
-                Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
-            )
         }
     }
 }

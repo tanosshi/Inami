@@ -4,6 +4,7 @@ import com.tanos.inami.model.Genre
 import com.tanos.inami.model.GenrePlayCount
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.round
 
 data class GenreCloudTag(
@@ -77,30 +78,30 @@ fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
     if (totalGenres <= 6) return 0
     val base = when {
         totalGenres <= 18 -> totalGenres
-        totalGenres <= 30 -> minOf(totalGenres, 26)
-        totalGenres <= 50 -> minOf(totalGenres, 36)
-        else -> 42
+        totalGenres <= 30 -> minOf(totalGenres, 22)
+        totalGenres <= 50 -> minOf(totalGenres, 28)
+        else -> 32
     }
     val accessibilityCap = when {
         fontScale >= 2f -> 14
-        fontScale >= 1.6f -> 20
-        fontScale >= 1.3f -> 30
-        else -> 42
+        fontScale >= 1.6f -> 18
+        fontScale >= 1.3f -> 24
+        else -> 32
     }
     return minOf(base, accessibilityCap)
 }
 
 fun genreCloudFontRange(tagCount: Int, availableWidthDp: Int): ClosedFloatingPointRange<Float> {
     val base = when (tagCount) {
-        in 7..10 -> 18f..44f
-        in 11..18 -> 15f..38f
-        in 19..26 -> 13f..32f
-        in 27..36 -> 12f..28f
-        else -> 11f..25f
+        in 7..10 -> 15f..42f
+        in 11..18 -> 13f..38f
+        in 19..26 -> 12f..34f
+        in 27..36 -> 11f..30f
+        else -> 11f..26f
     }
     val widthFactor = when {
         availableWidthDp < 340 -> 0.88f
-        availableWidthDp >= 600 -> 1.08f
+        availableWidthDp >= 600 -> 1.15f
         else -> 1f
     }
     return max(11f, base.start * widthFactor)..(base.endInclusive * widthFactor)
@@ -112,12 +113,12 @@ fun genreCloudFontSizeSp(
     range: ClosedFloatingPointRange<Float>,
 ): Float {
     val score = visualScore.coerceIn(0f, 1f)
-    val eased = score * score * (3f - 2f * score)
+    val eased = score.pow(HIERARCHY_EXPONENT)
     val raw = range.start + (range.endInclusive - range.start) * eased
-    val lengthFactor = when (nameLength) {
-        in 0..10 -> 1f
-        in 11..18 -> 0.92f
-        in 19..26 -> 0.82f
+    val lengthFactor = when {
+        nameLength <= 10 -> 1f
+        nameLength <= 18 -> 0.92f
+        nameLength <= 26 -> 0.82f
         else -> 0.72f
     }
     return (raw * lengthFactor).coerceIn(range.start, range.endInclusive)
@@ -130,16 +131,16 @@ fun genreCloudHeightDp(
     fontScale: Float,
 ): Int {
     val base = when (tagCount) {
-        in 7..10 -> 200
-        in 11..18 -> 260
-        in 19..26 -> 320
-        in 27..36 -> 390
-        else -> 440
+        in 7..10 -> 160
+        in 11..18 -> 200
+        in 19..26 -> 240
+        in 27..36 -> 280
+        else -> 320
     }
     val widthAdjustment = when {
-        availableWidthDp < 340 -> 36
-        availableWidthDp >= 840 -> -60
-        availableWidthDp >= 600 -> -36
+        availableWidthDp < 340 -> 20
+        availableWidthDp >= 840 -> -40
+        availableWidthDp >= 600 -> -20
         else -> 0
     }
     val orientationFactor = if (landscape) 0.78f else 1f
@@ -149,7 +150,7 @@ fun genreCloudHeightDp(
         fontScale >= 1.3f -> 1.12f
         else -> 1f
     }
-    return ((base + widthAdjustment) * orientationFactor * accessibilityFactor).toInt().coerceIn(170, 500)
+    return ((base + widthAdjustment) * orientationFactor * accessibilityFactor).toInt().coerceIn(140, 420)
 }
 
 private data class WeightedGenre(
@@ -173,3 +174,4 @@ private fun quantize(value: Double): Double = round(value.coerceIn(0.0, 1.0) / W
 private val WHITESPACE = Regex("\\s+")
 private val INVALID_GENRES = setOf("<unknown>", "unknown", "none", "n/a")
 private const val WEIGHT_QUANTUM = 0.02
+private const val HIERARCHY_EXPONENT = 1.8f
