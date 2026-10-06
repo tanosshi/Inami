@@ -4,7 +4,8 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
-import com.tanos.inami.externalaudio.UsbAudioFormat
+import com.tanos.inami.externalaudio.UsbAudioSupportLevel
+import com.tanos.inami.externalaudio.UsbOutputPlan
 import com.tanos.inami.externalaudio.UsbDirectStreamRequest
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.AppSettings
@@ -31,13 +32,12 @@ sealed interface ExternalAudioRouteDecision {
     data class Stop(val reason: String) : ExternalAudioRouteDecision
     data class Direct(
         val streamRequest: UsbDirectStreamRequest,
-        val format: UsbAudioFormat,
-        val supportWithTranscoding: Boolean,
         val bitPerfectActive: Boolean,
         val bitPerfectInactiveReason: String?,
         val softwareVolume: Boolean,
-        val repackPacked24To32: Boolean,
-    ) : ExternalAudioRouteDecision
+    ) : ExternalAudioRouteDecision {
+        val plan: UsbOutputPlan get() = streamRequest.plan
+    }
 }
 
 @Singleton
@@ -56,7 +56,19 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         ExternalAudioRuntimeSnapshot(),
     )
 
-    fun decide(request: UsbPcmRequest): ExternalAudioRouteDecision {
+    /** True when a permitted, verified DAC is set to take streams directly, bypassing Android's mixer. */
+    fun directOutputExpected(): Boolean {
+        val current = snapshot.value
+        if (current.appSettings.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) return false
+        val selected = current.externalState.devices.firstOrNull { it.id == current.externalState.selectedDeviceId }
+        return selected != null && selected.hasPermission && selected.supportLevel in DIRECT_SUPPORT_LEVELS
+    }
+
+    /**
+     * Routes a decoded stream. [dspTransparent] reports whether ReplayGain, normalisation and the
+     * equaliser currently leave samples untouched, which bit-perfect delivery requires.
+     */
+    fun decide(request: UsbPcmRequest, dspTransparent: Boolean): ExternalAudioRouteDecision {
         val current = snapshot.value
         val settings = current.appSettings.externalAudio
         if (settings.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) {
@@ -92,66 +104,53 @@ class ExternalAudioOutputCoordinator @Inject constructor(
                 bitPerfectRequested = true,
             )
         }
-        if (settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE &&
-            settings.preferredSampleRate != null &&
-            settings.preferredSampleRate != request.sampleRateHz
-        ) {
-            return report(
-                unsupportedDecision("Sample-rate conversion is unavailable", settings.unsupportedFormatPolicy),
-                settings.bitPerfectEnabled,
-            )
-        }
 
-        val exactFormat = externalAudioManager.findDirectFormat(request)
-        val repackRequest = if (exactFormat == null && request.bytesPerSampleSlot == 3 && request.validBitsPerSample == 24) {
-            request.copy(bytesPerSampleSlot = 4)
-        } else {
-            null
-        }
-        val repackFormat = repackRequest?.let(externalAudioManager::findDirectFormat)
-        val conversionRequest = if (
-            exactFormat == null &&
-            repackFormat == null &&
-            settings.unsupportedFormatPolicy == UnsupportedUsbFormatPolicy.CONVERT_TO_PCM
-        ) {
-            request.copy(bytesPerSampleSlot = 2, validBitsPerSample = 16)
-        } else {
-            null
-        }
-        val conversionFormat = conversionRequest?.let(externalAudioManager::findDirectFormat)
-        val selectedRequest = when {
-            exactFormat != null -> request
-            repackFormat != null -> repackRequest
-            conversionFormat != null -> conversionRequest
-            else -> null
-        }
-        val selectedFormat = exactFormat ?: repackFormat ?: conversionFormat
-        if (selectedRequest == null || selectedFormat == null) {
-            return report(
-                unsupportedDecision("Requested PCM format is unavailable", settings.unsupportedFormatPolicy),
-                settings.bitPerfectEnabled,
-            )
-        }
+        val preferredRate = settings.preferredSampleRate
+            ?.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE }
+        val targetRate = preferredRate ?: request.sampleRateHz
+        val plan = externalAudioManager.planOutput(
+            request = request,
+            targetRateHz = targetRate,
+            allowResampling = settings.resampleUnsupportedRates || targetRate != request.sampleRateHz,
+        ) ?: return report(
+            unsupportedDecision(
+                if (settings.resampleUnsupportedRates) {
+                    "The DAC has no matching stream format"
+                } else {
+                    "The DAC cannot run ${request.sampleRateHz} Hz and resampling is off"
+                },
+                settings.unsupportedFormatPolicy,
+            ),
+            settings.bitPerfectEnabled,
+        )
 
-        val converted = conversionFormat != null && selectedFormat == conversionFormat
-        val repacked = repackFormat != null && selectedFormat == repackFormat
-        val processingReason = bitPerfectInactiveReason(current.appSettings, converted)
+        val processingReason = bitPerfectInactiveReason(settings.volumeMode, request, plan, dspTransparent)
         val bitPerfectActive = settings.bitPerfectEnabled && processingReason == null
         val decision = ExternalAudioRouteDecision.Direct(
-            streamRequest = UsbDirectStreamRequest(selectedRequest, settings.bufferProfile),
-            format = selectedFormat,
-            supportWithTranscoding = converted,
+            streamRequest = UsbDirectStreamRequest(
+                pcm = request,
+                plan = plan,
+                bufferProfile = settings.bufferProfile,
+                resamplerQuality = settings.resamplerQuality,
+                keepAliveWhilePaused = settings.keepConnectionWhilePaused,
+            ),
             bitPerfectActive = bitPerfectActive,
             bitPerfectInactiveReason = if (settings.bitPerfectEnabled) processingReason else null,
             softwareVolume = !bitPerfectActive && settings.volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE),
-            repackPacked24To32 = repacked,
         )
         return report(decision, settings.bitPerfectEnabled)
     }
 
-    private fun bitPerfectInactiveReason(settings: AppSettings, converted: Boolean): String? = when {
-        converted -> "Format conversion required"
-        settings.externalAudio.volumeMode == UsbVolumeMode.SOFTWARE -> "Software volume active"
+    private fun bitPerfectInactiveReason(
+        volumeMode: UsbVolumeMode,
+        request: UsbPcmRequest,
+        plan: UsbOutputPlan,
+        dspTransparent: Boolean,
+    ): String? = when {
+        plan.resampling -> "Resampling ${plan.sourceRateHz} Hz to ${plan.outputRateHz} Hz"
+        plan.format.bitDepth < request.encoding.significantBits -> "DAC resolution is below the source"
+        !dspTransparent -> "ReplayGain, normalization or equalizer is active"
+        volumeMode == UsbVolumeMode.SOFTWARE -> "Software volume active"
         else -> null
     }
 
@@ -185,5 +184,14 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             fallbackReason = (decision as? ExternalAudioRouteDecision.Android)?.reason,
         )
         return decision
+    }
+
+    private companion object {
+        val DIRECT_SUPPORT_LEVELS = setOf(
+            UsbAudioSupportLevel.PROBE_WORKS,
+            UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
+            UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
+            UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
+        )
     }
 }

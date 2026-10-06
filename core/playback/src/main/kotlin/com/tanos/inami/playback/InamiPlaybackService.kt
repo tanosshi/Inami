@@ -26,7 +26,9 @@ import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
 import com.tanos.inami.model.NormalizationMode
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.playback.audio.GainAudioProcessor
+import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.LoudnessEnhancerController
+import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.queue.MediaItemMapper
@@ -42,7 +44,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -57,6 +62,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
     @Inject lateinit var externalAudioManager: ExternalAudioManager
+    @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
@@ -71,6 +77,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private var smartShuffleEnabled = false
     private val loudnessEnhancer = LoudnessEnhancerController()
+    private var systemAudioEffects: SystemAudioEffectsBridge? = null
     private var becomingNoisy: BecomingNoisyReceiver? = null
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
     private var resumeAfterGapJob: Job? = null
@@ -89,6 +96,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         gainProcessor = built.gainProcessor
         volumeNormalizer = built.volumeNormalizer
         loudnessEnhancer.attach(exo)
+        systemAudioEffects = SystemAudioEffectsBridge(this).also { it.attach(exo) }
 
         exo.addListener(playerListener)
         sleepTimer.attach(exo)
@@ -140,6 +148,49 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         observeCrossfade()
         observeVolumeNormalization()
         observeExternalAudioLifecycle(exo)
+        observeSystemAudioEffects()
+        observeAudioPathChanges(exo)
+    }
+
+    /**
+     * Decoder choice, resampling and USB stream planning are fixed when a track is prepared. When any
+     * of them changes mid-song (a setting, or earbuds connecting at a different mixer rate), the
+     * current item is re-prepared at the same position so the change is heard immediately.
+     */
+    @kotlin.OptIn(FlowPreview::class)
+    private fun observeAudioPathChanges(player: ExoPlayer) {
+        combine(
+            settingsRepository.observeSettings().map { it.externalAudio.audioPathKey() },
+            outputRouteMonitor.path.map { it.route.mixerRateHz },
+        ) { settingsKey, mixerRate -> settingsKey to mixerRate }
+            .distinctUntilChanged()
+            .drop(1)
+            .debounce(AUDIO_PATH_REAPPLY_DEBOUNCE_MS)
+            .onEach { reapplyAudioPath(player) }
+            .launchIn(serviceScope)
+    }
+
+    private fun reapplyAudioPath(player: ExoPlayer) {
+        if (player.mediaItemCount == 0 || player.playbackState == Player.STATE_IDLE) return
+        if (crossfade?.isAdvancing == true) return
+        val index = player.currentMediaItemIndex
+        val position = player.currentPosition
+        val playWhenReady = player.playWhenReady
+        Log.i(AUDIO_PATH_TAG, "audioPath reapply index=$index positionMs=$position playing=$playWhenReady")
+        player.stop()
+        player.seekTo(index, position)
+        player.prepare()
+        player.playWhenReady = playWhenReady
+    }
+
+    private fun observeSystemAudioEffects() {
+        combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+            settings.externalAudio.systemAudioEffects &&
+                !settings.shouldBypassProcessingForDirectBitPerfect(externalState)
+        }
+            .distinctUntilChanged()
+            .onEach { enabled -> systemAudioEffects?.setEnabled(enabled) }
+            .launchIn(serviceScope)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
@@ -165,6 +216,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         autoSleep = null
         sleepTimer.release()
         loudnessEnhancer.release()
+        systemAudioEffects?.release()
+        systemAudioEffects = null
         crossfade?.release()
         crossfade = null
         session?.run {
@@ -578,8 +631,28 @@ internal fun shouldResumeAfterTrackGap(
         playbackState != null &&
         playbackState != Player.STATE_ENDED
 
+private const val AUDIO_PATH_REAPPLY_DEBOUNCE_MS = 400L
+private const val AUDIO_PATH_TAG = "InamiPlayback"
+
+private fun ExternalAudioSettings.audioPathKey(): List<Any?> = listOf(
+    softwareDecoder,
+    phoneSoftwareDecoder,
+    phoneResamplerQuality,
+    mode,
+    matchOutputRate,
+    resamplerQuality,
+    resampleUnsupportedRates,
+    sampleRateMode,
+    preferredSampleRate,
+    bufferProfile,
+    bitPerfectEnabled,
+)
+
 internal val MusicAudioAttributes: AudioAttributes =
     AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        // Multichannel and Dolby Atmos content may be rendered by the device spatializer
+        // (Samsung 360 Audio / Dolby head tracking on Galaxy Buds).
+        .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO)
         .build()

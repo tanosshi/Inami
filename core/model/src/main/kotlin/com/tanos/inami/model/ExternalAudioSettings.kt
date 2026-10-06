@@ -44,6 +44,12 @@ enum class UsbSampleRateMode {
 }
 
 @Serializable
+enum class UsbResamplerQuality {
+    HIGH,
+    VERY_HIGH,
+}
+
+@Serializable
 data class ExternalAudioSettings(
     val mode: ExternalAudioMode = ExternalAudioMode.ANDROID_AUDIO,
     val failurePolicy: ExternalAudioFailurePolicy = ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID,
@@ -58,4 +64,17 @@ data class ExternalAudioSettings(
     val resumeAfterReconnect: Boolean = false,
     val keepConnectionWhilePaused: Boolean = true,
     val preferredDeviceId: String? = null,
+    /** USB DAC: decode with FFmpeg ahead of device codecs so lossless sources keep their full bit depth. */
+    val softwareDecoder: Boolean = true,
+    /** Resample with libsoxr when the DAC's clocks cannot run the source rate natively. */
+    val resampleUnsupportedRates: Boolean = true,
+    val resamplerQuality: UsbResamplerQuality = UsbResamplerQuality.VERY_HIGH,
+    /** Speakers and Bluetooth: resample with libsoxr to the output's mixer rate instead of Android's resampler. */
+    val matchOutputRate: Boolean = true,
+    /** Announce the audio session so Dolby Atmos and system equalizers can attach. */
+    val systemAudioEffects: Boolean = true,
+    /** Phone audio (speakers, Bluetooth, wired): FFmpeg decoding, kept apart from the DAC choice. */
+    val phoneSoftwareDecoder: Boolean = true,
+    /** Phone audio resampler quality, kept apart from the DAC choice. */
+    val phoneResamplerQuality: UsbResamplerQuality = UsbResamplerQuality.VERY_HIGH,
 )

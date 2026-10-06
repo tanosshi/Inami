@@ -19,6 +19,9 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
     @Volatile private var strength = VolumeNormalizationStrength.SOFTLY
     @Volatile private var resetRequested = false
 
+    private val quantizer = PcmSampleQuantizer()
+    private var encoding = C.ENCODING_PCM_16BIT
+    private var channelCount = 1
     private var samplesPerSecond = 1
     private var windowCapacity = 1
     private var windowSumSquares = 0.0
@@ -26,6 +29,8 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
     private var measured = false
     private var targetFactor = 1f
     private var appliedFactor = 1f
+
+    val isTransparent: Boolean get() = !enabled
 
     fun configure(enabled: Boolean, strength: VolumeNormalizationStrength) {
         this.enabled = enabled
@@ -50,9 +55,12 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
     }
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
-        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+        if (inputAudioFormat.encoding !in DSP_PCM_ENCODINGS) {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         }
+        encoding = inputAudioFormat.encoding
+        channelCount = inputAudioFormat.channelCount
+        quantizer.configure(channelCount)
         samplesPerSecond = (inputAudioFormat.sampleRate * inputAudioFormat.channelCount).coerceAtLeast(1)
         windowCapacity = (samplesPerSecond * WINDOW_SECONDS).toInt().coerceAtLeast(1)
         return inputAudioFormat
@@ -69,17 +77,20 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
             resetRequested = false
             resetMeasurement()
         }
-        val out = replaceOutputBuffer(size).order(ByteOrder.nativeOrder())
+        val out = replaceOutputBuffer(size).order(ByteOrder.LITTLE_ENDIAN)
         if (!enabled) {
             out.put(inputBuffer)
             out.flip()
             return
         }
-        val inShorts = inputBuffer.order(ByteOrder.nativeOrder()).asShortBuffer()
+        inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
         val rampCoefficient = (1f / (normalizationProfile(strength).rampSeconds * samplesPerSecond))
             .coerceIn(MIN_RAMP, 1f)
-        while (inShorts.hasRemaining()) {
-            val sample = inShorts.get().toFloat()
+        val sampleCount = size / pcmBytesPerSample(encoding)
+        var channel = 0
+        repeat(sampleCount) {
+            val normalized = inputBuffer.readNormalizedSample(encoding)
+            val sample = normalized * FULL_SCALE.toFloat()
             if (!measured) {
                 windowSumSquares += (sample * sample).toDouble()
                 windowSampleCount++
@@ -90,9 +101,8 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
                 }
             }
             appliedFactor += (targetFactor - appliedFactor) * rampCoefficient
-            val scaled = (sample * appliedFactor)
-                .coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat())
-            out.putShort(scaled.toInt().toShort())
+            quantizer.write(out, normalized * appliedFactor, encoding, channel)
+            if (++channel == channelCount) channel = 0
         }
         inputBuffer.position(inputBuffer.limit())
         out.flip()

@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.bundles.media3)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.ffmpeg.decoder)
     implementation(libs.okhttp)
     implementation(libs.lifecycle.service)
     implementation(libs.coroutines.android)

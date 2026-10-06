@@ -49,12 +49,17 @@ data class UsbAudioFormat(
     val sampleRatesHz: Set<Int>,
     val usbAudioClassVersion: Int?,
     val audioControlInterfaceNumber: Int? = null,
-    val clockSourceId: Int? = null,
+    /** Every UAC2 clock source this alternate setting can be clocked from. */
+    val clockPaths: List<UsbClockPath> = emptyList(),
+    /** UAC1 continuous sampling-frequency range, when the descriptor declares one. */
+    val continuousRateRange: IntRange? = null,
     val endpointAttributes: Int = 0,
     val feedbackEndpointAddress: Int? = null,
     val feedbackMaximumPacketSize: Int = 0,
     val feedbackInterval: Int = 0,
-)
+) {
+    val clockSourceId: Int? get() = clockPaths.firstOrNull()?.clockSourceId
+}
 
 data class UsbAudioCapabilities(
     val usbAudioClassVersion: Int?,
@@ -62,7 +67,14 @@ data class UsbAudioCapabilities(
     val audioControlInterfaceCount: Int,
     val audioStreamingInterfaceCount: Int,
     val supportsDirectPcmExperimental: Boolean,
-)
+    /** Hardware rates per UAC2 clock source, read with GET RANGE while the DAC was claimed. */
+    val clockSourceRates: Map<Int, Set<Int>> = emptyMap(),
+) {
+    /** True when the DAC has separate oscillators (or a selector) for the 44.1 and 48 kHz families. */
+    val hasDualClockFamilies: Boolean
+        get() = clockSourceRates.size >= 2 ||
+            formats.any { format -> format.clockPaths.any { it.selectorId > 0 } }
+}
 
 data class UsbAudioDeviceInfo(
     val id: String,
@@ -106,6 +118,8 @@ data class UsbAudioProbeResult(
     val alternateSettingSelected: Boolean,
     val isochronousSubmissionVerified: Boolean,
     val error: ExternalAudioError?,
+    val clockSourceRates: Map<Int, Set<Int>> = emptyMap(),
+    val kernelDriverDetached: Boolean = false,
 )
 
 data class UsbAudioDiagnostics(
@@ -118,6 +132,7 @@ data class UsbAudioDiagnostics(
     val disconnectAndClaimAttempted: Boolean = false,
     val sourceFormat: UsbPcmRequest? = null,
     val outputFormat: UsbAudioFormat? = null,
+    val outputPlan: UsbOutputPlan? = null,
     val streamStats: UsbDirectStreamStats = UsbDirectStreamStats(),
     val directPcmActive: Boolean = false,
     val bitPerfectRequested: Boolean = false,

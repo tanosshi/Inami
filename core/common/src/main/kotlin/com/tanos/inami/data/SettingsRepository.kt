@@ -40,6 +40,7 @@ import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 interface SettingsRepository {
     fun observeSettings(): Flow<AppSettings>
@@ -84,6 +85,10 @@ interface SettingsRepository {
     suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
     suspend fun setExternalAudio(settings: ExternalAudioSettings)
+
+    /** Read-modify-write inside one DataStore transaction, so rapid edits never undo each other. */
+    suspend fun updateExternalAudio(transform: (ExternalAudioSettings) -> ExternalAudioSettings) =
+        setExternalAudio(transform(observeSettings().first().externalAudio))
     suspend fun setNetworking(settings: NetworkingSettings)
     suspend fun setRecycleBinRetentionDays(days: Int)
 

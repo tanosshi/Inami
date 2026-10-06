@@ -1,8 +1,10 @@
 package com.tanos.inami.playback
 
 import android.content.Context
+import android.os.Handler
 import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -10,10 +12,20 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.tanos.inami.externalaudio.ExternalAudioManager
+import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
+import com.tanos.inami.playback.audio.AudioPipelineMonitor
+import com.tanos.inami.playback.audio.DspStage
+import com.tanos.inami.playback.audio.PipelineReporter
+import com.tanos.inami.playback.audio.DspAudioSink
+import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
+import com.tanos.inami.playback.audio.OutputRatePolicy
 import com.tanos.inami.playback.audio.GainAudioProcessor
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerAnalyzer
@@ -28,6 +40,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.log10
 
 private const val PLAYBACK_TAG = "InamiPlayback"
 
@@ -49,9 +62,56 @@ class InamiPlayerFactory @Inject constructor(
     @Suppress("unused") private val equalizerBridge: EqualizerPlaybackBridge,
     private val externalAudioManager: ExternalAudioManager,
     private val externalAudioOutputCoordinator: ExternalAudioOutputCoordinator,
+    private val outputRouteMonitor: AndroidOutputRouteMonitor,
+    private val pipelineMonitor: AudioPipelineMonitor,
 ) {
     private val mediaSourceFactory by lazy {
         InamiMediaSourceFactory(context, okHttpClient)
+    }
+
+    private fun mixerRatePolicy(reportPath: Boolean) = object : OutputRatePolicy {
+        private val settings get() = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
+
+        override val quality get() = settings.phoneResamplerQuality
+
+        override fun targetRateHz(format: Format): Int? {
+            if (!settings.matchOutputRate || externalAudioOutputCoordinator.directOutputExpected()) return null
+            outputRouteMonitor.refresh()
+            return outputRouteMonitor.path.value.route.mixerRateHz
+        }
+
+        override fun onPathChanged(sourceRateHz: Int?, deliveredRateHz: Int?, channelCount: Int?) {
+            if (!reportPath) return
+            outputRouteMonitor.reportStream(sourceRateHz, deliveredRateHz, channelCount)
+            Log.i(
+                PLAYBACK_TAG,
+                "audioPath source=$sourceRateHz delivered=$deliveredRateHz channels=$channelCount " +
+                    "route=${outputRouteMonitor.path.value.route}",
+            )
+        }
+    }
+
+    private fun pipelineReporter(
+        gain: GainAudioProcessor,
+        normalizer: VolumeNormalizationProcessor,
+        equalizer: ParametricEqualizerAudioProcessor,
+    ) = object : PipelineReporter {
+        override val levelsObserved: Boolean get() = pipelineMonitor.levelsObserved
+
+        override fun onDecodedFormat(pcmEncoding: Int) = pipelineMonitor.onDecodedFormat(pcmEncoding)
+
+        override fun onDsp() = pipelineMonitor.onDsp(
+            DspStage(
+                gainDb = if (gain.isTransparent) 0f else (20 * log10(gain.currentFactor.toDouble())).toFloat(),
+                normalization = !normalizer.isTransparent,
+                equalizer = !equalizer.isTransparent,
+            ),
+        )
+
+        override fun onLevels(peaks: FloatArray, rms: FloatArray, channels: Int, clippedSamples: Long) {
+            pipelineMonitor.onLevels(peaks, rms, channels, clippedSamples)
+            onDsp()
+        }
     }
 
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
@@ -68,9 +128,11 @@ class InamiPlayerFactory @Inject constructor(
                 context: Context,
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
-            ): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
+            ): AudioSink = DspAudioSink(
+                delegate = DefaultAudioSink.Builder(context)
+                    // Float output keeps 24/32-bit PCM intact; without it DefaultAudioSink narrows
+                    // every stream to 16 bits before it reaches AudioTrack or the USB DAC.
+                    .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioOutputProvider(
                         InamiAudioOutputProvider(
@@ -78,17 +140,72 @@ class InamiPlayerFactory @Inject constructor(
                             coordinator = externalAudioOutputCoordinator,
                             externalAudioManager = externalAudioManager,
                             allowDirectOutput = handleAudioFocus,
+                            isDspTransparent = {
+                                gainProcessor.isTransparent &&
+                                    volumeNormalizer.isTransparent &&
+                                    equalizerProcessor.isTransparent
+                            },
                         ),
                     )
-                    // Order: ReplayGain/preamp, normalization, then user equalizer and safety limiter.
-                    .setAudioProcessors(arrayOf(gainProcessor, volumeNormalizer, equalizerProcessor))
-                    .build()
+                    .build(),
+                // Order: ReplayGain/preamp, normalization, then user equalizer and safety limiter.
+                processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor),
+                ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
+                reporter = if (handleAudioFocus) {
+                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor)
+                } else {
+                    null
+                },
+            )
+
+            override fun buildAudioRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                audioSink: AudioSink,
+                eventHandler: Handler,
+                eventListener: AudioRendererEventListener,
+                out: ArrayList<Renderer>,
+            ) {
+                super.buildAudioRenderers(
+                    context,
+                    extensionRendererMode,
+                    mediaCodecSelector,
+                    enableDecoderFallback,
+                    audioSink,
+                    eventHandler,
+                    eventListener,
+                    out,
+                )
+                // Dolby Atmos / DTS go to the device's licensed decoders before FFmpeg can claim them.
+                out.add(
+                    0,
+                    ImmersiveAudioRenderer(
+                        context,
+                        mediaCodecSelector,
+                        enableDecoderFallback,
+                        eventHandler,
+                        eventListener,
+                        audioSink,
+                        preferDeviceDecoder = {
+                            val external = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
+                            if (externalAudioOutputCoordinator.directOutputExpected()) {
+                                !external.softwareDecoder
+                            } else {
+                                !external.phoneSoftwareDecoder
+                            }
+                        },
+                    ),
+                )
+            }
         }.apply {
             // Preserve the device decoder when it works, but let Media3 try the next decoder after
             // a genuine vendor-codec initialization failure.
             setEnableDecoderFallback(true)
-            // Audio offload is opt-in (default OFF) in DefaultRenderersFactory and we never enable it.
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            // FFmpeg decodes lossless sources at full depth and sidesteps vendor codec post-processing.
+            // Whether it is preferred is decided per track by ImmersiveAudioRenderer.
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         }
 
         val loadControl = DefaultLoadControl.Builder()
@@ -113,6 +230,7 @@ class InamiPlayerFactory @Inject constructor(
 
         exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
 
+        if (handleAudioFocus) exoPlayer.addAnalyticsListener(pipelineMonitor.analyticsListener)
         exoPlayer.addAnalyticsListener(
             GaplessPlaybackLogger(
                 playerLabel = if (handleAudioFocus) "primary" else "crossfade",

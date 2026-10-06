@@ -48,8 +48,36 @@ class GainAudioProcessorTest {
         val expectedFactor = 10.0.pow(-6.0 / 20.0).toFloat()
         assertEquals(expectedFactor, p.currentFactor, 1e-4f)
         val out = p.process(pcm(1000, -1000))
-        assertEquals((1000 * expectedFactor).toInt().toShort(), out[0])
-        assertEquals((-1000 * expectedFactor).toInt().toShort(), out[1])
+        // TPDF dither may move the result by at most one LSB around the exact product.
+        assertEquals(1000 * expectedFactor, out[0].toFloat(), 1.5f)
+        assertEquals(-1000 * expectedFactor, out[1].toFloat(), 1.5f)
+    }
+
+    @Test
+    fun unityGain_keeps24BitSamplesBitExact() {
+        val p = GainAudioProcessor()
+        p.setGain(dbGain = null, peak = null)
+        p.configure(AudioFormat(96_000, 2, C.ENCODING_PCM_24BIT))
+        p.flush()
+        val samples = byteArrayOf(0x01, 0x00, 0x80.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0x7F, 0x55, 0x33, 0x11, 0x00, 0x00, 0x00)
+        p.queueInput(ByteBuffer.wrap(samples))
+        val out = p.getOutput()
+        val bytes = ByteArray(out.remaining()).also(out::get)
+        assertEquals(samples.toList(), bytes.toList())
+    }
+
+    @Test
+    fun gain_processesFloatWithoutNarrowing() {
+        val p = GainAudioProcessor()
+        p.setGain(dbGain = -6.0206f, peak = null)
+        p.configure(AudioFormat(48_000, 2, C.ENCODING_PCM_FLOAT))
+        p.flush()
+        val input = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putFloat(0.5f).putFloat(-0.25f)
+        input.flip()
+        p.queueInput(input)
+        val out = p.getOutput().order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0.25f, out.float, 1e-6f)
+        assertEquals(-0.125f, out.float, 1e-6f)
     }
 
     @Test
