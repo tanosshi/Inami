@@ -47,16 +47,16 @@ class SoulseekStreamServer @Inject constructor() {
         return boundPort
     }
 
-    fun register(handle: SoulseekStreamHandle): String {
+    fun register(key: String, handle: SoulseekStreamHandle): String {
         val port = ensureStarted()
-        entries[handle.id] = Entry(
+        entries[key] = Entry(
             file = handle.cacheFile,
             total = handle.total,
             watermark = handle.watermark,
             completion = handle.completion,
             contentType = contentTypeFor(handle.cacheFile.name),
         )
-        return "http://$LOOPBACK:$port/${handle.id}"
+        return "http://$LOOPBACK:$port/$key"
     }
 
     fun unregister(id: String) {
@@ -98,8 +98,7 @@ class SoulseekStreamServer @Inject constructor() {
                 rangeStart = parseRangeStart(header)
             }
         }
-        val entry = entries[path]
-        if (entry == null) {
+        if (entries[path] == null) {
             writeStatusOnly(output, "404 Not Found")
             return
         }
@@ -107,7 +106,21 @@ class SoulseekStreamServer @Inject constructor() {
             writeStatusOnly(output, "405 Method Not Allowed")
             return
         }
+        val entry = awaitBytesAt(path, rangeStart)
+        if (entry == null) {
+            writeStatusOnly(output, "503 Service Unavailable")
+            return
+        }
         serve(output, entry, rangeStart, headOnly = method == "HEAD")
+    }
+
+    private fun awaitBytesAt(key: String, start: Long): Entry? {
+        while (true) {
+            val entry = entries[key] ?: return null
+            if (entry.total in 1..start || entry.watermark.value > start) return entry
+            if (entry.completion.value?.status == SoulseekStreamStatus.COMPLETED) return entry
+            Thread.sleep(POLL_MS)
+        }
     }
 
     private fun serve(output: OutputStream, entry: Entry, rangeStartRaw: Long, headOnly: Boolean) {
@@ -115,8 +128,6 @@ class SoulseekStreamServer @Inject constructor() {
         val rangeStart = rangeStartRaw.coerceIn(0L, if (total > 0) total else Long.MAX_VALUE)
         val partial = rangeStart > 0L
         val remaining = if (total > 0) total - rangeStart else -1L
-
-        awaitReadable(entry, rangeStart)
 
         val statusLine = if (partial) "HTTP/1.1 206 Partial Content" else "HTTP/1.1 200 OK"
         val builder = StringBuilder()
@@ -148,12 +159,6 @@ class SoulseekStreamServer @Inject constructor() {
         RandomAccessFile(entry.file, "r").use { raf ->
             while (total <= 0L || position < total) {
                 val available = availableAt(entry, position)
-                if (available <= position) {
-                    if (isFinished(entry, position)) break
-                    Thread.sleep(POLL_MS)
-                    continue
-                }
-                raf.seek(position)
                 val want = if (total > 0) {
                     minOf(buffer.size.toLong(), total - position, available - position).toInt()
                 } else {
@@ -164,6 +169,7 @@ class SoulseekStreamServer @Inject constructor() {
                     Thread.sleep(POLL_MS)
                     continue
                 }
+                raf.seek(position)
                 val read = raf.read(buffer, 0, want)
                 if (read <= 0) {
                     if (isFinished(entry, position)) break
@@ -181,19 +187,6 @@ class SoulseekStreamServer @Inject constructor() {
         }
     }
 
-    private fun awaitReadable(entry: Entry, start: Long) {
-        val target = start + PREBUFFER_BYTES
-        while (true) {
-            val available = availableAt(entry, start)
-            if (available >= target) return
-            val total = entry.total
-            if (total in 1..available) return
-            if (isFinished(entry, start) && available > start) return
-            if (isFailed(entry)) return
-            Thread.sleep(POLL_MS)
-        }
-    }
-
     private fun availableAt(entry: Entry, position: Long): Long {
         val mark = entry.watermark.value
         return maxOf(mark, position)
@@ -205,8 +198,6 @@ class SoulseekStreamServer @Inject constructor() {
         return entry.watermark.value <= position
     }
 
-    private fun isFailed(entry: Entry): Boolean =
-        entry.completion.value?.status == SoulseekStreamStatus.FAILED
 
     private fun parseRangeStart(header: String): Long {
         val spec = header.substringAfter(':').trim()
@@ -253,7 +244,6 @@ class SoulseekStreamServer @Inject constructor() {
         const val BACKLOG = 8
         const val CHUNK = 64 * 1024
         const val POLL_MS = 50L
-        const val PREBUFFER_BYTES = 96L * 1024L
         const val MAX_LINE = 8192
         const val CRLF = "\r\n"
     }

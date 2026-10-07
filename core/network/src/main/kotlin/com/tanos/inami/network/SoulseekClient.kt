@@ -4,9 +4,19 @@ import com.tanos.inami.model.SoulseekDownloadResult
 import com.tanos.inami.model.SoulseekLoginResult
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
+import kotlinx.coroutines.flow.Flow
 
 interface SoulseekClient {
     suspend fun login(username: String, password: String): SoulseekLoginResult
+
+    suspend fun disconnect()
+
+    fun search(
+        username: String,
+        password: String,
+        query: String,
+        limit: Int = 20,
+    ): Flow<SoulseekSearchResult>
 
     suspend fun demoSearch(
         username: String,

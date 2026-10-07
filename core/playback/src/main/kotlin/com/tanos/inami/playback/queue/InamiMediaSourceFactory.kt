@@ -17,6 +17,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.playback.audio.dsd.InamiExtractorsFactory
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 @UnstableApi
 class InamiMediaSourceFactory(
@@ -25,6 +26,16 @@ class InamiMediaSourceFactory(
 ) : MediaSource.Factory {
 
     private val localDataSourceFactory = DefaultDataSource.Factory(context)
+
+    private val loopbackHttpFactory by lazy {
+        OkHttpDataSource.Factory(
+            okHttpClient.newBuilder()
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .callTimeout(0, TimeUnit.MILLISECONDS)
+                .retryOnConnectionFailure(false)
+                .build(),
+        )
+    }
     private val extractorsFactory = InamiExtractorsFactory()
     private val streamCache = SimpleCache(
         context.cacheDir.resolve("media_stream_cache"),
@@ -70,6 +81,7 @@ class InamiMediaSourceFactory(
         // Another device's songs (REMOTE) never reach the stream cache: their session URLs are one-off, and
         // saved copies live in the Remote audio cache instead (I07).
         if (!isStream) return localDataSourceFactory
+        if (isLoopback(mediaItem)) return loopbackHttpFactory
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
         val headers = mediaItem.requestMetadata.extras
@@ -79,7 +91,6 @@ class InamiMediaSourceFactory(
                 key.removePrefix(HEADER_PREFIX) to (mediaItem.requestMetadata.extras?.getString(key) ?: "")
             }
         if (!headers.isNullOrEmpty()) httpFactory.setDefaultRequestProperties(headers)
-        if (isLoopback(mediaItem)) return httpFactory
         return CacheDataSource.Factory()
             .setCache(streamCache)
             .setUpstreamDataSourceFactory(httpFactory)

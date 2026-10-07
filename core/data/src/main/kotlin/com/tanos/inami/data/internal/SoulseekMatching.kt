@@ -24,6 +24,10 @@ internal object SoulseekMatching {
     private val MULTISPACE = Regex("\\s+")
     private val TITLE_SPLIT = Regex("\\s+[|\\-–—]\\s+")
     private val TRAILING_MUSIC = Regex("\\s+music$", RegexOption.IGNORE_CASE)
+    private val CREDIT_SEGMENT = Regex(
+        "^[(\\[]?\\s*(feat\\.?|ft\\.?|featuring|prod\\.?|produced\\s+by)\\s+(.+?)\\s*[)\\]]?$",
+        RegexOption.IGNORE_CASE,
+    )
     private val ARTIST_CHANNEL_NOISE = Regex(
         "(\\s*-\\s*Topic|\\s+VEVO|\\s+Official(\\s+Channel)?)\\s*$",
         RegexOption.IGNORE_CASE,
@@ -58,8 +62,24 @@ internal object SoulseekMatching {
             .let { TITLE_NOISE_BARE.replace(it, " ") }
             .let { MULTISPACE.replace(it, " ") }
             .trim()
+        val segments = resolvedTitle.split(TITLE_SPLIT).map(String::trim)
+        val credits = segments.drop(1).map { CREDIT_SEGMENT.matchEntire(it) }
         val firstSeparator = TITLE_SPLIT.find(resolvedTitle)
-        if (firstSeparator != null && firstSeparator.range.first > 0) {
+        if (segments.size > 1 && segments.first().isNotBlank() && credits.all { it != null }) {
+            resolvedTitle = segments.first()
+            val guests = credits.filterNotNull()
+                .filter { !it.groupValues[1].startsWith("prod", ignoreCase = true) }
+                .map { it.groupValues[2].trim() }
+                .filter { guest -> guest.isNotBlank() && !resolvedArtist.contains(guest, ignoreCase = true) }
+            if (guests.isNotEmpty()) {
+                val guestCredit = guests.joinToString(", ")
+                if (resolvedArtist.isBlank()) {
+                    resolvedTitle = "$resolvedTitle (feat. $guestCredit)"
+                } else {
+                    resolvedArtist = "$resolvedArtist feat. $guestCredit"
+                }
+            }
+        } else if (firstSeparator != null && firstSeparator.range.first > 0) {
             val before = resolvedTitle.substring(0, firstSeparator.range.first).trim()
             val after = resolvedTitle.substring(firstSeparator.range.last + 1).trim()
             if (before.isNotBlank() && after.isNotBlank()) {
@@ -156,6 +176,8 @@ internal object SoulseekMatching {
     fun score(item: SoulseekSearchItem, tokens: List<String>, preferLossless: Boolean): Int {
         var value = (matchRatio(item, tokens) * 1000).toInt()
         if (item.freeUploadSlot) value += 80
+        value += (item.uploadSpeedBytesPerSecond / SPEED_POINT_BYTES).toInt().coerceAtMost(MAX_SPEED_POINTS)
+        value -= item.queueLength.coerceAtMost(MAX_QUEUE_PENALTY)
         value += (item.bitrateKbps ?: 0) / 8
         val ext = extensionOf(item.fileName)
         if (ext == "flac") value += 60
@@ -163,4 +185,109 @@ internal object SoulseekMatching {
         if (item.sizeBytes <= 0L) value -= 2000
         return value
     }
+
+    fun streamAlternates(
+        target: SoulseekSearchItem,
+        pool: List<SoulseekSearchItem>,
+        limit: Int,
+    ): List<SoulseekSearchItem> {
+        val targetTokens = titleTokens(target)
+        if (targetTokens.isEmpty() || limit <= 0) return emptyList()
+        val targetPath = cleanForMatch(target.fileName)
+        return pool.asSequence()
+            .filter { it.username != target.username && it.sizeBytes > 0L }
+            .filter { isAcceptableFormat(it, preferLossless = false) }
+            .filter { durationsAgree(target.durationSeconds, it.durationSeconds) }
+            .filter { coverage(targetTokens, cleanForMatch(it.fileName)) >= CONFIDENT_RATIO }
+            .filter { coverage(titleTokens(it), targetPath) >= CONFIDENT_RATIO }
+            .sortedWith(STREAM_ORDER)
+            .distinctBy { it.username }
+            .take(limit)
+            .toList()
+    }
+
+    private fun coverage(tokens: List<String>, text: String): Double {
+        if (tokens.isEmpty()) return 0.0
+        val words = text.split(' ').toSet()
+        return tokens.count { it in words }.toDouble() / tokens.size
+    }
+
+    fun parseTrackInfo(fileName: String): SoulseekTrackInfo {
+        val parts = fileName.split('\\', '/').filter { it.isNotBlank() }
+        val baseName = parts.lastOrNull().orEmpty().substringBeforeLast('.').let(::cleanFileTitle)
+        val segments = baseName.split(DASH_SEPARATOR)
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.all(Char::isDigit) && !DISC_MARKER.matches(it) }
+            .map { it.replaceFirst(SEGMENT_TRACK_PREFIX, "").trim() }
+            .filter { it.isNotBlank() }
+        val folders = parts.dropLast(1).map(::cleanFolderName).filterNot { DISC_MARKER.matches(it) }
+        val parent = folders.getOrNull(folders.size - 1)?.takeUnless(::isGenericFolder)
+        val grandparent = folders.getOrNull(folders.size - 2)?.takeUnless(::isGenericFolder)
+        val parentSplit = parent?.split(DASH_SEPARATOR, limit = 2)?.takeIf { it.size == 2 }
+        val folderArtist = parentSplit?.first()?.trim() ?: grandparent
+        val folderAlbum = parentSplit?.last()?.trim() ?: parent
+        return if (segments.size >= 2) {
+            SoulseekTrackInfo(artist = segments.first(), title = segments.last(), album = folderAlbum)
+        } else {
+            SoulseekTrackInfo(
+                artist = folderArtist,
+                title = segments.singleOrNull() ?: baseName.ifBlank { fileName },
+                album = folderAlbum.takeIf { folderArtist != null },
+            )
+        }
+    }
+
+    fun cleanFileTitle(name: String): String {
+        val spaced = if (' ' !in name && name.count { it == '_' } > 2) name.replace('_', ' ') else name
+        return spaced
+            .replaceFirst(DISC_TRACK_PREFIX, "")
+            .replaceFirst(TRACK_PREFIX, "")
+            .replaceFirst(TRACK_BEFORE_ARTIST, "")
+            .replace(MULTISPACE, " ")
+            .trim()
+    }
+
+    private fun cleanFolderName(name: String): String =
+        MULTISPACE.replace(BRACKET_GROUP.replace(name, " "), " ").trim()
+
+    private fun isGenericFolder(name: String): Boolean =
+        name.isBlank() || name.startsWith("@@") || name.lowercase() in GENERIC_FOLDERS || DISC_MARKER.matches(name) ||
+            name.all { it.isDigit() || it.isWhitespace() || it == '-' }
+
+    private fun titleTokens(item: SoulseekSearchItem): List<String> =
+        tokenize(item.fileName.substringAfterLast('\\').substringAfterLast('/').substringBeforeLast('.'))
+            .filter { token -> token.any(Char::isLetter) }
+
+    private fun durationsAgree(first: Int?, second: Int?): Boolean =
+        first == null || second == null || kotlin.math.abs(first - second) <= DURATION_TOLERANCE_SECONDS
+
+    private val STREAM_ORDER = compareByDescending<SoulseekSearchItem> { it.freeUploadSlot }
+        .thenBy { it.queueLength }
+        .thenByDescending { it.uploadSpeedBytesPerSecond }
+
+    private const val SPEED_POINT_BYTES = 25_000L
+    private const val MAX_SPEED_POINTS = 120
+    private const val MAX_QUEUE_PENALTY = 100
+    private const val DURATION_TOLERANCE_SECONDS = 4
+    private val DASH_SEPARATOR = Regex("\\s+[-–—]\\s+")
+    private val DISC_TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
+    private val TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
+
+    private val TRACK_BEFORE_ARTIST = Regex("""^\d{1,3}\s+(?=\S.*\s[-–—]\s)""")
+
+    private val DISC_MARKER = Regex("""(?i)(?:cd|disc|disk|dvd|digital media)\s*[-_.]?\s*\d{1,2}""")
+
+    private val SEGMENT_TRACK_PREFIX = Regex("""^(?:0\d|\d{1,2}[.)])\s*(?=\S)""")
+    private val GENERIC_FOLDERS = setOf(
+        "music", "musik", "musikk", "musica", "musique", "mp3", "flac", "audio", "downloads", "download",
+        "complete", "completed", "shared", "share", "soulseek", "albums", "album", "artists", "singles",
+        "various", "various artists", "va", "misc", "unsorted", "new", "incoming", "lossless", "cd1", "cd2",
+        "disc 1", "disc 2",
+    )
 }
+
+internal data class SoulseekTrackInfo(
+    val artist: String?,
+    val title: String,
+    val album: String?,
+)

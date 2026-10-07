@@ -65,10 +65,11 @@ class SoulseekCodecTest {
             write(compressed)
         }.toByteArray()
 
-        val response = SoulseekCodec.parseSearchResponse(frame, token)
+        val response = SoulseekCodec.parseSearchResponse(frame)
 
         requireNotNull(response)
         assertEquals("peer-user", response.username)
+        assertEquals(token, response.token)
         assertEquals(1, response.items.size)
         with(response.items.single()) {
             assertEquals("Music\\Track.mp3", fileName)
@@ -76,6 +77,8 @@ class SoulseekCodecTest {
             assertEquals(320, bitrateKbps)
             assertEquals(245, durationSeconds)
             assertTrue(freeUploadSlot)
+            assertEquals(1_000_000L, uploadSpeedBytesPerSecond)
+            assertEquals(0, queueLength)
         }
     }
 

@@ -16,6 +16,7 @@ internal object SoulseekCodec {
     const val SET_LISTEN_PORT = 2
     const val GET_PEER_ADDRESS = 3
     const val CONNECT_TO_PEER = 18
+    const val RELOGGED = 41
     const val FILE_SEARCH = 26
     const val PEER_SEARCH_RESPONSE = 9
     const val PEER_INIT = 1
@@ -26,6 +27,8 @@ internal object SoulseekCodec {
     const val UPLOAD_FAILED = 46
     const val UPLOAD_DENIED = 50
     const val PIERCE_FIREWALL = 0
+    const val PEER_CONNECTION = "P"
+    const val FILE_CONNECTION = "F"
     const val MAJOR_VERSION = 170
     const val MINOR_VERSION = 260615
 
@@ -183,7 +186,7 @@ internal object SoulseekCodec {
         return PeerInit(username, type, token)
     }
 
-    fun parseSearchResponse(frame: ByteArray, expectedToken: Int): ParsedSearchResponse? {
+    fun parseSearchResponse(frame: ByteArray): ParsedSearchResponse? {
         if (frame.size < 5 || frame.intLeAt(0) != PEER_SEARCH_RESPONSE) return null
         val inflated = InflaterInputStream(ByteArrayInputStream(frame, 4, frame.size - 4)).use {
             it.readLimitedBytes(MAX_INFLATED_BYTES)
@@ -191,7 +194,6 @@ internal object SoulseekCodec {
         val reader = Reader(inflated)
         val username = reader.readString()
         val token = reader.readInt()
-        if (token != expectedToken) return null
         val fileCount = reader.readCount(MAX_FILES_PER_RESPONSE, "file")
         val items = ArrayList<SoulseekSearchItem>(minOf(fileCount, 100))
         repeat(fileCount) {
@@ -220,9 +222,18 @@ internal object SoulseekCodec {
             }
         }
         val freeUploadSlot = reader.remaining > 0 && reader.readByte() != 0
+        val uploadSpeed = if (reader.remaining >= 4) reader.readInt().toLong() and 0xFFFFFFFFL else 0L
+        val queueLength = if (reader.remaining >= 4) reader.readInt().coerceAtLeast(0) else 0
         return ParsedSearchResponse(
             username = username,
-            items = items.map { it.copy(freeUploadSlot = freeUploadSlot) },
+            token = token,
+            items = items.map {
+                it.copy(
+                    freeUploadSlot = freeUploadSlot,
+                    uploadSpeedBytesPerSecond = uploadSpeed,
+                    queueLength = queueLength,
+                )
+            },
         )
     }
 
@@ -326,6 +337,7 @@ internal object SoulseekCodec {
 
     data class ParsedSearchResponse(
         val username: String,
+        val token: Int,
         val items: List<SoulseekSearchItem>,
     )
 

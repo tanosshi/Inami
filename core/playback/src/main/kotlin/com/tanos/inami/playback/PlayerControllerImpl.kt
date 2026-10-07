@@ -873,6 +873,7 @@ class PlayerControllerImpl @Inject constructor(
         }
         if (!player.isPlaying || item == null || artworkJob != null ||
             MediaItemMapper.sourceOf(item) != SongSource.STREAM) return
+        if (MediaItemMapper.streamBackendOf(item) == StreamSource.SOULSEEK.name && item.mediaMetadata.artworkUri != null) return
         artworkJob = scope.launch {
             val song = item.toSong()
             val artwork = artworkMatcher.match(song.artist, song.title, song.album, song.durationMs, artworkSettings) ?: return@launch

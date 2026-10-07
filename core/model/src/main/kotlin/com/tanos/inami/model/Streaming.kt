@@ -62,6 +62,7 @@ data class StreamResult(
     val title: String? = null,
     val durationMs: Long? = null,
     val thumbnailUrl: String? = null,
+    val sourceUrl: String? = null,
 )
 
 sealed interface ResolveError {

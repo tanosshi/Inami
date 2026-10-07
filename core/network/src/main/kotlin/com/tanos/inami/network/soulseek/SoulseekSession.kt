@@ -1,0 +1,513 @@
+package com.tanos.inami.network.soulseek
+
+import android.util.Log
+import com.tanos.inami.model.SoulseekLoginResult
+import com.tanos.inami.model.SoulseekSearchItem
+import com.tanos.inami.model.SoulseekSearchResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.Closeable
+import java.io.EOFException
+import java.io.IOException
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
+
+class SoulseekSessionException(
+    message: String,
+    cause: Throwable? = null,
+    val retryable: Boolean = true,
+) : IOException(message, cause)
+
+/**
+ * One logged-in server connection shared by every search and download. The Soulseek server
+ * allows a single session per account, so opening one per operation kicks the previous one off.
+ */
+internal class SoulseekSession private constructor(
+    private val username: String,
+    private val password: String,
+    val login: SoulseekLoginResult,
+    private val server: Socket,
+    private val listener: ServerSocket,
+    parent: CoroutineScope,
+) {
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext.job))
+    private val serverOutput = server.getOutputStream()
+    private val writeLock = Any()
+    private val closed = AtomicBoolean(false)
+    private val users = AtomicInteger(0)
+    private val searches = ConcurrentHashMap<Int, SoulseekSearch>()
+    private val routes = ConcurrentHashMap<String, DownloadRoute>()
+    private val downloadLocks = ConcurrentHashMap<String, Mutex>()
+    private val addressRequests = ConcurrentHashMap<String, CompletableDeferred<SoulseekCodec.PeerAddress?>>()
+    private val searchPeerSlots = Semaphore(MAX_SEARCH_PEERS)
+    private val inboundSlots = Semaphore(MAX_INBOUND_PEERS)
+    private val searchSockets = SocketRegistry()
+    private val inboundSockets = SocketRegistry()
+    private val peerRequests = AtomicInteger(0)
+    private val peerDropped = AtomicInteger(0)
+    private val peerResponses = AtomicInteger(0)
+    private val serverFrames = AtomicInteger(0)
+
+    @Volatile
+    private var closeCause: SoulseekSessionException? = null
+
+    val isOpen: Boolean get() = !closed.get()
+    val activeUsers: Int get() = users.get()
+
+    fun matches(username: String, password: String) = this.username == username && this.password == password
+
+    fun retain() = users.incrementAndGet()
+
+    fun release() = users.decrementAndGet()
+
+    fun peerStats() =
+        "peerRequests=${peerRequests.get()} dropped=${peerDropped.get()} responses=${peerResponses.get()}"
+
+    fun send(write: (OutputStream) -> Unit) {
+        if (!isOpen) throw closeCause ?: SoulseekSessionException(CLOSED_MESSAGE)
+        try {
+            synchronized(writeLock) { write(serverOutput) }
+        } catch (error: IOException) {
+            val lost = SoulseekSessionException("Lost connection to Soulseek", error)
+            close(lost)
+            throw lost
+        }
+    }
+
+    fun startSearch(query: String, limit: Int): SoulseekSearch {
+        val search = SoulseekSearch(token = Random.nextInt(1, Int.MAX_VALUE), limit = limit)
+        searches[search.token] = search
+        try {
+            send { SoulseekCodec.writeFileSearch(it, search.token, query) }
+        } catch (error: Throwable) {
+            endSearch(search)
+            throw error
+        }
+        return search
+    }
+
+    fun endSearch(search: SoulseekSearch) {
+        searches.remove(search.token)
+        if (searches.isEmpty()) searchSockets.closeAll()
+    }
+
+    suspend fun resolvePeerAddress(peerUsername: String): SoulseekCodec.PeerAddress? {
+        val key = peerUsername.lowercase()
+        val request = addressRequests.computeIfAbsent(key) { CompletableDeferred() }
+        send { SoulseekCodec.writeGetPeerAddress(it, peerUsername) }
+        val address = withTimeoutOrNull(RESOLVE_WAIT_MS) { request.await() }
+        addressRequests.remove(key, request)
+        return address?.takeIf { it.port > 0 && !it.address.isAnyLocalAddress }
+    }
+
+    /**
+     * A dropped mobile/NAT mapping leaves the socket looking open while nothing arrives. The server always
+     * answers GetPeerAddress, so silence past the deadline means the connection is dead and gets closed.
+     */
+    suspend fun verifyAlive(): Boolean {
+        val framesBefore = serverFrames.get()
+        val key = username.lowercase()
+        val request = addressRequests.computeIfAbsent(key) { CompletableDeferred() }
+        try {
+            send { SoulseekCodec.writeGetPeerAddress(it, username) }
+            withTimeoutOrNull(PROBE_WAIT_MS) {
+                while (serverFrames.get() == framesBefore && isOpen) delay(PROBE_POLL_MS)
+            }
+        } catch (_: SoulseekSessionException) {
+        } finally {
+            addressRequests.remove(key, request)
+        }
+        val alive = isOpen && serverFrames.get() != framesBefore
+        if (!alive) close(SoulseekSessionException("Soulseek server stopped responding"))
+        return alive
+    }
+
+    /** Serializes downloads per uploader so inbound connections route to exactly one transfer. */
+    suspend fun <T> withDownloadRoute(peerUsername: String, block: suspend (DownloadRoute) -> T): T {
+        val key = peerUsername.lowercase()
+        return downloadLocks.computeIfAbsent(key) { Mutex() }.withLock {
+            val route = DownloadRoute(transferToken = Random.nextInt(1, Int.MAX_VALUE))
+            routes[key] = route
+            closeCause?.let(route::fail)
+            try {
+                block(route)
+            } finally {
+                routes.remove(key, route)
+                route.sockets.close()
+            }
+        }
+    }
+
+    fun close(cause: SoulseekSessionException? = null) {
+        if (!closed.compareAndSet(false, true)) return
+        val reason = cause ?: SoulseekSessionException(CLOSED_MESSAGE)
+        closeCause = reason
+        if (cause != null) Log.w(TAG, "session closed: ${cause.message}")
+        searches.values.forEach { it.fail(reason) }
+        routes.values.forEach { it.fail(reason) }
+        addressRequests.values.forEach { it.complete(null) }
+        server.closeQuietly()
+        listener.closeQuietly()
+        searchSockets.close()
+        inboundSockets.close()
+        scope.cancel()
+    }
+
+    private fun start() {
+        scope.launch { readServer() }
+        scope.launch { acceptPeers() }
+    }
+
+    private fun readServer() {
+        val input = server.getInputStream()
+        try {
+            while (isOpen) {
+                val frame = SoulseekCodec.readFrame(input)
+                serverFrames.incrementAndGet()
+                when (SoulseekCodec.serverCode(frame)) {
+                    SoulseekCodec.CONNECT_TO_PEER ->
+                        runCatching { SoulseekCodec.parseConnectToPeer(frame) }.getOrNull()?.let(::onConnectToPeer)
+                    SoulseekCodec.GET_PEER_ADDRESS ->
+                        runCatching { SoulseekCodec.parseGetPeerAddress(frame) }.getOrNull()?.let { address ->
+                            addressRequests.remove(address.username.lowercase())?.complete(address)
+                        }
+                    SoulseekCodec.RELOGGED -> {
+                        close(
+                            SoulseekSessionException(
+                                "This Soulseek account signed in from another client",
+                                retryable = false,
+                            ),
+                        )
+                        return
+                    }
+                }
+            }
+        } catch (_: EOFException) {
+            close(SoulseekSessionException("Soulseek server closed the connection"))
+        } catch (error: Exception) {
+            close(SoulseekSessionException("Lost connection to Soulseek", error))
+        }
+    }
+
+    private fun onConnectToPeer(request: SoulseekCodec.ConnectToPeer) {
+        if (request.port <= 0) return
+        val route = routes[request.username.lowercase()]
+        if (route != null) {
+            scope.launch { connectBack(route, request) }
+            return
+        }
+        if (request.type != SoulseekCodec.PEER_CONNECTION || searches.isEmpty()) return
+        peerRequests.incrementAndGet()
+        if (!searchPeerSlots.tryAcquire()) {
+            peerDropped.incrementAndGet()
+            return
+        }
+        scope.launch {
+            val socket = searchSockets.open()
+            try {
+                socket.connectTo(request.address, request.port, PEER_CONNECT_TIMEOUT_MS)
+                SoulseekCodec.writePierceFirewall(socket.getOutputStream(), request.token)
+                readSearchResponse(socket)
+            } catch (_: Exception) {
+            } finally {
+                searchSockets.release(socket)
+                searchPeerSlots.release()
+            }
+        }
+    }
+
+    private fun connectBack(route: DownloadRoute, request: SoulseekCodec.ConnectToPeer) {
+        val socket = route.sockets.open()
+        try {
+            socket.connectTo(request.address, request.port, TRANSFER_CONNECT_TIMEOUT_MS)
+            SoulseekCodec.writePierceFirewall(socket.getOutputStream(), request.token)
+            Log.i(TAG, "outbound pierce connection to ${request.username} type=${request.type}")
+            if (request.type == SoulseekCodec.FILE_CONNECTION) route.offerFile(socket) else route.offerPeer(socket)
+        } catch (_: Exception) {
+            route.sockets.release(socket)
+        }
+    }
+
+    private fun acceptPeers() {
+        while (isOpen) {
+            val incoming = try {
+                listener.accept()
+            } catch (error: IOException) {
+                if (isOpen) Log.w(TAG, "peer listener stopped: ${error.message}")
+                return
+            }
+            if (!inboundSlots.tryAcquire()) {
+                incoming.closeQuietly()
+                continue
+            }
+            inboundSockets.register(incoming)
+            scope.launch {
+                try {
+                    routeInbound(incoming)
+                } finally {
+                    inboundSlots.release()
+                }
+            }
+        }
+    }
+
+    private fun routeInbound(socket: Socket) {
+        val handedOff = try {
+            socket.soTimeout = PEER_READ_TIMEOUT_MS
+            socket.tcpNoDelay = true
+            val frame = SoulseekCodec.readFrame(socket.getInputStream())
+            when (SoulseekCodec.peerInitCode(frame)) {
+                SoulseekCodec.PIERCE_FIREWALL -> {
+                    val token = SoulseekCodec.parsePierceFirewall(frame)
+                    val route = routes.values.firstOrNull { it.transferToken == token }
+                    inboundSockets.unregister(socket)
+                    route?.offerPeer(socket) ?: false
+                }
+                SoulseekCodec.PEER_INIT -> {
+                    val init = SoulseekCodec.parsePeerInit(frame)
+                    val route = routes[init.username.lowercase()]
+                    when {
+                        route != null && init.type == SoulseekCodec.FILE_CONNECTION -> {
+                            inboundSockets.unregister(socket)
+                            route.offerFile(socket)
+                        }
+                        route != null && init.type == SoulseekCodec.PEER_CONNECTION -> {
+                            inboundSockets.unregister(socket)
+                            route.offerPeer(socket)
+                        }
+                        init.type == SoulseekCodec.PEER_CONNECTION && searches.isNotEmpty() -> {
+                            readSearchResponse(socket)
+                            false
+                        }
+                        else -> false
+                    }
+                }
+                else -> false
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (!handedOff) inboundSockets.release(socket)
+    }
+
+    private fun readSearchResponse(socket: Socket) {
+        socket.soTimeout = PEER_READ_TIMEOUT_MS
+        val input = socket.getInputStream()
+        repeat(MAX_PEER_FRAMES) {
+            val frame = SoulseekCodec.readFrame(input)
+            val response = try {
+                SoulseekCodec.parseSearchResponse(frame)
+            } catch (error: Exception) {
+                Log.w(TAG, "search parse error (frame=${frame.size}B): ${error.message}")
+                null
+            }
+            if (response != null) {
+                peerResponses.incrementAndGet()
+                searches[response.token]?.add(response)
+                return
+            }
+        }
+    }
+
+    companion object {
+        fun open(username: String, password: String, parent: CoroutineScope): SoulseekSession {
+            val server = Socket()
+            var listener: ServerSocket? = null
+            try {
+                server.connectTo(SERVER_HOST, SERVER_PORT, CONNECT_TIMEOUT_MS)
+                server.soTimeout = LOGIN_TIMEOUT_MS
+                server.keepAlive = true
+                SoulseekCodec.writeLogin(server.getOutputStream(), username, password)
+                val input = server.getInputStream()
+                val login = generateSequence { SoulseekCodec.readFrame(input) }
+                    .first { SoulseekCodec.serverCode(it) == SoulseekCodec.LOGIN }
+                    .let(SoulseekCodec::parseLogin)
+                server.soTimeout = 0
+                val peerListener = ServerSocket(0).also { listener = it }
+                SoulseekCodec.writeSetListenPort(server.getOutputStream(), peerListener.localPort)
+                Log.i(TAG, "session open listenPort=${peerListener.localPort}")
+                return SoulseekSession(
+                    username = username,
+                    password = password,
+                    login = login.copy(username = username),
+                    server = server,
+                    listener = peerListener,
+                    parent = parent,
+                ).also { it.start() }
+            } catch (error: Throwable) {
+                listener?.closeQuietly()
+                server.closeQuietly()
+                throw error
+            }
+        }
+
+        private const val TAG = "Soulseek"
+        private const val CLOSED_MESSAGE = "Soulseek session closed"
+        private const val SERVER_HOST = "server.slsknet.org"
+        private const val SERVER_PORT = 2271
+        private const val CONNECT_TIMEOUT_MS = 8_000
+        private const val LOGIN_TIMEOUT_MS = 10_000
+        private const val PEER_CONNECT_TIMEOUT_MS = 3_000
+        private const val PEER_READ_TIMEOUT_MS = 3_000
+        private const val TRANSFER_CONNECT_TIMEOUT_MS = 8_000
+        private const val RESOLVE_WAIT_MS = 10_000L
+        private const val PROBE_WAIT_MS = 5_000L
+        private const val PROBE_POLL_MS = 50L
+        private const val MAX_SEARCH_PEERS = 24
+        private const val MAX_INBOUND_PEERS = 8
+        private const val MAX_PEER_FRAMES = 4
+    }
+}
+
+internal class SoulseekSearch(val token: Int, private val limit: Int) {
+    private val perUserLimit = (limit / PER_USER_DIVISOR).coerceAtLeast(MIN_PER_USER)
+    private val lock = Any()
+    private val items = ArrayList<SoulseekSearchItem>()
+    private val seen = HashSet<String>()
+    private val users = HashSet<String>()
+    private val updates = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile
+    var failure: SoulseekSessionException? = null
+        private set
+
+    val isFull: Boolean get() = synchronized(lock) { items.size >= limit }
+
+    fun add(response: SoulseekCodec.ParsedSearchResponse) {
+        val changed = synchronized(lock) {
+            users += response.username
+            var added = 0
+            for (item in response.items) {
+                if (items.size >= limit || added >= perUserLimit) break
+                if (seen.add("${item.username}\u0000${item.fileName}")) {
+                    items += item
+                    added++
+                }
+            }
+            added > 0
+        }
+        if (changed) updates.trySend(Unit)
+    }
+
+    fun snapshot(): SoulseekSearchResult = synchronized(lock) {
+        SoulseekSearchResult(items = items.toList(), userCount = users.size)
+    }
+
+    suspend fun awaitUpdate() = updates.receive()
+
+    fun fail(error: SoulseekSessionException) {
+        failure = error
+        updates.trySend(Unit)
+    }
+
+    private companion object {
+        const val PER_USER_DIVISOR = 4
+        const val MIN_PER_USER = 2
+    }
+}
+
+internal class DownloadRoute(val transferToken: Int) {
+    val sockets = SocketRegistry()
+    val peer = CompletableDeferred<Socket>()
+    val file = CompletableDeferred<Socket>()
+
+    fun offerPeer(socket: Socket) = offer(peer, socket)
+
+    fun offerFile(socket: Socket) = offer(file, socket)
+
+    fun fail(error: Throwable) {
+        peer.completeExceptionally(error)
+        file.completeExceptionally(error)
+        sockets.close()
+    }
+
+    private fun offer(target: CompletableDeferred<Socket>, socket: Socket): Boolean {
+        sockets.register(socket)
+        if (target.complete(socket)) return true
+        sockets.release(socket)
+        return false
+    }
+}
+
+/** Tracks sockets so blocked reads/connects can be aborted by closing them. */
+internal class SocketRegistry : Closeable {
+    private val sockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var sealed = false
+
+    fun open(): Socket = register(Socket())
+
+    fun register(socket: Socket): Socket {
+        sockets += socket
+        if (sealed) socket.closeQuietly()
+        return socket
+    }
+
+    fun unregister(socket: Socket) {
+        sockets -= socket
+    }
+
+    fun release(socket: Socket) {
+        sockets -= socket
+        socket.closeQuietly()
+    }
+
+    fun closeAll() {
+        sockets.toList().forEach(::release)
+    }
+
+    override fun close() {
+        sealed = true
+        closeAll()
+    }
+
+    /** Runs blocking socket I/O; cancellation closes the tracked sockets so the call returns at once. */
+    suspend fun <T> blocking(block: () -> T): T = coroutineScope {
+        // runCatching keeps the socket error from the forced close out of the scope, so cancellation wins.
+        val work = async { runCatching(block) }
+        try {
+            work.await()
+        } catch (error: CancellationException) {
+            closeAll()
+            throw error
+        }
+    }.getOrThrow()
+}
+
+internal fun Socket.connectTo(address: InetAddress, port: Int, timeoutMs: Int) {
+    connect(InetSocketAddress(address, port), timeoutMs)
+    tcpNoDelay = true
+}
+
+internal fun Socket.connectTo(host: String, port: Int, timeoutMs: Int) {
+    connect(InetSocketAddress(host, port), timeoutMs)
+    tcpNoDelay = true
+}
+
+internal fun Closeable.closeQuietly() {
+    try {
+        close()
+    } catch (_: IOException) {
+    }
+}

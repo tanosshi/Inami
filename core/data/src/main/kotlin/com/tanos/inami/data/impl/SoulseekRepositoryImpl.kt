@@ -26,7 +26,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -55,16 +60,21 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
     override suspend fun logout() {
         credentialStore.clear()
+        client.disconnect()
     }
 
-    override suspend fun demoSearch(query: String, limit: Int): SoulseekSearchResult {
+    override suspend fun demoSearch(query: String, limit: Int): SoulseekSearchResult =
+        search(query, limit).last()
+
+    override fun search(query: String, limit: Int): Flow<SoulseekSearchResult> = flow {
         val credentials = credentialStore.get()
-            ?: error("Log in to Soulseek before running a demo search")
-        return try {
-            client.demoSearch(credentials.username, credentials.password, query.trim(), limit)
-        } catch (error: SoulseekLoginException) {
-            throw clearInvalidSoulseekCredentials(error)
-        }
+            ?: error("Log in to Soulseek before searching")
+        emitAll(
+            client.search(credentials.username, credentials.password, query.trim(), limit)
+                .catch { error ->
+                    throw if (error is SoulseekLoginException) clearInvalidSoulseekCredentials(error) else error
+                },
+        )
     }
 
     override suspend fun download(item: SoulseekSearchItem, destTreeUri: String?): SoulseekDownloadResult {
@@ -118,7 +128,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             ?: error("Log in to Soulseek before streaming")
         val baseName = item.fileName.substringAfterLast('\\').substringAfterLast('/')
         val sanitized = baseName.replace(ILLEGAL_NAME_CHARS, "_").ifBlank { "soulseek_stream" }
-        val cacheDir = File(context.cacheDir, "soulseek_stream").apply { mkdirs() }
+        val cacheDir = File(context.cacheDir, STREAM_CACHE_DIR).apply { mkdirs() }
         val cacheFile = File(cacheDir, "$id-$sanitized")
         runCatching { if (cacheFile.exists()) cacheFile.delete() }
         val total = item.sizeBytes
@@ -183,6 +193,10 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         }
         handle.attachJob(job)
         return handle
+    }
+
+    override fun clearStreamCache() {
+        File(context.cacheDir, STREAM_CACHE_DIR).listFiles()?.forEach { runCatching { it.delete() } }
     }
 
     private class StreamHandle(
@@ -268,6 +282,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "Soulseek"
+        const val STREAM_CACHE_DIR = "soulseek_stream"
         val ILLEGAL_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
     }
 }
