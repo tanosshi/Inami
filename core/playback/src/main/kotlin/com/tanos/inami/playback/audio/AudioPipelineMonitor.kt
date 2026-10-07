@@ -6,6 +6,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
+import com.tanos.inami.externalaudio.Dsd
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ data class SourceStage(
     val channelCount: Int? = null,
     val bitsPerSample: Int? = null,
     val bitrate: Int? = null,
+    val dsdRateHz: Int? = null,
 )
 
 data class DecoderStage(
@@ -90,9 +92,10 @@ class AudioPipelineMonitor @Inject constructor() {
                 it.copy(
                     source = SourceStage(
                         codec = codecLabel(format),
+                        dsdRateHz = format.sampleRate.takeIf { format.sampleMimeType == Dsd.MIME_TYPE },
                         sampleRateHz = format.sampleRate.takeIf { rate -> rate > 0 },
                         channelCount = format.channelCount.takeIf { count -> count > 0 },
-                        bitsPerSample = bitsFor(format.pcmEncoding),
+                        bitsPerSample = if (format.sampleMimeType == Dsd.MIME_TYPE) 1 else bitsFor(format.pcmEncoding),
                         bitrate = (format.averageBitrate.takeIf { rate -> rate > 0 } ?: format.bitrate)
                             .takeIf { rate -> rate > 0 },
                     ),
@@ -166,6 +169,7 @@ class AudioPipelineMonitor @Inject constructor() {
     }
 
     private fun codecLabel(format: Format): String? = when (format.sampleMimeType) {
+        Dsd.MIME_TYPE -> "${Dsd.label(format.sampleRate)} (${format.codecs?.uppercase() ?: "DSD"})"
         MimeTypes.AUDIO_FLAC -> "FLAC"
         MimeTypes.AUDIO_ALAC -> "ALAC"
         MimeTypes.AUDIO_RAW, MimeTypes.AUDIO_WAV -> "PCM"
@@ -183,13 +187,15 @@ class AudioPipelineMonitor @Inject constructor() {
     }
 
     private fun decoderLabel(name: String): String = when {
+        name == "inami-dop" -> "Inami DoP packer"
+        name == "inami-dsd2pcm" -> "Inami DSD → PCM"
         name.startsWith("ffmpeg", ignoreCase = true) -> "FFmpeg ${name.removePrefix("ffmpeg").substringBefore('-')}".trim()
         name.contains("dolby", ignoreCase = true) -> "Dolby ($name)"
         else -> name
     }
 
     private fun isSoftware(name: String): Boolean =
-        name.startsWith("ffmpeg", ignoreCase = true) || name.startsWith("c2.android", ignoreCase = true) ||
+        name.startsWith("ffmpeg", ignoreCase = true) || name.startsWith("inami-") || name.startsWith("c2.android", ignoreCase = true) ||
             name.startsWith("OMX.google", ignoreCase = true)
 
     private fun bitsFor(encoding: Int): Int? = when (encoding) {
@@ -209,6 +215,7 @@ class AudioPipelineMonitor @Inject constructor() {
     }
 
     private fun encodingLabel(encoding: Int): String? = when (encoding) {
+        DspAudioSink.DOP_ENCODING_MARKER -> "DoP (DSD in 24-bit frames)"
         C.ENCODING_PCM_16BIT -> "16-bit integer"
         C.ENCODING_PCM_24BIT -> "24-bit integer"
         C.ENCODING_PCM_32BIT -> "32-bit integer"

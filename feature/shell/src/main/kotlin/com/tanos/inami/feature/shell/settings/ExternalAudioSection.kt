@@ -50,11 +50,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.ExternalAudioConnectionState
 import com.tanos.inami.externalaudio.ExternalAudioError
 import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
 import com.tanos.inami.externalaudio.UsbOutputPlan
+import com.tanos.inami.model.DsdPcmRate
 import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.UnsupportedUsbFormatPolicy
@@ -93,6 +95,11 @@ interface ExternalAudioActions {
     fun setSystemAudioEffects(value: Boolean)
     fun setPhoneSoftwareDecoder(value: Boolean)
     fun setPhoneResamplerQuality(value: UsbResamplerQuality)
+    fun setDsdNativeDop(value: Boolean)
+    fun setDsdPcmRate(value: DsdPcmRate)
+    fun setDsdBoost(value: Boolean)
+    fun setPhoneDsdPcmRate(value: DsdPcmRate)
+    fun setPhoneDsdBoost(value: Boolean)
     fun resetDeviceSelection()
     fun exportDiagnostics(destination: Uri)
     fun clearMessage()
@@ -167,6 +174,13 @@ private fun PhoneAudioSettings(state: ExternalAudioUiState, actions: ExternalAud
         onCheckedChange = actions::setSystemAudioEffects,
     )
     FullResolutionDecodingRow(settings.phoneSoftwareDecoder, actions::setPhoneSoftwareDecoder)
+    SettingsSubheader("DSD")
+    DsdConversionRows(
+        rate = settings.phoneDsdPcmRate,
+        boost = settings.phoneDsdBoost,
+        onRate = actions::setPhoneDsdPcmRate,
+        onBoost = actions::setPhoneDsdBoost,
+    )
     if (state.androidPath.route.kind == AndroidOutputKind.BLUETOOTH) {
         SettingsNote(
             "Bluetooth always re-encodes audio (SSC, LDAC, AAC). Choose the earbuds' highest-quality mode in their companion app.",
@@ -248,6 +262,20 @@ private fun UsbDacSettings(
 
     FullResolutionDecodingRow(settings.softwareDecoder, actions::setSoftwareDecoder)
 
+    SettingsSubheader("DSD")
+    SwitchRow(
+        title = "Native DSD (DoP)",
+        subtitle = "Send DSD untouched inside DoP frames so the DAC decodes it itself. Used whenever the DAC runs the needed rate (176.4 kHz for DSD64, 352.8 kHz for DSD128); otherwise DSD is converted to PCM.",
+        checked = settings.dsdNativeDop,
+        onCheckedChange = actions::setDsdNativeDop,
+    )
+    DsdConversionRows(
+        rate = settings.dsdPcmRate,
+        boost = settings.dsdBoost,
+        onRate = actions::setDsdPcmRate,
+        onBoost = actions::setDsdBoost,
+    )
+
     SettingsSubheader("Connection")
     ChoiceRow(
         title = "Buffer",
@@ -309,6 +337,29 @@ private fun UsbDacSettings(
             dismissButton = { TextButton(onClick = { confirmFixed = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun DsdConversionRows(
+    rate: DsdPcmRate,
+    boost: Boolean,
+    onRate: (DsdPcmRate) -> Unit,
+    onBoost: (Boolean) -> Unit,
+) {
+    ChoiceRow(
+        title = "Convert DSD to",
+        subtitle = "PCM rate for DSD that isn't sent natively. Higher keeps more of DSD's ultrasonic range; 48 kHz-family DSD uses the matching rate.",
+        options = DsdPcmRate.entries,
+        selected = rate,
+        label = { (it.rateHz / 1_000.0).toString() + " kHz" },
+        onSelect = onRate,
+    )
+    SwitchRow(
+        title = "SACD reference level (+6 dB)",
+        subtitle = "DSD is mastered 6 dB below PCM full scale. Raise it to match other music; a limiter prevents clipping.",
+        checked = boost,
+        onCheckedChange = onBoost,
+    )
 }
 
 @Composable
@@ -509,7 +560,11 @@ private fun signalStages(
         icon = Icons.Rounded.AudioFile,
         title = "Source",
         value = if (playing && source.codec != null) {
-            listOfNotNull(source.codec, source.sampleRateHz?.kHzLabel(), source.bitsPerSample?.let { "$it-bit" })
+            listOfNotNull(
+                source.codec,
+                source.dsdRateHz?.let(Dsd::megahertz) ?: source.sampleRateHz?.kHzLabel(),
+                source.bitsPerSample?.let { "$it-bit" },
+            )
                 .joinToString(" · ")
         } else {
             "Nothing playing"
@@ -549,7 +604,11 @@ private fun signalStages(
                 if (dsp.equalizer) add("Equalizer")
             }.joinToString(" · ")
         },
-        detail = if (dsp.transparent) "Samples pass through untouched" else "Recalculated in floating point with TPDF dither",
+        detail = when {
+            diagnostics.sourceFormat?.dop == true && directMode -> "Bypassed · DoP carries DSD that must stay untouched"
+            dsp.transparent -> "Samples pass through untouched"
+            else -> "Recalculated in floating point with TPDF dither"
+        },
         state = when {
             !playing -> StageState.IDLE
             dsp.transparent -> StageState.UNTOUCHED
@@ -712,7 +771,8 @@ private fun outputSummary(state: ExternalAudioUiState, selected: UsbAudioDeviceI
             overline = if (streaming) "Playing directly to" else "USB DAC",
             title = selected?.displayName ?: "No DAC connected",
             headline = when {
-                streaming ->"${plan.outputRateHz.kHzLabel()} · ${plan.format.bitDepth}-bit"
+                streaming && diagnostics.sourceFormat?.dop == true -> "${Dsd.label(plan.outputRateHz * 16)} · native DSD"
+                streaming -> "${plan.outputRateHz.kHzLabel()} · ${plan.format.bitDepth}-bit"
                 selected == null -> "Plug in a DAC"
                 !selected.hasPermission -> "Needs USB access"
                 selected.supportLevel !in VERIFIED_LEVELS -> "Not checked yet"
@@ -728,6 +788,7 @@ private fun outputSummary(state: ExternalAudioUiState, selected: UsbAudioDeviceI
                 if (diagnostics.bitPerfectActive && streaming) add("Bit-perfect")
                 if (verifiedExact) add("Verified")
                 if (plan?.resampling == true && streaming) add("libsoxr")
+                if (streaming && diagnostics.sourceFormat?.dop == true) add("DoP")
                 if (settings.softwareDecoder) add("FFmpeg")
             },
             emphasized = streaming,

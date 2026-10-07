@@ -215,7 +215,7 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeOpen(
     jint feedback_endpoint_address, jint feedback_maximum_packet_size,
     jint source_rate, jint output_rate, jint channel_count, jint source_encoding,
     jint slot_bytes, jint valid_bits, jint resampler_quality,
-    jint ring_buffer_frames, jint packets_per_urb, jint urb_count, jboolean keep_alive) {
+    jint ring_buffer_frames, jint packets_per_urb, jint urb_count, jboolean keep_alive, jboolean dop) {
     if (!inami::audio::is_valid_source_encoding(source_encoding)) return -EINVAL;
     EngineConfig config;
     config.fd = file_descriptor;
@@ -238,6 +238,7 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeOpen(
     config.packets_per_urb = packets_per_urb;
     config.urb_count = urb_count;
     config.keep_alive_while_paused = keep_alive == JNI_TRUE;
+    config.dop = dop == JNI_TRUE;
     auto engine = std::make_unique<UsbAudioEngine>(config);
     const int result = engine->initialize();
     if (result != 0) return static_cast<jlong>(result);

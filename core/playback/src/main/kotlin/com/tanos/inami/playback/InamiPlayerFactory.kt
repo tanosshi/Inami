@@ -22,6 +22,10 @@ import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioPipelineMonitor
 import com.tanos.inami.playback.audio.DspStage
+import com.tanos.inami.playback.audio.dsd.DsdAudioRenderer
+import com.tanos.inami.playback.audio.dsd.DsdOutputMode
+import com.tanos.inami.playback.audio.dsd.DsdOutputPolicy
+import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.playback.audio.PipelineReporter
 import com.tanos.inami.playback.audio.DspAudioSink
 import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
@@ -114,6 +118,22 @@ class InamiPlayerFactory @Inject constructor(
         }
     }
 
+    private fun dsdPolicy(allowDop: Boolean) = DsdOutputPolicy { format ->
+        val external = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
+        val direct = externalAudioOutputCoordinator.directOutputExpected()
+        if (allowDop && direct && external.dsdNativeDop &&
+            externalAudioOutputCoordinator.supportsDop(format.sampleRate, format.channelCount)
+        ) {
+            DsdOutputMode.Dop
+        } else {
+            val preference = if (direct) external.dsdPcmRate else external.phoneDsdPcmRate
+            DsdOutputMode.Pcm(
+                rateHz = Dsd.pcmRateHz(format.sampleRate, preference),
+                boost = if (direct) external.dsdBoost else external.phoneDsdBoost,
+            )
+        }
+    }
+
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
         val volumeNormalizer = VolumeNormalizationProcessor()
@@ -196,6 +216,14 @@ class InamiPlayerFactory @Inject constructor(
                                 !external.phoneSoftwareDecoder
                             }
                         },
+                    ),
+                )
+                out.add(
+                    DsdAudioRenderer(
+                        eventHandler,
+                        eventListener,
+                        audioSink,
+                        policy = dsdPolicy(allowDop = handleAudioFocus),
                     ),
                 )
             }

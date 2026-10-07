@@ -8,6 +8,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.NativeSampleRateConverter
 import com.tanos.inami.model.UsbResamplerQuality
 import java.nio.ByteBuffer
@@ -60,8 +61,10 @@ internal class DspAudioSink(
     private var speedChanged = false
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        // DoP is DSD wrapped in PCM frames: any gain, EQ or resampling would destroy it.
         processingEnabled = MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType &&
-            inputFormat.pcmEncoding in DSP_PCM_ENCODINGS
+            inputFormat.pcmEncoding in DSP_PCM_ENCODINGS &&
+            inputFormat.codecs != Dsd.CODECS_DOP
         var delegateFormat = inputFormat
         if (processingEnabled) {
             var format = AudioProcessor.AudioFormat(inputFormat)
@@ -80,7 +83,9 @@ internal class DspAudioSink(
         }
         clearPending()
         levelMeter.clear()
-        if (MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType) reporter?.onDecodedFormat(inputFormat.pcmEncoding)
+        if (MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType) {
+            reporter?.onDecodedFormat(if (inputFormat.codecs == Dsd.CODECS_DOP) DOP_ENCODING_MARKER else inputFormat.pcmEncoding)
+        }
         reporter?.onDsp()
         ratePolicy?.onPathChanged(
             sourceRateHz = inputFormat.sampleRate.takeIf { it > 0 },
@@ -282,9 +287,10 @@ internal class DspAudioSink(
         pendingInput = null
     }
 
-    private companion object {
-        const val FLOAT_BYTES = 4
-        const val RESAMPLER_SLACK_FRAMES = 512
-        val EMPTY: ByteBuffer = ByteBuffer.allocateDirect(0)
+    companion object {
+        const val DOP_ENCODING_MARKER = -0x0D0D
+        private const val FLOAT_BYTES = 4
+        private const val RESAMPLER_SLACK_FRAMES = 512
+        private val EMPTY: ByteBuffer = ByteBuffer.allocateDirect(0)
     }
 }

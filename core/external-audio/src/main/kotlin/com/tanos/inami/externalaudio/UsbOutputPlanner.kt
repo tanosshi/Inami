@@ -17,7 +17,10 @@ internal object UsbOutputPlanner {
         allowResampling: Boolean,
     ): UsbOutputPlan? {
         if (request.channelCount !in 1..8 || request.sampleRateHz <= 0 || targetRateHz <= 0) return null
-        val candidates = rankFormats(capabilities.formats.filter { it.channelCount == request.channelCount }, request)
+        val candidates = rankFormats(
+            capabilities.formats.filter { it.channelCount == request.channelCount && (!request.dop || it.bitDepth >= 24) },
+            request,
+        )
         if (candidates.isEmpty()) return null
 
         candidates.firstOrNull { format ->
@@ -25,7 +28,7 @@ internal object UsbOutputPlanner {
             fitsPacket(format, targetRateHz) && (rates == null || targetRateHz in rates)
         }?.let { format -> return UsbOutputPlan(format, request.sampleRateHz, targetRateHz, clockPathFor(capabilities, format, targetRateHz)) }
 
-        if (!allowResampling) return null
+        if (!allowResampling || request.dop) return null
         for (format in candidates) {
             val rates = supportedRates(capabilities, format)?.filter { fitsPacket(format, it) }.orEmpty()
             val rate = bestResampleRate(targetRateHz, rates) ?: continue

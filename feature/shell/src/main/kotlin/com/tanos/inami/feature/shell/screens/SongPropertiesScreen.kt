@@ -301,7 +301,7 @@ private fun Song.detailRows(): List<Pair<String, String>> = buildList {
     if (genres.isNotEmpty()) add("Genres" to genres.joinToString(", "))
     mimeType?.let { add("Format" to it) }
     bitrate?.takeIf { it > 0 }?.let { add("Bitrate" to "${it / 1000} kbps") }
-    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to "${"%.1f".format(it / 1000.0)} kHz") }
+    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to sampleRateLabel(it, mimeType)) }
     if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
     trackGainDb?.let { add("Track gain" to "${"%.2f".format(it)} dB") }
     albumGainDb?.let { add("Album gain" to "${"%.2f".format(it)} dB") }
@@ -588,4 +588,11 @@ private fun PropertyRow(label: String, value: String) {
             modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false),
         )
     }
+}
+
+private fun sampleRateLabel(sampleRate: Int, mimeType: String?): String {
+    val dsd = mimeType?.lowercase()?.let { "dsf" in it || "dff" in it || "dsd" in it } == true || sampleRate > 1_000_000
+    if (!dsd) return "${"%.1f".format(sampleRate / 1000.0)} kHz"
+    val multiple = if (sampleRate % 44_100 == 0) sampleRate / 44_100 else sampleRate / 48_000
+    return "DSD$multiple · ${"%.4f".format(sampleRate / 1_000_000.0)} MHz"
 }

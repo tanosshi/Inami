@@ -376,8 +376,9 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
         if (deliver_audio && bytes > 0) {
             copied = ring_.read(destination, bytes);
             if (copied < bytes && !draining_.load()) underruns_.fetch_add(1);
+            if (config_.dop) track_dop_marker(destination, copied);
         }
-        if (copied < bytes) std::memset(destination + copied, 0, bytes - copied);
+        if (copied < bytes) fill_silence(destination + copied, bytes - copied);
         audio_bytes += copied;
         auto& descriptor = slot.urb->iso_frame_desc[packet];
         descriptor.length = static_cast<unsigned int>(bytes);
@@ -390,6 +391,33 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
     slot.urb->actual_length = 0;
     slot.urb->status = 0;
     slot.urb->error_count = 0;
+}
+
+void UsbAudioEngine::track_dop_marker(const uint8_t* audio, size_t bytes) {
+    const size_t frame = static_cast<size_t>(output_frame_bytes_);
+    if (bytes < frame) return;
+    // Marker is the top byte of the MSB-justified subslot of the last whole frame's first channel.
+    const uint8_t marker = audio[bytes / frame * frame - frame + static_cast<size_t>(config_.slot.bytes) - 1];
+    if (marker == 0x05) dop_next_marker_ = 0xFA;
+    else if (marker == 0xFA) dop_next_marker_ = 0x05;
+}
+
+void UsbAudioEngine::fill_silence(uint8_t* destination, size_t bytes) {
+    if (!config_.dop) {
+        std::memset(destination, 0, bytes);
+        return;
+    }
+    constexpr int64_t kDopIdle = 0x6969;
+    const size_t frame = static_cast<size_t>(output_frame_bytes_);
+    const size_t frames = bytes / frame;
+    for (size_t f = 0; f < frames; ++f) {
+        const int64_t word = (static_cast<int64_t>(dop_next_marker_) << 16 | kDopIdle) << (config_.slot.valid_bits - 24);
+        for (int c = 0; c < config_.channels; ++c) {
+            write_slot(destination + f * frame + static_cast<size_t>(c * config_.slot.bytes), word, config_.slot);
+        }
+        dop_next_marker_ = dop_next_marker_ == 0x05 ? 0xFA : 0x05;
+    }
+    std::memset(destination + frames * frame, 0, bytes - frames * frame);
 }
 
 bool UsbAudioEngine::submit(UrbSlot& slot, bool deliver_audio) {

@@ -28,6 +28,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DsdPcmRate
 import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
@@ -154,6 +155,16 @@ class ExternalAudioSettingsViewModel @Inject constructor(
     override fun setMatchOutputRate(value: Boolean) = updateSettings { it.copy(matchOutputRate = value) }
 
     override fun setSystemAudioEffects(value: Boolean) = updateSettings { it.copy(systemAudioEffects = value) }
+
+    override fun setDsdNativeDop(value: Boolean) = updateSettings { it.copy(dsdNativeDop = value) }
+
+    override fun setDsdPcmRate(value: DsdPcmRate) = updateSettings { it.copy(dsdPcmRate = value) }
+
+    override fun setDsdBoost(value: Boolean) = updateSettings { it.copy(dsdBoost = value) }
+
+    override fun setPhoneDsdPcmRate(value: DsdPcmRate) = updateSettings { it.copy(phoneDsdPcmRate = value) }
+
+    override fun setPhoneDsdBoost(value: Boolean) = updateSettings { it.copy(phoneDsdBoost = value) }
 
     override fun setPhoneSoftwareDecoder(value: Boolean) = updateSettings { it.copy(phoneSoftwareDecoder = value) }
 
