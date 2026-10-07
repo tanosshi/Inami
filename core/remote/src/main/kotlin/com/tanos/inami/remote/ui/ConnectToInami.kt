@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -105,7 +106,8 @@ fun ConnectToInamiContent(
                     FilledTonalButton(onClick = {
                         haptic.quickClick()
                         onConnectDevice(device)
-                    }) { Text("Connect") }
+                    },
+                        shapes = ButtonDefaults.shapes(),) { Text("Connect") }
                 }
             }
         }
@@ -137,7 +139,7 @@ fun ConnectToInamiContent(
             )
         }
         inputError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = { submit() }, modifier = Modifier.fillMaxWidth()) { Text("Connect") }
+        Button(onClick = { submit() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Connect") }
     }
 }
 
@@ -157,7 +159,7 @@ fun PairingWaitingContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+        LoadingIndicator(modifier = Modifier.size(32.dp))
         Text(
             text = if (code != null) "Waiting for $deviceName…" else "Connecting to $deviceName…",
             style = MaterialTheme.typography.titleMedium,
@@ -178,7 +180,7 @@ fun PairingWaitingContent(
                 textAlign = TextAlign.Center,
             )
         }
-        OutlinedButton(onClick = onCancel) { Text("Cancel") }
+        OutlinedButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
     }
 }
 
@@ -201,7 +203,7 @@ fun RemoteUnreachableContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (reconnecting) CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp)
+        if (reconnecting) LoadingIndicator(modifier = Modifier.size(32.dp))
         Text(
             text = when {
                 reconnecting -> "Reconnecting to $deviceName…"
@@ -218,8 +220,8 @@ fun RemoteUnreachableContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = onBrowseCached) { Text("Browse cached library") }
-        OutlinedButton(onClick = onUseThisDevice) { Text("Use this device") }
+        Button(onClick = onBrowseCached, shapes = ButtonDefaults.shapes()) { Text("Browse cached library") }
+        OutlinedButton(onClick = onUseThisDevice, shapes = ButtonDefaults.shapes()) { Text("Use this device") }
     }
 }
 

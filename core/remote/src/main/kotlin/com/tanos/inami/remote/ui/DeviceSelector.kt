@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -187,6 +189,7 @@ fun DeviceSelectorContent(
                 onConnectManually()
             },
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Connect to another device", modifier = Modifier.padding(start = 8.dp))
@@ -319,11 +322,11 @@ private fun DeviceRow(
                 modifier = Modifier.size(22.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
-            action != null -> TextButton(onClick = onClick) { Text(action) }
+            action != null -> TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text(action) }
         }
-        secondaryAction?.let { (label, run) -> TextButton(onClick = run) { Text(label) } }
+        secondaryAction?.let { (label, run) -> TextButton(onClick = run, shapes = ButtonDefaults.shapes()) { Text(label) } }
         if (onDetails != null) {
-            IconButton(onClick = onDetails) {
+            IconButton(onClick = onDetails, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Outlined.Info, contentDescription = "Device details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

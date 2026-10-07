@@ -7,6 +7,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +80,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
         )
     }
     if ((used ?: 0L) > 0L) {
-        OutlinedButton(onClick = { dialog = PlayHereDialog.Clear }, modifier = Modifier.fillMaxWidth()) { Text("Clear saved songs") }
+        OutlinedButton(onClick = { dialog = PlayHereDialog.Clear }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Clear saved songs") }
     }
     if (controller.supportsOnline) {
         SwitchRow(
@@ -166,10 +168,10 @@ private fun SourceRow(
             Text(PlayHereSettingsText.description(source), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton(onClick = { onUp?.invoke() }, enabled = onUp != null) {
+        IconButton(onClick = { onUp?.invoke() }, enabled = onUp != null, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Try ${PlayHereSettingsText.name(source)} earlier")
         }
-        IconButton(onClick = { onDown?.invoke() }, enabled = onDown != null) {
+        IconButton(onClick = { onDown?.invoke() }, enabled = onDown != null, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Try ${PlayHereSettingsText.name(source)} later")
         }
     }
