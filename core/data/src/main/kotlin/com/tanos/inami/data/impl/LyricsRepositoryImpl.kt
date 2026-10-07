@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,6 +67,26 @@ internal class LyricsRepositoryImpl @Inject constructor(
 
     /** Fire-and-forget scope for background auto-saved translations; survives caller cancellation. */
     private val autoSaveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    private val matcherUpgrade = Mutex()
+
+    @Volatile
+    private var matcherUpToDate = false
+
+    private suspend fun dropLyricsFromOlderMatcher() {
+        if (matcherUpToDate) return
+        matcherUpgrade.withLock {
+            if (matcherUpToDate) return
+            val prefs = context.getSharedPreferences(MATCHER_PREFS, Context.MODE_PRIVATE)
+            if (prefs.getInt(KEY_MATCHER_VERSION, 0) < LYRICS_MATCHER_VERSION) {
+                val songIds = dao.songIdsWithOnlineLyrics()
+                dao.clearOnlineLyrics()
+                prefs.edit().putInt(KEY_MATCHER_VERSION, LYRICS_MATCHER_VERSION).apply()
+                autoSaveScope.launch { runCatching { lyricsIndexController.onLyricsChanged(songIds) } }
+            }
+            matcherUpToDate = true
+        }
+    }
 
     override fun observeLyrics(songId: Long): Flow<Lyrics> =
         combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
@@ -169,6 +191,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 publishReport(songId, emptyList(), chosen = null)
                 return@runCatching Lyrics.None
             }
+            dropLyricsFromOlderMatcher()
             val existing = dao.get(songId)
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
             val localLyrics = localLyricsReader.read(song?.sourceUri)?.takeIf { it.text.isNotBlank() }
@@ -188,7 +211,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 }
             }
             val cached = existing?.lyrics?.takeIf {
-                it.isNotBlank() && (source != LyricsSource.LOCAL_ONLY || existing.lyricsOrigin == "LOCAL")
+                it.isNotBlank() && (source != LyricsSource.LOCAL_ONLY || existing.lyricsOrigin == "LOCAL") &&
+                    (existing.lyricsOrigin != "ONLINE" || fetcher.lyricsFitTrack(it, song?.durationMs))
             }
             val parsedCached = LrcParser.parse(cached)
             if (local == null && (parsedCached is Lyrics.Synced || parsedCached is Lyrics.Instrumental)) {
@@ -281,7 +305,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 customLyrics = fetcher.testCustomProvider(
                     provider,
                     MetadataInput(title = title, artist = artist, album = album),
-                ).lyrics?.takeIf { it.isNotBlank() }
+                ).lyrics?.takeIf { it.isNotBlank() && fetcher.lyricsFitTrack(it, playbackDurationMs) }
                 customAttempts += LyricsSourceAttempt(
                     source = "${provider.name} (custom)",
                     matched = customLyrics != null,
@@ -379,5 +403,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
         const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
         const val SOURCE_EMBEDDED = "Embedded tags"
         const val SOURCE_CACHE = "Cached lyrics"
+        const val MATCHER_PREFS = "lyrics_matcher"
+        const val KEY_MATCHER_VERSION = "online_lyrics_matcher_version"
+
+        const val LYRICS_MATCHER_VERSION = 2
     }
 }

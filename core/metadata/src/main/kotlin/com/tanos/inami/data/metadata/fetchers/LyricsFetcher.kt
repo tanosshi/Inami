@@ -70,7 +70,14 @@ class LyricsFetcher internal constructor(
         val requestIsVariant = isSpeedVariant(track) || isSpeedVariant(artist)
 
         fun accept(candidate: LyricsCandidate): Boolean =
-            requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY
+            (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
+                LyricsMatchGate.numbersAgree(track, candidate.title) &&
+                LyricsMatchGate.artistAgrees(artist, candidate.artist) &&
+                (requestIsVariant || LyricsMatchGate.durationAgrees(
+                    playbackDurationMs,
+                    candidate.durationMs,
+                    lastLyricsTimestampMs(candidate.lyrics),
+                ))
 
         fun consensusDurationMs(): Long? = completedCandidates.mapNotNull { it.durationMs }
             .sorted().takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
@@ -203,12 +210,14 @@ class LyricsFetcher internal constructor(
         val url = "https://lrclib.net/api/get?artist_name=${artist.metaEncoded()}&track_name=${track.metaEncoded()}"
         val json = http.getJson(url, mapOf("User-Agent" to ua), LYRIC_CALL_TIMEOUT_MS) ?: return null
         if (json.optInt("statusCode", 0) == 404) return null
+        val foundArtist = json.optStr("artistName")
         if (json.optBoolean("instrumental", false)) {
             return LyricsCandidate(
                 lyrics = "instrumental",
                 title = json.optStr("trackName"),
                 durationMs = json.optLong("duration").takeIf { it > 0 }?.times(1_000L),
                 provider = Provider.LRCLIB,
+                artist = foundArtist,
             )
         }
         val synced = json.optStr("syncedLyrics")?.replace("\r\n", "\n")?.trim()
@@ -219,6 +228,7 @@ class LyricsFetcher internal constructor(
                 title = json.optStr("trackName"),
                 durationMs = json.optLong("duration").takeIf { it > 0 }?.times(1_000L),
                 provider = Provider.LRCLIB,
+                artist = foundArtist,
             )
         }
         val raw = synced ?: plain ?: return null
@@ -227,6 +237,7 @@ class LyricsFetcher internal constructor(
             title = json.optStr("trackName") ?: track,
             durationMs = json.optLong("duration").takeIf { it > 0 }?.times(1_000L),
             provider = Provider.LRCLIB,
+            artist = foundArtist,
         )
     }
 
@@ -248,6 +259,7 @@ class LyricsFetcher internal constructor(
             title = song.optStr("name") ?: track,
             durationMs = song.optLong("duration", 0L).takeIf { it > 0L },
             provider = Provider.NETEASE,
+            artist = song.optJSONArray("artists")?.optJSONObject(0)?.optStr("name"),
         )
     }
 
@@ -287,6 +299,7 @@ class LyricsFetcher internal constructor(
 
         var songId = -1
         var matchedTitle: String? = null
+        var matchedArtist: String? = null
         for (artistId in artistIds) {
             val artistConstraint = artistId?.let { "&artistId%5B%5D=$it" }.orEmpty()
             val songUrl = "https://vocadb.net/api/songs?query=${track.metaEncoded()}&start=0&maxResults=10$artistConstraint"
@@ -294,6 +307,7 @@ class LyricsFetcher internal constructor(
             val songItem = songJson.optJSONArray("items")?.optJSONObject(0) ?: continue
             songId = songItem.optInt("id", -1)
             matchedTitle = songItem.optStr("name")
+            matchedArtist = songItem.optStr("artistString")
             if (songId != -1) break
         }
         if (songId == -1) return null
@@ -344,6 +358,7 @@ class LyricsFetcher internal constructor(
             title = matchedTitle ?: track,
             durationMs = lyricsJson.optLong("lengthSeconds", 0L).takeIf { it > 0L }?.times(1_000L),
             provider = Provider.VOCADB,
+            artist = matchedArtist,
         )
     }
 
@@ -382,11 +397,12 @@ class LyricsFetcher internal constructor(
         val lyric = decoded.unescapeQqEntities().trim()
         val title = song.qqTitle() ?: track
         val durationMs = song.optLong("interval", 0L).takeIf { it > 0L }?.times(1_000L)
+        val singer = song.optJSONArray("singer")?.optJSONObject(0)?.optStr("name")
         if (lyric.contains(QQ_INSTRUMENTAL_MARKER)) {
-            return LyricsCandidate("instrumental", title, durationMs, Provider.QQ)
+            return LyricsCandidate("instrumental", title, durationMs, Provider.QQ, singer)
         }
         if (lyric.isBlank()) return null
-        return LyricsCandidate(lyric.cleanLyricsText(), title, durationMs, Provider.QQ)
+        return LyricsCandidate(lyric.cleanLyricsText(), title, durationMs, Provider.QQ, singer)
     }
 
     private fun JSONObject.qqTitle(): String? =
@@ -424,8 +440,9 @@ class LyricsFetcher internal constructor(
             ?.optJSONObject("message")?.optJSONObject("body")?.optJSONObject("track")
         val durationMs = trackObj?.optLong("track_length", 0L)?.takeIf { it > 0L }?.times(1_000L)
         val matchedTitle = trackObj?.optStr("track_name") ?: track
+        val matchedArtist = trackObj?.optStr("artist_name")
         if (trackObj?.optInt("instrumental", 0) == 1) {
-            return LyricsCandidate("instrumental", matchedTitle, durationMs, Provider.MUSIXMATCH) to false
+            return LyricsCandidate("instrumental", matchedTitle, durationMs, Provider.MUSIXMATCH, matchedArtist) to false
         }
         val synced = macro.optJSONObject("track.subtitles.get")
             ?.optJSONObject("message")?.optJSONObject("body")
@@ -435,7 +452,7 @@ class LyricsFetcher internal constructor(
             ?.optJSONObject("message")?.optJSONObject("body")
             ?.optJSONObject("lyrics")?.optStr("lyrics_body")
         val raw = synced ?: plain ?: return null to false
-        return LyricsCandidate(raw.cleanLyricsText(), matchedTitle, durationMs, Provider.MUSIXMATCH) to false
+        return LyricsCandidate(raw.cleanLyricsText(), matchedTitle, durationMs, Provider.MUSIXMATCH, matchedArtist) to false
     }
 
     private enum class Provider(val label: String, val option: MetadataEnricherOption) {
@@ -458,6 +475,7 @@ class LyricsFetcher internal constructor(
         val title: String?,
         val durationMs: Long?,
         val provider: Provider,
+        val artist: String? = null,
     ) {
         fun adjusted(
             playbackDurationMs: Long?,
