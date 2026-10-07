@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -128,6 +129,7 @@ internal fun PlaylistCrossSyncContent(
                             onClick = onSyncNow,
                             enabled = state.connected && !running && !state.primaryUpdating,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text("Sync now")
                         }
@@ -135,6 +137,7 @@ internal fun PlaylistCrossSyncContent(
                             onClick = onSyncBasedOnDateModified,
                             enabled = state.connected && !running && !state.primaryUpdating,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             if ((state.runState as? PlaylistCrossSyncRunState.Running)?.strategy == CrossSyncStrategy.ADDED_DATE) {
                                 CircularProgressIndicator(

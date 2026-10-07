@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -130,6 +131,7 @@ private fun EditForm(
             onClick = onPreview,
             modifier = Modifier.fillMaxWidth(),
             enabled = tags.title.isNotBlank(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Preview changes")
         }
@@ -177,11 +179,12 @@ private fun DiffPreview(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Back") }
             Button(
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f),
                 enabled = diff.any { it.changed },
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.padding(end = 4.dp))
                 Text("Confirm & write")

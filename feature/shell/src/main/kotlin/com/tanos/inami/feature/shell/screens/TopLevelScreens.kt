@@ -39,9 +39,9 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +69,8 @@ import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
 import com.tanos.inami.feature.library.detail.CollectionDetailKind
 import com.tanos.inami.feature.library.detail.CollectionDetailPresentation
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -249,7 +251,7 @@ fun GenreDetailScreen(
     contentPadding: PaddingValues = PaddingValues(),
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    SettingsStyleScreenEntrance(modifier = modifier) {
+    Box(modifier.fillMaxSize()) {
         LibraryGenreDetailScreen(
             genreId = key.genreId,
             genreName = key.genreName,
@@ -402,7 +404,7 @@ fun PlaylistDetailScreen(
     onOpenCrossSync: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
-    SettingsStyleScreenEntrance(modifier = modifier) {
+    Box(modifier.fillMaxSize()) {
         LibraryPlaylistBuilderScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
@@ -428,7 +430,7 @@ fun PlaylistCrossSyncScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    SettingsStyleScreenEntrance(modifier = modifier) {
+    Box(modifier.fillMaxSize()) {
         LibraryPlaylistCrossSyncScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
@@ -543,13 +545,14 @@ fun AlbumDetailScreen(
         val current = album ?: return@LaunchedEffect
         missingViewModel.load(current.artistName, current.name, songs.map { it.title })
     }
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(missingState.message) {
         val message = missingState.message ?: return@LaunchedEffect
-        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
         missingViewModel.consumeMessage()
+        snackbarHostState.showSnackbar(message)
     }
 
-    SettingsStyleScreenEntrance(modifier = modifier) {
+    Box(modifier.fillMaxSize()) {
             CollectionDetailPresentation(
                 kind = CollectionDetailKind.Album,
                 modifier = Modifier.fillMaxSize(),
@@ -576,6 +579,12 @@ fun AlbumDetailScreen(
                 onMissingSongClick = missingViewModel::play,
                 onMissingSongOptions = { missingSheetTrack = it },
             )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        )
     }
     sheetSong?.let { song ->
         SongActionsSheet(
@@ -656,7 +665,7 @@ fun ArtistDetailScreen(
             }
     }
 
-    SettingsStyleScreenEntrance(modifier = modifier) {
+    Box(modifier.fillMaxSize()) {
         ArtistDetailPresentation(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
@@ -718,7 +727,7 @@ fun ArtistOnlineSongsScreen(
             TopAppBar(
                 title = { Text(state.displayName ?: key.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -826,7 +835,7 @@ private fun AlbumDetailContent(
                         )
                         Spacer(Modifier.height(8.dp))
                         Row {
-                            IconButton(onClick = onToggleFavorite, enabled = playEnabled) {
+                            IconButton(onClick = onToggleFavorite, enabled = playEnabled, shapes = IconButtonDefaults.shapes()) {
                                 Icon(
                                     if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                     contentDescription = if (favorite) "Unlike album" else "Like album",
@@ -889,7 +898,7 @@ private fun AlbumDetailContent(
                     }
                 },
                 trailingContent = {
-                    IconButton(onClick = { onSongOptions(song) }) {
+                    IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
                     }
                 },
@@ -905,7 +914,7 @@ private fun AlbumDetailContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
                     Text(
                         text = "Checking for missing tracks…",
                         style = MaterialTheme.typography.bodyMedium,
@@ -949,9 +958,9 @@ private fun AlbumDetailContent(
                     },
                     trailingContent = {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            LoadingIndicator(modifier = Modifier.size(22.dp))
                         } else {
-                            IconButton(onClick = { onMissingSongOptions(track) }) {
+                            IconButton(onClick = { onMissingSongOptions(track) }, shapes = IconButtonDefaults.shapes()) {
                                 Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
                             }
                         }
@@ -1046,6 +1055,7 @@ private fun copySongUrl(context: android.content.Context, url: String) {
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
         as android.content.ClipboardManager
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Song URL", url))
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) return
     android.widget.Toast.makeText(
         context,
         "Song URL copied to clipboard",
@@ -1081,6 +1091,7 @@ private fun DetailHero(
                     IconButton(
                         onClick = onNavigateUp,
                         modifier = Modifier.align(Alignment.Start),
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -1237,6 +1248,7 @@ private fun ArtistHero(
                     IconButton(
                         onClick = onNavigateUp,
                         modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -1323,6 +1335,7 @@ private fun ArtistHero(
                             onClick = {
                                 scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage - 1) }
                             },
+                            shapes = IconButtonDefaults.shapes(),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous songs")
                         }
@@ -1337,6 +1350,7 @@ private fun ArtistHero(
                             onClick = {
                                 scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage + 1) }
                             },
+                            shapes = IconButtonDefaults.shapes(),
                         ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next songs")
                         }
@@ -1358,8 +1372,8 @@ private fun ArtistHero(
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        onlineLoading -> CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                        onlineHasMore -> Button(onClick = onLoadMoreOnlineSongs) { Text("Load more") }
+                        onlineLoading -> LoadingIndicator(modifier = Modifier.size(28.dp))
+                        onlineHasMore -> Button(onClick = onLoadMoreOnlineSongs, shapes = ButtonDefaults.shapes()) { Text("Load more") }
                         else -> Text(
                             text = "No more songs to show",
                             style = MaterialTheme.typography.labelMedium,
@@ -1371,7 +1385,7 @@ private fun ArtistHero(
         } else if (onlineLoading) {
             item {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                    LoadingIndicator(modifier = Modifier.size(32.dp))
                 }
             }
         }
@@ -1402,7 +1416,7 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
             modifier = Modifier.weight(1f),
         )
         if (onClick != null) {
-            IconButton(onClick = onClick) {
+            IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
             }
         }
@@ -1486,7 +1500,7 @@ private fun ArtistSongRow(
             )
         },
         trailingContent = {
-            IconButton(onClick = onOptions) {
+            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${song.title}")
             }
         },

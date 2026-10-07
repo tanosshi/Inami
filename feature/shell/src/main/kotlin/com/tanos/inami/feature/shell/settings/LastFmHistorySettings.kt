@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -79,6 +80,7 @@ internal fun LastFmHistorySettings(
                         else -> "Ready"
                     }
                 },
+            shapes = ButtonDefaults.shapes(),
         ) {
             if (state.preparing) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -117,6 +119,7 @@ internal fun LastFmHistorySettings(
         OutlinedButton(
             onClick = { showMercyDebug = true },
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Mercy debug")
         }
@@ -132,7 +135,7 @@ internal fun LastFmHistorySettings(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = viewModel::clearError) { Text("Dismiss") }
+                    TextButton(onClick = viewModel::clearError, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
                 }
             }
         }
@@ -302,12 +305,12 @@ private fun HistoryActions(
         if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleSmall)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPrimary) {
+            Button(onClick = onPrimary, shapes = ButtonDefaults.shapes()) {
                 Icon(primaryIcon, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text(primaryLabel)
             }
-            TextButton(onClick = onCancel) { Text(cancelLabel) }
+            TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text(cancelLabel) }
         }
     }
 }
@@ -325,9 +328,9 @@ private fun HistoryManagement(
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = onUpdate, modifier = Modifier.weight(1f)) { Text("Download missing data") }
-            TextButton(onClick = onRestart) { Text("Restart") }
-            TextButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete history") }
+            OutlinedButton(onClick = onUpdate, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Download missing data") }
+            TextButton(onClick = onRestart, shapes = ButtonDefaults.shapes()) { Text("Restart") }
+            TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) { Icon(Icons.Filled.Delete, "Delete history") }
         }
     }
 }
@@ -360,9 +363,9 @@ private fun DownloadConfirmationSheet(
             EstimateRow("Estimated stored size", state.estimate?.estimatedStoredBytes?.let { "About ${formatBytes(it)}" } ?: "Unknown")
             EstimateRow("Current connection", state.connectionLabel)
             Spacer(Modifier.height(4.dp))
-            Button(onClick = onDownloadNow, modifier = Modifier.fillMaxWidth()) { Text("Download now") }
-            OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth()) { Text("Wait for Wi-Fi") }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            Button(onClick = onDownloadNow, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Download now") }
+            OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Wait for Wi-Fi") }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         }
     }
 }
@@ -390,8 +393,8 @@ private fun DestructiveHistorySheet(
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             Text(body, style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) { Text(actionLabel) }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(actionLabel) }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         }
     }
 }

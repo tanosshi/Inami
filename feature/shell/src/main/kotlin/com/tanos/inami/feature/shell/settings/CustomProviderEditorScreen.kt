@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -217,7 +218,7 @@ fun CustomProviderEditorScreen(
             TopAppBar(
                 title = { Text("Custom provider") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -242,6 +243,7 @@ fun CustomProviderEditorScreen(
                         ),
                         border = BorderStroke(1.dp, testBorderColor),
                         modifier = Modifier.weight(1f).widthIn(max = 350.dp).height(48.dp),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         AnimatedContent(
                             targetState = when (testState) {
@@ -272,6 +274,7 @@ fun CustomProviderEditorScreen(
                             if (validationMessage == null) onSave(provider)
                         },
                         modifier = Modifier.weight(1f).widthIn(max = 350.dp).height(48.dp),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
                         Text("  Save")
@@ -330,7 +333,7 @@ fun CustomProviderEditorScreen(
                     }
 
                     Box {
-                        OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                             Text("Load an existing-provider preset")
                             Icon(Icons.Filled.ExpandMore, contentDescription = null)
                         }
@@ -473,6 +476,7 @@ fun CustomProviderEditorScreen(
                     OutlinedButton(
                         onClick = { advancedExpanded = !advancedExpanded },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text(if (advancedExpanded) "Hide request options" else "Additional request options")
                         Icon(Icons.Filled.ExpandMore, contentDescription = null)
@@ -586,6 +590,7 @@ private fun ProviderTestResultDialog(
                     OutlinedButton(
                         onClick = { sampleExpanded = !sampleExpanded },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text(if (sampleExpanded) "Hide fetched data sample" else "Show fetched data sample")
                         Icon(Icons.Filled.ExpandMore, contentDescription = null)
@@ -606,7 +611,7 @@ private fun ProviderTestResultDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") } },
     )
 }
 

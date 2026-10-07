@@ -20,7 +20,8 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -208,7 +209,7 @@ private fun LibraryCollectionActionsSheet(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    LoadingIndicator(modifier = Modifier.size(24.dp))
                 }
             } else if (loadedSongs.isEmpty()) {
                 Text(
@@ -273,12 +274,13 @@ private fun LibraryCollectionActionsSheet(
                         showDeleteConfirmation = false
                         onDismiss()
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirmation = false }) {
+                TextButton(onClick = { showDeleteConfirmation = false }, shapes = ButtonDefaults.shapes()) {
                     Text("Cancel")
                 }
             },

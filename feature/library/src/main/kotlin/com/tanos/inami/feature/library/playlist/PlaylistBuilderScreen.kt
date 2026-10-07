@@ -68,6 +68,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -122,6 +123,7 @@ import androidx.paging.compose.itemKey
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -481,17 +483,18 @@ private fun PlaylistBuilderContent(
                                 selectedSongIds = detail.tracks.mapTo(hashSetOf(), Song::id)
                                 selectedOnlineTrackIds = detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId)
                             },
+                            shapes = IconButtonDefaults.shapes(),
                         ) {
                             Icon(
                                 imageVector = if (allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                 contentDescription = "Select all songs",
                             )
                         }
-                        IconButton(onClick = ::clearSelection) {
+                        IconButton(onClick = ::clearSelection, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Close, contentDescription = "Close selection")
                         }
                     } else {
-                        IconButton(onClick = onNavigateUp) {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
@@ -697,10 +700,11 @@ private fun PlaylistBuilderContent(
                         showRemoveSelectionConfirmation = false
                         clearSelection()
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { showRemoveSelectionConfirmation = false }) { Text("Cancel") }
+                TextButton(onClick = { showRemoveSelectionConfirmation = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -714,13 +718,15 @@ private fun PlaylistBuilderContent(
                 TextButton(onClick = {
                     songActions.onDownload(track, DownloadFormat.FLAC)
                     downloadTrack = null
-                }) { Text("FLAC") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("FLAC") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     songActions.onDownload(track, DownloadFormat.MP3)
                     downloadTrack = null
-                }) { Text("MP3") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("MP3") }
             },
         )
     }
@@ -745,10 +751,11 @@ private fun PlaylistBuilderContent(
                         onRenamePlaylist(newName)
                         showRename = false
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Rename") }
             },
             dismissButton = {
-                TextButton(onClick = { showRename = false }) { Text("Cancel") }
+                TextButton(onClick = { showRename = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -776,25 +783,26 @@ private fun PlaylistBuilderContent(
                                             onSetCover(uri)
                                             showCoverPicker = false
                                         },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = InamiArtworkShapes.thumbnail,
                                 )
                             }
                         }
                     }
-                    TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) {
+                    TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, shapes = ButtonDefaults.shapes()) {
                         Text("Pick an image from this device")
                     }
                     if (detail.playlist?.customArtworkUri != null) {
                         TextButton(onClick = {
                             onSetCover(null)
                             showCoverPicker = false
-                        }) { Text("Remove custom cover") }
+                        },
+                            shapes = ButtonDefaults.shapes(),) { Text("Remove custom cover") }
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showCoverPicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showCoverPicker = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -807,7 +815,8 @@ private fun PlaylistBuilderContent(
             confirmButton = {
                 TextButton(onClick = {
                     m3uExporter.launch("${detail.playlist.name}.m3u")
-                }) { Text("Export M3U") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Export M3U") }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -821,7 +830,8 @@ private fun PlaylistBuilderContent(
                         android.content.ClipData.newPlainText(detail.playlist.name, names),
                     )
                     showShareOptions = false
-                }) { Text("Copy song names") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Copy song names") }
             },
         )
     }
@@ -848,7 +858,7 @@ private fun PlaylistBuilderContent(
                                     model = song.artworkUri,
                                     contentDescription = null,
                                     modifier = Modifier.size(48.dp),
-                                    shape = RoundedCornerShape(4.dp),
+                                    shape = InamiArtworkShapes.thumbnail,
                                 )
                             },
                             modifier = Modifier.clickable { onAddToPlaylist(listOf(song.id)) },
@@ -862,7 +872,7 @@ private fun PlaylistBuilderContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAddMusic = false }) { Text("Done") }
+                TextButton(onClick = { showAddMusic = false }, shapes = ButtonDefaults.shapes()) { Text("Done") }
             },
         )
     }
@@ -886,9 +896,10 @@ private fun PlaylistBuilderContent(
                 TextButton(onClick = {
                     showDeleteConfirmation = false
                     onDeletePlaylist()
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 
@@ -933,7 +944,7 @@ private fun PlaylistBuilderContent(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showResolveLogs = false }) { Text("Done") } },
+            confirmButton = { TextButton(onClick = { showResolveLogs = false }, shapes = ButtonDefaults.shapes()) { Text("Done") } },
         )
     }
 }
@@ -1226,7 +1237,7 @@ private fun PlaylistHeader(
                     ?: onlineTracks.firstOrNull()?.thumbnailUrl,
                 contentDescription = "${playlist.name} artwork",
                 modifier = Modifier.size(160.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = InamiArtworkShapes.tile,
             )
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1247,16 +1258,17 @@ private fun PlaylistHeader(
                     IconButton(
                         onClick = { favouritesViewModel.togglePlaylist(playlist.id) },
                         enabled = !selectionActive,
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(
                             imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                             contentDescription = if (liked) "Unlike playlist" else "Like playlist",
                         )
                     }
-                    IconButton(onClick = onAddMusic, enabled = !selectionActive) {
+                    IconButton(onClick = onAddMusic, enabled = !selectionActive, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Add, contentDescription = "Add music")
                     }
-                    IconButton(onClick = { showActionsSheet = true }, enabled = !selectionActive) {
+                    IconButton(onClick = { showActionsSheet = true }, enabled = !selectionActive, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
                     }
                 }
@@ -1387,7 +1399,7 @@ internal fun PlaylistTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .background(highlightColor, RoundedCornerShape(12.dp))
+            .background(highlightColor, MaterialTheme.shapes.large)
             .semantics {
                 this.selected = selected
                 if (isCurrent) stateDescription = "Currently playing"
@@ -1408,8 +1420,8 @@ internal fun PlaylistTrackRow(
                 showCover -> ArtworkImage(
                     model = song.artworkUri,
                     contentDescription = null,
-                    modifier = Modifier.size(50.dp).padding(end = 0.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.size(50.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                 )
                 else -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
                     if (isCurrent) {
@@ -1444,7 +1456,7 @@ internal fun PlaylistTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions, modifier = reorderModifier) {
+        IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
         }
     }
@@ -1492,7 +1504,7 @@ private fun SongOptionsSheet(
                     model = artworkModel,
                     contentDescription = null,
                     modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -1696,7 +1708,7 @@ private fun PendingTrackRow(
                     model = track.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(50.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                 )
             } else {
                 Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
@@ -1755,8 +1767,8 @@ private fun PendingTrackRow(
             -> Column(
                 horizontalAlignment = Alignment.End,
             ) {
-                TextButton(onClick = onRetry) { Text("Retry") }
-                TextButton(onClick = onRemove) { Text("Remove") }
+                TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) { Text("Remove") }
             }
         }
     }
@@ -1791,7 +1803,7 @@ private fun OnlineTrackRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .background(highlightColor, RoundedCornerShape(12.dp))
+            .background(highlightColor, MaterialTheme.shapes.large)
             .semantics {
                 this.selected = selected
                 if (isCurrent) stateDescription = "Currently playing"
@@ -1813,7 +1825,7 @@ private fun OnlineTrackRow(
                     model = track.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(50.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                 )
             } else {
                 Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
@@ -1849,7 +1861,7 @@ private fun OnlineTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions) {
+        IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
         }
     }

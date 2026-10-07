@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,9 +42,9 @@ fun YtDlpStatusCard(
                 )
             }
             if (status is YtDlpStatus.Updating) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                LoadingIndicator(modifier = Modifier.size(24.dp))
             } else {
-                TextButton(onClick = onUpdate) { Text("Update") }
+                TextButton(onClick = onUpdate, shapes = ButtonDefaults.shapes()) { Text("Update") }
             }
         }
     }

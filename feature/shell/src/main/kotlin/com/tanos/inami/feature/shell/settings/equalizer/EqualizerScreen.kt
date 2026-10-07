@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -148,7 +149,7 @@ fun EqualizerScreen(
             TopAppBar(
                 title = { Text("Equalizer") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
                     }
                 },
@@ -304,6 +305,7 @@ private fun EqualizerOverview(
                     contentColor = revertContentColor,
                     disabledContentColor = revertContentColor,
                 ),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Revert")
             }
@@ -316,6 +318,7 @@ private fun EqualizerOverview(
                     disabledContainerColor = saveContainerColor,
                     disabledContentColor = saveContentColor,
                 ),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Save")
             }
@@ -418,6 +421,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                         onClick = {
                             viewModel.saveWorkingPreset(name, description, PresetSaveMode.SAVE_AS_NEW)
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("Save as new") }
                 }
                 Button(
@@ -433,12 +437,13 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                             },
                         )
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save" else "Save changes")
                 }
             }
         },
-        dismissButton = { TextButton(onClick = viewModel::dismissSaveDialog) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = viewModel::dismissSaveDialog, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -457,14 +462,14 @@ private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerVi
             )
         },
         confirmButton = {
-            Button(onClick = { viewModel.requestSave() }) {
+            Button(onClick = { viewModel.requestSave() }, shapes = ButtonDefaults.shapes()) {
                 Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new preset" else "Save changes")
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = viewModel::discardPendingNavigation) { Text("Discard changes") }
-                TextButton(onClick = viewModel::cancelPendingNavigation) { Text("Cancel") }
+                TextButton(onClick = viewModel::discardPendingNavigation, shapes = ButtonDefaults.shapes()) { Text("Discard changes") }
+                TextButton(onClick = viewModel::cancelPendingNavigation, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             }
         },
     )

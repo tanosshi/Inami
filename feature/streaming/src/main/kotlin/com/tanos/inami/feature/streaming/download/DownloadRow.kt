@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadState
 
@@ -107,20 +109,21 @@ private fun DownloadActions(
     onRetry: () -> Unit,
     onRecoverPermission: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     when (state) {
         DownloadState.Queued, is DownloadState.Running ->
-            IconButton(onClick = onCancel) {
+            IconButton(onClick = { haptic.quickClick(); onCancel() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
             }
 
         is DownloadState.WaitingForPermission ->
-            IconButton(onClick = onRecoverPermission) {
+            IconButton(onClick = onRecoverPermission, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Choose download folder")
             }
 
         is DownloadState.Failed,
         DownloadState.Cancelled,
-        -> IconButton(onClick = onRetry) {
+        -> IconButton(onClick = { haptic.quickClick(); onRetry() }, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.Refresh, contentDescription = "Retry download")
         }
 

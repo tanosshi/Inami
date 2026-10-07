@@ -43,6 +43,8 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -273,6 +275,7 @@ private fun LayoutHeader(
                     onUndo()
                 },
                 enabled = canUndo,
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
             }
@@ -471,7 +474,7 @@ private fun SectionControls(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    FilledTonalButton(onClick = onOpenProgressStyles) {
+                    FilledTonalButton(onClick = onOpenProgressStyles, shapes = ButtonDefaults.shapes()) {
                         Text("Browse")
                         Spacer(Modifier.size(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))

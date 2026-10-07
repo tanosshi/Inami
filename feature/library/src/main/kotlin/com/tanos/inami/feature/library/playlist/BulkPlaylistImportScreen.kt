@@ -38,7 +38,8 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -361,8 +362,8 @@ private fun ImportAccessCard(
                 )
             }
             when {
-                blocked -> TextButton(onClick = onOpenSettings) { Text("Settings") }
-                !loggedIn -> TextButton(onClick = onOpenYouTubeLogin) { Text("Sign in") }
+                blocked -> TextButton(onClick = onOpenSettings, shapes = ButtonDefaults.shapes()) { Text("Settings") }
+                !loggedIn -> TextButton(onClick = onOpenYouTubeLogin, shapes = ButtonDefaults.shapes()) { Text("Sign in") }
             }
         }
     }
@@ -594,7 +595,7 @@ private fun ImportSummaryCard(
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
                         )
                     }
-                    FilledTonalButton(onClick = onImportMore) {
+                    FilledTonalButton(onClick = onImportMore, shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text("More", modifier = Modifier.padding(start = 6.dp))
                     }
@@ -789,7 +790,7 @@ private fun ResultArtwork(item: BulkPlaylistImportItem) {
             contentAlignment = Alignment.Center,
         ) {
             if (item.status == BulkPlaylistImportStatus.IMPORTING) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                LoadingIndicator(modifier = Modifier.size(28.dp))
             } else {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(27.dp))
             }

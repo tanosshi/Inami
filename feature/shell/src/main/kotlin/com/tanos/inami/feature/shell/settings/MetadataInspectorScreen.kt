@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -62,7 +64,7 @@ fun MetadataInspectorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onNavigateUp) {
+            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
@@ -73,6 +75,7 @@ fun MetadataInspectorScreen(
             OutlinedButton(
                 onClick = viewModel::refreshAll,
                 enabled = !state.isRefreshingAll,
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text(if (state.isRefreshingAll) "Starting..." else "Refresh all")
             }
@@ -131,7 +134,7 @@ private fun StatusPanel(
                     modifier = Modifier.weight(1f),
                 )
                 if (verboseLog.isNotEmpty()) {
-                    OutlinedButton(onClick = onClearLog) { Text("Clear log") }
+                    OutlinedButton(onClick = onClearLog, shapes = ButtonDefaults.shapes()) { Text("Clear log") }
                 }
             }
             if (verboseLog.isNotEmpty()) {
@@ -169,11 +172,11 @@ private fun MetadataRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onViewDetails) { Text("View JSON") }
+                TextButton(onClick = onViewDetails, shapes = ButtonDefaults.shapes()) { Text("View JSON") }
                 if (isRefreshing) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
-                    IconButton(onClick = onRefresh) {
+                    IconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
                     }
                 }
@@ -224,10 +227,10 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") } },
         dismissButton = {
             if (result != null) {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }) { Text("Copy") }
+                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text("Copy") }
             }
         },
     )

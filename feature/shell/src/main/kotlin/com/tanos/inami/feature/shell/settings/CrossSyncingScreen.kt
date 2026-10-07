@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,6 +108,7 @@ fun CrossSyncingSettingsContent(
                     Button(
                         onClick = viewModel::syncNow,
                         enabled = syncState !is CrossSyncUiState.Running,
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         if (syncState is CrossSyncUiState.Running) {
                             CircularProgressIndicator(
@@ -207,7 +209,7 @@ fun CrossSyncingSettingsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            TextButton(onClick = { linkDraft = LinkDraft.from(link) }) {
+                            TextButton(onClick = { linkDraft = LinkDraft.from(link) }, shapes = ButtonDefaults.shapes()) {
                                 Text("Open")
                             }
                         }
@@ -260,6 +262,7 @@ fun CrossSyncingSettingsContent(
                         )
                     },
                     enabled = selectedLocalId != null && selectedRemoteId != null,
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Link and sync")
                 }
@@ -359,7 +362,8 @@ fun CrossSyncingSettingsContent(
                     selectedLocalId = null
                     selectedRemoteId = null
                     linkDraft = null
-                }) { Text("Set primary and sync") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Set primary and sync") }
             },
             dismissButton = {
                 Row {
@@ -367,9 +371,10 @@ fun CrossSyncingSettingsContent(
                         TextButton(onClick = {
                             viewModel.unlinkPlaylist(draft.localPlaylistId)
                             linkDraft = null
-                        }) { Text("Unlink") }
+                        },
+                            shapes = ButtonDefaults.shapes(),) { Text("Unlink") }
                     }
-                    TextButton(onClick = { linkDraft = null }) { Text("Cancel") }
+                    TextButton(onClick = { linkDraft = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                 }
             },
         )

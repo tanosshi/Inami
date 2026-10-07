@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -126,7 +127,7 @@ private fun MercyLoading() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        LoadingIndicator(Modifier.size(20.dp))
         Text("Calculating…", style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -141,7 +142,7 @@ private fun MercyMessage(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (action != null) FilledTonalButton(onClick = onAction) { Text(action) }
+        if (action != null) FilledTonalButton(onClick = onAction, shapes = ButtonDefaults.shapes()) { Text(action) }
     }
 }
 
@@ -181,6 +182,7 @@ private fun MercyResultRow(
                         "Available to play"
                     }
                 },
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
@@ -188,8 +190,8 @@ private fun MercyResultRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { onDismiss(result.trackKey) }) { Text("Later") }
-            OutlinedButton(onClick = { onHide(result.trackKey) }) { Text("Hide") }
+            TextButton(onClick = { onDismiss(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Later") }
+            OutlinedButton(onClick = { onHide(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Hide") }
         }
     }
 }

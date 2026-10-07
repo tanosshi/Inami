@@ -22,6 +22,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -372,6 +380,14 @@ fun TopNavShell(
                 }
             },
         ) { innerPadding ->
+            val layoutDirection = LocalLayoutDirection.current
+            val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+            val detailPadding = PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                top = safeTop,
+                end = innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding(),
+            )
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
@@ -401,7 +417,7 @@ fun TopNavShell(
                     InamiNavDisplay(
                         backStack = backStack,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = innerPadding,
+                        contentPadding = detailPadding,
                         animationSpeed = animationSpeed,
                         onNavigateBack = navigateBack,
                         onOpenSettings = onOpenSettings,

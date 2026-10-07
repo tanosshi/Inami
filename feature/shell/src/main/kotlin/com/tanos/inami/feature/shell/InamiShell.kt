@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,7 +91,6 @@ import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
-import com.tanos.inami.feature.shell.settings.ExternalAudioRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
@@ -222,7 +222,6 @@ fun InamiShell(
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
-    var showExternalAudio by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var showTrueSongs by rememberSaveable { mutableStateOf(false) }
 
@@ -506,6 +505,7 @@ fun InamiShell(
                 showOneLineLyric = settings.playerShowOneLineLyric,
                 lyricsLook = settings.lyricsLook,
                 lyricsFontScale = playerLyricsFontScale(settings.playerLyricsFontScalePercent),
+                oneLineLyricsFontScale = playerLyricsFontScale(settings.playerOneLineLyricsFontScalePercent),
                 animationSpeed = settings.animationSpeed,
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
@@ -539,6 +539,52 @@ fun InamiShell(
             },
         ) {
             shellContent()
+            CompositionLocalProvider(LocalPlayerSharedTransition provides null) {
+                AnimatedScreen(visible = showSearch) {
+                    BackHandler { showSearch = false }
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                        Scaffold(
+                            topBar = {
+                                TopAppBar(
+                                    title = { Text("Search") },
+                                    navigationIcon = {
+                                        IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                        }
+                                    },
+                                )
+                            },
+                            bottomBar = {
+                                WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
+                                }
+                            },
+                        ) { padding ->
+                            StreamingScreen(
+                                modifier = Modifier.fillMaxSize().padding(padding),
+                                onOpenArtist = { artist ->
+                                    showSearch = false
+                                    haptic.screenTransition()
+                                    backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                                },
+                                onOpenPlaylist = { playlist ->
+                                    showSearch = false
+                                    haptic.screenTransition()
+                                    backStack.add(
+                                        OnlinePlaylistDetail(
+                                            playlist.id,
+                                            playlist.title,
+                                            playlist.thumbnailUrl,
+                                            playlist.trackCount,
+                                        ),
+                                    )
+                                },
+                                onOpenDownloads = openDownloads,
+                            )
+                        }
+                    }
+                }
+            }
             if (inWindowPlayer) {
                 ExpandedPlayerOverlay(
                     visible = showFullPlayer,
@@ -704,7 +750,7 @@ fun InamiShell(
                 settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
             actions = {
                 if (selectedSettingsCategory == null) {
-                    IconButton(onClick = { settingsSearchActive = !settingsSearchActive }) {
+                    IconButton(onClick = { settingsSearchActive = !settingsSearchActive }, shapes = IconButtonDefaults.shapes()) {
                         Icon(
                             imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
                             contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
@@ -737,7 +783,6 @@ fun InamiShell(
                 onOpenMetadataInspector = { showMetadataInspector = true },
                 onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                 onOpenEqualizer = { showEqualizer = true },
-                onOpenExternalAudio = { showExternalAudio = true },
                 onOpenHigherQualitySongs = {
                     showSettings = false
                     haptic.screenTransition()
@@ -805,13 +850,6 @@ fun InamiShell(
         BackHandler { showEqualizer = false }
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             EqualizerRoute(onNavigateUp = { showEqualizer = false })
-        }
-    }
-
-    AnimatedScreen(visible = showExternalAudio) {
-        BackHandler { showExternalAudio = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            ExternalAudioRoute(onNavigateUp = { showExternalAudio = false })
         }
     }
 
@@ -890,51 +928,6 @@ fun InamiShell(
                 onNavigateUp = { showDownloads = false },
                 viewModel = downloadsViewModel ?: hiltViewModel(),
             )
-        }
-    }
-
-    AnimatedScreen(visible = showSearch) {
-        BackHandler { showSearch = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("Search") },
-                        navigationIcon = {
-                            IconButton(onClick = { showSearch = false }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                        },
-                    )
-                },
-            bottomBar = {
-                WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
-                }
-            },
-            ) { padding ->
-                StreamingScreen(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    onOpenArtist = { artist ->
-                        showSearch = false
-                        haptic.screenTransition()
-                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
-                    },
-                    onOpenPlaylist = { playlist ->
-                        showSearch = false
-                        haptic.screenTransition()
-                        backStack.add(
-                            OnlinePlaylistDetail(
-                                playlist.id,
-                                playlist.title,
-                                playlist.thumbnailUrl,
-                                playlist.trackCount,
-                            ),
-                        )
-                    },
-                    onOpenDownloads = openDownloads,
-                )
-            }
         }
     }
 
@@ -1122,7 +1115,7 @@ private fun FullScreenOverlay(
         Scaffold(
             topBar = {
                 val navIcon: @Composable () -> Unit = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }

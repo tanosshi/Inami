@@ -13,7 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -82,6 +83,7 @@ fun ResolveProgressScreen(
                         TextButton(
                             onClick = { showLogs = !showLogs },
                             modifier = Modifier.padding(horizontal = 8.dp),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text(if (showLogs) "Hide logs" else "Show logs (${logs.size})")
                         }
@@ -137,7 +139,7 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
         trailingContent = {
             when (item.state) {
                 ResolveItemState.Searching, ResolveItemState.Downloading ->
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
                 ResolveItemState.AddedOnline ->
                     Icon(Icons.Filled.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                 ResolveItemState.Downloaded ->
@@ -149,7 +151,7 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 12.dp),
                     )
-                    TextButton(onClick = onRetry) { Text("Retry") }
+                    TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
                 }
                 ResolveItemState.Pending -> Unit
             }

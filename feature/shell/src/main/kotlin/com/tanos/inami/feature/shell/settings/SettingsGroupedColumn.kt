@@ -12,13 +12,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -169,6 +174,53 @@ internal fun SettingsNote(
     )
 }
 
+@Composable
+internal fun SettingsActionRow(
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val haptic = LocalHapticController.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor,
+            )
+        }
+        OutlinedButton(
+            onClick = {
+                haptic.quickClick()
+                onClick()
+            },
+            enabled = enabled,
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            AnimatedVisibility(visible = busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            }
+            Text(actionLabel)
+        }
+    }
+}
+
+private const val DisabledContentAlpha = 0.38f
+
 /** Full-bleed tappable row with the same icon tile, text and chevron as the settings root rows. */
 @Composable
 internal fun SettingsNavigationRow(
@@ -176,6 +228,7 @@ internal fun SettingsNavigationRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
+    enabled: Boolean = true,
     iconContainer: Color = MaterialTheme.colorScheme.secondaryContainer,
     iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     trailing: @Composable () -> Unit = {
@@ -191,10 +244,11 @@ internal fun SettingsNavigationRow(
         modifier = Modifier
             .settingsRole(SettingsItemRole.CARD_FILL)
             .fillMaxWidth()
-            .clickable {
+            .clickable(enabled = enabled) {
                 haptic.quickClick()
                 onClick()
             }
+            .alpha(if (enabled) 1f else DisabledContentAlpha)
             .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

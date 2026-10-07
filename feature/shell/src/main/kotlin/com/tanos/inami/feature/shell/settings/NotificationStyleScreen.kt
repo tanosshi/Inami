@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,10 +114,12 @@ private fun NotificationStyleScreen(
                         IconButton(
                             enabled = index > 0,
                             onClick = { onActionsChanged(enabled.moved(index, index - 1)) },
+                            shapes = IconButtonDefaults.shapes(),
                         ) { Icon(Icons.Default.KeyboardArrowUp, "Move left") }
                         IconButton(
                             enabled = index in 0 until enabled.lastIndex,
                             onClick = { onActionsChanged(enabled.moved(index, index + 1)) },
+                            shapes = IconButtonDefaults.shapes(),
                         ) { Icon(Icons.Default.KeyboardArrowDown, "Move right") }
                     }
                     Checkbox(

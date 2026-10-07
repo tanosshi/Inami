@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -164,7 +166,8 @@ private fun PagedTrackList(
                             IconButton(onClick = {
                                 haptic.accordionUnfold()
                                 onSongOptions(song.id)
-                            }) {
+                            },
+                                shapes = IconButtonDefaults.shapes(),) {
                                 Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
                             }
                         },
@@ -178,7 +181,7 @@ private fun PagedTrackList(
                     }
                     is LoadState.Error -> item(key = "paging-error", contentType = "paging-state") {
                         Box(Modifier.fillParentMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                            TextButton(onClick = songs::retry) { Text("Couldn't load more tracks. Retry") }
+                            TextButton(onClick = songs::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more tracks. Retry") }
                         }
                     }
                     is LoadState.NotLoading -> Unit

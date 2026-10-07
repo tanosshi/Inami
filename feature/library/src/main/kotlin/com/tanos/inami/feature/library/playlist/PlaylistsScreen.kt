@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -56,7 +58,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.CircularProgressIndicator
 import com.tanos.inami.feature.library.browse.PlaylistLeadingArtwork
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
@@ -86,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
@@ -389,12 +391,13 @@ fun PlaylistsScreen(
                         renameTarget = null
                     },
                     enabled = name.isNotBlank(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Rename")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { renameTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { renameTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -417,12 +420,13 @@ fun PlaylistsScreen(
                 Button(onClick = {
                     viewModel.deletePlaylist(playlist.id)
                     deleteTarget = null
-                }) {
+                },
+                    shapes = ButtonDefaults.shapes(),) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { deleteTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -450,12 +454,13 @@ fun PlaylistsScreen(
                             onlineDeleteTarget = null
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { onlineDeleteTarget = null }) { Text("Cancel") }
+                TextButton(onClick = { onlineDeleteTarget = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -492,13 +497,13 @@ fun YouTubeMusicPlaylistRow(
                     model = playlist.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                     crossfade = false,
                 )
             } else {
                 Surface(
                     modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = InamiArtworkShapes.thumbnail,
                     color = if (playlist.isLikedSongs) {
                         MaterialTheme.colorScheme.tertiaryContainer
                     } else {
@@ -547,7 +552,7 @@ fun YouTubeMusicPlaylistContent(
             TopAppBar(
                 title = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -557,7 +562,8 @@ fun YouTubeMusicPlaylistContent(
                         IconButton(onClick = {
                             haptic.successPulse()
                             onPlayAll()
-                        }) {
+                        },
+                            shapes = IconButtonDefaults.shapes(),) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
                         }
                     }
@@ -571,7 +577,8 @@ fun YouTubeMusicPlaylistContent(
                                 IconButton(onClick = {
                                     haptic.successPulse()
                                     onShuffle()
-                                }) {
+                                },
+                                    shapes = IconButtonDefaults.shapes(),) {
                                     Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                                 }
                             }
@@ -583,6 +590,7 @@ fun YouTubeMusicPlaylistContent(
                                 onToggleLibrary()
                             },
                             enabled = !state.libraryUpdating,
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             AnimatedContent(
                                 targetState = state.isInLibrary,
@@ -615,7 +623,7 @@ fun YouTubeMusicPlaylistContent(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.error)
-                    Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp)) {
+                    Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp), shapes = ButtonDefaults.shapes()) {
                         Text("Retry")
                     }
                 }
@@ -658,7 +666,7 @@ fun YouTubeMusicPlaylistContent(
                                         model = track.thumbnailUrl,
                                         contentDescription = null,
                                         modifier = Modifier.size(48.dp),
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = InamiArtworkShapes.thumbnail,
                                         crossfade = false,
                                     )
                                 } else Text("${index + 1}")
@@ -666,7 +674,7 @@ fun YouTubeMusicPlaylistContent(
                             trailingContent = {
                                 when {
                                     track.sourceId in state.resolvingIds ->
-                                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                        LoadingIndicator(Modifier.size(20.dp))
                                     else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
                                 }
                             },
@@ -702,7 +710,7 @@ private fun YouTubeMusicPlaylistSkeleton(modifier: Modifier = Modifier) {
                 leadingContent = {
                     Surface(
                         modifier = Modifier.size(48.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = InamiArtworkShapes.thumbnail,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {}
                 },
@@ -730,7 +738,7 @@ fun PlaylistImportStateDialog(
         PlaylistImportState.Importing -> AlertDialog(
             onDismissRequest = {},
             title = { Text("Importing playlist") },
-            text = { Row { CircularProgressIndicator(modifier = Modifier.size(24.dp)); Text("  Matching songs in your library…") } },
+            text = { Row { LoadingIndicator(modifier = Modifier.size(24.dp)); Text("  Matching songs in your library…") } },
             confirmButton = {},
         )
         is PlaylistImportState.Complete -> PlaylistImportReportDialog(
@@ -754,7 +762,7 @@ fun PlaylistImportStateDialog(
             onDismissRequest = onDismiss,
             title = { Text("Import failed") },
             text = { Text(current.message) },
-            confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+            confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
         )
     }
 }
@@ -857,12 +865,14 @@ fun CreatePlaylistDialog(
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text("Import M3U file")
                     }
                     Button(
                         onClick = onBulkImport,
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text("Bulk playlist URLs")
                     }
@@ -870,7 +880,7 @@ fun CreatePlaylistDialog(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showImportChoice = false }) { Text("Back") }
+                TextButton(onClick = { showImportChoice = false }, shapes = ButtonDefaults.shapes()) { Text("Back") }
             },
         )
         return
@@ -897,7 +907,7 @@ fun CreatePlaylistDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text("Create") }
+            TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Create") }
         },
         dismissButton = {
             Row {
@@ -906,10 +916,11 @@ fun CreatePlaylistDialog(
                         keyboard?.hide()
                         showImportChoice = true
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Import")
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             }
         },
     )
@@ -949,13 +960,13 @@ fun PlaylistImportReportDialog(
             }
         },
         confirmButton = {
-            if (onOpenPlaylist != null) TextButton(onClick = onOpenPlaylist) { Text("View playlist") }
+            if (onOpenPlaylist != null) TextButton(onClick = onOpenPlaylist, shapes = ButtonDefaults.shapes()) { Text("View playlist") }
             else {
                 Row {
                     if (onResolveNotFound != null) {
-                        TextButton(onClick = onResolveNotFound) { Text("Resolve not found") }
+                        TextButton(onClick = onResolveNotFound, shapes = ButtonDefaults.shapes()) { Text("Resolve not found") }
                     }
-                    TextButton(onClick = onDismiss) { Text("Done") }
+                    TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") }
                 }
             }
         },
@@ -963,9 +974,9 @@ fun PlaylistImportReportDialog(
             {
                 Row {
                     if (onResolveNotFound != null) {
-                        TextButton(onClick = onResolveNotFound) { Text("Resolve not found") }
+                        TextButton(onClick = onResolveNotFound, shapes = ButtonDefaults.shapes()) { Text("Resolve not found") }
                     }
-                    TextButton(onClick = onDismiss) { Text("Done") }
+                    TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") }
                 }
             }
         } else null,

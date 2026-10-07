@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -172,19 +174,19 @@ private fun FolderPickerContent(
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning) {
+                Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Rescan all")
                 }
-                OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning) {
+                OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning, shapes = ButtonDefaults.shapes()) {
                     Text("MediaStore only")
                 }
             }
         }
 
         item {
-            OutlinedButton(onClick = onSchedulePeriodic) {
+            OutlinedButton(onClick = onSchedulePeriodic, shapes = ButtonDefaults.shapes()) {
                 Text("Schedule periodic background scan (12h)")
             }
         }
@@ -223,6 +225,7 @@ private fun FolderPickerContent(
                 OutlinedButton(
                     onClick = onPickFolder,
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -231,6 +234,7 @@ private fun FolderPickerContent(
                 OutlinedButton(
                     onClick = onIgnoreFolder,
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Filled.FolderOff, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -260,7 +264,7 @@ private fun FolderPickerContent(
                     },
                     leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
                     trailingContent = {
-                        IconButton(onClick = { onRemoveTree(treeUri) }) {
+                        IconButton(onClick = { onRemoveTree(treeUri) }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Delete, contentDescription = "Remove folder")
                         }
                     },
@@ -297,7 +301,7 @@ private fun FolderPickerContent(
                     supportingContent = { Text("Songs excluded from scans") },
                     leadingContent = { Icon(Icons.Filled.FolderOff, contentDescription = null) },
                     trailingContent = {
-                        IconButton(onClick = { onRestoreTree(treeUri) }) {
+                        IconButton(onClick = { onRestoreTree(treeUri) }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Restore, contentDescription = "Include folder again")
                         }
                     },

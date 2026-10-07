@@ -13,7 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -80,9 +81,9 @@ fun TranslationProgressScreen(
                 )
                 when (status) {
                     is TranslationBatchStatus.Running ->
-                        TextButton(onClick = viewModel::stop) { Text("Stop") }
+                        TextButton(onClick = viewModel::stop, shapes = ButtonDefaults.shapes()) { Text("Stop") }
                     TranslationBatchStatus.Stopped ->
-                        TextButton(onClick = viewModel::resume) { Text("Resume") }
+                        TextButton(onClick = viewModel::resume, shapes = ButtonDefaults.shapes()) { Text("Resume") }
                     else -> Unit
                 }
             }
@@ -107,6 +108,7 @@ fun TranslationProgressScreen(
                         TextButton(
                             onClick = { showLogs = !showLogs },
                             modifier = Modifier.padding(horizontal = 8.dp),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text(if (showLogs) "Hide logs" else "Show logs (${logs.size})")
                         }
@@ -171,7 +173,7 @@ private fun TranslationItemRow(item: TranslationBatchItem) {
         trailingContent = {
             when (item.state) {
                 TranslationItemState.TRANSLATING ->
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(modifier = Modifier.size(20.dp))
                 TranslationItemState.TRANSLATED ->
                     Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 TranslationItemState.SKIPPED ->

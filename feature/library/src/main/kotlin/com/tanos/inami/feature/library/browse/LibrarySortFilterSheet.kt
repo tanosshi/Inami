@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -111,6 +112,7 @@ fun LibrarySortFilterSheet(
                         haptics.toggleSwitch()
                         showingFilters = !showingFilters
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     AnimatedContent(
                         targetState = showingFilters,
@@ -165,6 +167,7 @@ fun LibrarySortFilterSheet(
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
@@ -175,6 +178,7 @@ fun LibrarySortFilterSheet(
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("OK")
                 }
@@ -242,6 +246,7 @@ private fun SortChoices(
                     showingMore = !showingMore
                 },
                 modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 AnimatedContent(
                     targetState = showingMore,

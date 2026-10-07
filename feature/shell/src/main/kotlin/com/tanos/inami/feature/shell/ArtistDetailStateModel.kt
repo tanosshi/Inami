@@ -48,7 +48,7 @@ open class ArtistDetailStateModel(
     private val streamingRepository: StreamingRepository,
     private val settingsRepository: SettingsRepository,
     private val playerController: PlayerController,
-    private val playSoulseek: suspend (RemoteTrack) -> Unit,
+    private val playSoulseek: suspend (track: RemoteTrack, pool: List<RemoteTrack>) -> Unit,
     private val playerResolvesPending: Boolean = false,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ArtistOnlineUiState())
@@ -185,7 +185,7 @@ open class ArtistDetailStateModel(
         queueJob?.cancel()
         if (track.backend == StreamSource.SOULSEEK) {
             queueJob = viewModelScope.launch {
-                try { playSoulseek(track) }
+                try { playSoulseek(track, state.value.songs) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { _state.update { it.copy(message = error.userMessage) } }
             }

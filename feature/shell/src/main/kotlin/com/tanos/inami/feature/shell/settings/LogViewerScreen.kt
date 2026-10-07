@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -131,7 +132,7 @@ fun LogViewerScreen(
             label = { Text("Filter by word or tag") },
             trailingIcon = {
                 if (filter.isNotEmpty()) {
-                    IconButton(onClick = { filter = "" }) {
+                    IconButton(onClick = { filter = "" }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Close, contentDescription = "Clear filter")
                     }
                 }
@@ -148,13 +149,13 @@ fun LogViewerScreen(
                 onClick = { errorsOnly = !errorsOnly },
                 label = { Text("Errors only") },
             )
-            IconButton(onClick = onRefresh) {
+            IconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
-            IconButton(onClick = { logSaver.launch("inami-logs.txt") }) {
+            IconButton(onClick = { logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
             }
-            IconButton(onClick = onClear) {
+            IconButton(onClick = onClear, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Delete, contentDescription = "Clear")
             }
         }

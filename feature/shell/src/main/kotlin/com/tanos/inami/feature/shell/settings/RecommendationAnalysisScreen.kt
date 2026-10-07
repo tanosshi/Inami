@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -59,6 +60,7 @@ fun RecommendationAnalysisRoute(
             onClick = viewModel::analyze,
             enabled = input.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) { Text("Analyse recommendations") }
         if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
@@ -71,17 +73,18 @@ fun RecommendationAnalysisRoute(
             is RecommendationAnalysisUiState.Failed -> {
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = viewModel::analyze) { Text("Run again") }
-                    OutlinedButton(onClick = viewModel::clear) { Text("Clear") }
+                    OutlinedButton(onClick = viewModel::analyze, shapes = ButtonDefaults.shapes()) { Text("Run again") }
+                    OutlinedButton(onClick = viewModel::clear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
                 }
             }
             is RecommendationAnalysisUiState.Ready -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("Copy results") }
-                    OutlinedButton(onClick = viewModel::analyze) { Text("Run again") }
-                    OutlinedButton(onClick = viewModel::clear) { Text("Clear") }
+                    OutlinedButton(onClick = viewModel::analyze, shapes = ButtonDefaults.shapes()) { Text("Run again") }
+                    OutlinedButton(onClick = viewModel::clear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
                 }
                 AnalysisResults(
                     analysis = current.analysis,

@@ -14,7 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,7 +64,7 @@ fun HigherQualitySongsScreen(
             TopAppBar(
                 title = { Text("Redownload higher quality songs") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -159,7 +162,7 @@ private fun QualityWorkflowHeader(
             )
         }
         when {
-            !state.hasScanned -> Button(onClick = onScan, enabled = !state.isScanning) {
+            !state.hasScanned -> Button(onClick = onScan, enabled = !state.isScanning, shapes = ButtonDefaults.shapes()) {
                 if (state.isScanning) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
@@ -169,6 +172,7 @@ private fun QualityWorkflowHeader(
             state.candidates.isNotEmpty() -> Button(
                 onClick = onResolve,
                 enabled = !state.isResolving,
+                shapes = ButtonDefaults.shapes(),
             ) {
                 if (state.isResolving) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -207,7 +211,7 @@ private fun QualitySongRow(
         trailingContent = {
             Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                 if (resolving) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(Modifier.size(22.dp))
                 } else {
                     Icon(
                         Icons.Filled.HighQuality,

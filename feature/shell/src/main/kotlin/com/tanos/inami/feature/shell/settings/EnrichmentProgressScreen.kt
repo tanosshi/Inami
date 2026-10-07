@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -135,7 +137,7 @@ fun EnrichmentProgressScreen(
             TopAppBar(
                 title = { Text("Metadata enrichment") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -212,7 +214,7 @@ fun EnrichmentProgressScreen(
                         title = "Up next · ${state.pending.size + state.retrySongs.size}",
                         action = {
                             if (state.retries.isNotEmpty()) {
-                                TextButton(onClick = viewModel::retryAllFailed) {
+                                TextButton(onClick = viewModel::retryAllFailed, shapes = ButtonDefaults.shapes()) {
                                     Text("Retry all failed")
                                 }
                             }
@@ -292,12 +294,12 @@ private fun ResetEnrichmentQueueDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm) {
+            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
                 Text("Restart queue")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text("Cancel")
             }
         }
@@ -340,7 +342,7 @@ private fun FileApplyProgressScreen(
             TopAppBar(
                 title = { Text("Applying metadata") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -418,7 +420,7 @@ private fun FileApplyProgressScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = onGrantPermission) {
+                Button(onClick = onGrantPermission, shapes = ButtonDefaults.shapes()) {
                     Text("Grant permission")
                 }
             }
@@ -544,7 +546,7 @@ private fun ServiceLogCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { onExpandedChange(!expanded) }) {
+                TextButton(onClick = { onExpandedChange(!expanded) }, shapes = ButtonDefaults.shapes()) {
                     Text(if (expanded) "Collapse" else "Show all")
                     Icon(
                         Icons.Default.ExpandMore,
@@ -721,12 +723,12 @@ private fun ProgressHero(
                 label = "enrichment controls",
             ) { (running, attention, paused) ->
                 when {
-                    running -> OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth()) {
+                    running -> OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.Pause, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Pause enrichment")
                     }
-                    paused -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                    paused -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Resume enrichment")
@@ -735,16 +737,16 @@ private fun ProgressHero(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(onClick = onRetryFailed, modifier = Modifier.weight(1f)) {
+                        Button(onClick = onRetryFailed, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(Modifier.size(8.dp))
                             Text("Retry failed")
                         }
-                        TextButton(onClick = onDismiss) {
+                        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                             Text("Dismiss")
                         }
                     }
-                    else -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+                    else -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Run enrichment")
@@ -845,7 +847,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                 }
             }
             if (onSkip != null) {
-                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp)) {
+                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp), shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Skip this song")

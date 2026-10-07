@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -107,7 +109,7 @@ private fun SmartPlaylistEditorContent(
                 onNavigateUp = onNavigateUp,
                 actions = {
                     if (smartPlaylistId != null) {
-                        IconButton(onClick = onDelete) {
+                        IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete")
                         }
                     }
@@ -158,7 +160,7 @@ private fun SmartPlaylistEditorContent(
                     )
                 }
                 item {
-                    OutlinedButton(onClick = onAddRule, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onAddRule, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text("  Add rule")
                     }
@@ -184,7 +186,7 @@ private fun SmartPlaylistEditorContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
                 )
-                Button(onClick = onSave) {
+                Button(onClick = onSave, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Save, contentDescription = null)
                     Text("  Save")
                 }
@@ -220,7 +222,7 @@ private fun RuleRow(
                     onSelect = onOpChange,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onRemove) {
+                IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Delete, contentDescription = "Remove rule")
                 }
             }

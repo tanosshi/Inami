@@ -93,6 +93,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -228,7 +229,6 @@ fun SettingsRoute(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
-    onOpenExternalAudio: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
     onOpenTranslationProgress: () -> Unit = {},
@@ -530,6 +530,7 @@ fun SettingsRoute(
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
             onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
+            onPlayerOneLineLyricsFontScaleChange = viewModel::setPlayerOneLineLyricsFontScalePercent,
             onProcessLyricsChange = viewModel::setProcessLyrics,
             onSearchByLyricsChange = viewModel::setSearchByLyricsEnabled,
             onLyricsPreIndexChange = viewModel::setLyricsPreIndexEnabled,
@@ -571,7 +572,6 @@ fun SettingsRoute(
             onOpenMetadataInspector = { haptic.quickClick(); onOpenMetadataInspector() },
             onOpenEnricherSettings = { haptic.quickClick(); onOpenEnricherSettings() },
             onOpenEqualizer = { haptic.quickClick(); onOpenEqualizer() },
-            onOpenExternalAudio = { haptic.quickClick(); onOpenExternalAudio() },
             onOpenHigherQualitySongs = { haptic.quickClick(); onOpenHigherQualitySongs() },
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
@@ -634,6 +634,7 @@ fun SettingsRoute(
                             onOpenEnrichmentProgress()
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text("Run metadata enrichment")
                     }
@@ -656,6 +657,7 @@ fun SettingsRoute(
                             onOpenEnrichmentProgress()
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Text("Yes, I understand")
                     }
@@ -685,10 +687,11 @@ fun SettingsRoute(
                             OverlayPermission.overlaySettingsIntent(context),
                         )
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Allow") }
             },
             dismissButton = {
-                TextButton(onClick = { haptic.quickClick(); showOverlayPermissionDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { haptic.quickClick(); showOverlayPermissionDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -753,10 +756,12 @@ fun SettingsRoute(
                         downloadTreePicker.launch(null)
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Add downloads folder") }
                 TextButton(
                     onClick = { haptic.quickClick(); showDownloadFolderPrompt = false },
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Not now") }
             }
         }
@@ -786,6 +791,7 @@ fun SettingsRoute(
                         profileViewModel.signOut()
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Logout")
                 }
@@ -795,6 +801,7 @@ fun SettingsRoute(
                         showLastFmLogout = false
                     },
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Cancel")
                 }
@@ -858,8 +865,9 @@ private fun YouTubeMusicLoginSheet(
                 },
                 enabled = currentUrl.contains("music.youtube.com"),
                 modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) { Text("Use this login") }
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         }
     }
 }
@@ -1099,8 +1107,8 @@ private fun BackupSheetFrame(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f)) { Text("Cancel") }
-            Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f)) { Text(action) }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text(action) }
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -1109,8 +1117,8 @@ private fun BackupSheetFrame(
 @Composable
 private fun BackupAllControls(onAll: () -> Unit, onNone: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onNone) { Text("Clear") }
-        TextButton(onClick = onAll) { Text("Select all") }
+        TextButton(onClick = onNone, shapes = ButtonDefaults.shapes()) { Text("Clear") }
+        TextButton(onClick = onAll, shapes = ButtonDefaults.shapes()) { Text("Select all") }
     }
 }
 
@@ -1206,7 +1214,7 @@ private fun LyricsIndexCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Build index now") }
+                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Build index now") }
                     }
 
                     is IndexState.Indexing -> {
@@ -1239,8 +1247,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) { Text("Pause") }
-                            Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Pause") }
+                            Button(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                         }
                     }
 
@@ -1254,8 +1262,8 @@ private fun LyricsIndexCard(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onResume, modifier = Modifier.weight(1f)) { Text("Resume") }
-                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                            Button(onClick = onResume, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Resume") }
+                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                         }
                     }
 
@@ -1267,8 +1275,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Rebuild") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
                         }
                     }
 
@@ -1280,8 +1288,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.error,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Try again") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Try again") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
                         }
                     }
                 }

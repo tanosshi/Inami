@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,14 +104,16 @@ internal fun RuntimePermissionOnboarding(
                 TextButton(onClick = {
                     showAudioExplanation = false
                     audioPermissionLauncher.launch(audioPermission)
-                }) { Text("Allow music access") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Allow music access") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showAudioExplanation = false
                     preferences.edit().putBoolean(KEY_AUDIO_PROMPT_HANDLED, true).apply()
                     onChooseMusicFolder()
-                }) { Text("Choose folders") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Choose folders") }
             },
         )
     }
@@ -129,13 +132,15 @@ internal fun RuntimePermissionOnboarding(
                 TextButton(onClick = {
                     showAudioDenied = false
                     onChooseMusicFolder()
-                }) { Text("Choose folders") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Choose folders") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showAudioDenied = false
                     appSettingsLauncher.launch(context.applicationSettingsIntent())
-                }) { Text("App settings") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("App settings") }
             },
         )
     }
@@ -157,13 +162,15 @@ internal fun RuntimePermissionOnboarding(
                 TextButton(onClick = {
                     showNotificationExplanation = false
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }) { Text("Allow notifications") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Allow notifications") }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showNotificationExplanation = false
                     preferences.edit().putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, true).apply()
-                }) { Text("Not now") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Not now") }
             },
         )
     }
