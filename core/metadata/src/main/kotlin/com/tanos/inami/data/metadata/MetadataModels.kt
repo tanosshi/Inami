@@ -13,6 +13,14 @@ data class MetadataInput(
     val sourceUrl: String? = null,
 )
 
+data class CoverMatch(
+    val artist: String,
+    val title: String,
+    val album: String?,
+    val artworkUrl: String?,
+    val durationMs: Long,
+)
+
 data class MetadataResult(
     val title: String?,
     val artist: String?,

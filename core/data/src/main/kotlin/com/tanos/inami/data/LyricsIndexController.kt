@@ -45,10 +45,13 @@ class LyricsIndexController @Inject constructor(
         }
     }
 
-    suspend fun onLyricsChanged(songId: Long) {
+    suspend fun onLyricsChanged(songId: Long) = onLyricsChanged(listOf(songId))
+
+    suspend fun onLyricsChanged(songIds: Collection<Long>) {
+        if (songIds.isEmpty()) return
         val settings = settingsRepository.observeSettings().first()
         if (!settings.lyricsPreIndexEnabled) return
-        lyricsIndexer.invalidateSong(songId)
+        songIds.forEach { lyricsIndexer.invalidateSong(it) }
         LyricsIndexWorker.enqueue(appContext, rebuild = false, policy = ExistingWorkPolicy.REPLACE)
     }
 }

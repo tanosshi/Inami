@@ -105,6 +105,9 @@ class MetadataFetcher(
         lyricsTranslator.translate(lines, targetLang, sourceLangHint, providers, track)
     }
 
+    fun lyricsFitTrack(lyrics: String, durationMs: Long?): Boolean =
+        LyricsMatchGate.durationAgrees(durationMs, null, lastLyricsTimestampMs(lyrics))
+
     suspend fun fetchLyrics(
         artist: String,
         title: String,
@@ -630,6 +633,67 @@ class MetadataFetcher(
         )
     }
 
+    suspend fun fetchCover(
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+    ): CoverMatch? = withContext(Dispatchers.IO) {
+        val useItunesCovers = MetadataEnricherOption.COVERS_ITUNES in options
+        val useItunesTags = MetadataEnricherOption.TAGS_ITUNES in options
+        val useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options
+        val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
+        val coverProviders = customProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
+        if (!useItunesCovers && !useItunesTags && !useBandcamp && !useMusicBrainz && coverProviders.isEmpty()) {
+            return@withContext null
+        }
+        var artist = input.artist.unescapeHtml().trim()
+        var title = input.title.unescapeHtml().cleanTitle()
+        var album = input.album.unescapeHtml().trim()
+        val match = if (useItunesCovers || useItunesTags || useMusicBrainz) {
+            albumFromTrack.fetch(
+                artist = artist.ifBlank { " " },
+                track = title,
+                expectedDurationMs = input.durationMs,
+                allowItunes = useItunesCovers || useItunesTags,
+                allowMusicBrainzFallback = useMusicBrainz,
+            )
+        } else {
+            null
+        }
+        val songResult = match?.songResult?.takeIf { song ->
+            metaSimilarity("$artist $title", "${song.optStr("artistName").orEmpty()} ${song.optStr("trackName").orEmpty()}") >=
+                COVER_MATCH_SIMILARITY
+        }
+        val trusted = match != null && match.confidence >= TRUSTED_ITUNES_CONFIDENCE &&
+            (match.songResult == null || songResult != null)
+        if (trusted && match != null) {
+            match.canonicalArtist?.takeIf(String::isNotBlank)?.let { artist = it }
+            match.canonicalTitle?.takeIf(String::isNotBlank)?.let { title = it }
+            match.colName?.takeIf(String::isNotBlank)?.let { album = it }
+        }
+        var artwork = songResult?.optStr("artworkUrl100")?.replace("100x100", "1000x1000")?.takeIf { useItunesCovers }
+        if (artwork.isNullOrBlank() && album.isNotBlank() && (useItunesCovers || useBandcamp)) {
+            artwork = artworkFetcher.fetch(artist, album, useItunes = useItunesCovers, useBandcamp = useBandcamp).imageUrl
+        }
+        if (artwork.isNullOrBlank() && useMusicBrainz && trusted && match != null) {
+            artwork = match.musicBrainzReleaseId?.let(artworkFetcher::fetchMusicBrainzCover)?.imageUrl
+        }
+        if (artwork.isNullOrBlank()) {
+            val lookup = MetadataInput(title = title, artist = artist, album = album, durationMs = input.durationMs)
+            artwork = coverProviders.firstNotNullOfOrNull { provider ->
+                customProviderFetcher.fetch(provider, lookup).takeIf { it.worked }?.artworkUrl?.takeIf(String::isNotBlank)
+            }
+        }
+        if (!trusted && artwork.isNullOrBlank()) return@withContext null
+        CoverMatch(
+            artist = artist,
+            title = title,
+            album = album.takeIf(String::isNotBlank),
+            artworkUrl = artwork?.takeIf(String::isNotBlank),
+            durationMs = songResult?.optLong("trackTimeMillis", 0L) ?: 0L,
+        )
+    }
+
     private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {
         val normalTitle = normalVersionTitle(versionTitle)
         if (normalTitle.isBlank()) return null
@@ -682,6 +746,7 @@ class MetadataOverloadedException : MetadataEnrichmentException("Metadata provid
 class CommentsFetchException(message: String) : MetadataEnrichmentException(message)
 
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70
+private const val COVER_MATCH_SIMILARITY = 0.5
 
 private data class ParallelResults(
     val genres: GenresOutcome,

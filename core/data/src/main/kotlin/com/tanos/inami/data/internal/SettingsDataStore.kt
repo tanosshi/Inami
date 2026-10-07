@@ -233,6 +233,12 @@ internal class SettingsDataStore(
                 PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
             )
         }
+        fun setPlayerOneLineLyricsFontScalePercent(percent: Int) {
+            prefs[Keys.PLAYER_ONE_LINE_LYRICS_FONT_SCALE] = percent.coerceIn(
+                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+            )
+        }
         fun setPlayerCommentButton(enabled: Boolean) { prefs[Keys.PLAYER_COMMENT_BUTTON] = enabled }
         fun setPlayerTopBack(enabled: Boolean) { prefs[Keys.PLAYER_TOP_BACK] = enabled }
         fun setPlayerTopSongProperties(enabled: Boolean) { prefs[Keys.PLAYER_TOP_SONG_PROPERTIES] = enabled }
@@ -422,6 +428,7 @@ internal class SettingsDataStore(
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
         val PLAYER_LYRICS_FONT_SCALE = intPreferencesKey("player_lyrics_font_scale_percent")
+        val PLAYER_ONE_LINE_LYRICS_FONT_SCALE = intPreferencesKey("player_one_line_lyrics_font_scale_percent")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
         val PLAYER_TOP_BACK = booleanPreferencesKey("player_top_back")
         val PLAYER_TOP_SONG_PROPERTIES = booleanPreferencesKey("player_top_song_properties")
@@ -662,6 +669,11 @@ internal class SettingsDataStore(
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
             playerLyricsFontScalePercent = (this[Keys.PLAYER_LYRICS_FONT_SCALE]
                 ?: defaults.playerLyricsFontScalePercent).coerceIn(
+                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
+                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
+            ),
+            playerOneLineLyricsFontScalePercent = (this[Keys.PLAYER_ONE_LINE_LYRICS_FONT_SCALE]
+                ?: defaults.playerOneLineLyricsFontScalePercent).coerceIn(
                 PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
                 PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
             ),

@@ -87,6 +87,15 @@ interface MetadataCacheDao {
     @Query("DELETE FROM metadata_cache")
     suspend fun clear()
 
+    @Query("SELECT songId FROM metadata_cache WHERE lyricsOrigin = 'ONLINE' AND lyrics IS NOT NULL")
+    suspend fun songIdsWithOnlineLyrics(): List<Long>
+
+    @Query(
+        "UPDATE metadata_cache SET lyrics = NULL, lyricsOrigin = NULL, translatedLyrics = NULL, " +
+            "translatedLang = NULL, translationProvider = NULL WHERE lyricsOrigin = 'ONLINE'",
+    )
+    suspend fun clearOnlineLyrics()
+
     @Query("SELECT * FROM metadata_cache ORDER BY songId")
     suspend fun all(): List<MetadataCacheEntity>
 
