@@ -28,6 +28,22 @@ class SoundCloudAudioCandidateTest {
         assertNull(selectSoundCloudAudioCandidate(emptyList()))
     }
 
+    @Test
+    fun `normalizeSoundCloudUrl cleans mobile domain and query params`() {
+        assertEquals(
+            "https://soundcloud.com/artist/girl-like-me",
+            normalizeSoundCloudUrl("https://m.soundcloud.com/artist/girl-like-me?in=artist/sets/default&si=12345"),
+        )
+        assertEquals(
+            "https://soundcloud.com/artist/girl-like-me",
+            normalizeSoundCloudUrl("https://soundcloud.com/artist/girl-like-me/"),
+        )
+        assertEquals(
+            "https://soundcloud.com/artist/girl-like-me",
+            normalizeSoundCloudUrl("/artist/girl-like-me"),
+        )
+    }
+
     private fun candidate(
         deliveryMethod: StreamDeliveryMethod,
         bitrateKbps: Int,

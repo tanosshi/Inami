@@ -21,6 +21,7 @@ data class SearchUiState(
     val lyricsQuery: String? = null,
     val matchedLyrics: Map<Long, List<String>> = emptyMap(),
     val isLyricsSearchLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
 )
 
 sealed interface SearchPhase {

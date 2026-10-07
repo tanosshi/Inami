@@ -6,7 +6,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 
-internal fun highlightSearchMatch(text: String, query: String): AnnotatedString {
+internal fun highlightSearchMatch(
+    text: String,
+    query: String,
+    matchStyle: SpanStyle = SpanStyle(fontWeight = FontWeight.Bold),
+): AnnotatedString {
     val normalizedQuery = query.trim()
     if (normalizedQuery.isBlank()) return AnnotatedString(text)
 
@@ -19,7 +23,7 @@ internal fun highlightSearchMatch(text: String, query: String): AnnotatedString 
 
         while (matchIndex != -1) {
             append(text.substring(currentIndex, matchIndex))
-            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+            withStyle(matchStyle) {
                 append(text.substring(matchIndex, matchIndex + needle.length))
             }
             currentIndex = matchIndex + needle.length

@@ -546,6 +546,69 @@ class StreamingViewModelsTest {
         verify { player.appendRadioItems(listOf(candidate)) }
     }
 
+    @Test
+    fun `refresh reruns the search and keeps old rows until new ones arrive`() = runTest {
+        val first = track()
+        val second = track().copy(sourceId = "fresh", title = "Fresh")
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returnsMany listOf(
+                flowOf(InamiResult.Loading, InamiResult.Success(listOf(first))),
+                kotlinx.coroutines.flow.flow {
+                    emit(InamiResult.Loading)
+                    kotlinx.coroutines.delay(1_000)
+                    emit(InamiResult.Success(listOf(second)))
+                },
+            )
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val music = mockk<MusicRepository> {
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns MutableStateFlow(AppSettings(streamingEnabled = true))
+        }
+        val soulseek = mockk<SoulseekDownloadController>(relaxed = true) {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            mockk(relaxed = true),
+            youtubeMusic,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+        viewModel.onQueryChange("query")
+        advanceUntilIdle()
+        assertEquals(listOf("Track"), (viewModel.uiState.value.phase as SearchPhase.Results).tracks.map { it.title })
+
+        viewModel.refresh()
+        advanceTimeBy(500)
+        runCurrent()
+
+        assertTrue(viewModel.uiState.value.isRefreshing)
+        assertEquals(listOf("Track"), (viewModel.uiState.value.phase as SearchPhase.Results).tracks.map { it.title })
+
+        advanceUntilIdle()
+
+        assertEquals(false, viewModel.uiState.value.isRefreshing)
+        assertEquals(listOf("Fresh"), (viewModel.uiState.value.phase as SearchPhase.Results).tracks.map { it.title })
+        verify { streaming.invalidateSearch("query") }
+        verify(exactly = 2) { streaming.search("query", any()) }
+    }
+
     private fun track() = RemoteTrack(
         sourceId = "id",
         sourceUrl = "https://example.test/watch",

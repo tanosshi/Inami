@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +26,7 @@ fun LegalDisclaimerDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onAccept) { Text("I understand") }
+            TextButton(onClick = onAccept, shapes = ButtonDefaults.shapes()) { Text("I understand") }
         },
     )
 }

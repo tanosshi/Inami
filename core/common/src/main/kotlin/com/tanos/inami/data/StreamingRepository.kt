@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 interface StreamingRepository {
     fun search(query: String, limit: Int = 30): Flow<InamiResult<List<RemoteTrack>>>
 
+    fun invalidateSearch(query: String) = Unit
+
     fun searchArtists(query: String, limit: Int = 3): Flow<InamiResult<List<RemoteArtist>>>
 
     suspend fun canonicalizeArtistName(name: String): String?

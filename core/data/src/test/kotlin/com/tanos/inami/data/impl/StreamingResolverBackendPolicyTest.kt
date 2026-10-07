@@ -6,9 +6,9 @@ import org.junit.Test
 
 class StreamingResolverBackendPolicyTest {
     @Test
-    fun `SoundCloud tracks stay on SoundCloud resolver`() {
+    fun `SoundCloud tracks can use SoundCloud or yt-dlp`() {
         assertEquals(
-            setOf(StreamSource.SOUNDCLOUD),
+            setOf(StreamSource.SOUNDCLOUD, StreamSource.YT_DLP),
             eligibleResolverBackends(StreamSource.SOUNDCLOUD, requestedBackend = null),
         )
     }

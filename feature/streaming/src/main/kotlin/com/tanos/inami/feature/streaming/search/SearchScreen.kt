@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -70,13 +71,13 @@ import com.tanos.inami.model.YouTubeMusicPlaylist
 fun SearchScreen(
     modifier: Modifier = Modifier,
     onOpenDownloads: () -> Unit = {},
-    showBackendBadge: Boolean = false,
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val queryText by searchViewModel.queryText.collectAsStateWithLifecycle()
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -138,12 +139,12 @@ fun SearchScreen(
             title = { Text("Choose a download folder") },
             text = { Text("Select where songs downloaded from online search should be saved.") },
             confirmButton = {
-                TextButton(onClick = { downloadTreePicker.launch(null) }) {
+                TextButton(onClick = { downloadTreePicker.launch(null) }, shapes = ButtonDefaults.shapes()) {
                     Text("Choose folder")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDownload = null }) {
+                TextButton(onClick = { pendingDownload = null }, shapes = ButtonDefaults.shapes()) {
                     Text("Cancel")
                 }
             },
@@ -157,10 +158,12 @@ fun SearchScreen(
     ) { padding ->
         SearchScaffoldContent(
             state = state,
+            queryText = queryText,
             downloadActivityStatus = downloadState.activityStatus,
             downloadedTitles = downloadedTitles,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
+            onRefresh = searchViewModel::refresh,
             onOpenDownloads = onOpenDownloads,
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
@@ -174,7 +177,6 @@ fun SearchScreen(
             },
             onOpenArtist = onOpenArtist,
             onOpenPlaylist = onOpenPlaylist,
-            showBackendBadge = showBackendBadge,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
@@ -189,10 +191,12 @@ private data class PendingDownload(
 @Composable
 private fun SearchScaffoldContent(
     state: SearchUiState,
+    queryText: String,
     downloadActivityStatus: String?,
     downloadedTitles: Set<String>,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
+    onRefresh: () -> Unit,
     onOpenDownloads: () -> Unit,
     onPlay: (RemoteTrack) -> Unit,
     onPlayLocal: (Song) -> Unit,
@@ -200,7 +204,6 @@ private fun SearchScaffoldContent(
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
-    showBackendBadge: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val availableFilters = remember(
@@ -218,7 +221,7 @@ private fun SearchScaffoldContent(
         }
     }
     InamiSearchPresentation(
-        query = state.query,
+        query = queryText,
         onQueryChange = onQueryChange,
         onClearQuery = onClearQuery,
         onOpenDownloads = onOpenDownloads,
@@ -227,25 +230,30 @@ private fun SearchScaffoldContent(
         downloadActivityStatus = downloadActivityStatus,
         modifier = modifier,
     ) { filter ->
-        StreamResultsList(
-            phase = state.phase,
-            localResults = state.localResults,
-            favoriteSongIds = state.favoriteSongIds,
-            downloadedTitles = downloadedTitles,
-            resolvingIds = state.resolvingIds,
-            onPlay = onPlay,
-            onPlayLocal = onPlayLocal,
-            onEnqueue = onEnqueue,
-            onDownload = onDownload,
-            onOpenArtist = onOpenArtist,
-            onOpenPlaylist = onOpenPlaylist,
-            modifier = Modifier.fillMaxSize(),
-            showBackendBadge = showBackendBadge,
-            filter = filter,
-            searchQuery = state.query,
-            lyricsQuery = state.lyricsQuery,
-            matchedLyrics = state.matchedLyrics,
-        )
+        SearchRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle,
+        ) {
+            StreamResultsList(
+                phase = state.phase,
+                localResults = state.localResults,
+                favoriteSongIds = state.favoriteSongIds,
+                downloadedTitles = downloadedTitles,
+                resolvingIds = state.resolvingIds,
+                onPlay = onPlay,
+                onPlayLocal = onPlayLocal,
+                onEnqueue = onEnqueue,
+                onDownload = onDownload,
+                onOpenArtist = onOpenArtist,
+                onOpenPlaylist = onOpenPlaylist,
+                modifier = Modifier.fillMaxSize(),
+                filter = filter,
+                searchQuery = state.query,
+                lyricsQuery = state.lyricsQuery,
+                matchedLyrics = state.matchedLyrics,
+            )
+        }
     }
 }
 
@@ -258,17 +266,18 @@ private fun SearchScaffoldContentPreview() {
                 query = "TWICE",
                 phase = SearchPhase.Idle
             ),
+            queryText = "TWICE",
             downloadActivityStatus = null,
             downloadedTitles = emptySet(),
             onQueryChange = {},
             onClearQuery = {},
+            onRefresh = {},
             onOpenDownloads = {},
             onPlay = {},
             onPlayLocal = {},
             onEnqueue = {},
             onDownload = { _, _ -> },
             onOpenArtist = {},
-            showBackendBadge = false
         )
     }
 }
