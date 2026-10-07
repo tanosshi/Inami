@@ -22,9 +22,15 @@ data class UsbPcmRequest(
     val sampleRateHz: Int,
     val channelCount: Int,
     val encoding: UsbPcmEncoding,
+    val dop: Boolean = false,
 ) {
     val bytesPerFrame: Int get() = channelCount * encoding.bytesPerSample
-    val label: String get() = "${sampleRateHz / 1_000.0} kHz · ${encoding.label} · $channelCount ch"
+    val label: String
+        get() = if (dop) {
+            "${Dsd.label(sampleRateHz * 16)} as DoP · $channelCount ch"
+        } else {
+            "${sampleRateHz / 1_000.0} kHz · ${encoding.label} · $channelCount ch"
+        }
 }
 
 /** A path from the streaming terminal to one UAC2 clock source, through an optional clock selector. */

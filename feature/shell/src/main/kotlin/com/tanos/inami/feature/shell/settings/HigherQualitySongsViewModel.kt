@@ -216,7 +216,7 @@ class HigherQualitySongsViewModel @Inject constructor(
     }
 }
 
-private val LOSSLESS_EXTENSIONS = setOf("flac", "wav", "wave", "alac", "aiff", "aif", "ape")
+private val LOSSLESS_EXTENSIONS = setOf("flac", "wav", "wave", "alac", "aiff", "aif", "ape", "dsf", "dff")
 
 internal fun Song.needsHigherQualityDownload(): Boolean {
     val mime = mimeType.orEmpty().lowercase()

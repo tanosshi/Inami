@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioStreamException
+import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.ExternalAudioMode
@@ -137,11 +138,15 @@ internal class InamiAudioOutputProvider(
     private fun directDecision(
         config: AudioOutputProvider.FormatConfig,
     ): ExternalAudioRouteDecision? {
-        if (!allowDirectOutput) return null
-        if (coordinator.snapshot.value.appSettings.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) {
-            return null
-        }
         val format = config.format
+        val dopStream = format.codecs == Dsd.CODECS_DOP
+        val directMode =
+            coordinator.snapshot.value.appSettings.externalAudio.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE
+        // DoP played through Android's mixer is full-scale noise: it may only ever go to the DAC.
+        if (dopStream && (!allowDirectOutput || !directMode)) {
+            return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
+        }
+        if (!allowDirectOutput || !directMode) return null
         if (format.sampleMimeType != MimeTypes.AUDIO_RAW || format.sampleRate <= 0 || format.channelCount !in 1..8) {
             return ExternalAudioRouteDecision.Stop("Direct USB requires decoded PCM")
         }
@@ -152,8 +157,9 @@ internal class InamiAudioOutputProvider(
             C.ENCODING_PCM_FLOAT -> UsbPcmEncoding.PCM_FLOAT
             else -> return ExternalAudioRouteDecision.Android("Unsupported decoded PCM encoding")
         }
+
         return coordinator.decide(
-            UsbPcmRequest(format.sampleRate, format.channelCount, encoding),
+            UsbPcmRequest(format.sampleRate, format.channelCount, encoding, dop = dopStream),
             dspTransparent = isDspTransparent(),
         )
     }

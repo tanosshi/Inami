@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.playback.audio.dsd.InamiExtractorsFactory
 import okhttp3.OkHttpClient
 
 @UnstableApi
@@ -24,6 +25,7 @@ class InamiMediaSourceFactory(
 ) : MediaSource.Factory {
 
     private val localDataSourceFactory = DefaultDataSource.Factory(context)
+    private val extractorsFactory = InamiExtractorsFactory()
     private val streamCache = SimpleCache(
         context.cacheDir.resolve("media_stream_cache"),
         LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES),
@@ -57,7 +59,7 @@ class InamiMediaSourceFactory(
                 .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
                 .createMediaSource(mediaItem)
         } else {
-            ProgressiveMediaSource.Factory(dataSourceFactory)
+            ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
                 .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
                 .createMediaSource(mediaItem)
         }

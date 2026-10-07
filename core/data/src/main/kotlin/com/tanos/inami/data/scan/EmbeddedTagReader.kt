@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
+import java.io.FileInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.absoluteValue
@@ -18,6 +19,9 @@ internal class EmbeddedTagReader @Inject constructor(
     private val fileResolver: AudioSourceFileResolver,
 ) {
     fun enrich(item: RawScanItem): RawScanItem {
+        if (DsdTagReader.isDsdName(item.displayName) || item.mimeType.isDsdMime()) {
+            return enrichDsd(item)?.withFilenameFallback() ?: item.withFilenameFallback()
+        }
         val needsTags = item.artist == UNKNOWN_ARTIST ||
             item.album == UNKNOWN_ALBUM ||
             item.durationMs <= 0L ||
@@ -88,6 +92,32 @@ internal class EmbeddedTagReader @Inject constructor(
         }.getOrDefault(this)
     }
 
+    private fun enrichDsd(item: RawScanItem): RawScanItem? = runCatching {
+        context.contentResolver.openFileDescriptor(Uri.parse(item.sourceUri), "r")?.use { descriptor ->
+            FileInputStream(descriptor.fileDescriptor).channel.use { channel ->
+                val tags = DsdTagReader.read(channel) ?: return@use null
+                item.copy(
+                    title = tags.title ?: item.title,
+                    artist = tags.artist ?: tags.albumArtist ?: item.artist,
+                    album = tags.album ?: item.album,
+                    durationMs = tags.durationMs.takeIf { it > 0 } ?: item.durationMs,
+                    trackNumber = if (item.trackNumber > 0) item.trackNumber else tags.trackNumber ?: 0,
+                    year = if (item.year > 0) item.year else tags.year ?: 0,
+                    genre = tags.genre ?: item.genre,
+                    artworkUri = tags.artwork?.let { saveArtwork(it, item.sourceUri) } ?: item.artworkUri,
+                    bitrate = tags.bitrate,
+                    sampleRate = tags.dsdRateHz,
+                    mimeType = tags.mimeType,
+                    trackGainDb = tags.trackGainDb ?: item.trackGainDb,
+                    albumGainDb = tags.albumGainDb ?: item.albumGainDb,
+                )
+            }
+        }
+    }.getOrNull()
+
+    private fun String?.isDsdMime(): Boolean =
+        this?.lowercase()?.let { it.contains("dsf") || it.contains("dff") || it.contains("dsd") } == true
+
     private fun RawScanItem.withFilenameFallback(): RawScanItem {
         if (artist != UNKNOWN_ARTIST || " - " !in title) return this
         val artistPart = title.substringBefore(" - ").trim()
@@ -96,8 +126,10 @@ internal class EmbeddedTagReader @Inject constructor(
         return copy(artist = artistPart, title = titlePart)
     }
 
-    private fun extractEmbeddedArt(retriever: MediaMetadataRetriever, sourceUri: String): String? {
-        val bytes = retriever.embeddedPicture ?: return null
+    private fun extractEmbeddedArt(retriever: MediaMetadataRetriever, sourceUri: String): String? =
+        retriever.embeddedPicture?.let { saveArtwork(it, sourceUri) }
+
+    private fun saveArtwork(bytes: ByteArray, sourceUri: String): String? {
         return runCatching {
             val dir = File(context.filesDir, "embedded_artwork").apply { mkdirs() }
             val file = File(dir, "art_${sourceUri.hashCode().toLong().absoluteValue}.jpg")

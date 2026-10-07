@@ -34,6 +34,8 @@ endif()
 add_library(
     inami_external_audio
     SHARED
+    dsd_converter.cpp
+    dsd_jni.cpp
     jni_bridge.cpp
     resampler_jni.cpp
     sample_rate_converter.cpp

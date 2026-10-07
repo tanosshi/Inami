@@ -545,7 +545,7 @@ private fun Song.detailRows(): List<Pair<String, String>> = buildList {
     if (genres.isNotEmpty()) add("Genres" to genres.joinToString(", "))
     mimeType?.let { add("Format" to it) }
     bitrate?.takeIf { it > 0 }?.let { add("Bitrate" to "${it / 1_000} kbps") }
-    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to "${it / 100 / 10.0} kHz") }
+    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to sampleRateLabel(it, mimeType)) }
     if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
     trackGainDb?.let { add("Track gain" to "${rounded(it)} dB") }
     albumGainDb?.let { add("Album gain" to "${rounded(it)} dB") }
@@ -566,3 +566,10 @@ private fun formatBytes(bytes: Long): String = when {
 }
 
 private fun rounded(value: Double): String = ((value * 100).toLong() / 100.0).toString()
+
+private fun sampleRateLabel(sampleRate: Int, mimeType: String?): String {
+    val dsd = mimeType?.lowercase()?.let { "dsf" in it || "dff" in it || "dsd" in it } == true || sampleRate > 1_000_000
+    if (!dsd) return "${"%.1f".format(sampleRate / 1000.0)} kHz"
+    val multiple = if (sampleRate % 44_100 == 0) sampleRate / 44_100 else sampleRate / 48_000
+    return "DSD$multiple · ${"%.4f".format(sampleRate / 1_000_000.0)} MHz"
+}

@@ -4,7 +4,9 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
+import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
+import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbOutputPlan
 import com.tanos.inami.externalaudio.UsbDirectStreamRequest
 import com.tanos.inami.externalaudio.UsbPcmRequest
@@ -64,6 +66,16 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         return selected != null && selected.hasPermission && selected.supportLevel in DIRECT_SUPPORT_LEVELS
     }
 
+    fun supportsDop(dsdRateHz: Int, channelCount: Int): Boolean {
+        val dopRate = Dsd.dopRateHz(dsdRateHz)
+        val plan = externalAudioManager.planOutput(
+            request = UsbPcmRequest(dopRate, channelCount, UsbPcmEncoding.PCM_24, dop = true),
+            targetRateHz = dopRate,
+            allowResampling = false,
+        ) ?: return false
+        return !plan.resampling && plan.format.bitDepth >= 24
+    }
+
     /**
      * Routes a decoded stream. [dspTransparent] reports whether ReplayGain, normalisation and the
      * equaliser currently leave samples untouched, which bit-perfect delivery requires.
@@ -105,6 +117,8 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             )
         }
 
+        if (request.dop) return report(dopDecision(request, settings), bitPerfectRequested = true)
+
         val preferredRate = settings.preferredSampleRate
             ?.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE }
         val targetRate = preferredRate ?: request.sampleRateHz
@@ -139,6 +153,25 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             softwareVolume = !bitPerfectActive && settings.volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE),
         )
         return report(decision, settings.bitPerfectEnabled)
+    }
+
+    // DoP through Android plays as full-scale noise: exact DAC rate only, never a fallback.
+    private fun dopDecision(request: UsbPcmRequest, settings: com.tanos.inami.model.ExternalAudioSettings): ExternalAudioRouteDecision {
+        val plan = externalAudioManager.planOutput(request, request.sampleRateHz, allowResampling = false)
+            ?.takeIf { !it.resampling && it.format.bitDepth >= 24 }
+            ?: return ExternalAudioRouteDecision.Stop("The DAC can't take this DSD rate as DoP")
+        return ExternalAudioRouteDecision.Direct(
+            streamRequest = UsbDirectStreamRequest(
+                pcm = request,
+                plan = plan,
+                bufferProfile = settings.bufferProfile,
+                resamplerQuality = settings.resamplerQuality,
+                keepAliveWhilePaused = settings.keepConnectionWhilePaused,
+            ),
+            bitPerfectActive = true,
+            bitPerfectInactiveReason = null,
+            softwareVolume = false,
+        )
     }
 
     private fun bitPerfectInactiveReason(

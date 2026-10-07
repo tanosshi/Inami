@@ -50,6 +50,13 @@ enum class UsbResamplerQuality {
 }
 
 @Serializable
+enum class DsdPcmRate(val rateHz: Int) {
+    RATE_88_2(88_200),
+    RATE_176_4(176_400),
+    RATE_352_8(352_800),
+}
+
+@Serializable
 data class ExternalAudioSettings(
     val mode: ExternalAudioMode = ExternalAudioMode.ANDROID_AUDIO,
     val failurePolicy: ExternalAudioFailurePolicy = ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID,
@@ -77,4 +84,9 @@ data class ExternalAudioSettings(
     val phoneSoftwareDecoder: Boolean = true,
     /** Phone audio resampler quality, kept apart from the DAC choice. */
     val phoneResamplerQuality: UsbResamplerQuality = UsbResamplerQuality.VERY_HIGH,
+    val dsdNativeDop: Boolean = true,
+    val dsdPcmRate: DsdPcmRate = DsdPcmRate.RATE_176_4,
+    val dsdBoost: Boolean = false,
+    val phoneDsdPcmRate: DsdPcmRate = DsdPcmRate.RATE_176_4,
+    val phoneDsdBoost: Boolean = false,
 )

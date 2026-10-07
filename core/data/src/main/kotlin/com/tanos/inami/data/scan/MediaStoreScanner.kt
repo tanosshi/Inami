@@ -47,7 +47,10 @@ internal class MediaStoreScanner @Inject constructor(
                 add(MediaStore.Audio.Media.DATA)
             }
         }.toTypedArray()
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        // Stock Android has no DSD MIME type, so DSD rows often lack IS_MUSIC.
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 OR " +
+            "LOWER(${MediaStore.Audio.Media.DISPLAY_NAME}) LIKE '%.dsf' OR " +
+            "LOWER(${MediaStore.Audio.Media.DISPLAY_NAME}) LIKE '%.dff'"
         val items = mutableListOf<RawScanItem>()
         val ignoredFolders = IgnoredFolderMatcher.fromTreeUris(ignoredTreeUris)
 

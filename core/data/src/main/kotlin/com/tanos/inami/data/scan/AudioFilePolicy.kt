@@ -21,7 +21,7 @@ internal fun isScannableAudioFile(
         extension in AUDIO_EXTENSIONS
 }
 
-private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma")
+private val AUDIO_EXTENSIONS = setOf("mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma", "dsf", "dff")
 private val PLAYLIST_EXTENSIONS = setOf("m3u", "m3u8")
 private val PLAYLIST_MIME_TYPES = setOf(
     "audio/mpegurl",

@@ -37,6 +37,8 @@ struct EngineConfig {
     int packets_per_urb = 8;
     int urb_count = 8;
     bool keep_alive_while_paused = true;
+    // DoP silence must be idle frames, not PCM zeros, or the DAC drops out of DSD mode.
+    bool dop = false;
 };
 
 // Indexes of the stats array returned to Kotlin.
@@ -95,6 +97,8 @@ private:
     void transfer_loop();
     bool should_stream() const;
     void fill_slot(UrbSlot& slot, bool deliver_audio);
+    void fill_silence(uint8_t* destination, size_t bytes);
+    void track_dop_marker(const uint8_t* audio, size_t bytes);
     bool submit(UrbSlot& slot, bool deliver_audio);
     bool submit_feedback();
     void reap_available();
@@ -138,6 +142,7 @@ private:
     int feedback_shift_ = 0;
     bool feedback_shift_locked_ = false;
     float applied_volume_ = 1.0f;
+    uint8_t dop_next_marker_ = 0x05;
 
     std::atomic<float> target_volume_{1.0f};
     std::atomic<bool> running_{false};

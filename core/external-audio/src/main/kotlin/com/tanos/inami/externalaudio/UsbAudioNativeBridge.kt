@@ -81,6 +81,7 @@ internal object UsbAudioNativeBridge {
             profile.packetsPerUrb,
             profile.urbCount,
             request.keepAliveWhilePaused,
+            request.pcm.dop,
         )
     }
 
@@ -108,6 +109,19 @@ internal object UsbAudioNativeBridge {
     fun reattachKernelDrivers(fileDescriptor: Int, interfaces: IntArray) {
         if (available) nativeReattachKernelDrivers(fileDescriptor, interfaces)
     }
+
+    external fun nativeCreateDsdConverter(dsdRate: Int, channels: Int, pcmRate: Int, gain: Float, limiter: Boolean): Long
+    external fun nativeDsdProcess(
+        handle: Long,
+        input: ByteBuffer,
+        inputOffset: Int,
+        byteFrames: Int,
+        output: ByteBuffer,
+        outputCapacityFrames: Int,
+    ): Int
+    external fun nativeDsdTaps(handle: Long): Int
+    external fun nativeDsdReset(handle: Long)
+    external fun nativeDsdRelease(handle: Long)
 
     external fun nativeCreateConverter(inputRateHz: Int, outputRateHz: Int, channelCount: Int, quality: Int): Long
 
@@ -164,6 +178,7 @@ internal object UsbAudioNativeBridge {
         packetsPerUrb: Int,
         urbCount: Int,
         keepAliveWhilePaused: Boolean,
+        dop: Boolean,
     ): Long
 
     private external fun nativeReattachKernelDrivers(fileDescriptor: Int, interfaces: IntArray)
