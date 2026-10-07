@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -31,12 +30,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteArtist
@@ -45,6 +46,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
+
+private const val MIXED_TRACK_LIMIT = 24
 
 @Composable
 fun StreamResultsList(
@@ -61,7 +64,6 @@ fun StreamResultsList(
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    showBackendBadge: Boolean = false,
     filter: SearchFilter = SearchFilter.All,
     searchQuery: String = "",
     lyricsQuery: String? = null,
@@ -73,17 +75,16 @@ fun StreamResultsList(
     val remoteTracks = (phase as? SearchPhase.Results)?.tracks.orEmpty()
     val localTrackIndex = remember(localResults) { LocalTrackIndex.from(localResults) }
     val dedupedTracks = remember(remoteTracks, localTrackIndex) {
-        dedupeRemoteTracks(remoteTracks, localTrackIndex)
+        dedupeRemoteTracks(remoteTracks, localTrackIndex).distinctBy { it.backend to it.sourceUrl }
     }
     val sourceFilteredTracks = remember(dedupedTracks, filter) {
-        dedupedTracks.filter { track ->
-            when (filter) {
-                SearchFilter.Soulseek -> track.backend == StreamSource.SOULSEEK
-                SearchFilter.SoundCloud -> track.backend == StreamSource.SOUNDCLOUD
-                SearchFilter.YouTubeMusic ->
-                    track.backend != StreamSource.SOULSEEK && track.backend != StreamSource.SOUNDCLOUD
-                else -> true
+        when (filter) {
+            SearchFilter.Soulseek -> dedupedTracks.filter { it.backend == StreamSource.SOULSEEK }
+            SearchFilter.SoundCloud -> dedupedTracks.filter { it.backend == StreamSource.SOUNDCLOUD }
+            SearchFilter.YouTubeMusic -> dedupedTracks.filter {
+                it.backend != StreamSource.SOULSEEK && it.backend != StreamSource.SOUNDCLOUD
             }
+            else -> dedupedTracks.take(MIXED_TRACK_LIMIT)
         }
     }
 
@@ -125,8 +126,9 @@ fun StreamResultsList(
                 modifier = modifier.fillMaxSize(),
                 contentPadding = contentPadding,
             ) {
+                val libraryOnly = filter == SearchFilter.Library
                 if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists) {
-                    item { SectionLabel("On this device") }
+                    item { SectionLabel(if (libraryOnly) "From your library" else "On this device") }
                     items(
                         items = localResults,
                         key = { song -> "local:${song.id}" },
@@ -144,7 +146,9 @@ fun StreamResultsList(
                     }
                 }
 
-                when (phase) {
+                if (libraryOnly && phase !is SearchPhase.Results) {
+                    if (localResults.isEmpty()) item { InlineMessage("No library found") }
+                } else when (phase) {
                     SearchPhase.Loading -> item {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -164,12 +168,11 @@ fun StreamResultsList(
                     is SearchPhase.Results -> {
                         val showArtists = filter == SearchFilter.All || filter == SearchFilter.Artists
                         val showRemoteTracks = filter == SearchFilter.All ||
-                            filter == SearchFilter.Songs ||
                             filter == SearchFilter.Soulseek ||
                             filter == SearchFilter.SoundCloud ||
                             filter == SearchFilter.YouTubeMusic
                         val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
-                        val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Songs || filter == SearchFilter.Library
+                        val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Library
                         if (showArtists && phase.artists.isNotEmpty()) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
                             if (filter == SearchFilter.All) {
@@ -213,14 +216,14 @@ fun StreamResultsList(
                                     when (filter) {
                                         SearchFilter.Soulseek -> "Soulseek"
                                         SearchFilter.SoundCloud -> "SoundCloud"
-                                        SearchFilter.YouTubeMusic -> "YTM"
+                                        SearchFilter.YouTubeMusic -> "YouTube Music"
                                         else -> "Songs"
                                     },
                                 )
                             }
                             items(
                                 items = sourceFilteredTracks,
-                                key = { track -> track.backend.name + ":" + track.sourceId },
+                                key = { track -> track.backend.name + ":" + track.sourceUrl },
                                 contentType = { "remote-track" },
                             ) { track ->
                                 RemoteTrackRow(
@@ -231,7 +234,7 @@ fun StreamResultsList(
                                     onPlay = { onPlay(track) },
                                     onEnqueue = { onEnqueue(track) },
                                     onDownload = { format -> onDownload(track, format) },
-                                    showBackendBadge = showBackendBadge,
+                                    modifier = Modifier.animateItem(),
                                     searchQuery = searchQuery,
                                 )
                             }
@@ -253,26 +256,25 @@ fun StreamResultsList(
                             }
                         }
 
-                        if (phase.isIncremental) {
+                        if (phase.isIncremental && !libraryOnly) {
                             item(key = "incremental-loading") {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    LoadingIndicator(modifier = Modifier.size(24.dp))
                                 }
                             }
                         }
 
-                        if (
-                            !phase.isIncremental &&
+                        val libraryEmpty = libraryOnly && localResults.isEmpty()
+                        val onlineEmpty = !phase.isIncremental && (
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
-                            (filter == SearchFilter.Library && localResults.isEmpty()) ||
-                            (filter == SearchFilter.Songs && dedupedTracks.isEmpty() && localResults.isEmpty()) ||
-                            (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
-                            (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
-                            (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
-                        ) {
+                                (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
+                                (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
+                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
+                            )
+                        if (libraryEmpty || onlineEmpty) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }
                         }
                     }
@@ -287,8 +289,12 @@ private fun OnlinePlaylistSearchRow(
     playlist: YouTubeMusicPlaylist,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     ListItem(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable {
+            haptic.quickClick()
+            onClick()
+        },
         headlineContent = { Text(playlist.title, maxLines = 1) },
         supportingContent = {
             Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist")
@@ -343,8 +349,12 @@ private fun RemoteArtistRow(
     onClick: (RemoteArtist) -> Unit,
     searchQuery: String,
 ) {
+    val haptic = LocalHapticController.current
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { onClick(artist) }.padding(horizontal = 16.dp, vertical = 7.dp),
+        modifier = Modifier.fillMaxWidth().clickable {
+            haptic.quickClick()
+            onClick(artist)
+        }.padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -381,10 +391,14 @@ private fun LocalSongRow(
     lyricsQuery: String? = null,
     matchedLyrics: List<String> = emptyList(),
 ) {
+    val haptic = LocalHapticController.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onPlay)
+            .clickable {
+                haptic.quickClick()
+                onPlay()
+            }
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
@@ -399,8 +413,7 @@ private fun LocalSongRow(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = highlightSearchMatch(song.title, searchQuery),
-                    fontWeight = FontWeight.SemiBold,
+                    text = highlightSearchMatch(song.title, searchQuery, SpanStyle(color = MaterialTheme.colorScheme.primary)),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -413,6 +426,7 @@ private fun LocalSongRow(
                         text = highlightSearchMatch(
                             listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
                             searchQuery,
+                            SpanStyle(color = MaterialTheme.colorScheme.primary),
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

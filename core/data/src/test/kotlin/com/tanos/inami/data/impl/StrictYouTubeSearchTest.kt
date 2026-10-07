@@ -85,17 +85,6 @@ class StrictYouTubeSearchTest {
         assertEquals(listOf(soundCloud), listOf(soundCloud).filterYouTubeMusicResults(enabled = true))
     }
 
-    @Test
-    fun `provider results are interleaved within the global limit`() {
-        assertEquals(
-            listOf("yt-1", "sc-1", "yt-2", "sc-2", "yt-3"),
-            roundRobinMerge(
-                groups = listOf(listOf("yt-1", "yt-2", "yt-3"), listOf("sc-1", "sc-2", "sc-3")),
-                limit = 5,
-            ),
-        )
-    }
-
     private fun track(
         title: String,
         artist: String? = null,

@@ -1,31 +1,40 @@
 package com.tanos.inami.feature.streaming.search
 
 import com.tanos.inami.designsystem.InamiMotion
-import androidx.compose.animation.AnimatedContent
+import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlin.math.floor
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,12 +58,11 @@ import androidx.compose.ui.unit.dp
 
 enum class SearchFilter(val label: String) {
     All("All"),
-    Songs("Songs"),
-    Artists("Artists"),
     Library("Library"),
+    Artists("Artists"),
     Soulseek("Soulseek"),
     SoundCloud("SoundCloud"),
-    YouTubeMusic("YTM"),
+    YouTubeMusic("YouTube Music"),
 }
 
 @Composable
@@ -72,26 +80,49 @@ fun InamiSearchPresentation(
     resultContent: @Composable (SearchFilter) -> Unit,
 ) {
     val motion = InamiMotion.current
-    var rememberedFilter by remember { mutableStateOf(SearchFilter.All) }
+    val haptic = LocalHapticController.current
+    val scope = rememberCoroutineScope()
+    var rememberedFilter by rememberSaveable { mutableStateOf(SearchFilter.All) }
     val selectedFilter = activeFilter ?: rememberedFilter
     val selectFilter: (SearchFilter) -> Unit = { rememberedFilter = it; onFilterChange?.invoke(it) }
+    val currentSelectFilter by rememberUpdatedState(selectFilter)
+    val currentFilters by rememberUpdatedState(filters)
+    val pagerState = rememberPagerState(initialPage = filters.indexOf(selectedFilter).coerceAtLeast(0)) {
+        filters.size
+    }
+    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // Present the search field before focus/IME work on either platform.
         androidx.compose.runtime.withFrameNanos { }
         focusRequester.requestFocus()
     }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
+            currentFilters.getOrNull(page)?.let(currentSelectFilter)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.drop(1).collect {
+            if (isDragged) haptic.pillTabSwitch()
+        }
+    }
     LaunchedEffect(filters, selectedFilter) {
-        if (selectedFilter !in filters) selectFilter(filters.firstOrNull() ?: SearchFilter.All)
+        if (selectedFilter !in filters) {
+            selectFilter(filters.firstOrNull() ?: SearchFilter.All)
+            return@LaunchedEffect
+        }
+        val index = filters.indexOf(selectedFilter)
+        if (index != pagerState.settledPage && !pagerState.isScrollInProgress) pagerState.scrollToPage(index)
     }
     val searchTrailingIcon: (@Composable () -> Unit)? = when {
         query.isNotEmpty() -> {{
-            IconButton(onClick = onClearQuery) {
+            IconButton(onClick = onClearQuery, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Close, contentDescription = "Clear search")
             }
         }}
         onOpenDownloads != null -> {{
-            IconButton(onClick = onOpenDownloads) {
+            IconButton(onClick = onOpenDownloads, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Download, contentDescription = "Open downloads")
             }
         }}
@@ -120,48 +151,74 @@ fun InamiSearchPresentation(
                 unfocusedBorderColor = Color.Transparent,
             ),
         )
-        SearchFilters(selectedFilter, selectFilter, filters)
+        SearchFilters(
+            pagerState = pagerState,
+            filters = filters,
+            onSelected = { index ->
+                scope.launch { pagerState.animateScrollToPage(index, animationSpec = motion.spatial()) }
+            },
+        )
         activityStatus?.let { ActionStatusText(it) }
         downloadActivityStatus?.let { ActionStatusText(it) }
-        Box(Modifier.weight(1f)) {
-            AnimatedContent(
-                // Query changes update the rows in place.  Only changing a category should
-                // transition the result surface.
-                targetState = selectedFilter,
-                transitionSpec = {
-                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(170, delayMillis = 35)) +
-                        slideInHorizontally(motion.spatial()) { direction * it / 10 })
-                        .togetherWith(
-                            fadeOut(motion.fastEffects()) +
-                                slideOutHorizontally(motion.spatial()) { -direction * it / 12 },
-                        )
-                },
-                contentKey = { it },
-                label = "search category results",
-                modifier = Modifier.fillMaxSize(),
-            ) { filter -> resultContent(filter) }
+        HorizontalPager(
+            state = pagerState,
+            key = { page -> filters.getOrNull(page) ?: page },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { page ->
+            filters.getOrNull(page)?.let { filter -> resultContent(filter) }
         }
     }
 }
 
 @Composable
 private fun SearchFilters(
-    selected: SearchFilter,
-    onSelected: (SearchFilter) -> Unit,
+    pagerState: PagerState,
     filters: List<SearchFilter>,
+    onSelected: (Int) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
+    val listState = rememberLazyListState()
+    val indicatorColor = MaterialTheme.colorScheme.primaryContainer
+    LaunchedEffect(pagerState, listState) {
+        snapshotFlow { pagerState.targetPage }.collectLatest { page ->
+            val layout = listState.layoutInfo
+            val item = layout.visibleItemsInfo.firstOrNull { it.index == page }
+            val fullyVisible = item != null &&
+                item.offset >= layout.viewportStartOffset + layout.beforeContentPadding &&
+                item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
+            if (!fullyVisible) listState.animateScrollToItem((page - 1).coerceAtLeast(0))
+        }
+    }
     LazyRow(
+        state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(filters, key = SearchFilter::name, contentType = { "search-filter" }) { filter ->
-            val isSelected = selected == filter
-            val containerColor by animateColorAsState(
-                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                animationSpec = InamiMotion.current.effects(),
-                label = "${filter.label} chip color",
+        modifier = Modifier.drawBehind {
+            val items = listState.layoutInfo.visibleItemsInfo
+            if (items.isEmpty() || filters.isEmpty()) return@drawBehind
+            val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, filters.lastIndex.toFloat())
+            val fromIndex = floor(position).toInt()
+            val fraction = position - fromIndex
+            val from = items.firstOrNull { it.index == fromIndex }
+            val to = items.firstOrNull { it.index == fromIndex + 1 } ?: from
+            val start = from ?: to ?: return@drawBehind
+            val end = to ?: start
+            val viewportStart = listState.layoutInfo.viewportStartOffset
+            val left = start.offset + (end.offset - start.offset) * fraction - viewportStart
+            val width = start.size + (end.size - start.size) * fraction
+            val height = SearchChipHeight.toPx()
+            drawRoundRect(
+                color = indicatorColor,
+                topLeft = Offset(left, (size.height - height) / 2f),
+                size = Size(width, height),
+                cornerRadius = CornerRadius(height / 2f),
             )
+        },
+    ) {
+        itemsIndexed(filters, key = { _, filter -> filter.name }, contentType = { _, _ -> "search-filter" }) {
+                index, filter ->
+            val isSelected = pagerState.currentPage == index
             val labelColor by animateColorAsState(
                 targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                 animationSpec = InamiMotion.current.effects(),
@@ -174,7 +231,10 @@ private fun SearchFilters(
             )
             FilterChip(
                 selected = isSelected,
-                onClick = { onSelected(filter) },
+                onClick = {
+                    if (!isSelected) haptic.pillTabSwitch()
+                    onSelected(index)
+                },
                 label = { Text(filter.label) },
                 modifier = Modifier.graphicsLayer {
                     scaleX = scale
@@ -182,15 +242,17 @@ private fun SearchFilters(
                 },
                 shape = RoundedCornerShape(32.dp),
                 colors = FilterChipDefaults.filterChipColors(
-                    containerColor = containerColor,
+                    containerColor = Color.Transparent,
                     labelColor = labelColor,
-                    selectedContainerColor = containerColor,
+                    selectedContainerColor = Color.Transparent,
                     selectedLabelColor = labelColor,
                 ),
             )
         }
     }
 }
+
+private val SearchChipHeight = 32.dp
 
 @Composable
 private fun ActionStatusText(status: String) {

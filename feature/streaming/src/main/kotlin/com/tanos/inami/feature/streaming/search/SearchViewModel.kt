@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
@@ -78,6 +79,10 @@ class SearchViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
+
+    val queryText: StateFlow<String> = query.asStateFlow()
+    private val refreshRequests = MutableStateFlow(0)
+    private val isRefreshing = MutableStateFlow(false)
     private val _playlistNavigation = MutableSharedFlow<YouTubeMusicPlaylist>(extraBufferCapacity = 1)
     val playlistNavigation = _playlistNavigation.asSharedFlow()
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
@@ -132,8 +137,11 @@ class SearchViewModel @Inject constructor(
         .distinctUntilChanged()
 
     /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
-    private val phase: StateFlow<SearchPhase> = debouncedOnlineQuery
-        .combine(remoteSearchProviders) { q, providers -> q to providers }
+    private val phase: StateFlow<SearchPhase> = combine(
+        debouncedOnlineQuery,
+        remoteSearchProviders,
+        refreshRequests,
+    ) { q, providers, _ -> q to providers }
         .flatMapLatest { (q, providers) ->
             if (q.length < MIN_QUERY_LENGTH) {
                 flowOf(SearchPhase.Idle)
@@ -218,7 +226,7 @@ class SearchViewModel @Inject constructor(
                 combine(trackResults, artistResults, playlistResults, ::toPhase)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchPhase.Idle)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
 
     private val observedPhase: Flow<SearchPhase> = flow {
         coroutineScope {
@@ -251,6 +259,10 @@ class SearchViewModel @Inject constructor(
 
             var loadingSince: TimeMark? = null
             phase.collect { current ->
+                if (isRefreshing.value) {
+                    if (current is SearchPhase.Loading) return@collect
+                    isRefreshing.value = false
+                }
                 if (current is SearchPhase.Loading) {
                     if (loadingSince == null) loadingSince = TimeSource.Monotonic.markNow()
                 } else {
@@ -333,7 +345,7 @@ class SearchViewModel @Inject constructor(
 
     private val searchState =
         combine(
-            query,
+            debouncedLocalQuery,
             observedPhase,
             resolvingIds,
             libraryState,
@@ -379,10 +391,17 @@ class SearchViewModel @Inject constructor(
         }
 
     val uiState: StateFlow<SearchUiState> =
-        combine(searchState, message, activityStatus, advancedSearchSettings) { state, msg, status, advanced ->
+        combine(
+            searchState,
+            message,
+            activityStatus,
+            advancedSearchSettings,
+            isRefreshing,
+        ) { state, msg, status, advanced, refreshing ->
             state.copy(
                 message = msg,
                 activityStatus = status.takeIf { advanced.showExtraInformation },
+                isRefreshing = refreshing,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -443,6 +462,14 @@ class SearchViewModel @Inject constructor(
         query.value = ""
     }
 
+    fun refresh() {
+        val current = query.value.trim()
+        if (current.length < MIN_QUERY_LENGTH || isRefreshing.value) return
+        streamingRepository.invalidateSearch(parseSearchQuery(current).text.ifBlank { current })
+        isRefreshing.value = true
+        refreshRequests.update { it + 1 }
+    }
+
     fun acceptDisclaimer() {
         viewModelScope.launch { settingsRepository.setLegalDisclaimerAccepted(true) }
     }
@@ -478,7 +505,15 @@ class SearchViewModel @Inject constructor(
         activityStatus.value = "Streaming \"${track.title}\" from Soulseek..."
         viewModelScope.launch {
             try {
-                soulseekController.streamItem(item, track.title, track.artist)
+                val pool = (uiState.value.phase as? SearchPhase.Results)?.tracks.orEmpty().mapNotNull { it.soulseekItem }
+                soulseekController.streamItem(
+                    item = item,
+                    title = track.title,
+                    artist = track.artist,
+                    pool = pool,
+                    album = track.album,
+                    artworkUri = track.thumbnailUrl,
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -689,7 +724,7 @@ class SearchViewModel @Inject constructor(
             .joinToString(" -> ")
 
     private companion object {
-        const val ONLINE_SEARCH_DEBOUNCE_MS = 100L
+        const val ONLINE_SEARCH_DEBOUNCE_MS = 350L
         const val LOCAL_SEARCH_DEBOUNCE_MS = 125L
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12

@@ -12,6 +12,12 @@ import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.CircuitBreaker
 import com.tanos.inami.data.internal.ItunesLookup
+import com.tanos.inami.data.internal.SoulseekMatching
+import com.tanos.inami.data.internal.SearchMetadataResolver
+import com.tanos.inami.data.internal.SearchResultRanking
+import com.tanos.inami.data.internal.SoulseekTrackInfo
+import com.tanos.inami.data.metadata.CoverMatch
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
@@ -28,6 +34,8 @@ import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -39,10 +47,14 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Collections
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,12 +65,15 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val itunesLookup: ItunesLookup,
+    private val searchMetadata: SearchMetadataResolver,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
     private val resolveCircuitBreaker = CircuitBreaker()
+    private val inFlightResolves = ConcurrentHashMap<String, Deferred<InamiResult<StreamResult>>>()
+    private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val streamCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, StreamResult>(
         STREAM_CACHE_CAP,
         0.75f,
@@ -92,6 +107,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private fun putSearch(key: String, hits: List<RemoteTrack>) = synchronized(searchCache) {
         searchCache[key] = hits
+    }
+
+    override fun invalidateSearch(query: String) {
+        val prefix = query.trim().lowercase() + "#"
+        synchronized(searchCache) { searchCache.keys.removeAll { it.startsWith(prefix) } }
     }
 
     private val resolveOrder: List<StreamExtractor> by lazy {
@@ -140,67 +160,172 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
         val resultsMap = ConcurrentHashMap<StreamSource, List<RemoteTrack>>()
         var lastError: Throwable? = null
+        val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.offlineMode
+        val streamCovers = ConcurrentHashMap<String, CoverMatch>()
+        val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val coversSincePublish = AtomicBoolean(false)
+        val emitLock = Mutex()
+        suspend fun emitRanked() = emitLock.withLock {
+            coversSincePublish.set(false)
+            val ranked = SearchResultRanking.rank(query, resultsMap).map { it.withStreamCover(streamCovers) }
+            if (ranked.isNotEmpty()) send(InamiResult.Success(ranked))
+        }
 
         coroutineScope {
-            if (enabledStreamSources.isNotEmpty()) {
-                val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
-                activeExtractors.forEach { extractor ->
-                    launch {
-                        runCatching {
-                            withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
-                        }.onSuccess { hits ->
-                            val processed = applyStrictYouTubeSearch(
-                                query = query,
-                                tracks = hits,
-                                enabled = settings.strictYouTubeSearchEnabled,
-                            )
-                                .filterYouTubeMusicResults(settings.ensureYouTubeMusicResults)
-                                .map { track -> track.withNormalizedDisplay() }
+            val coverFlusher = if (withCovers) {
+                launch {
+                    while (true) {
+                        delay(SEARCH_METADATA_FLUSH_MS)
+                        if (coversSincePublish.get()) emitRanked()
+                    }
+                }
+            } else {
+                null
+            }
+            coroutineScope {
+                if (enabledStreamSources.isNotEmpty()) {
+                    val activeExtractors = searchOrder.filter { it.backend in enabledStreamSources }
+                    activeExtractors.forEach { extractor ->
+                        launch {
+                            runCatching {
+                                withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
+                            }.onSuccess { hits ->
+                                val processed = applyStrictYouTubeSearch(
+                                    query = query,
+                                    tracks = hits,
+                                    enabled = settings.strictYouTubeSearchEnabled,
+                                )
+                                    .filterYouTubeMusicResults(settings.ensureYouTubeMusicResults)
+                                    .map { track -> track.withNormalizedDisplay() }
 
-                            if (processed.isNotEmpty()) {
-                                resultsMap[extractor.backend] = processed
-                                send(InamiResult.Success(roundRobinMerge(resultsMap.values.toList(), limit)))
+                                if (processed.isNotEmpty()) {
+                                    resultsMap[extractor.backend] = processed
+                                    emitRanked()
+                                    if (withCovers) {
+                                        processed.forEach { track ->
+                                            val info = track.coverLookupInfo() ?: return@forEach
+                                            val key = searchMetadata.keyOf(info) ?: return@forEach
+                                            if (!coverRequests.add(key)) return@forEach
+                                            launch {
+                                                val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
+                                                searchMetadata.resolve(info, seconds, settings)
+                                                    ?.takeIf { it.artworkUrl != null }
+                                                    ?.let { match ->
+                                                        streamCovers[key] = match
+                                                        coversSincePublish.set(true)
+                                                    }
+                                            }
+                                        }
+                                    }
+                                }
+                            }.onFailure { error ->
+                                if (error is CancellationException) throw error
+                                Log.w(TAG, "${extractor.backend} search failed", error)
+                                lastError = error
                             }
-                        }.onFailure { error ->
-                            if (error is CancellationException) throw error
-                            Log.w(TAG, "${extractor.backend} search failed", error)
+                        }
+                    }
+                }
+
+                if (includeSoulseek) {
+                    launch {
+                        try {
+                            delay(SOULSEEK_SEARCH_SETTLE_MS)
+                            val soulseekLimit = limit.coerceAtLeast(SOULSEEK_SEARCH_LIMIT)
+                            val verified = ConcurrentHashMap<String, CoverMatch>()
+                            val parsed = ConcurrentHashMap<String, SoulseekTrackInfo>()
+                            val built = HashMap<String, Pair<RemoteTrack, CoverMatch?>>()
+                            val requested = HashSet<String>()
+                            val enrichedSincePublish = AtomicBoolean(false)
+                            val publishLock = Mutex()
+                            var latest = emptyList<SoulseekSearchItem>()
+                            fun infoOf(item: SoulseekSearchItem) =
+                                parsed.getOrPut(item.stableId()) { SoulseekMatching.parseTrackInfo(item.fileName) }
+                            suspend fun publish() = publishLock.withLock {
+                                enrichedSincePublish.set(false)
+                                val hits = latest.map { item ->
+                                    val info = infoOf(item)
+                                    val match = searchMetadata.keyOf(info)?.let(verified::get)
+                                    val cached = built[item.stableId()]
+                                    if (cached != null && cached.second === match) {
+                                        cached.first
+                                    } else {
+                                        item.toRemoteTrack(info, match, withCovers).also { built[item.stableId()] = it to match }
+                                    }
+                                }
+                                if (hits.isNotEmpty()) {
+                                    resultsMap[StreamSource.SOULSEEK] = hits
+                                    emitRanked()
+                                }
+                            }
+                            coroutineScope {
+                                val flusher = launch {
+                                    while (true) {
+                                        delay(SEARCH_METADATA_FLUSH_MS)
+                                        if (enrichedSincePublish.get()) publish()
+                                    }
+                                }
+                                coroutineScope {
+                                    soulseekRepository.get().search(query, soulseekLimit).collect { result ->
+                                        latest = result.items
+                                        publish()
+                                        if (settings.networking.offlineMode) return@collect
+                                        result.items.forEach { item ->
+                                            val info = infoOf(item)
+                                            val key = searchMetadata.keyOf(info) ?: return@forEach
+                                            if (!requested.add(key)) return@forEach
+                                            launch {
+                                                searchMetadata.resolve(info, item.durationSeconds, settings)?.let { match ->
+                                                    verified[key] = match
+                                                    enrichedSincePublish.set(true)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                flusher.cancel()
+                                if (enrichedSincePublish.get()) publish()
+                            }
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Log.w(TAG, "Soulseek search failed", error)
                             lastError = error
                         }
                     }
                 }
             }
-
-            if (includeSoulseek) {
-                launch {
-                    runCatching {
-                        withTimeout(SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS) {
-                            soulseekRepository.get().demoSearch(query, limit).items.map { it.toRemoteTrack() }
-                        }
-                    }.onSuccess { hits ->
-                        if (hits.isNotEmpty()) {
-                            resultsMap[StreamSource.SOULSEEK] = hits
-                            send(InamiResult.Success(roundRobinMerge(resultsMap.values.toList(), limit)))
-                        }
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Log.w(TAG, "Soulseek search failed", error)
-                        lastError = error
-                    }
-                }
-            }
+            coverFlusher?.cancel()
         }
 
         if (resultsMap.isEmpty()) {
             send(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
         } else {
-            val final = roundRobinMerge(resultsMap.values.toList(), limit)
-            putSearch(cacheKey, final)
+            val final = SearchResultRanking.rank(query, resultsMap).map { it.withStreamCover(streamCovers) }
+            // A failed backend makes the merge partial; caching it would hide that source until a manual refresh.
+            if (lastError == null) putSearch(cacheKey, final)
             send(InamiResult.Success(final))
         }
     }.flowOn(ioDispatcher)
 
     override suspend fun canonicalizeArtistName(name: String): String? =
         itunesLookup.canonicalArtist(name)
+
+    private fun RemoteTrack.coverLookupInfo(): SoulseekTrackInfo? {
+        if (backend == StreamSource.SOULSEEK || durationMs > COVER_LOOKUP_MAX_DURATION_MS) return null
+        val lead = artist?.let(ArtistCredit::primary)
+            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+            ?: return null
+        return SoulseekTrackInfo(artist = lead, title = title, album = album)
+    }
+
+    private fun RemoteTrack.withStreamCover(covers: Map<String, CoverMatch>): RemoteTrack {
+        if (covers.isEmpty()) return this
+        val match = coverLookupInfo()?.let(searchMetadata::keyOf)?.let(covers::get) ?: return this
+        val artwork = match.artworkUrl ?: return this
+        if (artwork == thumbnailUrl) return this
+        return copy(thumbnailUrl = artwork, album = album ?: match.album)
+    }
 
     private fun RemoteTrack.withNormalizedDisplay(): RemoteTrack {
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
@@ -272,6 +397,26 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         onlyBackend: StreamSource?,
         forceRefresh: Boolean = false,
+    ): InamiResult<StreamResult> {
+        if (forceRefresh) return resolveStreamNow(track, onlyBackend, forceRefresh = true)
+        val key = "${track.sourceUrl}|$onlyBackend"
+        val shared = inFlightResolves.computeIfAbsent(key) {
+            applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
+                try {
+                    resolveStreamNow(track, onlyBackend, forceRefresh = false)
+                } finally {
+                    inFlightResolves.remove(key)
+                }
+            }
+        }
+        shared.start()
+        return shared.await()
+    }
+
+    private suspend fun resolveStreamNow(
+        track: RemoteTrack,
+        onlyBackend: StreamSource?,
+        forceRefresh: Boolean,
     ): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
@@ -310,7 +455,67 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (ordered.isEmpty()) {
                 return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
             }
-            resolveFastest(track, ordered)
+            val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled && onlyBackend == null
+            val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
+            val primaryResult = if (knownProtected) {
+                InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
+            } else {
+                resolveFastest(track, ordered)
+            }
+            if (primaryResult is InamiResult.Success) {
+                return@withContext primaryResult
+            }
+            val primaryError = (primaryResult as? InamiResult.Error)?.throwable
+            if (
+                track.backend == StreamSource.SOUNDCLOUD &&
+                primaryError is ResolveException &&
+                primaryError.error == ResolveError.UnsupportedProtectedStream
+            ) {
+                protectedSoundCloudUrls += track.sourceUrl
+            }
+
+            if (canFallBack) {
+                val searchQuery = listOfNotNull(
+                    track.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) },
+                    track.title.takeIf { it.isNotBlank() },
+                ).joinToString(" ").ifBlank { track.title }
+
+                if (searchQuery.isNotBlank()) {
+                    Log.i(
+                        TAG,
+                        "SoundCloud direct resolve failed for ${track.sourceId}, attempting YouTube fallback search for \"$searchQuery\"",
+                    )
+                    val fallbackTrack = runCatching {
+                        val activeExtractors = searchOrder.filter { it.backend == StreamSource.NEWPIPE }
+                        activeExtractors.firstOrNull()?.search(searchQuery, limit = 5)?.firstOrNull()
+                    }.onFailure { error ->
+                        if (error is CancellationException) throw error
+                        Log.w(TAG, "YouTube fallback search failed for ${track.sourceId}", error)
+                    }.getOrNull()
+                    if (fallbackTrack == null) Log.w(TAG, "YouTube fallback found no match for ${track.sourceId}")
+
+                    if (fallbackTrack != null) {
+                        val ytExtractors = resolveOrder.filter {
+                            it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.YT_DLP
+                        }
+                        val fallbackResult = resolveFastest(fallbackTrack, ytExtractors)
+                        if (fallbackResult is InamiResult.Error) {
+                            Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", fallbackResult.throwable)
+                        }
+                        if (fallbackResult is InamiResult.Success) {
+                            Log.i(
+                                TAG,
+                                "Successfully resolved SoundCloud track \"${track.title}\" (${track.sourceId}) via YouTube fallback",
+                            )
+                            return@withContext InamiResult.Success(
+                                fallbackResult.data.copy(sourceUrl = fallbackTrack.sourceUrl),
+                            )
+                        }
+                    }
+                }
+            }
+
+            primaryResult
         }
 
     override suspend fun resolveToSpec(
@@ -340,7 +545,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val resolved = resolveStream(
                 track,
                 onlyBackend = if (track.backend == StreamSource.SOUNDCLOUD) {
-                    StreamSource.SOUNDCLOUD
+                    null
                 } else {
                     StreamSource.NEWPIPE
                 },
@@ -361,7 +566,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         httpHeaders = httpHeaders,
         mimeType = mimeType,
         deliveryMethod = deliveryMethod,
-        sourceUrl = track.sourceUrl,
+        sourceUrl = sourceUrl ?: track.sourceUrl,
         sourceBackend = backend.name,
     )
 
@@ -370,14 +575,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
         ordered: List<StreamExtractor>,
     ): InamiResult<StreamResult> {
         val attempts = mutableListOf<String>()
-        val available = ordered.filterNot { extractor ->
-            resolveCircuitBreaker.isOpen(extractor.backend).also { open ->
-                if (open) attempts += "${extractor.backend.name}: skipped because its circuit breaker is open"
-            }
-        }
-        if (available.isEmpty()) {
-            return InamiResult.Error(
-                IllegalStateException("All stream resolvers are temporarily unavailable. ${attempts.joinToString(" | ")}"),
+        val closed = ordered.filterNot { resolveCircuitBreaker.isOpen(it.backend) }
+        // The breaker only routes around a failing backend; with no alternative left, every backend gets a trial.
+        val available = closed.ifEmpty { ordered }
+        if (closed.size != ordered.size) {
+            Log.i(
+                TAG,
+                "Circuit open for ${(ordered - closed.toSet()).map { it.backend }} on ${track.sourceId}; " +
+                    if (closed.isEmpty()) "trying anyway" else "using ${closed.map { it.backend }}",
             )
         }
 
@@ -408,7 +613,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                         )
                     }
                     .onFailure { error ->
-                        resolveCircuitBreaker.recordFailure(extractor.backend)
+                        if (!error.isProtectedStreamFailure()) resolveCircuitBreaker.recordFailure(extractor.backend)
                         Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
                     }
             },
@@ -464,91 +669,50 @@ internal class StreamingRepositoryImpl @Inject constructor(
         StreamSource.SOULSEEK -> SOULSEEK_RESOLVE_TIMEOUT_MS
     }
 
-    private fun SoulseekSearchItem.toRemoteTrack(): RemoteTrack {
-        val displayName = fileName
-            .substringAfterLast('\\')
-            .substringAfterLast('/')
-            .cleanSoulseekDisplayName()
-            .ifBlank { fileName }
-        val details = buildList {
-            add(username)
-            bitrateKbps?.let { add("$it kbps") }
-            if (sizeBytes > 0) add(sizeBytes.formatBytes())
-            if (freeUploadSlot) add("free slot")
-        }.joinToString(" · ")
-        val stableId = "soulseek:$username:$fileName:$sizeBytes"
+    private fun SoulseekSearchItem.stableId(): String = "soulseek:$username:$fileName:$sizeBytes"
+
+    private fun SoulseekSearchItem.toRemoteTrack(
+        info: SoulseekTrackInfo,
+        match: CoverMatch?,
+        withCovers: Boolean,
+    ): RemoteTrack {
+        val stableId = stableId()
         return RemoteTrack(
             sourceId = stableId,
             sourceUrl = stableId,
-            title = displayName.unescapeHtml(),
-            artist = details.ifBlank { username }.unescapeHtml(),
+            title = (match?.title ?: info.title).unescapeHtml(),
+            artist = (match?.artist ?: info.artist)?.unescapeHtml(),
+            album = match?.album ?: info.album,
             durationMs = durationSeconds?.toLong()?.times(1000) ?: 0L,
+            thumbnailUrl = match?.artworkUrl?.takeIf { withCovers },
             backend = StreamSource.SOULSEEK,
             soulseekItem = this,
         )
-    }
-
-    private fun Long.formatBytes(): String {
-        val kb = this / 1024
-        if (kb < 1024) return "$kb KB"
-        val mb = kb / 1024
-        if (mb < 1024) return "$mb MB"
-        return "${mb / 1024} GB"
-    }
-
-    private fun String.cleanSoulseekDisplayName(): String {
-        val normalizedUnderscores = if (' ' !in this && count { it == '_' } > 2) {
-            replace('_', ' ')
-        } else {
-            this
-        }
-        return normalizedUnderscores
-            .replaceFirst(SOULSEEK_DISC_TRACK_PREFIX_REGEX, "")
-            .replaceFirst(SOULSEEK_TRACK_PREFIX_REGEX, "")
-            .replace(WHITESPACE_REGEX, " ")
-            .trim()
     }
 
     private companion object {
         const val TAG = "StreamingRepository"
         const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
-        const val SOULSEEK_SEARCH_BACKEND_TIMEOUT_MS = 16_000L
+        const val SOULSEEK_SEARCH_SETTLE_MS = 600L
+        const val SOULSEEK_SEARCH_LIMIT = 50
+        const val SEARCH_METADATA_FLUSH_MS = 500L
+        const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
         const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
         const val SEARCH_CACHE_CAP = 20
         const val STREAM_CACHE_CAP = 12
-        val SOULSEEK_DISC_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
-        val SOULSEEK_TRACK_PREFIX_REGEX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
-        val WHITESPACE_REGEX = Regex("""\s+""")
     }
 }
 
-internal fun <T> roundRobinMerge(groups: List<List<T>>, limit: Int): List<T> {
-    if (limit <= 0) return emptyList()
-    val result = ArrayList<T>(limit)
-    var index = 0
-    while (result.size < limit) {
-        var added = false
-        groups.forEach { group ->
-            group.getOrNull(index)?.let { item ->
-                if (result.size < limit) result += item
-                added = true
-            }
-        }
-        if (!added) break
-        index++
-    }
-    return result
-}
 
 internal fun eligibleResolverBackends(
     trackBackend: StreamSource,
     requestedBackend: StreamSource?,
 ): Set<StreamSource> = requestedBackend?.let(::setOf) ?: when (trackBackend) {
-    StreamSource.SOUNDCLOUD -> setOf(StreamSource.SOUNDCLOUD)
+    StreamSource.SOUNDCLOUD -> setOf(StreamSource.SOUNDCLOUD, StreamSource.YT_DLP)
     StreamSource.SOULSEEK -> emptySet()
     StreamSource.NEWPIPE, StreamSource.YT_DLP -> setOf(StreamSource.NEWPIPE, StreamSource.YT_DLP)
 }

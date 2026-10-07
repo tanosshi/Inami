@@ -2,6 +2,7 @@ package com.tanos.inami.feature.streaming.search
 
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamSource
 
 /**
  * A lyric-matched local song is also returned by online providers for the same query text. Drop
@@ -33,7 +34,7 @@ internal fun dedupeRemoteTracks(tracks: List<RemoteTrack>, localResults: List<So
     dedupeRemoteTracks(tracks, LocalTrackIndex.from(localResults))
 
 internal fun dedupeRemoteTracks(tracks: List<RemoteTrack>, localTracks: LocalTrackIndex): List<RemoteTrack> =
-    tracks.filterNot(localTracks::contains)
+    tracks.filterNot { it.backend != StreamSource.SOULSEEK && localTracks.contains(it) }
 
 internal fun String.normalizedTrackText(): String =
     trim().lowercase().replace(WHITESPACE, " ")

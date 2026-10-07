@@ -39,9 +39,10 @@ class SoundCloudStreamExtractor @Inject constructor(
                 .filter { it.infoType == InfoItem.InfoType.STREAM }
                 .take(limit)
                 .map { item ->
+                    val cleanUrl = normalizeSoundCloudUrl(item.url)
                     RemoteTrack(
-                        sourceId = item.url.soundCloudId(),
-                        sourceUrl = item.url,
+                        sourceId = cleanUrl.soundCloudId(),
+                        sourceUrl = cleanUrl,
                         title = item.name.orEmpty(),
                         artist = item.uploaderName,
                         durationMs = item.duration.takeIf { it > 0 }?.times(1000L) ?: 0L,
@@ -54,9 +55,10 @@ class SoundCloudStreamExtractor @Inject constructor(
 
     override suspend fun resolve(track: RemoteTrack): StreamResult = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
-        val info = StreamInfo.getInfo(ServiceList.SoundCloud, track.sourceUrl)
+        val cleanUrl = normalizeSoundCloudUrl(track.sourceUrl)
+        val info = StreamInfo.getInfo(ServiceList.SoundCloud, cleanUrl)
         val best = selectSoundCloudAudioCandidate(info.audioStreams.mapNotNull(AudioStream::toCandidate))
-            ?: error("SoundCloud: no playable progressive or HLS audio stream for ${track.sourceUrl}")
+            ?: error("SoundCloud: no playable progressive or HLS audio stream for $cleanUrl")
 
         StreamResult(
             url = best.url,
@@ -124,3 +126,15 @@ private fun String.soundCloudId(): String =
         .trimEnd('/')
         .substringAfterLast('/')
         .ifBlank { this }
+
+internal fun normalizeSoundCloudUrl(url: String): String {
+    val trimmed = url.trim()
+    if (trimmed.isBlank()) return trimmed
+    val withScheme = when {
+        trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
+        trimmed.startsWith("/") -> "https://soundcloud.com$trimmed"
+        else -> "https://soundcloud.com/$trimmed"
+    }
+    val desktopUrl = withScheme.replace("m.soundcloud.com", "soundcloud.com")
+    return desktopUrl.substringBefore('?').trimEnd('/')
+}
