@@ -130,6 +130,7 @@ data class AppSettings(
     val playerShowOneLineLyric: Boolean = true,
     val lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     val playerLyricsFontScalePercent: Int = DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT,
+    val playerOneLineLyricsFontScalePercent: Int = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
@@ -365,7 +366,8 @@ enum class LyricsLook(val label: String) {
 
 const val PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT = 70
 const val PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT = 160
-const val DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT = 100
+const val DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT = 85
+const val DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT = 100
 
 fun playerLyricsFontScale(percent: Int): Float =
     percent.coerceIn(

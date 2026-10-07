@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -93,8 +95,8 @@ fun QueueSheet(
             }
             if (state.canRetryRadio) {
                 Row(Modifier.padding(horizontal = 12.dp)) {
-                    TextButton(onClick = onRetryRadio) { Text("Retry") }
-                    TextButton(onClick = onKeepPlaying) { Text("Keep playing") }
+                    TextButton(onClick = onRetryRadio, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                    TextButton(onClick = onKeepPlaying, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
                 }
             }
             if (queue.isEmpty()) {
@@ -235,7 +237,7 @@ internal fun QueueSheetRow(
                         .semantics { contentDescription = if (isPlaying) "Now playing" else "Paused" },
                 )
             }
-            IconButton(onClick = onRemove) {
+            IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "Remove from queue",

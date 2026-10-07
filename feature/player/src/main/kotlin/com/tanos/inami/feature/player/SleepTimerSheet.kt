@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -98,15 +99,18 @@ fun SleepTimerSheet(
                     FilledTonalButton(
                         onClick = { haptics.quickClick(); onExtend(5.minutes.inWholeMilliseconds) },
                         modifier = Modifier.weight(1f),
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("+5 min") }
                     FilledTonalButton(
                         onClick = { haptics.quickClick(); onExtend(15.minutes.inWholeMilliseconds) },
                         modifier = Modifier.weight(1f),
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("+15 min") }
                 }
                 FilledTonalButton(
                     onClick = if (state is SleepTimerState.Paused) onResume else onPause,
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(if (state is SleepTimerState.Paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, null, Modifier.size(18.dp))
                     Text(if (state is SleepTimerState.Paused) "Resume timer" else "Pause timer", Modifier.padding(start = 8.dp))
@@ -116,6 +120,7 @@ fun SleepTimerSheet(
                 OutlinedButton(
                     onClick = { haptics.quickClick(); onCancel() },
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Icon(Icons.Filled.Close, null, Modifier.size(18.dp))
                     Text("Cancel timer", modifier = Modifier.padding(start = 8.dp))

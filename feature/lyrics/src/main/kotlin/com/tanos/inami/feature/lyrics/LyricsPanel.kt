@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.LyricsLook
@@ -103,7 +105,7 @@ fun EmbeddedLyricsContent(
                         color = textColor.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
                     )
-                    TextButton(onClick = onLoad, enabled = state.canLoad) {
+                    TextButton(onClick = onLoad, enabled = state.canLoad, shapes = ButtonDefaults.shapes()) {
                         Text(if (state.isLoading) "Loading…" else "Load lyrics", color = accentColor)
                     }
                 }
@@ -179,6 +181,7 @@ private fun SyncedPanel(
     fontScale: Float = 1f,
 ) {
     val listState = rememberLazyListState()
+    val haptic = LocalHapticController.current
     val activeIndex = remember(lines, positionMs) {
         lines.indexOfLast { (startMs, _) -> startMs <= positionMs }.coerceAtLeast(0)
     }
@@ -220,7 +223,10 @@ private fun SyncedPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(lineModifier)
-                    .clickable { onSeek(startMs) }
+                    .clickable {
+                        haptic.microDialPrecision()
+                        onSeek(startMs)
+                    }
                     .padding(vertical = 6.dp),
             )
         }

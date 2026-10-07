@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.model.FloatingLyricAnimation
 
@@ -72,6 +72,7 @@ fun FloatingLyricsOverlayContent(
         lines.subList(start, minOf(start + lineCount, lines.size))
     }
 
+    val motion = InamiMotion.current
     Column(
         modifier = modifier
             .widthIn(max = 320.dp)
@@ -86,7 +87,7 @@ fun FloatingLyricsOverlayContent(
             // Snap the container to the new size so a short→long line change doesn't
             // morph the bounds and overlap the incoming text mid-animation.
             transitionSpec = {
-                transitionFor(style.animation).using(
+                transitionFor(style.animation, motion).using(
                     androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
                         androidx.compose.animation.core.snap()
                     },
@@ -131,24 +132,23 @@ private fun LyricLine(
     )
 }
 
-private fun transitionFor(animation: FloatingLyricAnimation): ContentTransform {
-    val duration = 350
-    val spec = tween<Float>(duration)
+private fun transitionFor(animation: FloatingLyricAnimation, motion: InamiMotion): ContentTransform {
+    val spec = motion.effects<Float>()
     return when (animation) {
         FloatingLyricAnimation.NONE ->
             EnterTransition.None togetherWith ExitTransition.None
         FloatingLyricAnimation.FADE ->
             fadeIn(spec) togetherWith fadeOut(spec)
         FloatingLyricAnimation.CAROUSEL ->
-            (slideInVertically(tween(duration)) { it } + fadeIn(spec)) togetherWith
-                (slideOutVertically(tween(duration)) { -it } + fadeOut(spec))
+            (slideInVertically(motion.spatial()) { it } + fadeIn(spec)) togetherWith
+                (slideOutVertically(motion.spatial()) { -it } + fadeOut(spec))
         FloatingLyricAnimation.MORPH ->
-            (scaleIn(spec, initialScale = 0.92f) + fadeIn(spec)) togetherWith
-                (scaleOut(spec, targetScale = 1.08f) + fadeOut(spec))
+            (scaleIn(motion.spatial(), initialScale = 0.92f) + fadeIn(spec)) togetherWith
+                (scaleOut(motion.spatial(), targetScale = 1.08f) + fadeOut(spec))
         FloatingLyricAnimation.APPEAR ->
-            (scaleIn(spec, initialScale = 0.8f) + fadeIn(spec)) togetherWith fadeOut(spec)
+            (scaleIn(motion.spatial(), initialScale = 0.8f) + fadeIn(spec)) togetherWith fadeOut(spec)
         FloatingLyricAnimation.BLOCKY ->
-            (expandVertically(tween(duration)) + fadeIn(spec)) togetherWith
-                (shrinkVertically(tween(duration)) + fadeOut(spec))
+            (expandVertically(motion.spatial()) + fadeIn(spec)) togetherWith
+                (shrinkVertically(motion.spatial()) + fadeOut(spec))
     }
 }

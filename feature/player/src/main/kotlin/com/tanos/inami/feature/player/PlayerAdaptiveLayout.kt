@@ -1,6 +1,5 @@
 package com.tanos.inami.feature.player
 
-import com.tanos.inami.model.AnimationSpeed
 import kotlin.math.max
 
 internal enum class PlayerMetadataDensity {
@@ -71,7 +70,7 @@ internal fun resolvePlayerAdaptiveLayout(
     }.coerceAtLeast(-20f)
     val needsArtworkFallback = density == PlayerMetadataDensity.TIGHT &&
         fontSize <= 14f &&
-        measuredGapDp?.let { it.isFinite() && it < 10f } == true
+        measuredGapDp?.let { it.isFinite() && it - artworkOffset < 10f } == true
 
     return PlayerAdaptiveLayout(
         density = density,
@@ -81,10 +80,4 @@ internal fun resolvePlayerAdaptiveLayout(
         lyricsLineHeightSp = lineHeight,
         lyricsMaxLines = if (density == PlayerMetadataDensity.TIGHT) 1 else 2,
     )
-}
-
-internal fun AnimationSpeed.playerAdaptiveDurationMillis(baseDurationMillis: Int = 170): Int = when (this) {
-    AnimationSpeed.NONE -> 0
-    AnimationSpeed.FAST -> baseDurationMillis
-    AnimationSpeed.SLOW -> baseDurationMillis * 2
 }

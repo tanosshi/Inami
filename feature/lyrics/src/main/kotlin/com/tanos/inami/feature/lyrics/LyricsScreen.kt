@@ -1,7 +1,9 @@
 package com.tanos.inami.feature.lyrics
 
 import com.tanos.inami.designsystem.InamiMotion
-import android.widget.Toast
+import com.tanos.inami.designsystem.LocalHapticController
+import android.content.Context
+import android.content.Intent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -32,7 +34,12 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +78,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
@@ -143,11 +153,16 @@ fun YoutubeLyricsPanel(
     onTranslationErrorShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticController.current
+    val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(state.translationError) {
         state.translationError?.let { message ->
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             onTranslationErrorShown()
+            snackbarHostState.showSnackbar(message)
         }
+    }
+    val shareText = remember(state.displayedLyrics, state.title, state.artist) {
+        lyricsShareText(state.title, state.artist, state.displayedLyrics)
     }
     Box(
         modifier = modifier
@@ -155,8 +170,11 @@ fun YoutubeLyricsPanel(
             .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
             .background(YoutubePanelColor),
     ) {
+        val backdrop = remember(state.artworkUri, context) {
+            ImageRequest.Builder(context).data(state.artworkUri).crossfade(true).build()
+        }
         AsyncImage(
-            model = state.artworkUri,
+            model = backdrop,
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
@@ -226,10 +244,23 @@ fun YoutubeLyricsPanel(
                 ),
         )
         ShareButton(
+            enabled = shareText != null,
+            onClick = {
+                val text = shareText ?: return@ShareButton
+                haptic.quickClick()
+                shareLyrics(context, state.title, text)
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
                 .padding(bottom = 28.dp),
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 88.dp),
         )
         if (state.translateIconVisible) {
             TranslateIconButton(
@@ -258,6 +289,7 @@ internal fun TranslateIconButton(
         animationSpec = InamiMotion.current.effects(),
         label = "translateAlpha",
     )
+    val haptic = LocalHapticController.current
     Box(
         modifier = modifier
             .size(48.dp)
@@ -274,7 +306,10 @@ internal fun TranslateIconButton(
             .clickable(
                 enabled = !isTranslating,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    haptic.toggleSwitch()
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -309,13 +344,12 @@ fun YoutubeLyricsHeader(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AsyncImage(
+        ArtworkImage(
             model = state.artworkUri,
             contentDescription = null,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(48.dp),
+            shape = RoundedCornerShape(4.dp),
+            requestSizePx = 96,
         )
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -338,6 +372,7 @@ fun YoutubeLyricsHeader(
         IconButton(
             onClick = onTogglePlayPause,
             modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes(),
         ) {
             YoutubePlaybackGlyph(isPlaying = state.isPlaying)
         }
@@ -377,6 +412,7 @@ fun YoutubeTabs(
     modifier: Modifier = Modifier,
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(1) }
+    val haptic = LocalHapticController.current
     val tabs = listOf("UP NEXT", "LYRICS", "RELATED")
 
     TabRow(
@@ -410,7 +446,10 @@ fun YoutubeTabs(
         tabs.forEachIndexed { index, title ->
             Tab(
                 selected = selectedTabIndex == index,
-                onClick = { selectedTabIndex = index },
+                onClick = {
+                    if (selectedTabIndex != index) haptic.pillTabSwitch()
+                    selectedTabIndex = index
+                },
                 text = {
                     Text(
                         text = title,
@@ -426,10 +465,13 @@ fun YoutubeTabs(
 
 @Composable
 fun ShareButton(
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Button(
-        onClick = { /* Handle share */ },
+        onClick = onClick,
+        enabled = enabled,
         shape = CircleShape,
         colors = androidx.compose.material3.ButtonDefaults.buttonColors(
             containerColor = Color.White,
@@ -462,6 +504,7 @@ fun SyncedLyricsView(
     val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
     val activeIndex = remember(positionMs, visibleLines) { activeLineIndex(visibleLines, positionMs) }
     val listState = rememberLazyListState()
+    val haptic = LocalHapticController.current
 
     LaunchedEffect(activeIndex, visibleLines.size) {
         if (visibleLines.isNotEmpty()) {
@@ -485,7 +528,10 @@ fun SyncedLyricsView(
             val rowModifier = Modifier
                 .fillMaxWidth()
                 .alpha(lineAlpha)
-                .clickable { onSeek(line.startMs) }
+                .clickable {
+                    haptic.microDialPrecision()
+                    onSeek(line.startMs)
+                }
                 .padding(horizontal = 22.dp)
 
             Text(
@@ -584,7 +630,7 @@ fun LoadLyricsPrompt(
                 )
             }
             if (isLoading) {
-                CircularProgressIndicator(color = Color.White)
+                LoadingIndicator(color = Color.White)
             } else {
                 Button(
                     onClick = onLoad,
@@ -593,6 +639,7 @@ fun LoadLyricsPrompt(
                         containerColor = Color.White,
                         contentColor = Color.Black,
                     ),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Load lyrics")
                 }
@@ -625,4 +672,24 @@ private fun LyricsScreenPreview() {
             onTogglePlayPause = {}
         )
     }
+}
+
+private fun lyricsShareText(title: String, artist: String, lyrics: Lyrics): String? {
+    val body = when (lyrics) {
+        is Lyrics.Synced -> lyrics.lines.joinToString("\n") { it.text }.trim()
+        is Lyrics.Plain -> lyrics.text.trim()
+        else -> ""
+    }
+    if (body.isEmpty()) return null
+    val heading = listOf(title, artist).filter { it.isNotBlank() }.joinToString(" — ")
+    return if (heading.isEmpty()) body else "$heading\n\n$body"
+}
+
+private fun shareLyrics(context: Context, title: String, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, "Share lyrics"))
 }

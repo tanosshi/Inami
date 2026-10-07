@@ -4,7 +4,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.snap
@@ -12,7 +12,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -90,9 +88,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -130,7 +126,6 @@ import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.playback.analysis.WaveformData
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,6 +184,7 @@ fun NowPlayingScreen(
     showOneLineLyric: Boolean = true,
     lyricsLook: LyricsLook = LyricsLook.DEFAULT,
     lyricsFontScale: Float = 1f,
+    oneLineLyricsFontScale: Float = 1f,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
@@ -202,8 +198,8 @@ fun NowPlayingScreen(
     val currentSongId = state.currentSong?.id
     var metadataDensity by remember { mutableStateOf(PlayerMetadataDensity.NORMAL) }
     var titleMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
-    var artworkBottomMeasurement by remember { mutableStateOf<Pair<Long, Float>?>(null) }
-    var lyricsTopMeasurement by remember { mutableStateOf<Pair<Long, Float>?>(null) }
+    var artworkRegionHeightMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
+    var artworkHeightMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     var availableHeightMeasurement by remember { mutableStateOf<Pair<Long, Int>?>(null) }
     var hasCompletedFirstMeasurement by remember { mutableStateOf(false) }
     var showLyrics by rememberSaveable(
@@ -313,7 +309,7 @@ fun NowPlayingScreen(
                                 ) {
                                     Row { topActions.forEach { actionButton(it) } }
                                 }
-                                IconButton(onClick = { topActionsExpanded = !topActionsExpanded }) {
+                                IconButton(onClick = { topActionsExpanded = !topActionsExpanded }, shapes = IconButtonDefaults.shapes()) {
                                     Icon(
                                         if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
                                         contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
@@ -330,7 +326,7 @@ fun NowPlayingScreen(
                             )
                         }
                         if (showSongProperties) {
-                            IconButton(onClick = onOpenSongOptions) {
+                            IconButton(onClick = onOpenSongOptions, shapes = IconButtonDefaults.shapes()) {
                                 Icon(
                                     Icons.Filled.MoreHoriz,
                                     contentDescription = "Song properties",
@@ -406,10 +402,11 @@ fun NowPlayingScreen(
                         song,
                         isPreview,
                     ) { song, artworkPreview ->
+                    val landscapeMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
                     AnimatedContent(
                         targetState = showLyrics && !artworkPreview,
                         modifier = Modifier.fillMaxSize(),
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = { fadeIn(landscapeMotion.effects()) togetherWith fadeOut(landscapeMotion.fastEffects()) },
                         label = "landscapeArt",
                     ) { lyricsVisible ->
                         if (lyricsVisible) {
@@ -521,24 +518,18 @@ fun NowPlayingScreen(
                 false,
             ) { song, isPreview ->
             val localDensity = LocalDensity.current
-            val measuredArtworkBottom = artworkBottomMeasurement
+            val measuredRegionHeight = artworkRegionHeightMeasurement
                 ?.takeIf { it.first == song.id }
                 ?.second
-            val measuredLyricsTop = lyricsTopMeasurement
+            val measuredArtworkHeight = artworkHeightMeasurement
                 ?.takeIf { it.first == song.id }
                 ?.second
-            val measuredGapDp = if (measuredArtworkBottom != null && measuredLyricsTop != null) {
-                with(localDensity) { (measuredLyricsTop - measuredArtworkBottom).toDp().value }
+            val measuredGapDp = if (measuredRegionHeight != null && measuredArtworkHeight != null) {
+                with(localDensity) { (measuredRegionHeight - measuredArtworkHeight).toDp().value } -
+                    ArtworkRegionTopPaddingDp + LyricSlotTopPaddingDp
             } else {
                 null
             }
-            val baselineGapDp = measuredGapDp?.plus(
-                when (metadataDensity) {
-                    PlayerMetadataDensity.NORMAL -> 0f
-                    PlayerMetadataDensity.COMPACT -> -10f
-                    PlayerMetadataDensity.TIGHT -> -17f
-                },
-            )
             val measuredTitleLines = titleMeasurement
                 ?.takeIf { it.first == song.id }
                 ?.second
@@ -558,9 +549,9 @@ fun NowPlayingScreen(
                 resolvePlayerMetadataDensity(
                     currentDensity = metadataDensity,
                     titleLineCount = measuredTitleLines,
-                    measuredGapDp = baselineGapDp,
+                    measuredGapDp = measuredGapDp,
                     availableHeightDp = availableHeightDp,
-                    fontScale = localDensity.fontScale * lyricsFontScale,
+                    fontScale = localDensity.fontScale * oneLineLyricsFontScale,
                     isLandscape = false,
                 )
             }
@@ -575,7 +566,7 @@ fun NowPlayingScreen(
             }
             val lyricTypography = MaterialTheme.typography.titleMedium
             val baseLyricsFontSizeSp =
-                (lyricTypography.fontSize.value * lyricsFontScale).coerceAtLeast(14f)
+                (lyricTypography.fontSize.value * oneLineLyricsFontScale).coerceAtLeast(14f)
             val configuredLineHeightSp = if (lyricTypography.lineHeight == TextUnit.Unspecified) {
                 lyricTypography.fontSize.value + 8f
             } else {
@@ -583,37 +574,42 @@ fun NowPlayingScreen(
             }
             val baseLyricsLineHeightSp = maxOf(
                 baseLyricsFontSizeSp + 2f,
-                configuredLineHeightSp * lyricsFontScale,
+                configuredLineHeightSp * oneLineLyricsFontScale,
             )
+            val lyricSlotHeight = if (showOneLineLyric) {
+                maxOf(MinLyricSlotHeightDp.dp, with(localDensity) { (baseLyricsLineHeightSp * 2f).sp.toDp() })
+            } else {
+                MinLyricSlotHeightDp.dp
+            }
             val adaptiveLayout = resolvePlayerAdaptiveLayout(
                 density = metadataDensity,
                 baseLyricsFontSizeSp = baseLyricsFontSizeSp,
                 baseLyricsLineHeightSp = baseLyricsLineHeightSp,
                 measuredGapDp = measuredGapDp,
             )
-            val adaptiveDurationMillis = if (hasCompletedFirstMeasurement) {
-                animationSpeed.playerAdaptiveDurationMillis()
-            } else {
-                0
-            }
+            val playerMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
+            val adaptiveSpatial: FiniteAnimationSpec<Float> =
+                if (hasCompletedFirstMeasurement) playerMotion.fastSpatial() else snap()
+            val adaptiveEffects: FiniteAnimationSpec<Float> =
+                if (hasCompletedFirstMeasurement) playerMotion.fastEffects() else snap()
             val artworkOffsetDp by animateFloatAsState(
                 targetValue = adaptiveLayout.artworkOffsetDp,
-                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                animationSpec = adaptiveSpatial,
                 label = "playerArtworkAdaptiveOffset",
             )
             val artworkScale by animateFloatAsState(
                 targetValue = adaptiveLayout.artworkScale,
-                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                animationSpec = adaptiveSpatial,
                 label = "playerArtworkAdaptiveScale",
             )
             val lyricsFontSizeSp by animateFloatAsState(
                 targetValue = adaptiveLayout.lyricsFontSizeSp,
-                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                animationSpec = adaptiveEffects,
                 label = "playerAdaptiveLyricsSize",
             )
             val lyricsLineHeightSp by animateFloatAsState(
                 targetValue = adaptiveLayout.lyricsLineHeightSp,
-                animationSpec = tween(adaptiveDurationMillis, easing = FastOutSlowInEasing),
+                animationSpec = adaptiveEffects,
                 label = "playerAdaptiveLyricsLineHeight",
             )
 
@@ -640,7 +636,7 @@ fun NowPlayingScreen(
                 AnimatedContent(
                     targetState = showLyrics && !artworkPreview && lyricsLook != LyricsLook.FULLSCREEN,
                     modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    transitionSpec = { fadeIn(playerMotion.effects()) togetherWith fadeOut(playerMotion.fastEffects()) },
                     label = "bottomPrefLyrics",
                 ) { lyricsVisible ->
                     if (lyricsVisible) {
@@ -658,7 +654,14 @@ fun NowPlayingScreen(
                         )
                     } else {
                         Box(
-                            modifier = Modifier.fillMaxSize().padding(top = 16.dp, bottom = 16.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .onSizeChanged { size ->
+                                    if (!isPreview && !artworkPreview && artworkRegionHeightMeasurement != (song.id to size.height)) {
+                                        artworkRegionHeightMeasurement = song.id to size.height
+                                    }
+                                }
+                                .padding(top = ArtworkRegionTopPaddingDp.dp, bottom = 16.dp),
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             ArtworkImage(
@@ -668,6 +671,11 @@ fun NowPlayingScreen(
                                     .widthIn(max = 420.dp)
                                     .fillMaxWidth()
                                     .aspectRatio(1f)
+                                    .onSizeChanged { size ->
+                                        if (!isPreview && !artworkPreview && artworkHeightMeasurement != (song.id to size.height)) {
+                                            artworkHeightMeasurement = song.id to size.height
+                                        }
+                                    }
                                     .offset(y = artworkOffsetDp.dp)
                                     .then(
                                         if (isPreview || artworkPreview) Modifier else Modifier.expandedPlayerArtwork(),
@@ -676,16 +684,6 @@ fun NowPlayingScreen(
                                         scaleX = artworkScale
                                         scaleY = artworkScale
                                     }
-                                    .onGloballyPositioned { coordinates ->
-                                        if (!isPreview && !artworkPreview) {
-                                            val bottom = coordinates.positionInRoot().y + coordinates.size.height
-                                            val previous = artworkBottomMeasurement
-                                            if (previous == null || previous.first != song.id || abs(previous.second - bottom) >= 1f) {
-                                                artworkBottomMeasurement = song.id to bottom
-                                            }
-                                        }
-                                    }
-                                    // Applied after measuring so pausing never feeds back into the adaptive layout.
                                     .graphicsLayer {
                                         scaleX = artworkPlaybackScale
                                         scaleY = artworkPlaybackScale
@@ -700,59 +698,46 @@ fun NowPlayingScreen(
                 }
 
                 Box(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 30.dp).padding(top = 5.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = LyricSlotTopPaddingDp.dp)
+                        .height(lyricSlotHeight),
                     contentAlignment = Alignment.BottomStart,
                 ) {
                     if (!isPreview) {
-                        var visibleLyric by remember { mutableStateOf<String?>(null) }
-                        LaunchedEffect(currentLyricLine) {
-                            if (currentLyricLine != null) {
-                                visibleLyric = null
-                                kotlinx.coroutines.delay(50)
-                                visibleLyric = currentLyricLine.text.takeIf { it.isNotBlank() }
-                            } else {
-                                visibleLyric = null
-                            }
-                        }
+                        val visibleLine = currentLyricLine?.takeIf { it.text.isNotBlank() }
 
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLyric != null,
+                            visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLine != null,
                             enter = fadeIn(),
                             exit = fadeOut(),
                         ) {
                             AnimatedContent(
-                                targetState = visibleLyric.orEmpty(),
+                                targetState = visibleLine,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { actionClick(PlayerCustomAction.LYRICS) },
                                 transitionSpec = {
-                                    (slideInVertically { height -> height } + fadeIn()) togetherWith
-                                        (slideOutVertically { height -> -height } + fadeOut())
+                                    (slideInVertically(playerMotion.spatial()) { height -> height } + fadeIn(playerMotion.effects())) togetherWith
+                                        (slideOutVertically(playerMotion.spatial()) { height -> -height } + fadeOut(playerMotion.fastEffects()))
                                 },
+                                contentKey = { it?.startMs },
                                 label = "bottomPrefLyric",
-                            ) { lyric ->
+                            ) { line ->
+                                val lyric = line?.text.orEmpty()
                                 val lyricScale by animateFloatAsState(
                                     targetValue = if (lyric.length > 40) {
                                         (1f - (lyric.length - 40) * 0.006f).coerceIn(0.82f, 1f)
                                     } else {
                                         1f
                                     },
-                                    animationSpec = tween(durationMillis = adaptiveDurationMillis),
+                                    animationSpec = adaptiveEffects,
                                     label = "bottomPrefLyricScale",
                                 )
                                 val renderedFontSizeSp = maxOf(14f, lyricsFontSizeSp * lyricScale)
                                 val renderedLineHeightSp = maxOf(renderedFontSizeSp + 2f, lyricsLineHeightSp)
                                 Text(
                                     text = lyric,
-                                    modifier = Modifier.onGloballyPositioned { coordinates ->
-                                        if (!isPreview) {
-                                            val top = coordinates.positionInRoot().y
-                                            val previous = lyricsTopMeasurement
-                                            if (previous == null || previous.first != song.id || abs(previous.second - top) >= 1f) {
-                                                lyricsTopMeasurement = song.id to top
-                                            }
-                                        }
-                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontSize = renderedFontSizeSp.sp,
                                     lineHeight = renderedLineHeightSp.sp,
@@ -856,7 +841,7 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         bottomActions.forEach { actionButton(it) }
-                        IconButton(onClick = onOpenSongOptions) {
+                        IconButton(onClick = onOpenSongOptions, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.MoreHoriz, contentDescription = "Song options")
                         }
                     }
@@ -965,7 +950,7 @@ private fun FullscreenLyrics(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onClose) {
+                IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Close, contentDescription = "Close lyrics")
                 }
             }
@@ -1233,3 +1218,6 @@ internal fun PlayerActionButton(
 
 private const val PausedArtworkScale = 0.88f
 private const val ActiveActionCornerPercent = 30
+private const val ArtworkRegionTopPaddingDp = 16f
+private const val LyricSlotTopPaddingDp = 5f
+private const val MinLyricSlotHeightDp = 25f

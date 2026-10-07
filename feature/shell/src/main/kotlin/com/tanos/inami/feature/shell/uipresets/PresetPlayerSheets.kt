@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.shell.uipresets
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -11,10 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,6 +85,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -149,6 +147,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import androidx.compose.ui.tooling.preview.Preview
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
@@ -235,12 +234,6 @@ fun SpotifyPlayerSheetContent(
     val song = state.currentSong
     val context = LocalContext.current
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(findingDownloadSources) {
-        if (findingDownloadSources) {
-            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         SpotifyArtworkBackdrop(song)
@@ -754,12 +747,6 @@ fun YtmPlayerSheetContent(
         }
     }
 
-    LaunchedEffect(findingDownloadSources) {
-        if (findingDownloadSources) {
-            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     val commentCount = when {
         commentsState.loading -> "..."
         else -> commentsState.comments.size.toString()
@@ -1039,13 +1026,13 @@ fun YtmPlayerSheetContent(
             visible = lyricsExpanded,
             modifier = Modifier.fillMaxWidth().weight(1f),
             enter = slideInVertically(
-                animationSpec = tween(320),
+                animationSpec = InamiMotion.current.spatial(),
                 initialOffsetY = { it },
-            ) + fadeIn(animationSpec = tween(220)),
+            ) + fadeIn(animationSpec = InamiMotion.current.effects()),
             exit = slideOutVertically(
-                animationSpec = tween(260),
+                animationSpec = InamiMotion.current.fastSpatial(),
                 targetOffsetY = { it },
-            ) + fadeOut(animationSpec = tween(160)),
+            ) + fadeOut(animationSpec = InamiMotion.current.fastEffects()),
         ) {
             YtmExpandedLyrics(
                 state = lyricsUiState,
@@ -1149,7 +1136,7 @@ fun YtmPlayerSheetContent(
                             modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            LoadingIndicator(modifier = Modifier.size(28.dp))
                         }
                     }
 
@@ -1447,29 +1434,23 @@ fun SamsungPlayerSheetContent(
 ) {
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
     val coverIsShrunk = shrinkCoverOnPause && !state.isPlaying
+    val motion = InamiMotion.current
     val coverFraction by animateFloatAsState(
         targetValue = if (coverIsShrunk) 0.47f else 0.80f,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = motion.spatial(),
         label = "samsungCoverFraction",
     )
     val coverTopOffset by animateDpAsState(
         targetValue = if (coverIsShrunk) 29.dp else 0.dp,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = motion.spatial(),
         label = "samsungCoverTopOffset",
     )
     val titleTopPadding by animateDpAsState(
         targetValue = if (coverIsShrunk) 30.dp else 20.dp,
-        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        animationSpec = motion.spatial(),
         label = "samsungTitleTopPadding",
     )
-
-    LaunchedEffect(findingDownloadSources) {
-        if (findingDownloadSources) {
-            Toast.makeText(context, "Finding download sources", Toast.LENGTH_SHORT).show()
-        }
-    }
 
     val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
 
@@ -1668,7 +1649,7 @@ fun SamsungPlayerSheetContent(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Crossfade(
                 targetState = lyricsExpanded,
-                animationSpec = tween(140),
+                animationSpec = motion.fastEffects(),
                 label = "samsungLyrics",
             ) { expanded ->
                 if (expanded) {

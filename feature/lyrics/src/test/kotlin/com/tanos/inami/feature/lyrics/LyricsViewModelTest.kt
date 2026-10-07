@@ -256,6 +256,7 @@ class LyricsViewModelTest {
         override suspend fun setLyricsSource(source: com.tanos.inami.model.LyricsSource) = Unit
         override suspend fun setLyricsLook(look: com.tanos.inami.model.LyricsLook) = Unit
         override suspend fun setPlayerLyricsFontScalePercent(percent: Int) = Unit
+        override suspend fun setPlayerOneLineLyricsFontScalePercent(percent: Int) = Unit
         override suspend fun setPlayerCommentButtonEnabled(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowBack(enabled: Boolean) = Unit
         override suspend fun setPlayerTopShowSongProperties(enabled: Boolean) = Unit
