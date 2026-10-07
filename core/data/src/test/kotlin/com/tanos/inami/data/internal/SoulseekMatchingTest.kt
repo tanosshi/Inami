@@ -1,5 +1,6 @@
 package com.tanos.inami.data.internal
 
+import com.tanos.inami.model.SoulseekSearchItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +28,30 @@ class SoulseekMatchingTest {
         val (artist, title) = SoulseekMatching.normalizeArtistTitle("Whatever", "Wisp | Your Face")
         assertEquals("wisp", SoulseekMatching.cleanForMatch(artist))
         assertEquals("your face", SoulseekMatching.cleanForMatch(title))
+    }
+
+    @Test
+    fun `normalizeArtistTitle keeps a piped guest credit with the uploader`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle("Powfu", "death bed | Feat. beabadoobee")
+        assertEquals("Powfu feat. beabadoobee", artist)
+        assertEquals("death bed", title)
+    }
+
+    @Test
+    fun `normalizeArtistTitle drops producer tails and skips guests already credited`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle(
+            "Powfu, beabadoobee",
+            "death bed - (feat. beabadoobee) | prod. otterpop",
+        )
+        assertEquals("Powfu, beabadoobee", artist)
+        assertEquals("death bed", title)
+    }
+
+    @Test
+    fun `normalizeArtistTitle moves a guest into the title when no artist is known`() {
+        val (artist, title) = SoulseekMatching.normalizeArtistTitle("", "death bed - ft. beabadoobee")
+        assertEquals("", artist)
+        assertEquals("death bed (feat. beabadoobee)", title)
     }
 
     @Test
@@ -87,4 +112,87 @@ class SoulseekMatchingTest {
         assertFalse(SoulseekMatching.cleanForMatch("Song (Official Video)").contains("video"))
         assertFalse(SoulseekMatching.cleanForMatch("Song (Live) [4K]").contains("live"))
     }
+
+    @Test
+    fun `streamAlternates keeps the same recording from other peers, best streamers first`() {
+        val target = item("chosen", "Music\\PinkPantheress - Illegal.flac", duration = 149)
+        val slow = item("slow", "PinkPantheress\\Fancy That\\01 - Illegal.flac", duration = 150, speed = 50_000, free = true)
+        val fast = item("fast", "pinkpantheress illegal.mp3", duration = 148, speed = 900_000, free = true)
+        val queued = item("queued", "PinkPantheress\\Illegal.flac", duration = 149, speed = 2_000_000, free = false, queue = 12)
+        val remix = item("remix", "Illegal (Club Remix).flac", duration = 241, free = true)
+        val other = item("other", "PinkPantheress - Break It Off.flac", duration = 149, free = true)
+        val samePeer = item("chosen", "Backup\\Illegal.flac", duration = 149, free = true)
+
+        val alternates = SoulseekMatching.streamAlternates(
+            target,
+            listOf(target, slow, fast, queued, remix, other, samePeer),
+            limit = 3,
+        )
+
+        assertEquals(listOf("fast", "slow", "queued"), alternates.map { it.username })
+    }
+
+    @Test
+    fun `parseTrackInfo reads artist title and album from file and folders`() {
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Illegal", "Fancy That"),
+            SoulseekMatching.parseTrackInfo("music\\PinkPantheress\\Fancy That (2025)\\01 - Illegal.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Daft Punk", "One More Time (Radio Edit)", "Miers"),
+            SoulseekMatching.parseTrackInfo("@@jtmik\\top 40\\Miers\\Daft Punk - One More Time (Radio Edit).mp3"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Daft Punk", "One More Time _ Aerodynamic", "Alive 2007"),
+            SoulseekMatching.parseTrackInfo("@@vhstn\\MUSIKK\\Daft Punk - Alive 2007\\08 - One More Time _ Aerodynamic.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Illegal", "Fancy Some More!"),
+            SoulseekMatching.parseTrackInfo(
+                "@@uqljv\\Music\\PinkPantheress\\Fancy Some More! (2025)\\Digital Media 01\\" +
+                    "PinkPantheress - Fancy Some More! - 01 - Illegal.flac",
+            ),
+        )
+        assertEquals(
+            SoulseekTrackInfo(null, "Break It Off", null),
+            SoulseekMatching.parseTrackInfo("@@abc\\Music\\02 - Break It Off.mp3"),
+        )
+    }
+
+    @Test
+    fun `parseTrackInfo drops track and disc numbers around the artist`() {
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Stars", "Fancy That"),
+            SoulseekMatching.parseTrackInfo("@@vhstn\\MUSIKK\\PinkPantheress - Fancy That\\04 PinkPantheress - CD-01 - Stars.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Illegal", "Fancy That"),
+            SoulseekMatching.parseTrackInfo("Music\\PinkPantheress\\Fancy That\\CD1\\PinkPantheress - 01 Illegal.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Nena", "99 Luftballons", null),
+            SoulseekMatching.parseTrackInfo("@@x\\Music\\Nena - 99 Luftballons.mp3"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Nena", "99 Luftballons", null),
+            SoulseekMatching.parseTrackInfo("@@x\\Music\\07 Nena - 99 Luftballons.mp3"),
+        )
+    }
+
+    private fun item(
+        user: String,
+        file: String,
+        duration: Int,
+        speed: Long = 0,
+        free: Boolean = false,
+        queue: Int = 0,
+    ) = SoulseekSearchItem(
+        username = user,
+        fileName = file,
+        sizeBytes = 30_000_000,
+        durationSeconds = duration,
+        freeUploadSlot = free,
+        uploadSpeedBytesPerSecond = speed,
+        queueLength = queue,
+    )
 }

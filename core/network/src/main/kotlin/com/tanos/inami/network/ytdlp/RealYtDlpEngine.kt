@@ -13,6 +13,7 @@ import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
+import com.tanos.inami.network.http.YouTubeDns
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -264,6 +265,7 @@ class RealYtDlpEngine @Inject constructor(
         options: YtDlpRequestOptions,
     ) {
         if (isYouTubeSource(sourceUrl)) {
+            if (YouTubeDns.hasIpv4Path()) addOption("--force-ipv4")
             options.youtubeCookieHeader
                 ?.takeIf(String::isNotBlank)
                 ?.let { addOption("--cookies", prepareYouTubeCookieFile(it).absolutePath) }

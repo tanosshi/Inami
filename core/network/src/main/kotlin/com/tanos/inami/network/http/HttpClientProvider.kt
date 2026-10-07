@@ -28,6 +28,7 @@ object HttpClientProvider {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(false)
+            .dns(YouTubeDns)
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
 
         extraInterceptors.forEach(builder::addInterceptor)

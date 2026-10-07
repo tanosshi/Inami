@@ -16,6 +16,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import okhttp3.Interceptor
+import com.tanos.inami.network.http.YouTubeDns
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
 
@@ -59,6 +60,7 @@ object PlaybackNetworkModule {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
+            .dns(YouTubeDns)
             .addInterceptor(offlineModeInterceptor)
             .addInterceptor(browserHeaderInterceptor)
             .build()

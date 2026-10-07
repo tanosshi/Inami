@@ -10,6 +10,8 @@ data class SoulseekSearchItem(
     val bitrateKbps: Int? = null,
     val durationSeconds: Int? = null,
     val freeUploadSlot: Boolean = false,
+    val uploadSpeedBytesPerSecond: Long = 0L,
+    val queueLength: Int = 0,
 )
 
 @Serializable
