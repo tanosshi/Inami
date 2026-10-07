@@ -43,11 +43,10 @@ fun RemoteTrack.applyMinimalQuickFilter(enabled: Boolean): RemoteTrack? {
     if (!enabled) return this
     if (artist?.isUnknownArtistName() == true) return null
     val filteredArtist = artist?.withoutReleaseSuffix()
-    return copy(
-        title = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtist),
-        artist = filteredArtist,
-        album = album?.withoutReleaseSuffix(),
-    )
+    val filteredTitle = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtist)
+    val filteredAlbum = album?.withoutReleaseSuffix()
+    if (filteredTitle == title && filteredArtist == artist && filteredAlbum == album) return this
+    return copy(title = filteredTitle, artist = filteredArtist, album = filteredAlbum)
 }
 
 fun RecommendationCandidate.applyMinimalQuickFilter(enabled: Boolean): RecommendationCandidate? {
