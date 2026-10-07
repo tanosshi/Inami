@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
@@ -383,6 +385,7 @@ fun SongPropertiesScreen(
                                 viewModel.enrichLocal(songId)
                             },
                             enabled = !state.selectiveEnriching,
+                            shapes = IconButtonDefaults.shapes(),
                         ) {
                             if (state.selectiveEnriching) {
                                 CircularProgressIndicator(
@@ -479,6 +482,7 @@ fun SongPropertiesScreen(
                                 },
                                 enabled = !state.trueSongChecking && !state.resolvingOriginal,
                                 modifier = Modifier.weight(1f),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 if (state.trueSongChecking || state.resolvingOriginal) {
                                     CircularProgressIndicator(

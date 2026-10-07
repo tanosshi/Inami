@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -135,13 +136,14 @@ fun FloatingPlayerCard(
                     }
                     IconButton(onClick = {
                         mode = if (mode == FloatingMode.EXPANDED) FloatingMode.MINIMIZED else FloatingMode.EXPANDED
-                    }) {
+                    },
+                        shapes = IconButtonDefaults.shapes(),) {
                         Icon(
                             if (mode == FloatingMode.EXPANDED) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
                             contentDescription = if (mode == FloatingMode.EXPANDED) "Shrink player" else "Expand player",
                         )
                     }
-                    IconButton(onClick = onHidden) {
+                    IconButton(onClick = onHidden, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Close, contentDescription = "Hide player")
                     }
                 }

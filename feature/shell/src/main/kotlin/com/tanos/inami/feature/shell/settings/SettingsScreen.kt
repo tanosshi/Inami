@@ -2,10 +2,12 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedContentTransitionScope
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -56,10 +58,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.automirrored.filled.ManageSearch
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.QueryStats
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandMore
@@ -73,9 +84,12 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -124,6 +138,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -142,6 +157,13 @@ import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.unit.sp
+import com.tanos.inami.feature.lyrics.EmbeddedLyricsContent
+import com.tanos.inami.feature.lyrics.LyricsUiState
+import com.tanos.inami.model.LyricLine
+import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
@@ -192,7 +214,7 @@ private fun LyricsIndexCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Build index now") }
+                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Build index now") }
                     }
 
                     is IndexState.Indexing -> {
@@ -225,8 +247,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f)) { Text("Pause") }
-                            Button(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Pause") }
+                            Button(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                         }
                     }
 
@@ -240,8 +262,8 @@ private fun LyricsIndexCard(
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onResume, modifier = Modifier.weight(1f)) { Text("Resume") }
-                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                            Button(onClick = onResume, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Resume") }
+                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                         }
                     }
 
@@ -253,8 +275,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Rebuild") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Rebuild") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
                         }
                     }
 
@@ -266,8 +288,8 @@ private fun LyricsIndexCard(
                             color = MaterialTheme.colorScheme.error,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f)) { Text("Try again") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f)) { Text("Clear index") }
+                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Try again") }
+                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
                         }
                     }
                 }
@@ -398,6 +420,7 @@ fun SettingsScreen(
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
+    onPlayerOneLineLyricsFontScaleChange: (Int) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
     onConfirmMusixmatchTranslation: () -> Unit = {},
@@ -432,7 +455,6 @@ fun SettingsScreen(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
-    onOpenExternalAudio: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onCancelLyricsExport: () -> Unit = {},
@@ -494,12 +516,13 @@ fun SettingsScreen(
                         showStreamingDialog = false
                         onStreamingEnabledChange(true)
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Enable")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showStreamingDialog = false }) {
+                TextButton(onClick = { showStreamingDialog = false }, shapes = ButtonDefaults.shapes()) {
                     Text("Cancel")
                 }
             },
@@ -627,25 +650,29 @@ fun SettingsScreen(
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Theme") {
             SettingsSubheader("App theme")
             ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
-            run {
-                SwitchRow(
-                    title = "Material You dynamic color",
-                    subtitle = if (dynamicColorSupported) {
-                        "Use the system wallpaper accent (Android 12+)."
-                    } else {
-                        "Not supported on this device."
-                    },
-                    checked = settings.useDynamicColor && dynamicColorSupported,
-                    enabled = dynamicColorSupported,
-                    onCheckedChange = onUseDynamicColorChange,
-                )
-            }
             SwitchRow(
                 title = "AMOLED dark (pure black)",
                 subtitle = "Use true black surfaces in dark mode to save power on OLED screens.",
                 checked = settings.amoledDark,
                 enabled = settings.themeMode != ThemeMode.LIGHT,
                 onCheckedChange = onAmoledDarkChange,
+            )
+            SwitchRow(
+                title = "Material You dynamic color",
+                subtitle = if (dynamicColorSupported) {
+                    "Use the system wallpaper accent (Android 12+)."
+                } else {
+                    "Not supported on this device."
+                },
+                checked = settings.useDynamicColor && dynamicColorSupported,
+                enabled = dynamicColorSupported,
+                onCheckedChange = onUseDynamicColorChange,
+            )
+            SwitchRow(
+                title = "Sync theme to album cover",
+                subtitle = "Morph the app colors to match the current song's artwork.",
+                checked = settings.syncThemeToAlbum,
+                onCheckedChange = onSyncThemeToAlbumChange,
             )
             SettingsSubheader("Preset")
             PresetPicker(
@@ -654,12 +681,6 @@ fun SettingsScreen(
             )
             SettingsSubheader("Custom accent")
             AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
-            SwitchRow(
-                title = "Sync theme to album cover",
-                subtitle = "Morph the app colors to match the current song's artwork.",
-                checked = settings.syncThemeToAlbum,
-                onCheckedChange = onSyncThemeToAlbumChange,
-            )
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
@@ -698,7 +719,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenEqualizer() }) { Text("Open") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenEqualizer() }, shapes = ButtonDefaults.shapes()) { Text("Open") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -720,7 +741,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenSleepTimer() }) { Text("Set timer") }
+                OutlinedButton(onClick = { haptic.quickClick(); onOpenSleepTimer() }, shapes = ButtonDefaults.shapes()) { Text("Set timer") }
             }
             AutomaticSleepTimerSettings(
                 settings = settings,
@@ -750,7 +771,7 @@ fun SettingsScreen(
             )
             AnimatedVisibility(
                 visible = settings.crossfadeEnabled,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                     expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(InamiMotion.current.effects()) +
                     shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -791,7 +812,7 @@ fun SettingsScreen(
                     }
                     AnimatedVisibility(
                         visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
-                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                        enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                             expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                         exit = fadeOut(InamiMotion.current.effects()) +
                             shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -811,7 +832,7 @@ fun SettingsScreen(
             )
             AnimatedVisibility(
                 visible = settings.volumeNormalizationEnabled,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                     expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(InamiMotion.current.effects()) +
                     shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -840,58 +861,6 @@ fun SettingsScreen(
                     }
                 }
             }
-            SwitchRow(
-                title = "Floating lyrics",
-                subtitle = "Show synced lyrics in an overlay window.",
-                checked = settings.floatingLyricsEnabled,
-                onCheckedChange = onFloatingLyricsChange,
-            )
-            AnimatedVisibility(
-                visible = settings.floatingLyricsEnabled,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
-                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-                exit = fadeOut(InamiMotion.current.effects()) +
-                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenFloatingLyricsCustomizer() }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Customize floating lyric", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Background, font, colors, size, radius, padding, lock, line count",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Filled.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Change notification style", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Pick notification actions and arrange their order.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenNotificationStyle() }) { Text("Change") }
-            }
         }
 
         settingsSection(
@@ -903,39 +872,32 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Player look", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Pick a layout, then arrange sections, actions and lyrics.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenPlayerLook() }) { Text("Customize") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Progress bar style", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Choose how playback progress is drawn throughout the player.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }) { Text("Change") }
-            }
+            SettingsSubheader("Appearance")
+            SettingsActionRow(
+                title = "Player look",
+                subtitle = "Pick a layout, then arrange sections, actions and lyrics.",
+                actionLabel = "Customize",
+                onClick = onOpenPlayerLook,
+            )
+            SettingsActionRow(
+                title = "Progress bar style",
+                subtitle = "Choose how playback progress is drawn throughout the player.",
+                actionLabel = "Change",
+                onClick = onOpenProgressStyles,
+            )
+            SettingsActionRow(
+                title = "Notification style",
+                subtitle = "Pick notification actions and arrange their order.",
+                actionLabel = "Change",
+                onClick = onOpenNotificationStyle,
+            )
+            SettingsSubheader("Lyrics")
             Column(Modifier.fillMaxWidth()) {
-                var lyricsFontScaleSlider by remember(settings.playerLyricsFontScalePercent) {
-                    mutableFloatStateOf(settings.playerLyricsFontScalePercent.toFloat())
+                var lyricsFontScalePercent by remember(settings.playerLyricsFontScalePercent) {
+                    mutableIntStateOf(settings.playerLyricsFontScalePercent)
+                }
+                var oneLineFontScalePercent by remember(settings.playerOneLineLyricsFontScalePercent) {
+                    mutableIntStateOf(settings.playerOneLineLyricsFontScalePercent)
                 }
                 Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -956,48 +918,54 @@ fun SettingsScreen(
                             selected = settings.lyricsLook == option,
                             onClick = { 
                                 haptic.quickClick()
-                                onLyricsLookChange(option) 
+                                onLyricsLookChange(option)
                             },
                             label = { Text(option.label) },
                         )
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Lyrics font size", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "${lyricsFontScaleSlider.roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Slider(
-                    value = lyricsFontScaleSlider,
-                    onValueChange = { raw ->
-                        val stepped = ((raw / 5f).roundToInt() * 5)
-                            .coerceIn(
-                                PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
-                                PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT,
-                            )
-                            .toFloat()
-                        if (stepped != lyricsFontScaleSlider) haptic.infiniteScrollTick()
-                        lyricsFontScaleSlider = stepped
-                    },
-                    onValueChangeFinished = {
-                        onPlayerLyricsFontScaleChange(lyricsFontScaleSlider.roundToInt())
-                    },
-                    valueRange = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT.toFloat()..
-                        PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT.toFloat(),
-                    steps = (
-                        PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT - PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
-                    ) / 5 - 1,
-                    modifier = Modifier.fillMaxWidth(),
+                LyricsLookPreview(
+                    look = settings.lyricsLook,
+                    fontScale = playerLyricsFontScale(lyricsFontScalePercent),
+                )
+                Spacer(Modifier.height(12.dp))
+                LyricsFontScaleSlider(
+                    label = "Lyrics font size",
+                    percent = lyricsFontScalePercent,
+                    onPercentChange = { lyricsFontScalePercent = it },
+                    onChangeFinished = { onPlayerLyricsFontScaleChange(lyricsFontScalePercent) },
+                )
+                Spacer(Modifier.height(8.dp))
+                LyricsFontScaleSlider(
+                    label = "One-line lyrics font size",
+                    percent = oneLineFontScalePercent,
+                    onPercentChange = { oneLineFontScalePercent = it },
+                    onChangeFinished = { onPlayerOneLineLyricsFontScaleChange(oneLineFontScalePercent) },
+                )
+                OneLineLyricPreview(fontScale = playerLyricsFontScale(oneLineFontScalePercent))
+            }
+            SwitchRow(
+                title = "Floating lyrics",
+                subtitle = "Show synced lyrics in an overlay window.",
+                checked = settings.floatingLyricsEnabled,
+                onCheckedChange = onFloatingLyricsChange,
+            )
+            AnimatedVisibility(
+                visible = settings.floatingLyricsEnabled,
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                SettingsActionRow(
+                    title = "Customize floating lyrics",
+                    subtitle = "Background, font, colors, size, radius, padding, lock, line count",
+                    actionLabel = "Customize",
+                    onClick = onOpenFloatingLyricsCustomizer,
                 )
             }
+            SettingsSubheader("Gestures")
             Column(Modifier.fillMaxWidth()) {
                 Text("Swipe to change song", style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -1014,115 +982,142 @@ fun SettingsScreen(
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Library") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Music folders", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "Add or remove the folders Inami scans for music.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenLibrarySources() }) { Text("Manage") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("True songs", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "Find local songs whose duration does not match iTunes or YouTube Music.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenTrueSongs() }) { Text("Check") }
-            }
+            SettingsSubheader("Folders & cleanup")
+            SettingsActionRow(
+                title = "Music folders",
+                subtitle = "Add or remove the folders Inami scans for music.",
+                actionLabel = "Manage",
+                onClick = onOpenLibrarySources,
+            )
+            SettingsActionRow(
+                title = "True songs",
+                subtitle = "Find local songs whose duration does not match iTunes or YouTube Music.",
+                actionLabel = "Check",
+                onClick = onOpenTrueSongs,
+            )
+            SettingsActionRow(
+                title = "Redownload songs in a higher quality",
+                subtitle = "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
+                actionLabel = "Scan",
+                onClick = onOpenHigherQualitySongs,
+            )
             SwitchRow(
                 title = "Remove duplicates",
                 subtitle = "Automatically hide duplicate copies of songs, keeping the best version.",
                 checked = settings.hideDuplicatesEnabled,
                 onCheckedChange = onHideDuplicatesChange,
             )
-            SettingsSubheader("Lyrics source")
+            SettingsSubheader("Lyrics")
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
-                onSelect = { haptic.quickClick(); onLyricsSourceChange(it) },
+                onSelect = onLyricsSourceChange,
             )
+            AnimatedVisibility(
+                visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
+                    settings.lyricsSource == LyricsSource.PREFER_ONLINE,
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
+                    expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(InamiMotion.current.effects()) +
+                    shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                SettingsActionRow(
+                    title = "Lyrics providers",
+                    subtitle = "Choose the built-in and custom providers used to fetch online lyrics.",
+                    actionLabel = "Change",
+                    onClick = onOpenEnricherSettings,
+                )
+            }
             SwitchRow(
                 title = "Process lyrics",
                 subtitle = "Clean up lyrics by removing credit lines and section markers.",
                 checked = settings.processLyrics,
                 onCheckedChange = onProcessLyricsChange,
             )
+            val exporting = lyricsExportState is LyricsExportUiState.Exporting
+            SettingsActionRow(
+                title = "Export synced lyrics",
+                subtitle = when (lyricsExportState) {
+                    LyricsExportUiState.Exporting -> "Exporting synced lyrics…"
+                    is LyricsExportUiState.Success -> lyricsExportState.message
+                    is LyricsExportUiState.Failed -> lyricsExportState.message
+                    LyricsExportUiState.Idle -> "Save synced lyrics as .lrc files in a folder you choose."
+                },
+                subtitleColor = when (lyricsExportState) {
+                    is LyricsExportUiState.Success -> MaterialTheme.colorScheme.primary
+                    is LyricsExportUiState.Failed -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                actionLabel = if (exporting) "Cancel" else "Export",
+                onClick = if (exporting) onCancelLyricsExport else onExportSyncedLyrics,
+                enabled = !exporting || canCancelLyricsExport,
+                busy = exporting,
+            )
+        }
+
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Metadata") {
+            val selectedEnricherCount = settings.metadataEnricherOptions.size +
+                settings.customMetadataProviders.count { it.enabled }
+            val hasEnricherSources = selectedEnricherCount > 0
+            SettingsSubheader("Enrichment")
+            SettingsNavigationRow(
+                icon = Icons.Filled.Tune,
+                title = "Customize enricher",
+                subtitle = if (hasEnricherSources) "$selectedEnricherCount options selected" else "Nothing selected",
+                onClick = onOpenEnricherSettings,
+            )
+            SwitchRow(
+                title = "Auto-enrich metadata",
+                subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
+                checked = settings.autoEnrichEnabled,
+                onCheckedChange = onAutoEnrichChange,
+            )
             AnimatedVisibility(
-                visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
-                    settings.lyricsSource == LyricsSource.PREFER_ONLINE,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                visible = settings.autoEnrichEnabled,
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                     expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(InamiMotion.current.effects()) +
                     shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Lyrics sources", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Choose the built-in and custom providers used to fetch online lyrics.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Change") }
-                }
-            }
-            OutlinedButton(
-                onClick = {
-                    haptic.quickClick()
-                    if (lyricsExportState is LyricsExportUiState.Exporting) onCancelLyricsExport() else onExportSyncedLyrics()
-                },
-                enabled = lyricsExportState !is LyricsExportUiState.Exporting || canCancelLyricsExport,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (lyricsExportState is LyricsExportUiState.Exporting) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Default.Download, contentDescription = null)
-                }
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    if (lyricsExportState is LyricsExportUiState.Exporting) {
-                        if (canCancelLyricsExport) "Cancel lyrics export" else "Exporting synced lyrics…"
-                    } else {
-                        "Export synced lyrics to .lrc"
-                    },
+                SwitchRow(
+                    title = "Only enrich online songs",
+                    subtitle = "Limit automatic enrichment to app downloads and songs being streamed.",
+                    checked = settings.autoEnrichOnlineOnly,
+                    onCheckedChange = onAutoEnrichOnlineOnlyChange,
                 )
             }
-            when (lyricsExportState) {
-                is LyricsExportUiState.Success -> Text(
-                    lyricsExportState.message,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                is LyricsExportUiState.Failed -> Text(
-                    lyricsExportState.message,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                else -> Unit
-            }
-        }
 
-        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Metadata") {
+            SettingsSubheader("Actions")
+            SettingsActionRow(
+                title = "Enrich specific category",
+                subtitle = "Run enrichment using only the enabled categories you select.",
+                actionLabel = "Enrich",
+                onClick = onOpenSpecificEnrichment,
+                enabled = enricherGroups.any { group: EnricherGroup ->
+                    group.options.any { it.first in settings.metadataEnricherOptions } ||
+                        settings.customMetadataProviders.any {
+                            it.enabled && it.category == group.customProviderCategory
+                        }
+                },
+            )
+            SettingsActionRow(
+                title = "Apply metadata",
+                subtitle = "Update online library entries and write enriched artwork, lyrics, and tags into local music files.",
+                actionLabel = "Apply",
+                onClick = onApplyEnrichedFiles,
+            )
+            SettingsNavigationRow(
+                icon = Icons.Filled.Sync,
+                title = "Enrichment progress",
+                subtitle = if (hasEnricherSources) {
+                    "See the status of artwork, lyrics, and metadata updates."
+                } else {
+                    "Select at least one enricher option to track progress."
+                },
+                onClick = onOpenEnrichmentProgress,
+                enabled = hasEnricherSources,
+            )
+
+            SettingsSubheader("Display")
             SwitchRow(
                 title = "Minimal quick filter",
                 subtitle = "Hide corrupted artists and remove release suffixes such as '- EP'",
@@ -1135,128 +1130,16 @@ fun SettingsScreen(
                 checked = settings.improveStreamedAlbumCovers,
                 onCheckedChange = onImproveStreamedAlbumCoversChange,
             )
-            SwitchRow(
-                title = "Auto-enrich metadata",
-                subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
-                checked = settings.autoEnrichEnabled,
-                onCheckedChange = onAutoEnrichChange,
-            )
-            SwitchRow(
-                title = "Only enrich online songs",
-                subtitle = "Limit automatic enrichment to app downloads and songs being streamed.",
-                checked = settings.autoEnrichOnlineOnly,
-                enabled = settings.autoEnrichEnabled,
-                onCheckedChange = onAutoEnrichOnlineOnlyChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Redownload songs in a higher quality", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenHigherQualitySongs() }) {
-                    Text("Scan")
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Customize enricher", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = if (settings.metadataEnricherOptions.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
-                            "Nothing selected"
-                        } else {
-                            val selectedCount = settings.metadataEnricherOptions.size +
-                                settings.customMetadataProviders.count { it.enabled }
-                            "$selectedCount options selected"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenEnricherSettings() }) { Text("Customize") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Enrich specific category", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "Run enrichment using only the enabled categories you select.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenSpecificEnrichment,
-                    enabled = enricherGroups.any { group: EnricherGroup ->
-                        group.options.any { it.first in settings.metadataEnricherOptions } ||
-                            settings.customMetadataProviders.any {
-                                it.enabled && it.category == group.customProviderCategory
-                            }
-                    },
-                ) {
-                    Text("Enrich")
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Enrichment progress", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "See the status of artwork, lyrics, and metadata updates.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = { haptic.quickClick(); onOpenEnrichmentProgress() },
-                    enabled = settings.metadataEnricherOptions.isNotEmpty() ||
-                        settings.customMetadataProviders.any { it.enabled },
-                ) {
-                    Text("View")
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Apply metadata", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "Update online library entries and write enriched artwork, lyrics, and tags into local music files.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onApplyEnrichedFiles()
-                    },
-                ) {
-                    Text("Apply")
-                }
-            }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Search") {
+            SettingsSubheader("Online results")
+            SwitchRow(
+                title = "Deezer artist search",
+                subtitle = "Find up to three online artist matches with artist artwork.",
+                checked = settings.deezerArtistSearchEnabled,
+                onCheckedChange = onDeezerArtistSearchEnabledChange,
+            )
             if (settings.streamingEnabled) {
                 SwitchRow(
                     title = "Strict search",
@@ -1271,6 +1154,7 @@ fun SettingsScreen(
                     onCheckedChange = onEnsureYouTubeMusicResultsChange,
                 )
             }
+            SettingsSubheader("Lyrics")
             SwitchRow(
                 title = "Search by lyrics",
                 subtitle = "Search through cached lyrics to find songs by their words",
@@ -1279,7 +1163,7 @@ fun SettingsScreen(
             )
             AnimatedVisibility(
                 visible = settings.searchByLyricsEnabled,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                     expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(InamiMotion.current.effects()) +
                     shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -1303,6 +1187,13 @@ fun SettingsScreen(
                     }
                 }
             }
+            SettingsSubheader("Display")
+            SwitchRow(
+                title = "Show search activity status",
+                subtitle = "Show resolving and playback status text on the search screen.",
+                checked = settings.showExtraSearchInformation,
+                onCheckedChange = onShowExtraSearchInformationChange,
+            )
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
@@ -1339,6 +1230,7 @@ fun SettingsScreen(
                             Button(
                                 onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Icon(Icons.Filled.PlayCircle, contentDescription = null)
                                 Spacer(Modifier.size(8.dp))
@@ -1347,6 +1239,7 @@ fun SettingsScreen(
                             OutlinedButton(
                                 onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text("Choose cookies file") }
                         }
                     }
@@ -1355,14 +1248,14 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    LoadingIndicator(Modifier.size(22.dp))
                     Text("Loading your YouTube Music library…")
                 }
                 is YouTubeMusicConnection.Error -> {
                     Text(connection.message, color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) { Text("Retry") }
-                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                        OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
                     }
                 }
                 is YouTubeMusicConnection.Connected -> {
@@ -1378,10 +1271,10 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }) {
+                        IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
                         }
-                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }) { Text("Disconnect") }
+                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
                     }
                 }
             }
@@ -1410,6 +1303,7 @@ fun SettingsScreen(
                 enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
                     !settings.downloadTreeUri.isNullOrBlank(),
                 modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.Download, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
@@ -1459,9 +1353,9 @@ fun SettingsScreen(
                     )
                 }
                 if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }) { Text("Logout") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }, shapes = ButtonDefaults.shapes()) { Text("Logout") }
                 } else {
-                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }) { Text("Connect") }
+                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }, shapes = ButtonDefaults.shapes()) { Text("Connect") }
                 }
             }
         }
@@ -1487,11 +1381,25 @@ fun SettingsScreen(
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Providers") {
             SwitchRow(
-                title = "Deezer Artist Searching",
-                subtitle = "Find up to three online artist matches with artist artwork.",
-                checked = settings.deezerArtistSearchEnabled,
-                onCheckedChange = onDeezerArtistSearchEnabledChange,
+                title = "Enable YouTube (NewPipe) engine",
+                subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
+                checked = settings.streamingEnabled,
+                onCheckedChange = { wantOn ->
+                    if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
+                },
             )
+            YtDlpCustomArgumentsField(
+                value = settings.ytDlpCustomArguments,
+                onValueChange = onYtDlpCustomArgumentsChange,
+            )
+            if (settings.streamingEnabled) {
+                StreamingEngineRow(
+                    version = settings.ytDlpVersion,
+                    updatedAtMs = settings.ytDlpUpdatedAtMs,
+                    isUpdating = isStreamingEngineUpdating,
+                    onUpdate = onUpdateEngine,
+                )
+            }
             SwitchRow(
                 title = "Enable SoundCloud",
                 subtitle = "Shows the SoundCloud search chip and streams tracks without an API key.",
@@ -1506,7 +1414,7 @@ fun SettingsScreen(
             )
             AnimatedVisibility(
                 visible = settings.soulseekSearchEnabled,
-                enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                     expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(InamiMotion.current.effects()) +
                     shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -1545,7 +1453,7 @@ fun SettingsScreen(
                     }
                     AnimatedVisibility(
                         visible = showSoulseekLogin && soulseekState.connectedUsername == null,
-                        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+                        enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                             expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top) +
                             slideInVertically(InamiMotion.current.spatial()) { it / 10 },
                         exit = fadeOut(InamiMotion.current.effects()) +
@@ -1579,6 +1487,7 @@ fun SettingsScreen(
                                 enabled = soulseekUsername.isNotBlank() &&
                                     soulseekPassword.isNotEmpty() &&
                                     !soulseekState.isLoggingIn,
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 AnimatedContent(
                                     targetState = soulseekState.isLoggingIn,
@@ -1591,26 +1500,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
-            SwitchRow(
-                title = "Enable YouTube (NewPipe) engine",
-                subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
-                checked = settings.streamingEnabled,
-                onCheckedChange = { wantOn ->
-                    if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
-                },
-            )
-            YtDlpCustomArgumentsField(
-                value = settings.ytDlpCustomArguments,
-                onValueChange = onYtDlpCustomArgumentsChange,
-            )
-            if (settings.streamingEnabled) {
-                StreamingEngineRow(
-                    version = settings.ytDlpVersion,
-                    updatedAtMs = settings.ytDlpUpdatedAtMs,
-                    isUpdating = isStreamingEngineUpdating,
-                    onUpdate = onUpdateEngine,
-                )
             }
         }
 
@@ -1753,7 +1642,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(onClick = { haptic.quickClick(); onPickDownloadFolder() }) { Text("Choose folder") }
+                OutlinedButton(onClick = { haptic.quickClick(); onPickDownloadFolder() }, shapes = ButtonDefaults.shapes()) { Text("Choose folder") }
             }
         }
 
@@ -1765,10 +1654,10 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f)) {
+                Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                     Text("Export", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
-                OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                     Text("Import", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                 }
             }
@@ -1792,7 +1681,7 @@ fun SettingsScreen(
                     steps = 12,
                 )
             }
-            OutlinedButton(onClick = { haptic.quickClick(); onOpenRecyclingBin() }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { haptic.quickClick(); onOpenRecyclingBin() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                 Text("Open recycling bin")
             }
         }
@@ -1810,83 +1699,47 @@ fun SettingsScreen(
                 checked = settings.telemetryEnabled,
                 onChange = onTelemetryChange,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("View Telemetry", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "The local behavioural data Inami has collected on this device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedButton(onClick = { haptic.quickClick(); onOpenTelemetry() }) { Text("View") }
-            }
-            SwitchRow(
-                title = "Show extra search information",
-                subtitle = "Show the small playback and resolution status text.",
-                checked = settings.showExtraSearchInformation,
-                onCheckedChange = onShowExtraSearchInformationChange,
-            )
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Diagnostics") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Metadata inspector", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        text = "See which fields each song has and refresh them.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(onClick = { haptic.quickClick(); onOpenMetadataInspector() }) { Text("Inspect") }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { haptic.quickClick(); onOpenBpmPredictor() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Predict song BPM")
-                }
-                OutlinedButton(
-                    onClick = { haptic.quickClick(); onOpenRecommendationAnalysis() },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Recommendation analysis")
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("External audio", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Inspect current backend, connected DAC, engine state, underruns and exported diagnostics.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(onClick = { haptic.quickClick(); onOpenExternalAudio() }) {
-                        Text("Open")
-                    }
-                }
-                DiagnosticsSplitButton(
-                    onOpenLogs = onOpenLogs,
-                    onOpenDebug = onOpenDebug,
-                )
-            }
+            SettingsSubheader("Inspect")
+            SettingsNavigationRow(
+                icon = Icons.AutoMirrored.Filled.ManageSearch,
+                title = "Metadata inspector",
+                subtitle = "See which fields each song has and refresh them.",
+                onClick = onOpenMetadataInspector,
+            )
+            SettingsNavigationRow(
+                icon = Icons.Filled.Insights,
+                title = "Recommendation analysis",
+                subtitle = "See how related songs are scored and picked.",
+                onClick = onOpenRecommendationAnalysis,
+            )
+            SettingsNavigationRow(
+                icon = Icons.Filled.Speed,
+                title = "Predict song BPM",
+                subtitle = "Estimate the tempo of songs in your library.",
+                onClick = onOpenBpmPredictor,
+            )
+            SettingsNavigationRow(
+                icon = Icons.Filled.QueryStats,
+                title = "View telemetry",
+                subtitle = "The local behavioural data Inami has collected on this device.",
+                onClick = onOpenTelemetry,
+            )
+            SettingsSubheader("Logs & debugging")
+            SettingsNavigationRow(
+                icon = Icons.AutoMirrored.Filled.Article,
+                title = "View logs",
+                subtitle = "Browse recent app logs.",
+                onClick = onOpenLogs,
+            )
+            SettingsNavigationRow(
+                icon = Icons.Filled.BugReport,
+                title = "Debug",
+                subtitle = "Internal state and developer tools.",
+                onClick = onOpenDebug,
+            )
         }
                     }
                         }
@@ -1947,75 +1800,6 @@ fun SettingsScreen(
                     ) { category ->
                         settingsPane(category, modifier, category != null)
                     }
-                }
-            }
-        }
-    }
-}
-
-internal enum class DiagnosticsAction(val label: String) {
-    VIEW_LOGS("View logs"),
-    DEBUG("Debug"),
-}
-
-@Composable
-private fun DiagnosticsSplitButton(
-    onOpenLogs: () -> Unit,
-    onOpenDebug: () -> Unit,
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val haptic = LocalHapticController.current
-    val runAction: (DiagnosticsAction) -> Unit = { action ->
-        expanded = false
-        haptic.quickClick()
-        when (action) {
-            DiagnosticsAction.VIEW_LOGS -> onOpenLogs()
-            DiagnosticsAction.DEBUG -> onOpenDebug()
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        OutlinedButton(
-            onClick = { runAction(DiagnosticsAction.VIEW_LOGS) },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-            shape = RoundedCornerShape(
-                topStart = 24.dp,
-                bottomStart = 24.dp,
-                topEnd = 4.dp,
-                bottomEnd = 4.dp,
-            ),
-        ) {
-            Text(DiagnosticsAction.VIEW_LOGS.label)
-        }
-        Box {
-            OutlinedButton(
-                onClick = {
-                    haptic.quickClick()
-                    expanded = true
-                },
-                modifier = Modifier.width(56.dp).heightIn(min = 48.dp),
-                contentPadding = PaddingValues(0.dp),
-                shape = RoundedCornerShape(
-                    topStart = 4.dp,
-                    bottomStart = 4.dp,
-                    topEnd = 24.dp,
-                    bottomEnd = 24.dp,
-                ),
-            ) {
-                Icon(Icons.Filled.ExpandMore, contentDescription = "Open diagnostics menu")
-            }
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                DiagnosticsAction.entries.forEach { action ->
-                    DropdownMenuItem(
-                        text = { Text(action.label) },
-                        onClick = { runAction(action) },
-                    )
                 }
             }
         }
@@ -2163,10 +1947,11 @@ private fun TelemetrySettingRow(
                         showDisableDialog = false
                         onChange(false)
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Turn off") }
             },
             dismissButton = {
-                TextButton(onClick = { showDisableDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showDisableDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -2189,7 +1974,7 @@ private fun SettingsCategoryHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (showBack) {
-            IconButton(onClick = onNavigateUp) {
+            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back to settings",
@@ -2361,7 +2146,7 @@ private fun AutomaticSleepTimerSettings(
     )
     AnimatedVisibility(
         visible = settings.automaticSleepTimerEnabled,
-        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+        enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
             expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(InamiMotion.current.effects()) +
             shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -2513,21 +2298,123 @@ private fun LyricsSourceSelector(
     selected: LyricsSource,
     onSelect: (LyricsSource) -> Unit,
 ) {
-    val entries = listOf(
-        LyricsSource.LOCAL_ONLY to "Local only",
-        LyricsSource.PREFER_ONLINE to "Prefer online",
-        LyricsSource.PREFER_LOCAL to "Prefer local",
-        LyricsSource.NONE to "None",
-    )
     val haptic = LocalHapticController.current
-    Column(modifier = Modifier.fillMaxWidth()) {
-        entries.forEachIndexed { index, (source, label) ->
-            SegmentRow(
-                shape = segmentShape(index, entries.lastIndex),
-                isSelected = selected == source,
-                onClick = { haptic.quickClick(); onSelect(source) },
-                label = label,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        LyricsSourceOptions.forEachIndexed { index, option ->
+            LyricsSourceOptionRow(
+                option = option,
+                selected = selected == option.source,
+                first = index == 0,
+                last = index == LyricsSourceOptions.lastIndex,
+                onClick = {
+                    if (selected != option.source) {
+                        haptic.quickClick()
+                        onSelect(option.source)
+                    }
+                },
             )
+        }
+    }
+}
+
+private class LyricsSourceOption(
+    val source: LyricsSource,
+    val label: String,
+    val description: String,
+    val icon: ImageVector,
+)
+
+private val LyricsSourceOptions = listOf(
+    LyricsSourceOption(
+        LyricsSource.PREFER_ONLINE,
+        "Prefer online",
+        "Use synced lyrics from your files, otherwise fetch synced lyrics online.",
+        Icons.Filled.Cloud,
+    ),
+    LyricsSourceOption(
+        LyricsSource.PREFER_LOCAL,
+        "Prefer local",
+        "Use lyrics from your files first and fetch online only when none exist.",
+        Icons.Filled.PhoneAndroid,
+    ),
+    LyricsSourceOption(
+        LyricsSource.LOCAL_ONLY,
+        "Local only",
+        "Only use lyrics stored in or next to your music files.",
+        Icons.Filled.CloudOff,
+    ),
+    LyricsSourceOption(
+        LyricsSource.NONE,
+        "None",
+        "Don't load lyrics for any song.",
+        Icons.Filled.SubtitlesOff,
+    ),
+)
+
+@Composable
+private fun LyricsSourceOptionRow(
+    option: LyricsSourceOption,
+    selected: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val spatial = InamiMotion.current.spatial<Dp>()
+    val topCorner by animateDpAsState(if (selected || first) 24.dp else 6.dp, spatial)
+    val bottomCorner by animateDpAsState(if (selected || last) 24.dp else 6.dp, spatial)
+    val containerColor by animateColorAsState(
+        if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+        InamiMotion.current.effects(),
+    )
+    val contentColor by animateColorAsState(
+        if (selected) colors.onPrimaryContainer else colors.onSurface,
+        InamiMotion.current.effects(),
+    )
+    val iconContainer by animateColorAsState(
+        if (selected) colors.primary else colors.secondaryContainer,
+        InamiMotion.current.effects(),
+    )
+    val iconTint by animateColorAsState(
+        if (selected) colors.onPrimary else colors.onSecondaryContainer,
+        InamiMotion.current.effects(),
+    )
+    val top = topCorner.coerceAtLeast(0.dp)
+    val bottom = bottomCorner.coerceAtLeast(0.dp)
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SettingsIconTile(option.icon, iconContainer, iconTint, size = 40.dp)
+            Column(Modifier.weight(1f)) {
+                Text(option.label, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    option.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) contentColor else colors.onSurfaceVariant,
+                )
+            }
+            AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + scaleOut(InamiMotion.current.spatial()),
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = null)
+            }
         }
     }
 }
@@ -2568,6 +2455,7 @@ private fun StreamingEngineRow(
         OutlinedButton(
             onClick = { haptic.quickClick(); onUpdate() },
             enabled = !isUpdating,
+            shapes = ButtonDefaults.shapes(),
         ) {
             if (isUpdating) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -2646,6 +2534,7 @@ private fun ManageTabs(
                 onDismiss()
             },
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Done")
         }
@@ -2765,20 +2654,16 @@ fun <S> fadeThroughSpec(): AnimatedContentTransitionScope<S>.() -> ContentTransf
 
 // The incoming fade keeps a delayed tween: fade-through needs the outgoing content gone first,
 // which a spring cannot express.
+internal fun InamiMotion.fadeThroughEnter(): FiniteAnimationSpec<Float> =
+    if (enabled) tween(durationMillis = FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS) else snap()
+
 fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
-    (fadeIn(
-        animationSpec = if (motion.enabled) {
-            tween(durationMillis = FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)
-        } else {
-            snap()
-        },
-    ) + slideInVertically(motion.spatial()) { it / 10 }) togetherWith
+    (fadeIn(motion.fadeThroughEnter()) + slideInVertically(motion.spatial()) { it / 10 }) togetherWith
         (fadeOut(motion.effects()) +
             slideOutVertically(motion.spatial()) { -it / 12 })
 
-internal const val FADE_THROUGH_ENTER_MS = 420
-internal const val FADE_THROUGH_EXIT_MS = 260
-internal const val FADE_THROUGH_DELAY_MS = 60
+private const val FADE_THROUGH_ENTER_MS = 420
+private const val FADE_THROUGH_DELAY_MS = 60
 
 @Composable
 private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
@@ -2928,12 +2813,14 @@ private fun YtDlpCustomArgumentsField(
         TextButton(
             onClick = { onValueChange(draft) },
             enabled = validationError == null && draft != value,
+            shapes = ButtonDefaults.shapes(),
         ) { Text("Apply") }
         IconButton(
             onClick = {
                 haptic.quickClick()
                 showResetConfirmation = true
             },
+            shapes = IconButtonDefaults.shapes(),
         ) {
             Icon(
                 imageVector = Icons.Filled.Refresh,
@@ -2955,12 +2842,13 @@ private fun YtDlpCustomArgumentsField(
                         onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
                         showResetConfirmation = false
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Reset")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResetConfirmation = false }) {
+                TextButton(onClick = { showResetConfirmation = false }, shapes = ButtonDefaults.shapes()) {
                     Text("Cancel")
                 }
             },
@@ -3053,7 +2941,7 @@ fun AccentPicker(selected: Long?, onSelect: (Long?) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             if (selected != null) {
-                TextButton(onClick = { haptic.quickClick(); onSelect(null) }) { Text("Reset") }
+                TextButton(onClick = { haptic.quickClick(); onSelect(null) }, shapes = ButtonDefaults.shapes()) { Text("Reset") }
             }
         }
     }
@@ -3150,4 +3038,93 @@ private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> 
                 .border(3.dp, Color.White, CircleShape),
         )
     }
+}
+
+private val LyricsPreviewState = LyricsUiState(
+    lyrics = Lyrics.Synced(
+        listOf(
+            LyricLine(0L, "Neon rivers run beneath the rain"),
+            LyricLine(4_000L, "Every heartbeat sings your name"),
+            LyricLine(8_000L, "Hold the light until it fades"),
+            LyricLine(12_000L, "We were young and unafraid"),
+        ),
+    ),
+)
+
+@Composable
+private fun LyricsLookPreview(look: LyricsLook, fontScale: Float) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(196.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        EmbeddedLyricsContent(
+            state = LyricsPreviewState,
+            positionMs = 5_000L,
+            onSeek = {},
+            onLoad = {},
+            onToggleTranslate = {},
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
+            look = look,
+            fontScale = fontScale,
+        )
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
+    }
+}
+
+@Composable
+private fun OneLineLyricPreview(fontScale: Float) {
+    val base = MaterialTheme.typography.titleMedium
+    Text(
+        text = "Every heartbeat sings your name",
+        style = base.copy(
+            fontSize = (base.fontSize.value * fontScale).coerceAtLeast(14f).sp,
+            lineHeight = base.lineHeight * fontScale,
+        ),
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    )
+}
+
+@Composable
+private fun LyricsFontScaleSlider(
+    label: String,
+    percent: Int,
+    onPercentChange: (Int) -> Unit,
+    onChangeFinished: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "$percent%",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    Slider(
+        value = percent.toFloat(),
+        onValueChange = { raw ->
+            val stepped = ((raw / 5f).roundToInt() * 5)
+                .coerceIn(PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT, PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT)
+            if (stepped != percent) haptic.infiniteScrollTick()
+            onPercentChange(stepped)
+        },
+        onValueChangeFinished = onChangeFinished,
+        valueRange = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT.toFloat()..PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT.toFloat(),
+        steps = (PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT - PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT) / 5 - 1,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

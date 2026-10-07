@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -112,8 +113,8 @@ fun QueueScreen(
             if (state.canRetryRadio) {
                 item(key = "song-radio-actions") {
                     Row(Modifier.padding(horizontal = 8.dp)) {
-                        TextButton(onClick = onRetryRadio) { Text("Retry") }
-                        TextButton(onClick = onKeepPlaying) { Text("Keep playing") }
+                        TextButton(onClick = onRetryRadio, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                        TextButton(onClick = onKeepPlaying, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
                     }
                 }
             }

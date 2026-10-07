@@ -7,6 +7,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -117,6 +118,12 @@ private fun DismissiblePlayerSurface(
     val settleSpec = InamiMotion.current.spatial<Float>()
     val backResetSpec = InamiMotion.current.fastSpatial<Float>()
     val velocityThreshold = with(LocalDensity.current) { DismissVelocity.toPx() }
+
+    LaunchedEffect(interactive) {
+        if (!interactive) return@LaunchedEffect
+        if (dragOffset != 0f) launch { animate(dragOffset, 0f, animationSpec = settleSpec) { value, _ -> dragOffset = value } }
+        if (backProgress != 0f) launch { animate(backProgress, 0f, animationSpec = backResetSpec) { value, _ -> backProgress = value } }
+    }
 
     PredictiveBackHandler(enabled = interactive) { progress ->
         try {
