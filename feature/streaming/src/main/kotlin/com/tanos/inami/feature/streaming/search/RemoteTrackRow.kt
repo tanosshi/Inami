@@ -16,7 +16,8 @@ import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -33,12 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamSource
 
 @Composable
@@ -51,17 +55,25 @@ fun RemoteTrackRow(
     onEnqueue: () -> Unit,
     onDownload: (DownloadFormat) -> Unit,
     modifier: Modifier = Modifier,
-    showBackendBadge: Boolean = false,
     searchQuery: String = "",
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+    val play = {
+        haptic.quickClick()
+        onPlay()
+    }
+    val download = { format: DownloadFormat ->
+        haptic.successPulse()
+        onDownload(format)
+    }
     val isSoulseek = track.backend == StreamSource.SOULSEEK
     val streamable = !isSoulseek
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = !isResolving, onClick = onPlay)
+            .clickable(enabled = !isResolving, onClick = play)
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .semantics { contentDescription = "${track.title} by ${track.artist ?: "Unknown artist"}" },
         verticalAlignment = Alignment.CenterVertically,
@@ -75,19 +87,21 @@ fun RemoteTrackRow(
                 shape = RoundedCornerShape(8.dp),
             )
             if (isResolving) {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier.size(24.dp),
-                    strokeWidth = 2.dp,
                 )
             }
         }
 
         Column(modifier = Modifier.weight(1f)) {
+            val highlight = SpanStyle(color = MaterialTheme.colorScheme.primary)
+            val title = remember(track.title, searchQuery, highlight) {
+                highlightSearchMatch(track.title, searchQuery, highlight)
+            }
             Text(
-                text = highlightSearchMatch(track.title, searchQuery),
+                text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
@@ -95,27 +109,29 @@ fun RemoteTrackRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
+                val subtitle = remember(track.artist, track.durationMs, track.soulseekItem) {
+                    listOfNotNull(
+                        track.artist?.let(ArtistCredit::primary)?.takeIf(String::isNotBlank) ?: "Unknown artist",
+                        track.durationMs.takeIf { it > 0 }?.formatDuration(),
+                        track.soulseekItem?.let(::soulseekPeerDetails),
+                    ).joinToString(" · ")
+                }
+                val highlightedSubtitle = remember(subtitle, searchQuery, highlight) {
+                    highlightSearchMatch(subtitle, searchQuery, highlight)
+                }
                 Text(
-                    text = highlightSearchMatch(
-                        listOfNotNull(track.artist, track.durationMs.takeIf { it > 0 }?.formatDuration())
-                            .joinToString(" · ")
-                            .ifBlank { "Unknown artist" },
-                        searchQuery,
-                    ),
+                    text = highlightedSubtitle,
                     modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (showBackendBadge) {
-                    BackendBadge(track.backend)
-                }
             }
         }
 
         Box {
-            IconButton(onClick = { menuExpanded = true }) {
+            IconButton(onClick = { menuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.Filled.MoreVert,
                     contentDescription = "More actions for ${track.title}",
@@ -126,28 +142,32 @@ fun RemoteTrackRow(
                     DropdownMenuItem(
                         text = { Text("Add to queue") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
-                        onClick = { menuExpanded = false; onEnqueue() },
+                        onClick = {
+                            menuExpanded = false
+                            haptic.quickClick()
+                            onEnqueue()
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text("Download MP3") },
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; onDownload(DownloadFormat.MP3) },
+                        onClick = { menuExpanded = false; download(DownloadFormat.MP3) },
                     )
                     DropdownMenuItem(
                         text = { Text("Download FLAC") },
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
+                        onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
                     )
                 } else {
                     DropdownMenuItem(
                         text = { Text("Stream now") },
                         leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                        onClick = { menuExpanded = false; onPlay() },
+                        onClick = { menuExpanded = false; play() },
                     )
                     DropdownMenuItem(
                         text = { Text("Download from Soulseek") },
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; onDownload(DownloadFormat.FLAC) },
+                        onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
                     )
                 }
             }
@@ -178,26 +198,6 @@ internal fun TrackStatusIcons(
     }
 }
 
-@Composable
-private fun BackendBadge(backend: StreamSource) {
-    val label = when (backend) {
-        StreamSource.YT_DLP -> "yt-dlp"
-        StreamSource.NEWPIPE -> "NewPipe"
-        StreamSource.SOUNDCLOUD -> "SoundCloud"
-        StreamSource.SOULSEEK -> "Soulseek"
-    }
-    Surface(
-        shape = RoundedCornerShape(4.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-        )
-    }
-}
 
 internal fun Long.formatDuration(): String {
     val totalSeconds = this / 1000
@@ -209,4 +209,20 @@ internal fun Long.formatDuration(): String {
     } else {
         "%d:%02d".format(minutes, seconds)
     }
+}
+
+internal fun soulseekPeerDetails(item: SoulseekSearchItem): String = buildList {
+    item.fileName.substringAfterLast('.', "").takeIf { it.length in 2..4 }?.let { add(it.uppercase()) }
+    item.bitrateKbps?.let { add("$it kbps") }
+    if (item.sizeBytes > 0) add(item.sizeBytes.formatBytes())
+    if (item.uploadSpeedBytesPerSecond > 0) add("${item.uploadSpeedBytesPerSecond.formatBytes()}/s")
+    if (item.freeUploadSlot) add("free slot") else if (item.queueLength > 0) add("queue ${item.queueLength}")
+    add(item.username)
+}.joinToString(" · ")
+
+private fun Long.formatBytes(): String {
+    val kb = this / 1024
+    if (kb < 1024) return "$kb KB"
+    val mb = kb / 1024.0
+    return if (mb < 1024) "%.1f MB".format(mb) else "%.1f GB".format(mb / 1024)
 }
