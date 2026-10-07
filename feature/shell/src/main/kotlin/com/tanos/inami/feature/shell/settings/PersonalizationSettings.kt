@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -185,12 +187,13 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }) {
+            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Edit, contentDescription = "Enter a custom radius")
             }
             IconButton(
                 onClick = { haptic.quickClick(); onChange(null) },
                 enabled = valueDp != null,
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to layout default")
             }
@@ -236,10 +239,11 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                         showCustomDialog = false
                     },
                     enabled = text.toIntOrNull() != null,
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Apply") }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCustomDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }

@@ -17,7 +17,7 @@ enum class SettingsCategory(
     ),
     PLAYBACK(
         title = "Playback",
-        description = "Timers, transitions, volume and floating lyrics",
+        description = "Equalizer, timers, transitions and volume",
     ),
     EXTERNAL_AUDIO(
         title = "External Audio",
@@ -25,11 +25,11 @@ enum class SettingsCategory(
     ),
     PLAYER(
         title = "Player",
-        description = "Now-playing layout, controls, lyrics and gestures",
+        description = "Now-playing layout, notification, lyrics and gestures",
     ),
     LIBRARY(
         title = "Library",
-        description = "Music folders, duplicate handling and local lyrics",
+        description = "Music folders, cleanup tools and lyrics sources",
     ),
     METADATA(
         title = "Metadata",
@@ -37,7 +37,7 @@ enum class SettingsCategory(
     ),
     SEARCH(
         title = "Search",
-        description = "Online result filtering and searchable lyrics",
+        description = "Online results, artist matches and searchable lyrics",
     ),
     YOUTUBE_MUSIC(
         title = "YouTube Music",
@@ -89,11 +89,11 @@ enum class SettingsCategory(
     ),
     ADVANCED(
         title = "Advanced",
-        description = "Technical search, telemetry and resolver options",
+        description = "Resolver tuning and telemetry collection",
     ),
     DIAGNOSTICS(
         title = "Diagnostics",
-        description = "Inspect metadata, recommendations, logs and debug data",
+        description = "Inspect metadata, recommendations, telemetry and logs",
     ),
     ;
 

@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -66,7 +68,7 @@ fun RecyclingBinScreen(
                 title = "Recycling bin",
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    IconButton(onClick = { folderPicker.launch(null) }) {
+                    IconButton(onClick = { folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = "Grant folder access")
                     }
                 },
@@ -89,10 +91,10 @@ fun RecyclingBinScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilledTonalButton(onClick = viewModel::restoreAll, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(onClick = viewModel::restoreAll, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                         Text("Restore all")
                     }
-                    OutlinedButton(onClick = viewModel::emptyNow, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = viewModel::emptyNow, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                         Text("Empty now")
                     }
                 }
@@ -112,10 +114,10 @@ fun RecyclingBinScreen(
                             supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = { viewModel.restore(song.id) }) {
+                                    IconButton(onClick = { viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(Icons.Filled.Restore, contentDescription = "Restore")
                                     }
-                                    IconButton(onClick = { viewModel.purge(song.id) }) {
+                                    IconButton(onClick = { viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(Icons.Filled.DeleteForever, contentDescription = "Delete forever")
                                     }
                                 }

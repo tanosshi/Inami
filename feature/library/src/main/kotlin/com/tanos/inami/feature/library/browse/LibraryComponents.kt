@@ -3,7 +3,6 @@ package com.tanos.inami.feature.library.browse
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -179,7 +178,7 @@ fun <T> LibraryStateHost(
         targetState = state,
         contentKey = { it::class },
         transitionSpec = {
-            fadeIn(tween(durationMillis = 140, delayMillis = 30)) togetherWith
+            fadeIn(motion.effects()) togetherWith
                 fadeOut(motion.fastEffects())
         },
         label = "library-state",

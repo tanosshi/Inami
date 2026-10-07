@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -99,14 +100,16 @@ fun GenreDetailScreen(
                         FilledTonalButton(onClick = {
                             haptic.successPulse()
                             onPlayAll()
-                        }, modifier = Modifier.weight(1f)) {
+                        }, modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
                             Text("Play all", modifier = Modifier.padding(start = 8.dp))
                         }
                         OutlinedButton(onClick = {
                             haptic.successPulse()
                             onShuffle()
-                        }, modifier = Modifier.weight(1f)) {
+                        }, modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),) {
                             Icon(Icons.Filled.Shuffle, contentDescription = null)
                             Text("Shuffle", modifier = Modifier.padding(start = 8.dp))
                         }

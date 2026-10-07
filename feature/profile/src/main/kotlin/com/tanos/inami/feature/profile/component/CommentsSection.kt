@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +44,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.profile.viewmodel.CommentsUiState
 import com.tanos.inami.model.TrackComment
 
@@ -54,6 +57,11 @@ fun CommentsSection(
     modifier: Modifier = Modifier,
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+    val seekTo = { positionMs: Long ->
+        haptic.microDialPrecision()
+        onSeekTo(positionMs)
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -69,8 +77,12 @@ fun CommentsSection(
                 modifier = Modifier.weight(1f),
             )
             FilledTonalIconButton(
-                onClick = { showAddDialog = true },
+                onClick = {
+                    haptic.quickClick()
+                    showAddDialog = true
+                },
                 enabled = state.trackId != null,
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = "Add comment at current position")
             }
@@ -80,7 +92,7 @@ fun CommentsSection(
             comments = state.comments,
             positionMs = state.positionMs,
             durationMs = state.durationMs,
-            onMarkerClick = onSeekTo,
+            onMarkerClick = seekTo,
         )
 
         if (state.comments.isEmpty()) {
@@ -99,8 +111,11 @@ fun CommentsSection(
                 items(state.comments, key = { it.id }) { comment ->
                     CommentRow(
                         comment = comment,
-                        onClick = { onSeekTo(comment.positionMs) },
-                        onDelete = { onDeleteComment(comment.id) },
+                        onClick = { seekTo(comment.positionMs) },
+                        onDelete = {
+                            haptic.quickClick()
+                            onDeleteComment(comment.id)
+                        },
                     )
                 }
             }
@@ -111,6 +126,7 @@ fun CommentsSection(
         AddCommentDialog(
             positionMs = state.positionMs,
             onConfirm = {
+                haptic.successPulse()
                 onAddComment(it)
                 showAddDialog = false
             },
@@ -166,6 +182,7 @@ private fun CommentMarkerBar(
                 IconButton(
                     onClick = { onMarkerClick(comment.positionMs) },
                     modifier = Modifier.size(MARKER_SIZE),
+                    shapes = IconButtonDefaults.shapes(),
                 ) {}
             }
         }
@@ -194,7 +211,7 @@ private fun CommentRow(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                TextButton(onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), shapes = ButtonDefaults.shapes()) {
                     Text(
                         text = formatTimestamp(comment.positionMs),
                         style = MaterialTheme.typography.labelMedium,
@@ -227,7 +244,7 @@ private fun CommentRow(
                 )
             }
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 Icons.Filled.Delete,
                 contentDescription = "Delete comment",
@@ -259,10 +276,11 @@ private fun AddCommentDialog(
             TextButton(
                 onClick = { onConfirm(text) },
                 enabled = text.isNotBlank(),
+                shapes = ButtonDefaults.shapes(),
             ) { Text("Post") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
     )
 }

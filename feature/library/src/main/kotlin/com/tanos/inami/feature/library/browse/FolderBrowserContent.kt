@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
@@ -89,20 +90,20 @@ fun FolderBrowserContent(
     val folder by remember(music, selected) { selected?.let(music::observeFolder) ?: flowOf(null) }.collectAsState(null)
     Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = navigation::root) { Text("Folders") }
-            if (selected != null) TextButton(onClick = navigation::up) { Text("Up") }
+            TextButton(onClick = navigation::root, shapes = ButtonDefaults.shapes()) { Text("Folders") }
+            if (selected != null) TextButton(onClick = navigation::up, shapes = ButtonDefaults.shapes()) { Text("Up") }
         }
         if (navigation.ids.isNotEmpty()) {
             LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                items(navigation.ids.size) { index ->
+                items(navigation.ids.size, key = { navigation.ids[it] }) { index ->
                     val id = navigation.ids[index]
                     val crumb by remember(music, id) { music.observeFolder(id) }.collectAsState(null)
-                    TextButton(onClick = { navigation.open(id) }) { Text(folderLabel(crumb?.name)) }
+                    TextButton(onClick = { navigation.open(id) }, shapes = ButtonDefaults.shapes()) { Text(folderLabel(crumb?.name)) }
                 }
             }
         }
         if (pages.loadState.refresh is LoadState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (pages.loadState.refresh is LoadState.Error) TextButton(onClick = pages::retry) { Text("Couldn't load folders. Retry") }
+        if (pages.loadState.refresh is LoadState.Error) TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load folders. Retry") }
         if (selected == null && pages.itemCount == 0 && pages.loadState.refresh is LoadState.NotLoading) {
             EmptyState(emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
             return@Column
@@ -119,7 +120,7 @@ fun FolderBrowserContent(
             }
             if (pages.loadState.append is LoadState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (pages.loadState.append is LoadState.Error) item {
-                TextButton(onClick = pages::retry) { Text("Couldn't load more folders. Retry") }
+                TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more folders. Retry") }
             }
         }
         if (selected != null) {

@@ -224,13 +224,13 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.EXTRA_SEARCH_INFORMATION,
-        "Advanced",
-        "Show extra search information",
-        "Show the small playback and resolution status text.",
+        "Search",
+        "Show search activity status",
+        "Show resolving and playback status text on the search screen.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.FLOATING_LYRICS,
-        "Playback",
+        "Player",
         "Floating lyrics",
         "Show synced lyrics in an overlay window above other apps.",
     ),
@@ -272,8 +272,8 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.DEEZER_ARTIST_SEARCH,
-        "Providers",
-        "Deezer artist searching",
+        "Search",
+        "Deezer artist search",
         "Find online artist matches and artwork with Deezer.",
     ),
     SettingsSearchEntry(

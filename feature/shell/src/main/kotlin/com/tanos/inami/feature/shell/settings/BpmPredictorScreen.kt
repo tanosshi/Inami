@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,7 +79,7 @@ fun BpmPredictorRoute(
                                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             trailingContent = {
-                                OutlinedButton(onClick = { viewModel.analyze(song) }) { Text("Analyze") }
+                                OutlinedButton(onClick = { viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text("Analyze") }
                             },
                         )
                     }
@@ -116,7 +117,7 @@ fun BpmPredictorRoute(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = viewModel::toggleMetronome) {
+                    Button(onClick = viewModel::toggleMetronome, shapes = ButtonDefaults.shapes()) {
                         Icon(
                             if (current.metronomeOn) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                             contentDescription = null,
@@ -125,7 +126,7 @@ fun BpmPredictorRoute(
                             if (current.metronomeOn) " Stop metronome" else " Play with metronome",
                         )
                     }
-                    OutlinedButton(onClick = viewModel::reset) { Text("Another song") }
+                    OutlinedButton(onClick = viewModel::reset, shapes = ButtonDefaults.shapes()) { Text("Another song") }
                 }
                 Text(
                     "The metronome plays a soft tick and vibrates on every beat, " +
@@ -159,7 +160,7 @@ fun BpmPredictorRoute(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = viewModel::reset) { Text("Pick another song") }
+                OutlinedButton(onClick = viewModel::reset, shapes = ButtonDefaults.shapes()) { Text("Pick another song") }
             }
         }
     }

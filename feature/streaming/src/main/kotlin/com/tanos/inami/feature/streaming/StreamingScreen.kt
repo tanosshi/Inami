@@ -20,7 +20,6 @@ import com.tanos.inami.model.YouTubeMusicPlaylist
 @Composable
 fun StreamingScreen(
     modifier: Modifier = Modifier,
-    showBackendBadge: Boolean = false,
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenDownloads: (() -> Unit)? = null,
@@ -37,7 +36,6 @@ fun StreamingScreen(
             StreamingTab.SEARCH ->
                 SearchScreen(
                     onOpenDownloads = onOpenDownloads ?: { screen = StreamingTab.DOWNLOADS },
-                    showBackendBadge = showBackendBadge,
                     onOpenArtist = onOpenArtist,
                     onOpenPlaylist = onOpenPlaylist,
                 )

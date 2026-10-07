@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.profile.viewmodel.AvatarPaletteViewModel
@@ -114,6 +120,13 @@ private fun LastFmConnectContent(
     onReopenAuthorize: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
+    val connected = authState is LastFmAuthState.Connected
+    var previouslyConnected by remember { mutableStateOf(connected) }
+    LaunchedEffect(connected) {
+        if (connected && !previouslyConnected) haptic.successPulse()
+        previouslyConnected = connected
+    }
     val baseColors = MaterialTheme.colorScheme
     val profileColors = seedColor?.let {
         ThemePresets.schemeFromSeed(it, dark = isSystemInDarkTheme())
@@ -135,6 +148,7 @@ private fun LastFmConnectContent(
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .padding(start = 8.dp, top = 4.dp),
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ArrowBack,
@@ -158,6 +172,7 @@ private fun LastFmConnectContent(
                         OutlinedButton(
                             onClick = onSignOut,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text("Logout")
                         }
@@ -183,6 +198,7 @@ private fun LastFmConnectContent(
                             Button(
                                 onClick = onCompleteAuth,
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("I've approved access")
                             }
@@ -191,6 +207,7 @@ private fun LastFmConnectContent(
                                     onReopenAuthorize(state.request.authorizeUrl)
                                 },
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Reopen authorize page")
                             }
@@ -210,6 +227,7 @@ private fun LastFmConnectContent(
                                 onClick = onConfirmConnection,
                                 enabled = !state.isConfirming,
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 if (state.isConfirming) {
                                     CircularProgressIndicator(
@@ -224,6 +242,7 @@ private fun LastFmConnectContent(
                                 onClick = onBack,
                                 enabled = !state.isConfirming,
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Cancel")
                             }
@@ -241,12 +260,14 @@ private fun LastFmConnectContent(
                             Button(
                                 onClick = onRequestAuth,
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Try again")
                             }
                             OutlinedButton(
                                 onClick = onBack,
                                 modifier = Modifier.fillMaxWidth(),
+                                shapes = ButtonDefaults.shapes(),
                             ) {
                                 Text("Cancel")
                             }
@@ -273,6 +294,7 @@ private fun ConnectPrompt(onConnect: () -> Unit) {
     Button(
         onClick = onConnect,
         modifier = Modifier.fillMaxWidth(),
+        shapes = ButtonDefaults.shapes(),
     ) {
         Text("Connect")
     }

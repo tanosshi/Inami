@@ -5,21 +5,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.navigation3.runtime.entry
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.NavKey
@@ -57,6 +49,7 @@ import com.tanos.inami.feature.shell.screens.SmartPlaylistEditorScreen
 import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
+import com.tanos.inami.feature.shell.settings.HiltEnrichmentProgressViewModel
 import com.tanos.inami.feature.shell.settings.HigherQualitySongsScreen
 import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
@@ -88,40 +81,19 @@ fun InamiNavDisplay(
 ) {
     val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
     val twoPane = supportsTwoPane()
+    val tracker = rememberNavMotionTracker(backStack)
+    val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
     NavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
         modifier = modifier,
         transitionSpec = {
-            (fadeIn(motion.effects()) + scaleIn(
-                initialScale = 0.985f,
-                animationSpec = motion.spatial(),
-            )) togetherWith
-                (fadeOut(motion.effects()) + scaleOut(
-                    targetScale = 0.995f,
-                    animationSpec = motion.spatial(),
-                ))
+            if (tracker.tabSwitch) fadeThrough(motion) else sharedAxisX(motion, shiftPx, forward = true)
         },
         popTransitionSpec = {
-            (fadeIn(motion.effects()) + scaleIn(
-                initialScale = 0.985f,
-                animationSpec = motion.spatial(),
-            )) togetherWith
-                (fadeOut(motion.effects()) + scaleOut(
-                    targetScale = 0.995f,
-                    animationSpec = motion.spatial(),
-                ))
+            if (tracker.tabSwitch) fadeThrough(motion) else sharedAxisX(motion, shiftPx, forward = false)
         },
-        predictivePopTransitionSpec = {
-            (fadeIn(motion.effects()) + scaleIn(
-                initialScale = 0.985f,
-                animationSpec = motion.spatial(),
-            )) togetherWith
-                (fadeOut(motion.effects()) + scaleOut(
-                    targetScale = 0.995f,
-                    animationSpec = motion.spatial(),
-                ))
-        },
+        predictivePopTransitionSpec = { predictiveBack(motion, shiftPx) },
         entryProvider = entryProvider<NavKey> {
             entry<Home> {
                 HomeScreen(
@@ -418,33 +390,7 @@ fun InamiNavDisplay(
                     },
                 )
             }
-            entry<SettingsCategoryDetail>(
-                metadata = NavDisplay.transitionSpec {
-                    (
-                        slideInHorizontally(motion.spatial()) { it / 4 } +
-                            fadeIn(motion.effects())
-                        ) togetherWith (
-                        slideOutHorizontally(motion.spatial()) { -it / 6 } +
-                            fadeOut(motion.effects())
-                        )
-                } + NavDisplay.popTransitionSpec {
-                    (
-                        slideInHorizontally(motion.spatial()) { -it / 6 } +
-                            fadeIn(motion.effects())
-                        ) togetherWith (
-                        slideOutHorizontally(motion.spatial()) { it / 4 } +
-                            fadeOut(motion.effects())
-                        )
-                } + NavDisplay.predictivePopTransitionSpec {
-                    (
-                        slideInHorizontally(motion.spatial()) { -it / 6 } +
-                            fadeIn(motion.effects())
-                        ) togetherWith (
-                        slideOutHorizontally(motion.spatial()) { it / 4 } +
-                            fadeOut(motion.effects())
-                        )
-                },
-            ) { key ->
+            entry<SettingsCategoryDetail> { key ->
                 SettingsRoute(
                     contentPadding = contentPadding,
                     selectedCategory = key.category,
@@ -502,7 +448,7 @@ fun InamiNavDisplay(
                 EnrichmentProgressScreen(
                     onNavigateUp = { onNavigateBack() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
-                    viewModel = hiltViewModel(),
+                    viewModel = hiltViewModel<HiltEnrichmentProgressViewModel>(),
                 )
             }
             entry<HigherQualitySongs> {

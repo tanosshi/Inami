@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.UsbOff
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -149,7 +150,7 @@ internal fun ExternalAudioSettingsSection(
     state.message?.let { message ->
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = actions::clearMessage) { Text("Dismiss") }
+            TextButton(onClick = actions::clearMessage, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
         }
     }
 }
@@ -332,9 +333,10 @@ private fun UsbDacSettings(
                 Button(onClick = {
                     actions.acceptFixedOutput()
                     confirmFixed = false
-                }) { Text("I've turned it down") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("I've turned it down") }
             },
-            dismissButton = { TextButton(onClick = { confirmFixed = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmFixed = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 }
@@ -392,7 +394,7 @@ private fun FullLevelWarning(onConfirm: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
-        FilledTonalButton(onClick = onConfirm) { Text("Review full-level output") }
+        FilledTonalButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text("Review full-level output") }
     }
 }
 
@@ -432,12 +434,13 @@ private fun DacDeviceRow(
             }
         }
         when {
-            selected == null -> OutlinedButton(onClick = actions::refresh) { Text("Look again") }
+            selected == null -> OutlinedButton(onClick = actions::refresh, shapes = ButtonDefaults.shapes()) { Text("Look again") }
             !selected.hasPermission -> Button(
                 onClick = { actions.requestPermission(selected.id) },
                 enabled = state.live.permissionPendingDeviceId != selected.id,
+                shapes = ButtonDefaults.shapes(),
             ) { Text("Allow USB access") }
-            !verified && !probing -> Button(onClick = { actions.probe(selected.id) }) {
+            !verified && !probing -> Button(onClick = { actions.probe(selected.id) }, shapes = ButtonDefaults.shapes()) {
                 Text(if (selected.error != null) "Check again" else "Check compatibility")
             }
         }
@@ -507,9 +510,9 @@ private fun DiagnosticsPanel(
             SignalChain(signalStages(state, selected, directMode))
             if (directMode) selected?.let { DacCapabilities(it) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }) { Text("Export report") }
+                OutlinedButton(onClick = { export.launch("inami-audio-diagnostics.txt") }, shapes = ButtonDefaults.shapes()) { Text("Export report") }
                 if (directMode && selected != null) {
-                    TextButton(onClick = actions::resetDeviceSelection) { Text("Forget DAC") }
+                    TextButton(onClick = actions::resetDeviceSelection, shapes = ButtonDefaults.shapes()) { Text("Forget DAC") }
                 }
             }
         }

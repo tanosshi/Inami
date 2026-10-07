@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -266,6 +267,7 @@ fun EnrichmentIndicator(
                         showErrorDialog = false
                         if (model.dismissible) viewModel.dismissEnrichmentResult()
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Understood")
                 }

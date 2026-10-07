@@ -46,6 +46,8 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
@@ -224,7 +226,7 @@ fun ArtistLibraryScreen(
             TopAppBar(
                 title = { Text("Local music") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -234,6 +236,7 @@ fun ArtistLibraryScreen(
                             haptic.sectionOpen()
                             showActions = true
                         },
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Artist song actions")
                     }
@@ -422,12 +425,13 @@ fun ArtistLibraryScreen(
                         showRemoveWarning = false
                         viewModel.removeAllFromLibrary()
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Remove")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRemoveWarning = false }) { Text("Cancel") }
+                TextButton(onClick = { showRemoveWarning = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -551,6 +555,7 @@ private fun ArtistLibraryExpandedHero(
                 onClick = onShuffle,
                 enabled = actionsEnabled,
                 modifier = Modifier.size(48.dp),
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
             }
@@ -559,6 +564,7 @@ private fun ArtistLibraryExpandedHero(
                 onClick = onToggleFavorite,
                 enabled = actionsEnabled,
                 modifier = Modifier.size(48.dp),
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(
                     imageVector = if (allFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -615,6 +621,7 @@ private fun ArtistLibraryCompactHero(
             onClick = onPlay,
             enabled = actionsEnabled,
             modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes(),
         ) {
             Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
         }
@@ -622,6 +629,7 @@ private fun ArtistLibraryCompactHero(
             onClick = onShuffle,
             enabled = actionsEnabled,
             modifier = Modifier.size(48.dp),
+            shapes = IconButtonDefaults.shapes(),
         ) {
             Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
         }
@@ -673,7 +681,7 @@ private fun ArtistLibraryViewSwitcher(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = onSort) {
+                FilledTonalIconButton(onClick = onSort, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort albums")
                 }
             }
@@ -892,7 +900,7 @@ private fun ArtistTrackRow(
                 )
             },
             trailingContent = {
-                IconButton(onClick = onOptions) {
+                IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Song actions")
                 }
             },

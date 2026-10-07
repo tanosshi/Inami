@@ -4,7 +4,6 @@ import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
@@ -135,7 +135,7 @@ internal fun TranslationSettingsSection(
 
     AnimatedVisibility(
         visible = effective.size >= 2,
-        enter = fadeIn(tween(FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS)) +
+        enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
             expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(InamiMotion.current.effects()) +
             shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
@@ -240,6 +240,7 @@ internal fun TranslationSettingsSection(
         OutlinedButton(
             onClick = if (batchState is TranslationBatchState.Failed) onRetry else onSaveAll,
             enabled = effective.isNotEmpty() && batchState !is TranslationBatchState.Running,
+            shapes = ButtonDefaults.shapes(),
         ) { Text(if (batchState is TranslationBatchState.Failed) "Retry" else "Save all") }
     }
     when (batchState) {
@@ -256,7 +257,7 @@ internal fun TranslationSettingsSection(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                TextButton(onClick = onCancel) { Text("Cancel") }
+                TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             }
         }
         is TranslationBatchState.Completed -> Text(
@@ -307,10 +308,11 @@ internal fun TranslationSettingsSection(
                         showMusixmatchDialog = false
                         onConfirmMusixmatch()
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Enable") }
             },
             dismissButton = {
-                TextButton(onClick = { showMusixmatchDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showMusixmatchDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -366,7 +368,7 @@ private fun TranslationProvidersDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") }
         },
     )
 }
@@ -542,7 +544,7 @@ private fun LanguagePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
     )
 }

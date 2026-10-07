@@ -42,7 +42,7 @@ class ArtistDetailViewModelTest {
         every { streaming.searchArtists(any(), any()) } returns flowOf(com.tanos.inami.common.InamiResult.Success(emptyList()))
         coEvery { streaming.cleanTrackMetadata(any()) } answers { firstArg() }
         val player = mockk<PlayerController>(relaxed = true)
-        val model = ArtistDetailStateModel(streaming, settings, player, {}, playerResolvesPending = true)
+        val model = ArtistDetailStateModel(streaming, settings, player, { _, _ -> }, playerResolvesPending = true)
         advanceUntilIdle()
         model.load("Artist")
         advanceUntilIdle()

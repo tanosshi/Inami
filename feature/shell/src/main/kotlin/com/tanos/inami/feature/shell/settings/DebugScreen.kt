@@ -91,12 +91,14 @@ fun DebugRoute(
         OutlinedButton(
             onClick = { confirmLoginExport = true },
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Export all logins")
         }
         OutlinedButton(
             onClick = { loginImporter.launch(arrayOf("application/json", "text/plain")) },
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Import all logins")
         }
@@ -108,6 +110,7 @@ fun DebugRoute(
             onClick = { confirmCorruption = true },
             enabled = !state.busy,
             modifier = Modifier.fillMaxWidth(),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Corrupt half of library")
         }
@@ -116,6 +119,7 @@ fun DebugRoute(
             enabled = !state.busy,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text("Clear library entirely")
         }
@@ -138,10 +142,11 @@ fun DebugRoute(
                 TextButton(onClick = {
                     confirmLoginExport = false
                     loginExporter.launch("inami-login-sessions.json")
-                }) { Text("Export", color = MaterialTheme.colorScheme.error) }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Export", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmLoginExport = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmLoginExport = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -160,10 +165,11 @@ fun DebugRoute(
                 TextButton(onClick = {
                     confirmCorruption = false
                     viewModel.corruptHalf()
-                }) { Text("Corrupt") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Corrupt") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmCorruption = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmCorruption = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }
@@ -179,10 +185,11 @@ fun DebugRoute(
                 TextButton(onClick = {
                     confirmClear = false
                     viewModel.clearLibrary()
-                }) { Text("Clear library", color = MaterialTheme.colorScheme.error) }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Clear library", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+                TextButton(onClick = { confirmClear = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }

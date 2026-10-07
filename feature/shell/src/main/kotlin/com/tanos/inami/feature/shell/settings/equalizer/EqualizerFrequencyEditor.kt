@@ -41,6 +41,8 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -199,8 +201,8 @@ internal fun EqualizerInteractiveGraph(
                             label = { Text(smoothing.name.lowercase().replaceFirstChar(Char::uppercase)) },
                         )
                     }
-                    TextButton(onClick = viewModel::cancelDraw) { Text("Cancel") }
-                    Button(onClick = viewModel::finishDraw) { Text("Done") }
+                    TextButton(onClick = viewModel::cancelDraw, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                    Button(onClick = viewModel::finishDraw, shapes = ButtonDefaults.shapes()) { Text("Done") }
                 }
             }
             Box(
@@ -410,7 +412,7 @@ internal fun EqualizerFrequencyEditor(
                         modifier = Modifier.semantics { stateDescription = "${visibleBands.size} bands" },
                     )
                 }
-                OutlinedButton(onClick = { showLayoutSheet = true }) { Text("Change") }
+                OutlinedButton(onClick = { showLayoutSheet = true }, shapes = ButtonDefaults.shapes()) { Text("Change") }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -511,8 +513,8 @@ internal fun EqualizerFrequencyEditor(
                 onDismissRequest = { pendingRemove = null },
                 title = { Text("Remove ${formatFrequency(band.frequencyHz)} band?") },
                 text = { Text(if (abs(band.gainDb) > 0.001) "This band has ${formatGain(band.gainDb)} gain." else "This is the final editable band.") },
-                confirmButton = { Button(onClick = { viewModel.removeBand(band.id); pendingRemove = null }) { Text("Remove") } },
-                dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } },
+                confirmButton = { Button(onClick = { viewModel.removeBand(band.id); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Remove") } },
+                dismissButton = { TextButton(onClick = { pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
             )
         } else {
             LaunchedEffect(band.id) {
@@ -628,7 +630,7 @@ private fun EqualizerBandFader(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TextButton(onClick = { onSelect(); onFrequencyClick() }, modifier = Modifier.height(48.dp)) {
+        TextButton(onClick = { onSelect(); onFrequencyClick() }, modifier = Modifier.height(48.dp), shapes = ButtonDefaults.shapes()) {
             AnimatedContent(formatFrequency(band.frequencyHz), label = "frequency") { Text(it, style = MaterialTheme.typography.labelSmall) }
         }
         Box(
@@ -695,7 +697,7 @@ private fun EqualizerBandFader(
                 }
             }
         }
-        TextButton(onClick = { onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.height(48.dp)) {
+        TextButton(onClick = { onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.height(48.dp), shapes = ButtonDefaults.shapes()) {
             Text(if (supportsGain) formatGain(band.gainDb) else band.type.shortName(), style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -734,7 +736,7 @@ private fun SelectedBandEditor(
             }
             if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onFilterType) { Text(band.type.displayName()) }
+                    OutlinedButton(onClick = onFilterType, shapes = ButtonDefaults.shapes()) { Text(band.type.displayName()) }
                     FilterChip(
                         shape = RoundedCornerShape(32.dp),
                         selected = state.soloBandId == band.id,
@@ -909,7 +911,7 @@ private fun ValueControl(
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = onPrecise) { Text(value) }
+        TextButton(onClick = onPrecise, shapes = ButtonDefaults.shapes()) { Text(value) }
     }
     Slider(
         value = sliderValue.coerceIn(range),
@@ -921,9 +923,9 @@ private fun ValueControl(
         valueRange = range,
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        IconButton(onClick = onMinus) { Icon(Icons.Default.Remove, contentDescription = "Decrease $label") }
-        IconButton(onClick = onPlus) { Icon(Icons.Default.Add, contentDescription = "Increase $label") }
-        IconButton(onClick = onPrecise) { Icon(Icons.Default.Edit, contentDescription = "Edit $label precisely") }
+        IconButton(onClick = onMinus, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, contentDescription = "Decrease $label") }
+        IconButton(onClick = onPlus, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, contentDescription = "Increase $label") }
+        IconButton(onClick = onPrecise, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Edit, contentDescription = "Edit $label precisely") }
     }
 }
 
@@ -958,7 +960,7 @@ private fun EqualizerBandLayoutSheet(
             }
             if (mode == EqualizerBandLayoutMode.CUSTOM) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { countText = (count - 1).coerceAtLeast(3).toString() }) { Icon(Icons.Default.Remove, "Fewer bands") }
+                    IconButton(onClick = { countText = (count - 1).coerceAtLeast(3).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, "Fewer bands") }
                     OutlinedTextField(
                         value = countText,
                         onValueChange = { countText = it.filter(Char::isDigit).take(2) },
@@ -966,7 +968,7 @@ private fun EqualizerBandLayoutSheet(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f).semantics { stateDescription = "$count bands" },
                     )
-                    IconButton(onClick = { countText = (count + 1).coerceAtMost(31).toString() }) { Icon(Icons.Default.Add, "More bands") }
+                    IconButton(onClick = { countText = (count + 1).coerceAtMost(31).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, "More bands") }
                 }
                 OutlinedTextField(value = minimumText, onValueChange = { minimumText = it }, label = { Text("Lowest frequency") }, suffix = { Text("Hz") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = maximumText, onValueChange = { maximumText = it }, label = { Text("Highest frequency") }, suffix = { Text("Hz") }, modifier = Modifier.fillMaxWidth())
@@ -996,6 +998,7 @@ private fun EqualizerBandLayoutSheet(
                 },
                 enabled = minimum < maximum,
                 modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) { Text("Apply") }
             Spacer(Modifier.height(20.dp))
         }
@@ -1026,8 +1029,8 @@ private fun AddBandDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onAdd(parsedFrequency ?: return@Button, parsedGain ?: return@Button, automatic) }, enabled = parsedFrequency != null && parsedGain != null) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { onAdd(parsedFrequency ?: return@Button, parsedGain ?: return@Button, automatic) }, enabled = parsedFrequency != null && parsedGain != null, shapes = ButtonDefaults.shapes()) { Text("Add") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -1065,7 +1068,7 @@ private fun NumericValueSheet(
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { onApply(value) }, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Apply") }
+            Button(onClick = { onApply(value) }, enabled = valid, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Apply") }
             Spacer(Modifier.height(20.dp))
         }
     }

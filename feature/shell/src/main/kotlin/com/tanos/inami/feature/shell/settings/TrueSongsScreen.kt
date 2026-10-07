@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -247,6 +248,7 @@ private fun TrueSongsContent(
                     onClick = onResolve,
                     enabled = !state.resolving,
                     modifier = Modifier.trueSongsFullSpan(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     if (state.resolving) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -366,6 +368,7 @@ private fun TrueSongsHero(
                 onClick = onScan,
                 enabled = !state.scanning && !state.resolving,
                 modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Icon(Icons.Filled.Search, contentDescription = null)
                 Spacer(Modifier.size(8.dp))

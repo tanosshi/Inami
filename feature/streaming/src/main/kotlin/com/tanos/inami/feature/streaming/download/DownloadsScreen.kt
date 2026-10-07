@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -137,7 +138,7 @@ fun DownloadsScreen(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     if (completedCount > 0) {
-                        TextButton(onClick = onClearCompleted) { Text("Clear completed") }
+                        TextButton(onClick = onClearCompleted, shapes = ButtonDefaults.shapes()) { Text("Clear completed") }
                     }
                 },
             )

@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -109,6 +111,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 TextButton(
                     enabled = song != null,
                     onClick = viewModel::playPause,
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(if (state.playback.isPlaying) "Pause" else "Play") }
                 ListeningLabSizeControls(size, viewModel::setListeningLabSize)
             }
@@ -136,13 +139,13 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                         exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { showSongPicker = true }) { Text("Choose song") }
+                            OutlinedButton(onClick = { showSongPicker = true }, shapes = ButtonDefaults.shapes()) { Text("Choose song") }
                             if (state.temporarySongActive) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = viewModel::returnToPreviousSong) {
+                                    OutlinedButton(onClick = viewModel::returnToPreviousSong, shapes = ButtonDefaults.shapes()) {
                                         Text("Return to previous")
                                     }
-                                    TextButton(onClick = viewModel::keepListeningSong) { Text("Keep this song") }
+                                    TextButton(onClick = viewModel::keepListeningSong, shapes = ButtonDefaults.shapes()) { Text("Keep this song") }
                                 }
                             }
                             HorizontalDivider()
@@ -254,6 +257,7 @@ private fun ListeningLabSizeControls(
         modifier = Modifier.semantics {
             stateDescription = if (collapsed) "Collapsed" else "Expanded"
         },
+        shapes = IconButtonDefaults.shapes(),
     ) {
         Icon(
             imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
@@ -293,6 +297,7 @@ private fun SongPickerDialog(
                         TextButton(
                             onClick = { onSong(song) },
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Column(Modifier.fillMaxWidth()) {
                                 Text(song.title)
@@ -304,7 +309,7 @@ private fun SongPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") } },
     )
 }
 
@@ -397,6 +402,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                                 viewModel.copyCurrentConfigurationToAssignment(targetType, targetKey)
                             }
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("Use current configuration") }
                     if (state.assignments.isEmpty()) {
                         Text("No saved assignments", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -436,9 +442,10 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                         viewModel.copyCurrentConfigurationToAssignment(pendingType, pendingKey)
                         pendingCopy = null
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Use current settings") }
             },
-            dismissButton = { TextButton(onClick = { pendingCopy = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 }
@@ -479,8 +486,8 @@ private fun AssignmentCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onUpdate) { Text("Update from current") }
-                TextButton(onClick = onRemove) { Text("Remove") }
+                OutlinedButton(onClick = onUpdate, shapes = ButtonDefaults.shapes()) { Text("Update from current") }
+                TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) { Text("Remove") }
             }
         }
     }
@@ -520,6 +527,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 Button(
                     onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Import preset") }
                 OutlinedButton(
                     onClick = {
@@ -527,6 +535,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                         exportSheetVisible = true
                     },
                     modifier = Modifier.weight(1f),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text("Export") }
             }
             state.message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -559,11 +568,11 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 }
             },
             confirmButton = {
-                Button(enabled = preview.presets.isNotEmpty(), onClick = viewModel::saveImport) {
+                Button(enabled = preview.presets.isNotEmpty(), onClick = viewModel::saveImport, shapes = ButtonDefaults.shapes()) {
                     Text("Save presets")
                 }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismissImportPreview) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissImportPreview, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 
@@ -595,6 +604,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                             exportSheetVisible = false
                             viewModel.cancelExport()
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("Close") }
                 }
                 if (state.isDirty) {
@@ -644,8 +654,9 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                         enabled = exportFileName.isNotBlank(),
                         onClick = { exportLauncher.launch(exportFileName) },
                         modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text("Create file") }
-                    TextButton(onClick = viewModel::cancelExport) { Text("Choose another format") }
+                    TextButton(onClick = viewModel::cancelExport, shapes = ButtonDefaults.shapes()) { Text("Choose another format") }
                 }
             }
         }

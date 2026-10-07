@@ -47,8 +47,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -186,7 +186,7 @@ fun CollectionDetailPresentation(
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 if (onNavigateUp != null) {
                     item(key = "collection-back") {
-                        IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
+                        IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     }
@@ -241,7 +241,7 @@ fun CollectionDetailPresentation(
             Row(
                 Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                IconButton(onClick = onNavigateUp) {
+                IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             }
@@ -375,17 +375,17 @@ private fun CollectionMetadata(
         Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row {
-            IconButton(onClick = onToggleLiked, enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.favoritesEditing) {
+            IconButton(onClick = onToggleLiked, enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.favoritesEditing, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                     contentDescription = if (liked) "Unlike" else "Like",
                 )
             }
             if (onAddMusic != null && com.tanos.inami.app.LocalBackendUiPolicy.current.playlistEditing) {
-                IconButton(onClick = onAddMusic) { Icon(Icons.Filled.Add, contentDescription = "Add music") }
+                IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Add, contentDescription = "Add music") }
             }
             if (onCollectionOptions != null) {
-                IconButton(onClick = onCollectionOptions) {
+                IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
                 }
             }
@@ -463,7 +463,7 @@ private fun LazyListScope.missingSongItems(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            LoadingIndicator(Modifier.size(20.dp))
             Text("Checking for missing tracks…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -494,8 +494,8 @@ private fun LazyListScope.missingSongItems(
                     }
                 },
                 trailingContent = {
-                    if (resolving) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    else IconButton(onClick = { onOptions(track) }) {
+                    if (resolving) LoadingIndicator(Modifier.size(22.dp))
+                    else IconButton(onClick = { onOptions(track) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
                     }
                 },
@@ -586,8 +586,42 @@ private fun CollectionSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions) { Icon(Icons.Filled.MoreVert, contentDescription = "Track options") }
+        IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.MoreVert, contentDescription = "Track options") }
         handle?.invoke()
+    }
+}
+
+@Composable
+private fun ArtistOnlineSongRow(track: RemoteTrack, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onClick)
+            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), InamiArtworkShapes.thumbnail)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                buildString {
+                    append(track.artist.orEmpty())
+                    if (track.durationMs > 0) append(" · ${formatDuration(track.durationMs)}")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -657,7 +691,7 @@ fun YouTubeMusicPlaylistPresentation(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item(key = "collection-back") {
-                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)) {
+                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -702,7 +736,7 @@ fun YouTubeMusicPlaylistPresentation(
             Row(
                 Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             }
@@ -804,7 +838,7 @@ private fun OnlineTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -813,7 +847,7 @@ private fun OnlineTrackRow(
             Text((index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (track.thumbnailUrl != null) {
-            ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), RoundedCornerShape(8.dp))
+            ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), InamiArtworkShapes.thumbnail)
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
@@ -950,7 +984,11 @@ private fun ArtistDetailColumn(
                     ),
                 )
                 if (onNavigateUp != null) {
-                    IconButton(onClick = onNavigateUp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                    IconButton(
+                        onClick = onNavigateUp,
+                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -999,6 +1037,7 @@ private fun ArtistDetailColumn(
                     IconButton(
                         onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                         enabled = pagerState.currentPage > 0,
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Previous songs")
                     }
@@ -1006,6 +1045,7 @@ private fun ArtistDetailColumn(
                     IconButton(
                         onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
                         enabled = pagerState.currentPage < pages.lastIndex,
+                        shapes = IconButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, "Next songs")
                     }
@@ -1015,27 +1055,19 @@ private fun ArtistDetailColumn(
         if (onlineSongs.isNotEmpty()) {
             item { ArtistSectionHeader("Online songs", null) }
             items(onlineSongs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
-                ListItem(
-                    modifier = Modifier.clickable { onOnlineSongClick(track) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(track.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = {
-                        ArtworkImage(track.thumbnailUrl, null, Modifier.size(54.dp), RoundedCornerShape(7.dp))
-                    },
-                )
+                ArtistOnlineSongRow(track = track, onClick = { onOnlineSongClick(track) })
             }
             item {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     when {
-                        onlineLoading -> CircularProgressIndicator(Modifier.size(28.dp))
+                        onlineLoading -> LoadingIndicator(Modifier.size(28.dp))
                         onlineHasMore -> Button(onLoadMoreOnlineSongs) { Text("Load more") }
                     }
                 }
             }
         } else if (onlineLoading) item {
             Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(32.dp))
+                LoadingIndicator(Modifier.size(32.dp))
             }
         }
         if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) item { EmptyCollection(CollectionDetailKind.Album) }
@@ -1049,7 +1081,7 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
-        if (onClick != null) IconButton(onClick) {
+        if (onClick != null) IconButton(onClick, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
         }
     }

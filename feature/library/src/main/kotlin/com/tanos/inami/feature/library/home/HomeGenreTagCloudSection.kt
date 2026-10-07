@@ -4,7 +4,9 @@ import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -113,9 +115,14 @@ private fun GenreTagCloud(
 
     var revealed by rememberSaveable { mutableStateOf(false) }
     val reveal = remember { Animatable(if (revealed) 1f else 0f) }
+    val revealSpec = if (InamiMotion.current.enabled) {
+        tween<Float>(REVEAL_DURATION_MS, easing = FastOutSlowInEasing)
+    } else {
+        snap()
+    }
     LaunchedEffect(Unit) {
         if (!revealed) {
-            reveal.animateTo(1f, tween(REVEAL_DURATION_MS, easing = FastOutSlowInEasing))
+            reveal.animateTo(1f, revealSpec)
             revealed = true
         }
     }

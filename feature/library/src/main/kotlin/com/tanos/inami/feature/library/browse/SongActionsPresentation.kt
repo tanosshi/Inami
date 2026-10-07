@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -303,7 +305,7 @@ internal fun PlaylistPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
     )
 }
@@ -354,7 +356,7 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") }
         },
     )
 }
@@ -455,7 +457,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Song properties", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = onBack) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
+                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
             }
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -482,8 +484,8 @@ private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () 
         onDismissRequest = onDismiss,
         title = { Text("Move song to recycling bin?") },
         text = { Text(song.title) },
-        confirmButton = { Button(onClick = onConfirm) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -497,11 +499,12 @@ private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm
             Button(
                 onClick = onConfirm,
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Force Delete")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -524,7 +527,7 @@ private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Un
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
     }
 }
 

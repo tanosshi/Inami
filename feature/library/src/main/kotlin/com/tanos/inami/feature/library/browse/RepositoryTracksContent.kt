@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -117,11 +119,11 @@ fun PagedTracksContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(onClick = { play(null) }, enabled = canPlay && !building && pages.itemCount > 0) {
+            FilledTonalButton(onClick = { play(null) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Text("Play")
             }
-            OutlinedButton(onClick = { play(null, shuffled = true) }, enabled = canPlay && !building && pages.itemCount > 0) {
+            OutlinedButton(onClick = { play(null, shuffled = true) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Shuffle, contentDescription = null)
                 Text("Shuffle")
             }
@@ -137,7 +139,7 @@ fun PagedTracksContent(
         if (pages.loadState.refresh is LoadState.Loading || building) LinearProgressIndicator(Modifier.fillMaxWidth())
         when {
             pages.loadState.refresh is LoadState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                TextButton(onClick = pages::retry) { Text("Couldn't load songs. Retry") }
+                TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load songs. Retry") }
             }
             pages.loadState.refresh is LoadState.NotLoading && pages.itemCount == 0 ->
                 EmptyState(message = emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
@@ -163,14 +165,14 @@ fun PagedTracksContent(
                         trailing = {
                             Row {
                                 if (policy.favoritesEditing) {
-                                    IconButton(onClick = { onFavoriteChange(song.id, !favorite) }) {
+                                    IconButton(onClick = { onFavoriteChange(song.id, !favorite) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(
                                             if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
                                         )
                                     }
                                 }
-                                IconButton(onClick = { openOptions(song.id) }) {
+                                IconButton(onClick = { openOptions(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                     Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
                                 }
                             }
@@ -179,7 +181,7 @@ fun PagedTracksContent(
                 }
                 if (pages.loadState.append is LoadState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (pages.loadState.append is LoadState.Error) item {
-                    TextButton(onClick = pages::retry) { Text("Couldn't load more songs. Retry") }
+                    TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more songs. Retry") }
                 }
             }
         }

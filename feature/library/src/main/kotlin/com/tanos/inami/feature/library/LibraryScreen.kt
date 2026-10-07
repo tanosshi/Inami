@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
@@ -108,13 +109,13 @@ private fun LibraryContent(
             InamiTopBar(
                 title = "Library",
                 actions = {
-                    IconButton(onClick = onOpenMostPlayed) {
+                    IconButton(onClick = onOpenMostPlayed, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.QueryStats, contentDescription = "Most played")
                     }
-                    IconButton(onClick = onOpenFolderPicker) {
+                    IconButton(onClick = onOpenFolderPicker, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = "Manage sources / scan")
                     }
-                    IconButton(onClick = onOpenSettings) {
+                    IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings")
                     }
                 },

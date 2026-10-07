@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,10 +72,11 @@ fun TelemetryRoute(
                     }
                 },
                 modifier = Modifier.weight(1f),
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Reset telemetry $resetTaps/5")
             }
-            OutlinedButton(onClick = viewModel::refresh) { Text("Refresh") }
+            OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text("Refresh") }
         }
         LazyColumn(
             modifier = Modifier

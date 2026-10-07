@@ -15,7 +15,14 @@ class ArtistDetailViewModel @Inject constructor(
     soulseekController: SoulseekDownloadController,
 ) : ArtistDetailStateModel(
     streamingRepository, settingsRepository, playerController,
-    playSoulseek = { track ->
-        soulseekController.streamItem(requireNotNull(track.soulseekItem), track.title, track.artist)
+    playSoulseek = { track, pool ->
+        soulseekController.streamItem(
+            requireNotNull(track.soulseekItem),
+            track.title,
+            track.artist,
+            pool.mapNotNull { it.soulseekItem },
+            album = track.album,
+            artworkUri = track.thumbnailUrl,
+        )
     },
 )

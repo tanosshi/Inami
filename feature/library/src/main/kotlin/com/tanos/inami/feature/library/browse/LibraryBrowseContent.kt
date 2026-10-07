@@ -40,6 +40,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -144,7 +146,7 @@ fun InamiTracksContent(
                                         onFavoriteChange = { onFavoriteChange(song.id, !favorite) },
                                     )
                                 } else {
-                                    IconButton(onClick = { onSongOptions(song) }) {
+                                    IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
                                     }
                                 }
@@ -172,7 +174,7 @@ private fun TrackActions(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -225,11 +227,11 @@ private fun LibraryManagementBar(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            FilledTonalButton(onClick = onAddFolder) {
+            FilledTonalButton(onClick = onAddFolder, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.CreateNewFolder, contentDescription = null)
                 Text(" Add folder")
             }
-            IconButton(onClick = onRescan, enabled = state.phase != LibraryScanPhase.SCANNING) {
+            IconButton(onClick = onRescan, enabled = state.phase != LibraryScanPhase.SCANNING, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Rescan library")
             }
         }
@@ -598,7 +600,7 @@ fun InamiFavouritesContent(
                     onLongClick = onSongLongClick?.let { callback -> { callback(song) } },
                     selected = song.id in selectedSongIds,
                     trailing = onSongOptions?.let { callback ->
-                        { IconButton(onClick = { callback(song) }) { Icon(Icons.Filled.MoreHoriz, "Track actions") } }
+                        { IconButton(onClick = { callback(song) }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.MoreHoriz, "Track actions") } }
                     },
                 )
             }

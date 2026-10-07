@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -140,6 +142,7 @@ internal fun SpecificEnrichmentSheet(
                     },
                     enabled = selectedCategories.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Start enriching")
                 }
@@ -266,7 +269,7 @@ fun MetadataEnricherSettingsScreen(
             TopAppBar(
                 title = { Text("Customize enricher") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp) {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -278,6 +281,7 @@ fun MetadataEnricherSettingsScreen(
                     Button(
                         onClick = onSave,
                         modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).animateContentSize(),
+                        shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
                         AnimatedContent(
@@ -363,6 +367,7 @@ fun MetadataEnricherSettingsScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             AnimatedContent(
                                 targetState = allEnabled,
@@ -509,11 +514,12 @@ fun MetadataEnricherSettingsScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { showAdvancedDisclaimer = false }) { Text("Cancel") }
+                                        TextButton(onClick = { showAdvancedDisclaimer = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
                                         Button(onClick = {
                                             showAdvancedDisclaimer = false
                                             onAddCustomProvider()
-                                        }) { Text("I understand") }
+                                        },
+                                            shapes = ButtonDefaults.shapes(),) { Text("I understand") }
                                     }
                                 }
                             } else {
@@ -531,7 +537,7 @@ fun MetadataEnricherSettingsScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    OutlinedButton(onClick = { showAdvancedDisclaimer = true }) { Text("Add") }
+                                    OutlinedButton(onClick = { showAdvancedDisclaimer = true }, shapes = ButtonDefaults.shapes()) { Text("Add") }
                                 }
                             }
                         }
@@ -556,7 +562,7 @@ fun MetadataEnricherSettingsScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { pendingEnableAll = false }) { Text("Cancel") }
+                TextButton(onClick = { pendingEnableAll = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -564,7 +570,8 @@ fun MetadataEnricherSettingsScreen(
                     onSelectedChange(allOptions)
                     onCustomProvidersChange(customProviders.map { it.copy(enabled = true) })
                     onEnableYouTubeEngine()
-                }) { Text("Enable everything") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Enable everything") }
             },
         )
     }
@@ -586,14 +593,15 @@ fun MetadataEnricherSettingsScreen(
                 )
             },
             dismissButton = {
-                TextButton(onClick = { pendingYouTubeEngineOption = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingYouTubeEngineOption = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingYouTubeEngineOption = null
                     onSelectedChange(selected + pendingOption)
                     onEnableYouTubeEngine()
-                }) { Text("Continue") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Continue") }
             },
         )
     }
@@ -610,12 +618,13 @@ fun MetadataEnricherSettingsScreen(
                         "Last.fm sparingly and respectfully.",
                 )
             },
-            dismissButton = { TextButton(onClick = { pendingLastFmComments = false }) { Text("Keep off") } },
+            dismissButton = { TextButton(onClick = { pendingLastFmComments = false }, shapes = ButtonDefaults.shapes()) { Text("Keep off") } },
             confirmButton = {
                 TextButton(onClick = {
                     pendingLastFmComments = false
                     onSelectedChange(selected + MetadataEnricherOption.COMMENTS_LAST_FM)
-                }) { Text("Enable anyway") }
+                },
+                    shapes = ButtonDefaults.shapes(),) { Text("Enable anyway") }
             },
         )
     }
