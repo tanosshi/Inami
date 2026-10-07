@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -34,8 +35,8 @@ fun PairingRequestCard(request: RemotePairingRequestUi, onAllow: () -> Unit, onD
                 color = MaterialTheme.colorScheme.primary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { haptic.quickClick(); onDeny() }) { Text("Deny") }
-                Button(onClick = { haptic.successPulse(); onAllow() }) { Text("Allow") }
+                OutlinedButton(onClick = { haptic.quickClick(); onDeny() }, shapes = ButtonDefaults.shapes()) { Text("Deny") }
+                Button(onClick = { haptic.successPulse(); onAllow() }, shapes = ButtonDefaults.shapes()) { Text("Allow") }
             }
         }
     }

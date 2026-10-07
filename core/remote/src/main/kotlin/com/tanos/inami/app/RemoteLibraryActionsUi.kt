@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -166,9 +167,10 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
                         saving = false
                     }
                 }
-            }) { Text("Save") }
+            },
+                shapes = ButtonDefaults.shapes(),) { Text("Save") }
         },
-        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -211,6 +213,6 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
             val message = text
             if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else Text(message)
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
     )
 }

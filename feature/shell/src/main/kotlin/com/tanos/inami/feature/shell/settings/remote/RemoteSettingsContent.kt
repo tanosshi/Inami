@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -152,7 +154,8 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
     OutlinedButton(onClick = {
         if (deviceControls != null) deviceControls.connect(null)
         else { initialDevice = null; connecting = true }
-    }, modifier = Modifier.fillMaxWidth()) {
+    }, modifier = Modifier.fillMaxWidth(),
+        shapes = ButtonDefaults.shapes(),) {
         Text("Connect to another device")
     }
     SwitchRow(
@@ -518,7 +521,7 @@ private fun PairedDeviceRow(
             )
         }
         Box {
-            IconButton(onClick = { menu = true }) {
+            IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${device.name}")
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -578,11 +581,11 @@ private fun AccessDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet()) }) {
+            TextButton(onClick = { onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet()) }, shapes = ButtonDefaults.shapes()) {
                 Text("Save")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -610,8 +613,8 @@ private fun TextEntryDialog(
                 keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = problem == null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = problem == null, shapes = ButtonDefaults.shapes()) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -621,8 +624,8 @@ internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, on
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -641,8 +644,8 @@ private fun DeviceRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (primaryLabel != null) OutlinedButton(onClick = onPrimary) { Text(primaryLabel) }
-        if (onDetails != null) TextButton(onClick = onDetails) { Text("Details") }
+        if (primaryLabel != null) OutlinedButton(onClick = onPrimary, shapes = ButtonDefaults.shapes()) { Text(primaryLabel) }
+        if (onDetails != null) TextButton(onClick = onDetails, shapes = ButtonDefaults.shapes()) { Text("Details") }
     }
 }
 

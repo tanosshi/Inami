@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -41,7 +42,7 @@ fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
     val state = current ?: return
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        TextButton(onClick = { expanded = true }) {
+        TextButton(onClick = { expanded = true }, shapes = ButtonDefaults.shapes()) {
             Text(state.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -93,10 +94,10 @@ internal fun OnlineMatchDialog(playHere: PlayHereControls, deviceName: String) {
         },
         confirmButton = {
             if (playHere.canStream) {
-                TextButton(onClick = playHere::streamInstead) { Text("Stream from ${deviceName.ifBlank { "the device" }} instead") }
+                TextButton(onClick = playHere::streamInstead, shapes = ButtonDefaults.shapes()) { Text("Stream from ${deviceName.ifBlank { "the device" }} instead") }
             }
         },
-        dismissButton = { TextButton(onClick = playHere::dismissOnlineChoice) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = playHere::dismissOnlineChoice, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
