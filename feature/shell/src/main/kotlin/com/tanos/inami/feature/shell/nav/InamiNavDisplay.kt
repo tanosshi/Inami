@@ -20,6 +20,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
+import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
 import com.tanos.inami.feature.profile.screen.CommentsScreen
@@ -87,6 +89,11 @@ fun InamiNavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
         modifier = modifier,
+        entryDecorators = listOf(
+            rememberSceneSetupNavEntryDecorator(),
+            rememberSavedStateNavEntryDecorator(),
+            rememberExitTouchPassthroughDecorator(),
+        ),
         transitionSpec = {
             if (tracker.tabSwitch) fadeThrough(motion) else sharedAxisX(motion, shiftPx, forward = true)
         },
@@ -271,6 +278,7 @@ fun InamiNavDisplay(
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenLocalSongs = { id, name -> backStack.add(ArtistLocalSongs(id, name)) },
+                    onOpenArtistByName = { name -> backStack.add(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
                 )
             }
             entry<ArtistLocalSongs> { key ->

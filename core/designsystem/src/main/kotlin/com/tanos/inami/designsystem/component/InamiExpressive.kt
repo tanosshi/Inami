@@ -17,13 +17,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,13 +86,20 @@ fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Floa
  * Three-bar equalizer marking the current track. Bars animate only while [playing]; heights are read
  * in the draw phase so the animation never recomposes the row.
  */
+@Immutable
+data class NowPlayingInfo(val songId: Long? = null, val isPlaying: Boolean = false)
+
+val LocalNowPlaying = compositionLocalOf { NowPlayingInfo() }
+
 @Composable
 fun NowPlayingBars(
     playing: Boolean,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    val heights: List<State<Float>> = if (playing) {
+    val nowPlaying = LocalNowPlaying.current
+    val animate = if (nowPlaying.songId != null) nowPlaying.isPlaying else playing
+    val heights: List<State<Float>> = if (animate) {
         val transition = rememberInfiniteTransition(label = "nowPlayingBars")
         NowPlayingBarPeriods.mapIndexed { index, period ->
             transition.animateFloat(
@@ -100,14 +113,15 @@ fun NowPlayingBars(
         remember { NowPlayingBarRest.map { mutableFloatStateOf(it) } }
     }
     Canvas(modifier.size(16.dp)) {
-        val gap = size.width / 7f
-        val barWidth = gap * 5f / 3f
+        val barWidth = size.width * 0.22f
+        val gap = size.width * 0.12f
+        val start = (size.width - barWidth * 3f - gap * 2f) / 2f
         val radius = CornerRadius(barWidth / 2f)
         heights.forEachIndexed { index, height ->
             val barHeight = size.height * height.value.coerceIn(0.2f, 1f)
             drawRoundRect(
                 color = color,
-                topLeft = Offset(gap + index * (barWidth + gap / 2f), size.height - barHeight),
+                topLeft = Offset(start + index * (barWidth + gap), (size.height - barHeight) / 2f),
                 size = Size(barWidth, barHeight),
                 cornerRadius = radius,
             )
@@ -143,6 +157,7 @@ fun <T> InamiConnectedChoiceGroup(
     onSelect: (T) -> Unit,
     label: (T) -> String,
     modifier: Modifier = Modifier,
+    icon: ((T) -> ImageVector)? = null,
 ) {
     Row(
         modifier = modifier.widthIn(max = 480.dp),
@@ -162,6 +177,10 @@ fun <T> InamiConnectedChoiceGroup(
                     this.selected = option == selected
                 },
             ) {
+                if (icon != null) {
+                    Icon(icon(option), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                }
                 Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

@@ -7,6 +7,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -220,16 +230,22 @@ fun SongRow(
             else -> "$artist • $album"
         }
     }
+    val motion = InamiMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val indication = LocalIndication.current
     val clickModifier = when {
         !enabled -> Modifier
         onLongClick != null -> Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = indication,
             onClick = {
                 haptic.microDialPrecision()
                 onClick()
             },
             onLongClick = onLongClick,
         )
-        else -> Modifier.clickable {
+        else -> Modifier.clickable(interactionSource = interactionSource, indication = indication) {
             haptic.microDialPrecision()
             onClick()
         }
@@ -237,10 +253,20 @@ fun SongRow(
     val containerColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
+            isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = CurrentRowTint)
             else -> Color.Transparent
         },
-        animationSpec = InamiMotion.current.fastEffects(),
+        animationSpec = motion.fastEffects(),
         label = "songRowColor",
+    )
+    val corner = animateDpAsState(
+        targetValue = when {
+            pressed -> SongRowPressedCorner
+            selected -> SongRowSelectedCorner
+            else -> SongRowCorner
+        },
+        animationSpec = motion.fastSpatial(),
+        label = "songRowCorner",
     )
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -248,10 +274,19 @@ fun SongRow(
         label = "songRowTitleColor",
     )
     ListItem(
-        modifier = modifier.then(clickModifier).semantics {
-            if (isCurrent) stateDescription = "Currently playing"
-        },
-        colors = ListItemDefaults.colors(containerColor = containerColor),
+        modifier = modifier
+            .padding(horizontal = SongRowInset, vertical = 1.dp)
+            .graphicsLayer {
+                shape = RoundedCornerShape(corner.value)
+                clip = true
+            }
+            .background(containerColor)
+            .then(clickModifier)
+            .semantics {
+                if (isCurrent) stateDescription = "Currently playing"
+                if (selected) this.selected = true
+            },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = {
             val highlightedTitle = remember(title, searchQuery) { highlightSearchMatch(title, searchQuery) }
             Text(
@@ -304,11 +339,36 @@ fun SongRow(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selected,
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.primary, artworkShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
             }
         },
         trailingContent = trailing,
     )
 }
+
+private val SongRowInset = 8.dp
+private val SongRowCorner = 16.dp
+private val SongRowSelectedCorner = 24.dp
+private val SongRowPressedCorner = 28.dp
+private const val CurrentRowTint = 0.08f
 
 @Composable
 fun IconRow(

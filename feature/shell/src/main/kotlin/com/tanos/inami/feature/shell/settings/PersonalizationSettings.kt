@@ -252,7 +252,7 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
 @Composable
 private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Tab indicator", style = MaterialTheme.typography.titleMedium)
+        SettingsTitleRow(title = "Tab indicator", subtitle = "How the selected library tab is highlighted.")
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

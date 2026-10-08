@@ -1,7 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,16 +27,31 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
@@ -61,9 +82,69 @@ private val HeaderSpacingTop = 24.dp
 private val HeaderSpacingBottom = 10.dp
 private val BlockSpacing = 16.dp
 
+private val PressedInnerCorner = 20.dp
+
 private enum class GroupSlot { Content }
 
 private data class CardSpec(val y: Int, val height: Int, val first: Boolean, val last: Boolean)
+
+private class GroupChild(
+    val role: SettingsItemRole,
+    val placeable: Placeable,
+    val surface: SettingsCardSurface?,
+)
+
+@Stable
+internal class SettingsCardSurface(
+    val interactionSource: MutableInteractionSource,
+    private val innerCorner: State<Dp>,
+) {
+    internal var grouped = false
+    internal var first by mutableStateOf(true)
+    internal var last by mutableStateOf(true)
+
+    internal fun groupedShape(): Shape {
+        val top = if (first) CardOuterCorner else innerCorner.value
+        val bottom = if (last) CardOuterCorner else innerCorner.value
+        return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    }
+}
+
+@Composable
+internal fun rememberSettingsCardSurface(): SettingsCardSurface {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val innerCorner = animateDpAsState(
+        targetValue = if (pressed) PressedInnerCorner else CardInnerCorner,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "settingsCardInnerCorner",
+    )
+    return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }
+}
+
+/** Shape and card fill are read at draw time, so press morphs and regrouping never recompose the row. */
+internal fun Modifier.settingsCardSurface(
+    surface: SettingsCardSurface,
+    color: Color,
+    standaloneShape: Shape,
+): Modifier = this
+    .layoutId(surface)
+    .graphicsLayer {
+        shape = if (surface.grouped) surface.groupedShape() else standaloneShape
+        clip = true
+    }
+    .drawBehind { if (surface.grouped) drawRect(color) }
+
+internal fun Modifier.settingsCardPadding(surface: SettingsCardSurface): Modifier =
+    layout { measurable, constraints ->
+        val horizontal = if (surface.grouped) CardPaddingHorizontal.roundToPx() else 0
+        val vertical = if (surface.grouped) CardPaddingVertical.roundToPx() else 0
+        val placeable = measurable.measure(constraints.offset(-horizontal * 2, -vertical * 2))
+        layout(
+            constraints.constrainWidth(placeable.width + horizontal * 2),
+            constraints.constrainHeight(placeable.height + vertical * 2),
+        ) { placeable.place(horizontal, vertical) }
+    }
 
 /**
  * Lays out a settings category the same way the settings root lists its categories: consecutive
@@ -82,21 +163,28 @@ internal fun SettingsGroupedColumn(
         val padH = CardPaddingHorizontal.roundToPx()
         val padV = CardPaddingVertical.roundToPx()
         val children = subcompose(GroupSlot.Content, content).mapNotNull { measurable ->
-            val role = measurable.layoutId as? SettingsItemRole ?: SettingsItemRole.CARD
+            val surface = measurable.layoutId as? SettingsCardSurface
+            val role = when {
+                surface != null -> SettingsItemRole.CARD_FILL
+                else -> measurable.layoutId as? SettingsItemRole ?: SettingsItemRole.CARD
+            }
+            surface?.grouped = true
             val childWidth = if (role == SettingsItemRole.CARD) (width - padH * 2).coerceAtLeast(0) else width
             val placeable = measurable.measure(Constraints(maxWidth = childWidth))
-            if (placeable.height == 0) null else role to placeable
+            if (placeable.height == 0) null else GroupChild(role, placeable, surface)
         }
 
-        fun isCard(index: Int) = children.getOrNull(index)?.first.let {
+        fun isCard(index: Int) = children.getOrNull(index)?.role.let {
             it == SettingsItemRole.CARD || it == SettingsItemRole.CARD_FILL
         }
 
         val positions = IntArray(children.size)
         val cards = ArrayList<CardSpec>()
         var y = 0
-        children.forEachIndexed { index, (role, placeable) ->
-            val previous = children.getOrNull(index - 1)?.first
+        children.forEachIndexed { index, child ->
+            val role = child.role
+            val placeable = child.placeable
+            val previous = children.getOrNull(index - 1)?.role
             y += when {
                 previous == null -> 0
                 role == SettingsItemRole.HEADER -> HeaderSpacingTop.roundToPx()
@@ -112,7 +200,15 @@ internal fun SettingsGroupedColumn(
                     y += height
                 }
                 SettingsItemRole.CARD_FILL -> {
-                    cards += CardSpec(y, placeable.height, !isCard(index - 1), !isCard(index + 1))
+                    val first = !isCard(index - 1)
+                    val last = !isCard(index + 1)
+                    val surface = child.surface
+                    if (surface == null) {
+                        cards += CardSpec(y, placeable.height, first, last)
+                    } else {
+                        surface.first = first
+                        surface.last = last
+                    }
                     positions[index] = y
                     y += placeable.height
                 }
@@ -131,8 +227,8 @@ internal fun SettingsGroupedColumn(
 
         layout(width, y) {
             backgrounds.forEachIndexed { index, background -> background.place(0, cards[index].y) }
-            children.forEachIndexed { index, (role, placeable) ->
-                placeable.place(if (role == SettingsItemRole.CARD) padH else 0, positions[index])
+            children.forEachIndexed { index, child ->
+                child.placeable.place(if (child.role == SettingsItemRole.CARD) padH else 0, positions[index])
             }
         }
     }
@@ -183,13 +279,15 @@ internal fun SettingsActionRow(
     enabled: Boolean = true,
     busy: Boolean = false,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    icon: ImageVector? = null,
 ) {
     val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsRowIcon(title = title, icon = icon, enabled = enabled)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -220,6 +318,7 @@ internal fun SettingsActionRow(
 }
 
 private const val DisabledContentAlpha = 0.38f
+private val IconTileShape = RoundedCornerShape(16.dp)
 
 /** Full-bleed tappable row with the same icon tile, text and chevron as the settings root rows. */
 @Composable
@@ -240,11 +339,16 @@ internal fun SettingsNavigationRow(
     },
 ) {
     val haptic = LocalHapticController.current
+    val surface = rememberSettingsCardSurface()
     Row(
         modifier = Modifier
-            .settingsRole(SettingsItemRole.CARD_FILL)
             .fillMaxWidth()
-            .clickable(enabled = enabled) {
+            .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, RectangleShape)
+            .clickable(
+                interactionSource = surface.interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+            ) {
                 haptic.quickClick()
                 onClick()
             }
@@ -275,9 +379,10 @@ internal fun SettingsIconTile(
     tint: Color,
     size: Dp = 48.dp,
 ) {
-    Surface(modifier = Modifier.size(size), shape = RoundedCornerShape(16.dp), color = container) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
-        }
+    Box(
+        modifier = Modifier.size(size).background(container, IconTileShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
     }
 }

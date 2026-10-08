@@ -317,6 +317,7 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
         onCheckedChange = { on ->
             if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval
         },
+        optimistic = false,
     )
     SubsectionTitle("Paired devices")
     if (state.pairedDevices.isEmpty()) Hint("No devices can control this one yet.")

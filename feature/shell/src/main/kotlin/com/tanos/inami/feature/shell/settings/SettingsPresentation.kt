@@ -163,20 +163,7 @@ fun InamiSettingsCategoryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Surface(
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = iconContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = settingsCategoryIcon(category),
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = iconTint,
-                        )
-                    }
-                }
+                SettingsIconTile(settingsCategoryIcon(category), iconContainer, iconTint)
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = category.title,

@@ -23,6 +23,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.EnterExitState
+import androidx.compose.foundation.LocalIndication
+import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,15 +48,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -116,6 +118,9 @@ import com.tanos.inami.data.TranslationBatchState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.filled.Terminal
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -208,11 +213,10 @@ private fun LyricsIndexCard(
             ) {
                 when (displayedState) {
                     IndexState.Idle -> {
-                        Text("Index not built", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Build the lyrics index once to keep search results fast and persistent.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        SettingsTitleRow(
+                            title = "Index not built",
+                            subtitle = "Build the lyrics index once to keep search results fast and persistent.",
+                            icon = settingsIconFor("Lyrics index"),
                         )
                         Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Build index now") }
                     }
@@ -268,11 +272,10 @@ private fun LyricsIndexCard(
                     }
 
                     is IndexState.Completed -> {
-                        Text("Index built successfully", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${displayedState.indexedCount} songs indexed • Took ${formatDurationMs(displayedState.durationMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        SettingsTitleRow(
+                            title = "Index built successfully",
+                            subtitle = "${displayedState.indexedCount} songs indexed • Took ${formatDurationMs(displayedState.durationMs)}",
+                            icon = Icons.Filled.Check,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Rebuild") }
@@ -420,7 +423,6 @@ fun SettingsScreen(
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
-    onPlayerOneLineLyricsFontScaleChange: (Int) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
     onConfirmMusixmatchTranslation: () -> Unit = {},
@@ -674,13 +676,13 @@ fun SettingsScreen(
                 checked = settings.syncThemeToAlbum,
                 onCheckedChange = onSyncThemeToAlbumChange,
             )
-            SettingsSubheader("Preset")
-            PresetPicker(
-                selected = settings.themePresetId.takeIf { settings.customSeedColor == null },
-                onSelect = onThemePresetChange,
+            SettingsSubheader("Accent")
+            AccentPaletteGrid(
+                selectedPreset = settings.themePresetId,
+                customSeed = settings.customSeedColor,
+                onSelectPreset = onThemePresetChange,
+                onCustomSeedChange = onCustomSeedChange,
             )
-            SettingsSubheader("Custom accent")
-            AccentPicker(selected = settings.customSeedColor, onSelect = onCustomSeedChange)
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
@@ -706,6 +708,7 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                SettingsRowIcon(title = "Equalizer")
                 Column(Modifier.weight(1f)) {
                     Text("Equalizer", style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -726,6 +729,7 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                SettingsRowIcon(title = "Sleep timer")
                 Column(Modifier.weight(1f)) {
                     Text("Sleep timer", style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -896,14 +900,9 @@ fun SettingsScreen(
                 var lyricsFontScalePercent by remember(settings.playerLyricsFontScalePercent) {
                     mutableIntStateOf(settings.playerLyricsFontScalePercent)
                 }
-                var oneLineFontScalePercent by remember(settings.playerOneLineLyricsFontScalePercent) {
-                    mutableIntStateOf(settings.playerOneLineLyricsFontScalePercent)
-                }
-                Text("Lyrics look", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "How synced lyrics appear in the player. Swipe them left on the player to reveal.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SettingsTitleRow(
+                    title = "Lyrics look",
+                    subtitle = "How synced lyrics appear in the player. Swipe them left on the player to reveal.",
                 )
                 Row(
                     modifier = Modifier
@@ -936,14 +935,6 @@ fun SettingsScreen(
                     onPercentChange = { lyricsFontScalePercent = it },
                     onChangeFinished = { onPlayerLyricsFontScaleChange(lyricsFontScalePercent) },
                 )
-                Spacer(Modifier.height(8.dp))
-                LyricsFontScaleSlider(
-                    label = "One-line lyrics font size",
-                    percent = oneLineFontScalePercent,
-                    onPercentChange = { oneLineFontScalePercent = it },
-                    onChangeFinished = { onPlayerOneLineLyricsFontScaleChange(oneLineFontScalePercent) },
-                )
-                OneLineLyricPreview(fontScale = playerLyricsFontScale(oneLineFontScalePercent))
             }
             SwitchRow(
                 title = "Floating lyrics",
@@ -967,11 +958,9 @@ fun SettingsScreen(
             }
             SettingsSubheader("Gestures")
             Column(Modifier.fillMaxWidth()) {
-                Text("Swipe to change song", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Where a left or right swipe skips to the next or previous song.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SettingsTitleRow(
+                    title = "Swipe to change song",
+                    subtitle = "Where a left or right swipe skips to the next or previous song.",
                 )
                 Spacer(Modifier.height(8.dp))
                 PlayerSwipeModeSelector(
@@ -1263,6 +1252,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        SettingsRowIcon(title = "Account linked")
+                        Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Account linked", style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -1387,6 +1378,7 @@ fun SettingsScreen(
                 onCheckedChange = { wantOn ->
                     if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
                 },
+                optimistic = false,
             )
             YtDlpCustomArgumentsField(
                 value = settings.ytDlpCustomArguments,
@@ -1597,11 +1589,9 @@ fun SettingsScreen(
                 mutableFloatStateOf(settings.maxConcurrentDownloads.toFloat())
             }
             Column {
-            Text("Concurrent downloads", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "${concurrencySlider.roundToInt()} downloads at once · default is 4",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            SettingsTitleRow(
+                title = "Concurrent downloads",
+                subtitle = "${concurrencySlider.roundToInt()} downloads at once · default is 4",
             )
             Slider(
                 value = concurrencySlider,
@@ -1634,6 +1624,7 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                SettingsRowIcon(title = "Download folder")
                 Column(Modifier.weight(1f)) {
                     Text("Download folder", style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -1773,7 +1764,10 @@ fun SettingsScreen(
                         }
                     }
                 } else {
-                    val navigationMotion = InamiMotion(MaterialTheme.motionScheme, settings.vendorAnimationSpeed)
+                    val motionScheme = MaterialTheme.motionScheme
+                    val navigationMotion = remember(motionScheme, settings.vendorAnimationSpeed) {
+                        InamiMotion(motionScheme, settings.vendorAnimationSpeed)
+                    }
                     AnimatedContent(
                         targetState = selectedCategory,
                         transitionSpec = {
@@ -1798,7 +1792,11 @@ fun SettingsScreen(
                         contentKey = { it?.name ?: "settings-directory" },
                         label = "Settings category navigation",
                     ) { category ->
-                        settingsPane(category, modifier, category != null)
+                        settingsPane(
+                            category,
+                            modifier.passTouchesThroughWhile { transition.targetState == EnterExitState.PostExit },
+                            category != null,
+                        )
                     }
                 }
             }
@@ -1822,9 +1820,10 @@ fun FontPicker(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsRowIcon(title = "Font Style")
         Text(
             text = "Font Style",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
         Box {
@@ -1930,6 +1929,7 @@ private fun TelemetrySettingRow(
         onCheckedChange = { enabled ->
             if (enabled) onChange(true) else showDisableDialog = true
         },
+        optimistic = false,
     )
     if (showDisableDialog) {
         AlertDialog(
@@ -1959,7 +1959,7 @@ private fun TelemetrySettingRow(
 
 /** "Most opened settings section" telemetry hook; a no-op unless the route provides it. */
 val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
-private val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
+internal val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
 
 @Composable
 private fun SettingsCategoryHeader(
@@ -2050,6 +2050,8 @@ fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    optimistic: Boolean = true,
+    icon: ImageVector? = null,
 ) {
     val haptic = LocalHapticController.current
     val isSearchTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
@@ -2066,37 +2068,70 @@ fun SwitchRow(
     LaunchedEffect(isSearchTarget) {
         if (isSearchTarget) bringIntoViewRequester.bringIntoView()
     }
+    var pending by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(checked) {
+        if (pending == checked) pending = null
+    }
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            delay(PendingSwitchTimeoutMillis)
+            pending = null
+        }
+    }
+    val shown = pending ?: checked
+    val surface = rememberSettingsCardSurface()
+    val textColor = MaterialTheme.colorScheme.onSurface
+    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .bringIntoViewRequester(bringIntoViewRequester)
-            .clip(RoundedCornerShape(8.dp))
+            .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, SwitchRowStandaloneShape)
             .background(targetContainerColor)
+            .toggleable(
+                value = shown,
+                interactionSource = surface.interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                role = Role.Switch,
+            ) { value ->
+                haptic.toggleSwitch()
+                if (optimistic) pending = value
+                onCheckedChange(value)
+            }
+            .settingsCardPadding(surface)
             .padding(
                 horizontal = if (isSearchTarget) 10.dp else 0.dp,
                 vertical = if (isSearchTarget) 8.dp else 0.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsRowIcon(title = title, icon = icon, enabled = enabled)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) textColor else textColor.copy(alpha = DisabledSwitchRowTextAlpha),
+            )
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (enabled) subtitleColor else subtitleColor.copy(alpha = DisabledSwitchRowTextAlpha),
             )
         }
         Switch(
-            checked = checked,
-            onCheckedChange = {
-                haptic.toggleSwitch()
-                onCheckedChange(it)
-            },
-            enabled = enabled
+            checked = shown,
+            onCheckedChange = null,
+            enabled = enabled,
         )
     }
 }
+
+private val SwitchRowStandaloneShape = RoundedCornerShape(8.dp)
+private const val DisabledSwitchRowTextAlpha = 0.38f
+
+private const val PendingSwitchTimeoutMillis = 2_000L
 
 @Composable
 internal fun PlayerSwipeModeSelector(
@@ -2431,8 +2466,9 @@ private fun StreamingEngineRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        SettingsRowIcon(title = "Streaming engine")
         Column(Modifier.weight(1f)) {
             Text("Streaming engine", style = MaterialTheme.typography.bodyLarge)
             description?.let {
@@ -2666,124 +2702,6 @@ private const val FADE_THROUGH_ENTER_MS = 420
 private const val FADE_THROUGH_DELAY_MS = 60
 
 @Composable
-private fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val motion = InamiMotion.current
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ThemeModeCard(
-                mode = ThemeMode.LIGHT,
-                label = "Light mode",
-                selected = selected == ThemeMode.LIGHT,
-                modifier = Modifier.weight(1f),
-                onSelect = onSelect,
-            )
-            ThemeModeCard(
-                mode = ThemeMode.DARK,
-                label = "Dark mode",
-                selected = selected == ThemeMode.DARK,
-                modifier = Modifier.weight(1f),
-                onSelect = onSelect,
-            )
-        }
-        SwitchRow(
-            title = "Follow system theme",
-            subtitle = "Match your device's light or dark appearance.",
-            checked = selected == ThemeMode.SYSTEM,
-            onCheckedChange = { followSystem ->
-                onSelect(if (followSystem) ThemeMode.SYSTEM else ThemeMode.LIGHT)
-            },
-        )
-    }
-}
-
-@Composable
-private fun ThemeModeCard(
-    mode: ThemeMode,
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onSelect: (ThemeMode) -> Unit,
-) {
-    val isDark = mode == ThemeMode.DARK
-    val haptic = LocalHapticController.current
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(112.dp)
-                .border(
-                    width = if (selected) 3.dp else 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(24.dp),
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = if (isDark) Color.Black else Color(0xFFFFF8F7),
-            onClick = { haptic.quickClick(); onSelect(mode) },
-        ) {
-            Box(modifier = Modifier.padding(18.dp)) {
-                if (selected) {
-                    Surface(
-                        modifier = Modifier.align(Alignment.Center).size(44.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Text(label, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun PresetPicker(selected: ThemePresetId?, onSelect: (ThemePresetId) -> Unit) {
-    val presets = ThemePresets.all
-    val haptic = LocalHapticController.current
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(presets, key = { it.id.name }) { preset ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = if (preset.id == selected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceContainerHigh,
-                onClick = { haptic.quickClick(); onSelect(preset.id) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape),
-                        color = preset.darkScheme.primary,
-                    ) {}
-                    Text(preset.name, maxLines = 1)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun YtDlpCustomArgumentsField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -2801,6 +2719,7 @@ private fun YtDlpCustomArgumentsField(
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
+            leadingIcon = { Icon(Icons.Filled.Terminal, contentDescription = null) },
             modifier = Modifier.weight(1f),
             label = { Text("Custom yt-dlp flags") },
             isError = validationError != null,
@@ -2867,7 +2786,9 @@ private fun NewPipeResolveAmountControl(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            SettingsRowIcon(title = "NewPipe resolve amount")
             Text(
                 text = "NewPipe resolve amount",
                 style = MaterialTheme.typography.bodyLarge,
@@ -3073,25 +2994,6 @@ private fun LyricsLookPreview(look: LyricsLook, fontScale: Float) {
         )
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
     }
-}
-
-@Composable
-private fun OneLineLyricPreview(fontScale: Float) {
-    val base = MaterialTheme.typography.titleMedium
-    Text(
-        text = "Every heartbeat sings your name",
-        style = base.copy(
-            fontSize = (base.fontSize.value * fontScale).coerceAtLeast(14f).sp,
-            lineHeight = base.lineHeight * fontScale,
-        ),
-        textAlign = TextAlign.Center,
-        maxLines = 2,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
 }
 
 @Composable
