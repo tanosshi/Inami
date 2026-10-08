@@ -13,7 +13,6 @@ import com.tanos.inami.model.ThemePresetId
 
 object ThemePresets {
 
-
     val brandLight: ColorScheme = lightColorScheme(
         primary = InamiPalette.BrandPrimaryLight,
         secondary = InamiPalette.BrandSecondaryLight,
@@ -53,19 +52,36 @@ object ThemePresets {
 
     fun toAmoled(scheme: ColorScheme): ColorScheme {
         val black = Color.Black
+        val tint = scheme.surfaceContainerHighest
         return scheme.copy(
             background = black,
             surface = black,
             surfaceDim = black,
-            surfaceBright = black,
+            surfaceBright = amoledTone(tint, 0.14f),
             surfaceContainerLowest = black,
             surfaceContainerLow = black,
-            surfaceContainer = black,
-            surfaceContainerHigh = black,
-            surfaceContainerHighest = black,
+            surfaceContainer = amoledTone(tint, 0.07f),
+            surfaceContainerHigh = amoledTone(tint, 0.10f),
+            surfaceContainerHighest = amoledTone(tint, 0.14f),
         )
     }
 
+    private fun amoledTone(tint: Color, lightness: Float): Color {
+        val max = maxOf(tint.red, tint.green, tint.blue)
+        val min = minOf(tint.red, tint.green, tint.blue)
+        val delta = max - min
+        if (delta == 0f) return Color.hsl(0f, 0f, lightness)
+        val l = (max + min) / 2f
+        val saturation = delta / (1f - kotlin.math.abs(2f * l - 1f))
+        val hue = when (max) {
+            tint.red -> 60f * (((tint.green - tint.blue) / delta) % 6f)
+            tint.green -> 60f * (((tint.blue - tint.red) / delta) + 2f)
+            else -> 60f * (((tint.red - tint.green) / delta) + 4f)
+        }
+        return Color.hsl((hue + 360f) % 360f, saturation.coerceIn(0f, AmoledMaxSaturation), lightness)
+    }
+
+    private const val AmoledMaxSaturation = 0.35f
 
     private val dynamic by lazy {
         ResolvedThemePreset(

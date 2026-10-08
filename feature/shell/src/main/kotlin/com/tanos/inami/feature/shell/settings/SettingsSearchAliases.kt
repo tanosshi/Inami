@@ -33,6 +33,20 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "select youtube or soulseek for offline music",
         "download quality source flac versus streamed audio",
     ),
+    SettingsSearchId.THEME_MODE to listOf(
+        "light mode dark mode system default appearance",
+        "night mode toggle",
+        "switch between bright and dark interface",
+        "follow device day night schedule automatically",
+        "white theme black theme",
+    ),
+    SettingsSearchId.ACCENT_COLOR to listOf(
+        "accent color palette preset custom colour picker",
+        "change app color",
+        "pick my own theme color hue",
+        "pink green red theme colors recolor interface",
+        "seed color for material palette",
+    ),
     SettingsSearchId.DYNAMIC_COLOR to listOf(
         "wallpaper colors material you system accent palette android",
         "match phone colors",
@@ -439,6 +453,18 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "which service downloads songs from",
         "select primary offline music source",
         "fallback download engine and provider",
+    ),
+    SettingsSearchId.THEME_MODE to listOf(
+        "dark theme at night light theme during day",
+        "appearance follows android setting",
+        "force dark interface",
+        "always light screen",
+    ),
+    SettingsSearchId.ACCENT_COLOR to listOf(
+        "theme preset accented pink sceneric green samsung music",
+        "custom hue saturation lightness slider",
+        "color swatches palette tiles",
+        "make the app blue purple orange",
     ),
     SettingsSearchId.DYNAMIC_COLOR to listOf(
         "material you monet wallpaper based theming",

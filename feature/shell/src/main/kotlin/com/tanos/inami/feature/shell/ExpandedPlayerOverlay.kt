@@ -141,8 +141,11 @@ private fun DismissiblePlayerSurface(
             scope.launch {
                 if (dragOffset > dismissDistance || velocity > velocityThreshold) {
                     currentOnDismiss()
-                } else {
-                    animate(dragOffset, 0f, velocity, settleSpec) { value, _ -> dragOffset = value }
+                } else if (dragOffset > 0f) {
+                    // Bounded so an upward fling's velocity can't overshoot the spring past the top edge.
+                    Animatable(dragOffset)
+                        .apply { updateBounds(lowerBound = 0f) }
+                        .animateTo(0f, settleSpec, velocity) { dragOffset = value }
                 }
             }
         }

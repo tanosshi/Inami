@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.tanos.inami.designsystem.component.NowPlayingInfo
 
 private const val COMMENTS_PRELOAD_DELAY_MS = 5_000L
 
@@ -31,6 +32,15 @@ class PlayerBarViewModel @Inject constructor(
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackState> = playerController.state
+
+    val nowPlaying: StateFlow<NowPlayingInfo> = state
+        .map { NowPlayingInfo(songId = it.currentSong?.id, isPlaying = it.isPlaying) }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            NowPlayingInfo(state.value.currentSong?.id, state.value.isPlaying),
+        )
 
     init {
         viewModelScope.launch {

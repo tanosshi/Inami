@@ -5,6 +5,8 @@ internal enum class SettingsSearchId {
     YOUTUBE_ENGINE,
     STREAMING_ENGINE,
     DOWNLOAD_SOURCE,
+    THEME_MODE,
+    ACCENT_COLOR,
     DYNAMIC_COLOR,
     AMOLED_DARK,
     SYNC_THEME_TO_ALBUM,
@@ -95,6 +97,18 @@ internal val settingsSearchEntries = listOf(
         "Downloads",
         "Download source",
         "Choose which enabled provider supplies online tracks when downloading.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.THEME_MODE,
+        "Theme",
+        ThemeModeSearchTitle,
+        "Follow the system, or always use light or dark surfaces.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ACCENT_COLOR,
+        "Theme",
+        AccentColorSearchTitle,
+        "Pick a palette preset or build one from a custom color.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DYNAMIC_COLOR,

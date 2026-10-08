@@ -94,6 +94,7 @@ internal fun TranslationSettingsSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SettingsRowIcon(title = "Translation engines")
         Column(Modifier.weight(1f)) {
             Text("Translation engines", style = MaterialTheme.typography.bodyLarge)
             Text(
@@ -166,6 +167,7 @@ internal fun TranslationSettingsSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SettingsRowIcon(title = "Language to translate to")
         Column(Modifier.weight(1f)) {
             Text("Language to translate to", style = MaterialTheme.typography.bodyLarge)
             AnimatedContent(
@@ -229,6 +231,7 @@ internal fun TranslationSettingsSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SettingsRowIcon(title = "Save all song translations now")
         Column(Modifier.weight(1f)) {
             Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
             Text(

@@ -4,6 +4,15 @@ import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.tanos.inami.designsystem.component.LocalNowPlaying
+import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
+import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.CompositionLocalProvider
 import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
@@ -140,7 +149,6 @@ import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InamiShell(
     settings: AppSettings,
@@ -150,6 +158,31 @@ fun InamiShell(
     onAudioPermissionGranted: () -> Unit = {},
     playerBarViewModel: PlayerBarViewModel = hiltViewModel(),
     libraryHandoffViewModel: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    val nowPlaying by playerBarViewModel.nowPlaying.collectAsStateWithLifecycle()
+    CompositionLocalProvider(LocalNowPlaying provides nowPlaying) {
+        InamiShellContent(
+            settings = settings,
+            modifier = modifier,
+            notificationAction = notificationAction,
+            onNotificationActionConsumed = onNotificationActionConsumed,
+            onAudioPermissionGranted = onAudioPermissionGranted,
+            playerBarViewModel = playerBarViewModel,
+            libraryHandoffViewModel = libraryHandoffViewModel,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InamiShellContent(
+    settings: AppSettings,
+    modifier: Modifier,
+    notificationAction: String?,
+    onNotificationActionConsumed: () -> Unit,
+    onAudioPermissionGranted: () -> Unit,
+    playerBarViewModel: PlayerBarViewModel,
+    libraryHandoffViewModel: LibraryHandoffViewModel,
 ) {
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
     val startRoute = remember(tabs, settings.uiPreset) {
@@ -509,7 +542,9 @@ fun InamiShell(
                 animationSpeed = settings.animationSpeed,
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
-                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                playerStyle = settings.playerStyle,
+                // The player's own top bar handles status-bar insets so edge-to-edge covers can sit behind it.
+                modifier = Modifier.fillMaxSize(),
             )
             val playback by playerBarViewModel.state.collectAsStateWithLifecycle()
             playback.currentSong?.takeIf { showPlayerSongOptions }?.let { song ->
@@ -530,6 +565,245 @@ fun InamiShell(
         showFullPlayer = false
         showDefaultComments = false
     }
+    val overlayScreens: @Composable () -> Unit = {
+        var overlayMiniPlayerHeight by remember { mutableStateOf(0.dp) }
+        val overlayMiniPlayerVisible = miniPlayerActive && !showFullPlayer && (
+            showSettings || showRecyclingBin || showTrueSongs || showFloatingLyricsCustomizer ||
+                showMetadataInspector || showMetadataEnricherSettings || showEqualizer || showUiPresets ||
+                showProgressStyles || showNotificationStyle || showPlayerLook || showLogs || showBpmPredictor ||
+                showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources
+            )
+        CompositionLocalProvider(
+            LocalOverlayBottomClearance provides if (overlayMiniPlayerVisible) overlayMiniPlayerHeight else 0.dp,
+        ) {
+        AnimatedScreen(visible = showSettings) {
+            FullScreenOverlay(
+                title = "Settings",
+                onBack = {
+                    when {
+                        settingsSearchActive -> settingsSearchActive = false
+                        selectedSettingsCategory != null -> {
+                            selectedSettingsCategory = null
+                            selectedSettingsTargetId = null
+                        }
+                        else -> showSettings = false
+                    }
+                },
+                largeTitle = true,
+                actionsBesideLargeTitle = true,
+                centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
+                    settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
+                actions = {
+                    if (selectedSettingsCategory == null) {
+                        IconButton(onClick = { settingsSearchActive = !settingsSearchActive }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(
+                                imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
+                            )
+                        }
+                    }
+                },
+            ) { padding ->
+                SettingsRoute(
+                    contentPadding = padding,
+                    searchActive = settingsSearchActive,
+                    onSearchActiveChange = { settingsSearchActive = it },
+                    selectedCategory = selectedSettingsCategory,
+                    selectedSettingId = selectedSettingsTargetId,
+                    onOpenCategory = { category, targetSettingId ->
+                        selectedSettingsCategory = category
+                        selectedSettingsTargetId = targetSettingId
+                    },
+                    onNavigateUp = {
+                        selectedSettingsCategory = null
+                        selectedSettingsTargetId = null
+                    },
+                    onOpenLibrarySources = { showLibrarySources = true },
+                    onOpenUiPresets = { showUiPresets = true },
+                    onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
+                    onOpenNotificationStyle = { showNotificationStyle = true },
+                    onOpenDownloads = openDownloads,
+                    onConnectLastFm = { showLastFmConnect = true },
+                    onOpenPlayerLook = { showPlayerLook = true },
+                    onOpenMetadataInspector = { showMetadataInspector = true },
+                    onOpenEnricherSettings = { showMetadataEnricherSettings = true },
+                    onOpenEqualizer = { showEqualizer = true },
+                    onOpenHigherQualitySongs = {
+                        showSettings = false
+                        haptic.screenTransition()
+                        backStack.add(HigherQualitySongs)
+                    },
+                    onOpenEnrichmentProgress = {
+                        showSettings = false
+                        haptic.screenTransition()
+                        backStack.add(EnrichmentProgress)
+                    },
+                    onOpenTranslationProgress = {
+                        showSettings = false
+                        backStack.add(TranslationProgress)
+                    },
+                    onOpenLogs = { showLogs = true },
+                    onOpenDebug = { showDebug = true },
+                    onOpenBpmPredictor = { showBpmPredictor = true },
+                    onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
+                    onOpenTelemetry = { showTelemetry = true },
+                    onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
+                    onOpenRecyclingBin = { showRecyclingBin = true },
+                    onOpenTrueSongs = { showTrueSongs = true },
+                )
+            }
+        }
+
+        AnimatedScreen(visible = showRecyclingBin) {
+            BackHandler { showRecyclingBin = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
+            }
+        }
+
+        AnimatedScreen(visible = showTrueSongs) {
+            BackHandler { showTrueSongs = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                TrueSongsScreen(onNavigateUp = { showTrueSongs = false })
+            }
+        }
+
+        AnimatedScreen(visible = showFloatingLyricsCustomizer) {
+            FullScreenOverlay(
+                title = "Customize floating lyrics",
+                onBack = { showFloatingLyricsCustomizer = false },
+            ) { padding ->
+                FloatingLyricsCustomizerRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showMetadataInspector) {
+            BackHandler { showMetadataInspector = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
+            }
+        }
+
+        AnimatedScreen(visible = showMetadataEnricherSettings) {
+            BackHandler { showMetadataEnricherSettings = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
+            }
+        }
+
+        AnimatedScreen(visible = showEqualizer) {
+            BackHandler { showEqualizer = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                EqualizerRoute(onNavigateUp = { showEqualizer = false })
+            }
+        }
+
+        AnimatedScreen(visible = showUiPresets) {
+            FullScreenOverlay(title = "UI preset", onBack = { showUiPresets = false }) { padding ->
+                UiPresetRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showProgressStyles) {
+            FullScreenOverlay(title = "Progress bar style", onBack = {
+                showProgressStyles = false
+                if (returnToPlayerLook) showPlayerLook = true
+                returnToPlayerLook = false
+            }) { padding ->
+                ProgressBarStyleRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showNotificationStyle) {
+            FullScreenOverlay(title = "Notification style", onBack = { showNotificationStyle = false }) { padding ->
+                NotificationStyleRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showPlayerLook) {
+            FullScreenOverlay(title = "Player look", onBack = { showPlayerLook = false }) { padding ->
+                PlayerLookRoute(
+                    contentPadding = padding,
+                    onOpenProgressStyles = {
+                        showPlayerLook = false
+                        returnToPlayerLook = true
+                        showProgressStyles = true
+                    },
+                )
+            }
+        }
+
+        AnimatedScreen(visible = showLogs) {
+            FullScreenOverlay(title = "Logs", onBack = { showLogs = false }) { padding ->
+                LogViewerRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showBpmPredictor) {
+            FullScreenOverlay(title = "BPM predictor", onBack = { showBpmPredictor = false }) { padding ->
+                BpmPredictorRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showRecommendationAnalysis) {
+            FullScreenOverlay(
+                title = "Recommendation analysis",
+                onBack = { showRecommendationAnalysis = false },
+            ) { padding ->
+                RecommendationAnalysisRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showTelemetry) {
+            FullScreenOverlay(title = "Telemetry", onBack = { showTelemetry = false }) { padding ->
+                TelemetryRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showDebug) {
+            FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
+                DebugRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showDownloads) {
+            BackHandler { showDownloads = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                DownloadsScreen(
+                    onNavigateUp = { showDownloads = false },
+                    viewModel = downloadsViewModel ?: hiltViewModel(),
+                )
+            }
+        }
+
+        AnimatedScreen(visible = showLibrarySources) {
+            BackHandler { showLibrarySources = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                FolderPickerScreen(onNavigateUp = { showLibrarySources = false })
+            }
+        }
+
+        AnimatedScreen(visible = showLastFmConnect) {
+            lastFmConnectViewModel?.let { viewModel ->
+                BackHandler { cancelAndCloseLastFm() }
+                LastFmConnectScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    onConnected = dismissLastFmConnect,
+                    onCancelled = dismissLastFmConnect,
+                    viewModel = viewModel,
+                )
+            }
+        }
+        }
+        OverlayMiniPlayerHost(
+            visible = overlayMiniPlayerVisible,
+            padNavigationBar = settings.uiPreset != UiPreset.DEFAULT,
+            onHeightChange = { overlayMiniPlayerHeight = it },
+        ) {
+            ShellMiniPlayer(settings.uiPreset, playerBarViewModel, openFullPlayer)
+        }
+    }
+
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
@@ -537,6 +811,7 @@ fun InamiShell(
             } else {
                 null
             },
+            com.tanos.inami.feature.shell.nav.LocalLastFmConnectRequest provides { showLastFmConnect = true },
         ) {
             shellContent()
             CompositionLocalProvider(LocalPlayerSharedTransition provides null) {
@@ -584,6 +859,7 @@ fun InamiShell(
                         }
                     }
                 }
+                overlayScreens()
             }
             if (inWindowPlayer) {
                 ExpandedPlayerOverlay(
@@ -731,225 +1007,6 @@ fun InamiShell(
         }
     }
 
-    AnimatedScreen(visible = showSettings) {
-        FullScreenOverlay(
-            title = "Settings",
-            onBack = {
-                when {
-                    settingsSearchActive -> settingsSearchActive = false
-                    selectedSettingsCategory != null -> {
-                        selectedSettingsCategory = null
-                        selectedSettingsTargetId = null
-                    }
-                    else -> showSettings = false
-                }
-            },
-            largeTitle = true,
-            actionsBesideLargeTitle = true,
-            centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
-                settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
-            actions = {
-                if (selectedSettingsCategory == null) {
-                    IconButton(onClick = { settingsSearchActive = !settingsSearchActive }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(
-                            imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
-                        )
-                    }
-                }
-            },
-        ) { padding ->
-            SettingsRoute(
-                contentPadding = padding,
-                searchActive = settingsSearchActive,
-                onSearchActiveChange = { settingsSearchActive = it },
-                selectedCategory = selectedSettingsCategory,
-                selectedSettingId = selectedSettingsTargetId,
-                onOpenCategory = { category, targetSettingId ->
-                    selectedSettingsCategory = category
-                    selectedSettingsTargetId = targetSettingId
-                },
-                onNavigateUp = {
-                    selectedSettingsCategory = null
-                    selectedSettingsTargetId = null
-                },
-                onOpenLibrarySources = { showLibrarySources = true },
-                onOpenUiPresets = { showUiPresets = true },
-                onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
-                onOpenNotificationStyle = { showNotificationStyle = true },
-                onOpenDownloads = openDownloads,
-                onConnectLastFm = { showLastFmConnect = true },
-                onOpenPlayerLook = { showPlayerLook = true },
-                onOpenMetadataInspector = { showMetadataInspector = true },
-                onOpenEnricherSettings = { showMetadataEnricherSettings = true },
-                onOpenEqualizer = { showEqualizer = true },
-                onOpenHigherQualitySongs = {
-                    showSettings = false
-                    haptic.screenTransition()
-                    backStack.add(HigherQualitySongs)
-                },
-                onOpenEnrichmentProgress = {
-                    showSettings = false
-                    haptic.screenTransition()
-                    backStack.add(EnrichmentProgress)
-                },
-                onOpenTranslationProgress = {
-                    showSettings = false
-                    backStack.add(TranslationProgress)
-                },
-                onOpenLogs = { showLogs = true },
-                onOpenDebug = { showDebug = true },
-                onOpenBpmPredictor = { showBpmPredictor = true },
-                onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
-                onOpenTelemetry = { showTelemetry = true },
-                onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
-                onOpenRecyclingBin = { showRecyclingBin = true },
-                onOpenTrueSongs = { showTrueSongs = true },
-            )
-        }
-    }
-
-    AnimatedScreen(visible = showRecyclingBin) {
-        BackHandler { showRecyclingBin = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
-        }
-    }
-
-    AnimatedScreen(visible = showTrueSongs) {
-        BackHandler { showTrueSongs = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            TrueSongsScreen(onNavigateUp = { showTrueSongs = false })
-        }
-    }
-
-    AnimatedScreen(visible = showFloatingLyricsCustomizer) {
-        FullScreenOverlay(
-            title = "Customize floating lyrics",
-            onBack = { showFloatingLyricsCustomizer = false },
-        ) { padding ->
-            FloatingLyricsCustomizerRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showMetadataInspector) {
-        BackHandler { showMetadataInspector = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            MetadataInspectorScreen(onNavigateUp = { showMetadataInspector = false })
-        }
-    }
-
-    AnimatedScreen(visible = showMetadataEnricherSettings) {
-        BackHandler { showMetadataEnricherSettings = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
-        }
-    }
-
-    AnimatedScreen(visible = showEqualizer) {
-        BackHandler { showEqualizer = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            EqualizerRoute(onNavigateUp = { showEqualizer = false })
-        }
-    }
-
-    AnimatedScreen(visible = showUiPresets) {
-        FullScreenOverlay(title = "UI preset", onBack = { showUiPresets = false }) { padding ->
-            UiPresetRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showProgressStyles) {
-        FullScreenOverlay(title = "Progress bar style", onBack = {
-            showProgressStyles = false
-            if (returnToPlayerLook) showPlayerLook = true
-            returnToPlayerLook = false
-        }) { padding ->
-            ProgressBarStyleRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showNotificationStyle) {
-        FullScreenOverlay(title = "Notification style", onBack = { showNotificationStyle = false }) { padding ->
-            NotificationStyleRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showPlayerLook) {
-        FullScreenOverlay(title = "Player look", onBack = { showPlayerLook = false }) { padding ->
-            PlayerLookRoute(
-                contentPadding = padding,
-                onOpenProgressStyles = {
-                    showPlayerLook = false
-                    returnToPlayerLook = true
-                    showProgressStyles = true
-                },
-            )
-        }
-    }
-
-    AnimatedScreen(visible = showLogs) {
-        FullScreenOverlay(title = "Logs", onBack = { showLogs = false }) { padding ->
-            LogViewerRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showBpmPredictor) {
-        FullScreenOverlay(title = "BPM predictor", onBack = { showBpmPredictor = false }) { padding ->
-            BpmPredictorRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showRecommendationAnalysis) {
-        FullScreenOverlay(
-            title = "Recommendation analysis",
-            onBack = { showRecommendationAnalysis = false },
-        ) { padding ->
-            RecommendationAnalysisRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showTelemetry) {
-        FullScreenOverlay(title = "Telemetry", onBack = { showTelemetry = false }) { padding ->
-            TelemetryRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showDebug) {
-        FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
-            DebugRoute(contentPadding = padding)
-        }
-    }
-
-    AnimatedScreen(visible = showDownloads) {
-        BackHandler { showDownloads = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            DownloadsScreen(
-                onNavigateUp = { showDownloads = false },
-                viewModel = downloadsViewModel ?: hiltViewModel(),
-            )
-        }
-    }
-
-    AnimatedScreen(visible = showLibrarySources) {
-        BackHandler { showLibrarySources = false }
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            FolderPickerScreen(onNavigateUp = { showLibrarySources = false })
-        }
-    }
-
-    AnimatedScreen(visible = showLastFmConnect) {
-        lastFmConnectViewModel?.let { viewModel ->
-            BackHandler { cancelAndCloseLastFm() }
-            LastFmConnectScreen(
-                modifier = Modifier.fillMaxSize(),
-                onConnected = dismissLastFmConnect,
-                onCancelled = dismissLastFmConnect,
-                viewModel = viewModel,
-            )
-        }
-    }
-
     SoulseekPickerHost()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1072,6 +1129,35 @@ private fun ShellMiniPlayer(
     }
 }
 
+private val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
+
+@Composable
+private fun OverlayMiniPlayerHost(
+    visible: Boolean,
+    padNavigationBar: Boolean,
+    onHeightChange: (Dp) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.fillMaxSize(),
+        enter = fadeIn(InamiMotion.current.fastEffects()),
+        exit = fadeOut(InamiMotion.current.fastEffects()),
+    ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) }
+                    .then(if (padNavigationBar) Modifier.navigationBarsPadding() else Modifier),
+            ) {
+                WideMiniPlayerHost { content() }
+            }
+        }
+    }
+}
+
 @Composable
 private fun AnimatedScreen(
     visible: Boolean,
@@ -1095,7 +1181,17 @@ private fun AnimatedScreen(
             animationSpec = InamiMotion.current.fastSpatial(),
         ),
     ) {
-        content()
+        val bottomClearance = LocalOverlayBottomClearance.current
+        Box(
+            Modifier
+                .fillMaxSize()
+                .passTouchesThroughWhile { transition.targetState == EnterExitState.PostExit }
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(bottom = bottomClearance)
+                .consumeWindowInsets(PaddingValues(bottom = bottomClearance)),
+        ) {
+            DetachBackHandlersWhile(exiting = transition.targetState == EnterExitState.PostExit, content = content)
+        }
     }
 }
 

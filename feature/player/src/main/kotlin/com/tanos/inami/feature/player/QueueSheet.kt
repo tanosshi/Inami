@@ -16,6 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonDefaults
@@ -65,6 +68,8 @@ fun QueueSheet(
     onRemove: (Int) -> Unit,
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
+    onToggleShuffle: (() -> Unit)? = null,
+    onCycleRepeat: (() -> Unit)? = null,
 ) {
     val queue = state.queue
     ModalBottomSheet(
@@ -83,7 +88,40 @@ fun QueueSheet(
                     text = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
+                if (onToggleShuffle != null) {
+                    androidx.compose.material3.FilledTonalIconToggleButton(
+                        checked = state.shuffleEnabled,
+                        onCheckedChange = { onToggleShuffle() },
+                        shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Filled.Shuffle,
+                            contentDescription = if (state.shuffleEnabled) "Shuffle on" else "Shuffle off",
+                        )
+                    }
+                }
+                if (onCycleRepeat != null) {
+                    androidx.compose.material3.FilledTonalIconToggleButton(
+                        checked = state.repeatMode != com.tanos.inami.model.RepeatMode.OFF,
+                        onCheckedChange = { onCycleRepeat() },
+                        shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
+                    ) {
+                        androidx.compose.material3.Icon(
+                            if (state.repeatMode == com.tanos.inami.model.RepeatMode.ONE) {
+                                androidx.compose.material.icons.Icons.Filled.RepeatOne
+                            } else {
+                                androidx.compose.material.icons.Icons.Filled.Repeat
+                            },
+                            contentDescription = when (state.repeatMode) {
+                                com.tanos.inami.model.RepeatMode.OFF -> "Repeat off"
+                                com.tanos.inami.model.RepeatMode.ALL -> "Repeat all"
+                                com.tanos.inami.model.RepeatMode.ONE -> "Repeat one"
+                            },
+                        )
+                    }
+                }
             }
             state.radioSubtitle?.let { subtitle ->
                 Text(

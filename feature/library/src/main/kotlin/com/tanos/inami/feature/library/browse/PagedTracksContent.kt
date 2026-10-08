@@ -23,7 +23,10 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallExtendedFloatingActionButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -203,7 +206,14 @@ private fun PagedTrackList(
                 .padding(end = 20.dp, bottom = if (miniPlayerActive) 92.dp else 20.dp),
         ) {
             val haptic = LocalHapticController.current
-            FloatingActionButton(
+            val atTop by remember(listState) {
+                derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < ShuffleCollapseOffsetPx }
+            }
+            SmallExtendedFloatingActionButton(
+                text = { Text("Shuffle") },
+                icon = { Icon(Icons.Filled.Shuffle, contentDescription = null) },
+                expanded = atTop && !selectionActive,
+                modifier = Modifier.semantics { contentDescription = "Shuffle all tracks" },
                 onClick = {
                     if (!selectionActive) {
                         haptic.successPulse()
@@ -220,13 +230,13 @@ private fun PagedTrackList(
                 } else {
                     MaterialTheme.colorScheme.onPrimaryContainer
                 },
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all tracks")
-            }
+            )
         }
         if (selectionActive) selectionActions()
     }
 }
+
+private const val ShuffleCollapseOffsetPx = 48
 
 @Composable
 private fun SongRowPlaceholder() {
