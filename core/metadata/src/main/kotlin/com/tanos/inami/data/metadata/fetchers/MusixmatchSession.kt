@@ -1,7 +1,8 @@
 package com.tanos.inami.data.metadata.fetchers
 
-import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Shared Musixmatch desktop-API session: caches the keyless usertoken for the lyrics fetcher
@@ -10,7 +11,7 @@ import com.tanos.inami.data.metadata.optStr
  */
 internal class MusixmatchSession(private val http: MetadataHttp) {
 
-    private val lock = Any()
+    private val mutex = Mutex()
 
     @Volatile private var cachedToken: String? = null
 
@@ -21,11 +22,11 @@ internal class MusixmatchSession(private val http: MetadataHttp) {
         "Cookie" to "AWSELB=0; AWSELBCORS=0",
     )
 
-    fun token(ua: String, forceRefresh: Boolean = false): String? {
+    suspend fun token(ua: String, forceRefresh: Boolean = false): String? {
         fun cached(): String? = cachedToken
             ?.takeIf { System.currentTimeMillis() - tokenAtMs < TOKEN_TTL_MS }
         if (!forceRefresh) cached()?.let { return it }
-        synchronized(lock) {
+        mutex.withLock {
             if (!forceRefresh) cached()?.let { return it }
             val json = http.getJson(
                 "https://apic-desktop.musixmatch.com/ws/1.1/token.get?app_id=web-desktop-app-v1.0&user_language=en",

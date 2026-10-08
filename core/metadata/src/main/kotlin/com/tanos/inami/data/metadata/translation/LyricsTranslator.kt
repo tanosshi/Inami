@@ -138,7 +138,7 @@ class LyricsTranslator internal constructor(
         return translated.takeIf { it.size == lines.size }
     }
 
-    private fun translateMusixmatch(
+    private suspend fun translateMusixmatch(
         lines: List<String>,
         target: String,
         track: TrackContext?,
