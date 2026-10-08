@@ -223,7 +223,7 @@ class SearchViewModel @Inject constructor(
                     } else {
                         flowOf(InamiResult.Success(emptyList()))
                     }
-                combine(trackResults, artistResults, playlistResults, ::toPhase)
+                combine(trackResults.withCompletion(), artistResults, playlistResults, ::toPhase)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
@@ -683,16 +683,33 @@ class SearchViewModel @Inject constructor(
         sourceBackend = streamSourceBackend?.name,
     )
 
+    /**
+     * Track search publishes partial Success values while slower backends (Soulseek peers) are still
+     * answering; only flow completion means the result set is final.
+     */
+    private class TrackSearchUpdate(val result: InamiResult<List<RemoteTrack>>, val complete: Boolean)
+
+    private fun Flow<InamiResult<List<RemoteTrack>>>.withCompletion(): Flow<TrackSearchUpdate> = flow {
+        var last: InamiResult<List<RemoteTrack>> = InamiResult.Loading
+        collect { result ->
+            last = result
+            emit(TrackSearchUpdate(result, complete = false))
+        }
+        emit(TrackSearchUpdate(last, complete = true))
+    }
+
     private fun toPhase(
-        trackResult: InamiResult<List<RemoteTrack>>,
+        trackUpdate: TrackSearchUpdate,
         artistResult: InamiResult<List<RemoteArtist>>,
         playlistResult: InamiResult<List<YouTubeMusicPlaylist>>,
     ): SearchPhase {
+        val trackResult = trackUpdate.result
         val tracks = (trackResult as? InamiResult.Success<List<RemoteTrack>>)?.data.orEmpty()
         val artists = (artistResult as? InamiResult.Success<List<RemoteArtist>>)?.data.orEmpty()
         val playlists = (playlistResult as? InamiResult.Success<List<YouTubeMusicPlaylist>>)?.data.orEmpty()
 
-        val anyLoading = trackResult is InamiResult.Loading ||
+        val anyLoading = !trackUpdate.complete ||
+            trackResult is InamiResult.Loading ||
             artistResult is InamiResult.Loading ||
             playlistResult is InamiResult.Loading
 

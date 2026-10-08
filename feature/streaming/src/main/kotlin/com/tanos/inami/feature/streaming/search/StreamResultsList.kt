@@ -256,7 +256,28 @@ fun StreamResultsList(
                             }
                         }
 
-                        if (phase.isIncremental && !libraryOnly) {
+                        val filterStillSearching = phase.isIncremental && (
+                            (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
+                                (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
+                                (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
+                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
+                            )
+                        if (filterStillSearching) {
+                            item(key = "filter-searching") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    LoadingIndicator()
+                                    Text(
+                                        text = "Searching ${filter.label}…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else if (phase.isIncremental && !libraryOnly) {
                             item(key = "incremental-loading") {
                                 Box(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
