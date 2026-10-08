@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -61,8 +62,12 @@ fun FavouritesScreen(
     val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
 
-    val albums = (albumsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoriteAlbumIds }
-    val playlists = (playlistsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoritePlaylistIds }
+    val albums = remember(albumsState, favoriteAlbumIds) {
+        (albumsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoriteAlbumIds }
+    }
+    val playlists = remember(playlistsState, favoritePlaylistIds) {
+        (playlistsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoritePlaylistIds }
+    }
     val loading = songs.loadState.refresh is LoadState.Loading ||
         albumsState is UiState.Loading ||
         playlistsState is UiState.Loading
