@@ -233,6 +233,8 @@ internal fun ProgressBarStyle.displayName(): String = when (this) {
     ProgressBarStyle.CAPSULE -> "Thick capsule"
     ProgressBarStyle.SPLIT_MARKER -> "Split marker"
     ProgressBarStyle.WAVEFORM -> "Waveform"
+    ProgressBarStyle.SLIM -> "Slim"
+    ProgressBarStyle.RIBBON -> "Ribbon"
 }
 
 private val DemoWaveform = WaveformData(

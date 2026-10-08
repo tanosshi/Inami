@@ -134,6 +134,7 @@ data class AppSettings(
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
+    val playerStyle: PlayerStyle = PlayerStyle(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
     val samsungShrinkCoverOnPause: Boolean = true,
 
@@ -330,6 +331,9 @@ enum class ProgressBarStyle {
     CAPSULE,
     SPLIT_MARKER,
     WAVEFORM,
+    SLIM,
+
+    RIBBON,
 }
 
 @Serializable

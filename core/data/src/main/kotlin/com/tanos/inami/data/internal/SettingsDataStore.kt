@@ -44,6 +44,7 @@ import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.normalizeNotificationPlayerActions
 import com.tanos.inami.model.normalizeMaxConcurrentDownloads
@@ -88,6 +89,14 @@ internal class SettingsDataStore(
 
     suspend fun edit(block: suspend (MutablePreferencesScope) -> Unit) {
         dataStore.edit { prefs -> block(MutablePreferencesScope(prefs)) }
+    }
+
+    suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) {
+        dataStore.edit { prefs ->
+            val current = prefs.toAppSettings()
+            val updated = transform(current)
+            if (updated != current) MutablePreferencesScope(prefs).setPlayerLook(updated)
+        }
     }
 
     internal class MutablePreferencesScope(private val prefs: androidx.datastore.preferences.core.MutablePreferences) {
@@ -279,6 +288,45 @@ internal class SettingsDataStore(
         fun setPlayerActionOrder(order: List<PlayerCustomAction>) {
             prefs[Keys.PLAYER_ACTION_ORDER] = order.distinct().joinToString(",") { it.name }
         }
+        fun setPlayerStyle(style: PlayerStyle) {
+            prefs[Keys.PLAYER_STYLE] = settingsJson.encodeToString(style)
+        }
+        fun setPlayerLook(look: AppSettings) {
+            setUiPreset(look.uiPreset)
+            setDefaultPlayerLayout(look.defaultPlayerLayout)
+            setProgressBarStyle(look.progressBarStyle)
+            setFluidProgressEnabled(look.fluidProgressEnabled)
+            setPlayerTopBarStyle(look.playerTopBarStyle)
+            setPlayerTopBack(look.playerTopShowBack)
+            setPlayerTopSongProperties(look.playerTopShowSongProperties)
+            setPlayerTopSleep(look.playerTopShowSleepTimer)
+            setPlayerTopLyrics(look.playerTopShowLyrics)
+            setPlayerTopQueue(look.playerTopShowQueue)
+            setPlayerShowShuffle(look.playerShowShuffle)
+            setPlayerShowRepeat(look.playerShowRepeat)
+            setPlayerShowLike(look.playerShowLike)
+            setPlayerShowLyrics(look.playerShowLyrics)
+            setPlayerCommentButton(look.playerCommentButtonEnabled)
+            setPlayerBottomPrefAutoArtworkFallback(look.playerBottomPrefAutoArtworkFallback)
+            setPlayerLikePosition(look.playerLikePosition)
+            setPlayerSleepTimerPosition(look.playerSleepTimerPosition)
+            setPlayerLyricsPosition(look.playerLyricsPosition)
+            setPlayerQueuePosition(look.playerQueuePosition)
+            setPlayerShufflePosition(look.playerShufflePosition)
+            setPlayerRepeatPosition(look.playerRepeatPosition)
+            setPlayerCommentsPosition(look.playerCommentsPosition)
+            setPlayerArtworkTapShowsLyrics(look.playerArtworkTapShowsLyrics)
+            setPlayerAlwaysShowLyrics(look.playerAlwaysShowLyrics)
+            setPlayerCenterTrackInfo(look.playerCenterTrackInfo)
+            setPlayerPlayButtonCornerRadiusDp(look.playerPlayButtonCornerRadiusDp)
+            setPlayerPlayButtonWide(look.playerPlayButtonWide)
+            setPlayerPlayButtonAnimateRadius(look.playerPlayButtonAnimateRadius)
+            setPlayerPlayButtonPlayingRadiusDp(look.playerPlayButtonPlayingRadiusDp)
+            setPlayerShowOneLineLyric(look.playerShowOneLineLyric)
+            setPlayerShowSectionSeparator(look.playerShowSectionSeparator)
+            setPlayerActionOrder(look.playerActionOrder)
+            setPlayerStyle(look.playerStyle)
+        }
         fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) {
             prefs[Keys.NOTIFICATION_PLAYER_ACTIONS] =
                 normalizeNotificationPlayerActions(actions).joinToString(",") { it.name }
@@ -461,6 +509,7 @@ internal class SettingsDataStore(
         val PLAYER_FLOATING_CARD = androidx.datastore.preferences.core.booleanPreferencesKey("player_floating_card")
         val PLAYER_SHOW_SEPARATOR = booleanPreferencesKey("player_show_separator")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
+        val PLAYER_STYLE = stringPreferencesKey("player_style")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
@@ -723,6 +772,9 @@ internal class SettingsDataStore(
                 ?.mapNotNull { name -> runCatching { PlayerCustomAction.valueOf(name) }.getOrNull() }
                 ?.let { saved -> saved + PlayerCustomAction.entries.filterNot(saved::contains) }
                 ?: defaults.playerActionOrder,
+            playerStyle = this[Keys.PLAYER_STYLE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<PlayerStyle>(encoded) }.getOrNull() }
+                ?: defaults.playerStyle,
             notificationPlayerActions = this[Keys.NOTIFICATION_PLAYER_ACTIONS]
                 ?.split(",")
                 ?.mapNotNull { name ->

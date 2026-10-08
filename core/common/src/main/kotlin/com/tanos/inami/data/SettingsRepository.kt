@@ -63,6 +63,8 @@ interface SettingsRepository {
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
     suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles)
     suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)
+
+    suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings)
     suspend fun setFluidProgressEnabled(enabled: Boolean)
     suspend fun setAnimationSpeed(speed: AnimationSpeed)
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)

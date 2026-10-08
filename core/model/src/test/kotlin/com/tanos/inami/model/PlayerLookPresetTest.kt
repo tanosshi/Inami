@@ -1,0 +1,85 @@
+package com.tanos.inami.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlayerLookPresetTest {
+
+    @Test
+    fun `fresh install reads as the artwork first preset`() {
+        assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(AppSettings()))
+    }
+
+    @Test
+    fun `every preset is detected after applying it`() {
+        PlayerLookPreset.entries.forEach { preset ->
+            val applied = preset.applyTo(AppSettings())
+            assertEquals(preset, PlayerLookPreset.detect(applied))
+        }
+    }
+
+    @Test
+    fun `applying a preset twice changes nothing`() {
+        PlayerLookPreset.entries.forEach { preset ->
+            val once = preset.applyTo(AppSettings())
+            assertEquals(once, preset.applyTo(once))
+        }
+    }
+
+    @Test
+    fun `tweaking a preset reads as customised`() {
+        val glass = PlayerLookPreset.GLASS.applyTo(AppSettings())
+        val tweaked = glass.copy(playerStyle = glass.playerStyle.copy(showVolumeSlider = true))
+        assertNull(PlayerLookPreset.detect(tweaked))
+    }
+
+    @Test
+    fun `every preset resets the lyric line size`() {
+        val enlarged = AppSettings(playerOneLineLyricsFontScalePercent = 150)
+        PlayerLookPreset.entries.forEach { preset ->
+            assertEquals(
+                DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
+                preset.applyTo(enlarged).playerOneLineLyricsFontScalePercent,
+            )
+        }
+    }
+
+    @Test
+    fun `presets keep comments hidden unless the user enabled them`() {
+        PlayerLookPreset.entries.forEach { preset ->
+            assertEquals(PlayerActionPosition.HIDDEN, preset.applyTo(AppSettings()).playerCommentsPosition)
+        }
+        val withComments = AppSettings(playerCommentButtonEnabled = true)
+        assertEquals(PlayerActionPosition.BOTTOM, PlayerLookPreset.FROSTED.applyTo(withComments).playerCommentsPosition)
+    }
+
+    @Test
+    fun `presets leave unrelated settings alone`() {
+        val base = AppSettings(themeMode = ThemeMode.DARK, crossfadeEnabled = true, preAmpDb = 3f)
+        PlayerLookPreset.entries.forEach { preset ->
+            val applied = preset.applyTo(base)
+            assertEquals(base.themeMode, applied.themeMode)
+            assertEquals(base.crossfadeEnabled, applied.crossfadeEnabled)
+            assertEquals(base.preAmpDb, applied.preAmpDb)
+        }
+    }
+
+    @Test
+    fun `undo snapshot restores the full look`() {
+        val before = PlayerLookPreset.SPOTLIGHT.applyTo(AppSettings())
+        val after = PlayerLookPreset.ARTWORK_FIRST.applyTo(before).copy(crossfadeEnabled = true)
+        val restored = after.withPlayerLookOf(before)
+        assertEquals(PlayerLookPreset.SPOTLIGHT, PlayerLookPreset.detect(restored))
+        assertEquals(true, restored.crossfadeEnabled)
+    }
+
+    @Test
+    fun `player style survives its default values`() {
+        val style = PlayerStyle()
+        assertEquals(PlayerBackdrop.THEME, style.backdrop)
+        assertEquals(false, style.immersive)
+        assertEquals(false, style.needsPalette)
+        assertEquals(true, style.copy(backdrop = PlayerBackdrop.FLUID).needsPalette)
+    }
+}

@@ -55,10 +55,35 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.LyricLinePosition
+import com.tanos.inami.model.playerLyricsFontScale
+import com.tanos.inami.model.PlayButtonStyle
+import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.PlayerCoverStyle
+import com.tanos.inami.model.PlayerHeaderStyle
+import com.tanos.inami.model.PlayerOverflowPosition
+import com.tanos.inami.model.PlayerTitleSize
+import com.tanos.inami.model.QualityBadgePosition
+import com.tanos.inami.model.QualityBadgeStyle
+import com.tanos.inami.model.TransportIconStyle
+import com.tanos.inami.feature.player.style.PlayerStylePreviewSurface
+import com.tanos.inami.feature.player.style.playerGlass
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.ui.unit.sp
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
@@ -66,12 +91,13 @@ import com.tanos.inami.model.PlayerTopBarStyle
 import kotlin.math.roundToInt
 
 internal enum class PlayerLookSection(val title: String, val hint: String, val icon: ImageVector) {
-    TOP_BAR("Top bar", "Back button, actions and song properties", Icons.Filled.VerticalAlignTop),
-    ARTWORK("Cover", "Artwork and lyrics behaviour", Icons.Filled.Album),
+    STYLE("Style", "Background, cover and the look of every button", Icons.Filled.Palette),
+    TOP_BAR("Top bar", "Back button, title, actions and song options", Icons.Filled.VerticalAlignTop),
+    ARTWORK("Cover", "Layout, artwork and lyrics behaviour", Icons.Filled.Album),
     TRACK_INFO("Details", "Title, artist and the actions beside them", Icons.Filled.TextFields),
-    PROGRESS("Progress", "How playback progress is drawn", Icons.Filled.LinearScale),
-    CONTROLS("Controls", "Play button shape and transport actions", Icons.Filled.PlayCircle),
-    BOTTOM("Actions", "Place and order every action", Icons.Filled.VerticalAlignBottom),
+    PROGRESS("Progress", "Progress style, time and the quality tag", Icons.Filled.LinearScale),
+    CONTROLS("Controls", "Play button, skip buttons and volume", Icons.Filled.PlayCircle),
+    BOTTOM("Actions", "Output device, then place and order every action", Icons.Filled.VerticalAlignBottom),
 }
 
 /** Live miniature of the expanded player; every region is a tap target for its settings section. */
@@ -85,38 +111,59 @@ internal fun PlayerLookPreview(
     selected: PlayerLookSection?,
     onSelect: (PlayerLookSection) -> Unit,
     modifier: Modifier = Modifier,
+    palette: ArtworkPalette? = null,
 ) {
+    val style = settings.playerStyle
     val lyricsFirst = settings.playerAlwaysShowLyrics || settings.defaultPlayerLayout == DefaultPlayerLayout.BOTTOM_PREF
+    val fullBleed = style.coverStyle == PlayerCoverStyle.FULL_BLEED
     val centered = settings.playerCenterTrackInfo
     val textAlign = if (centered) TextAlign.Center else TextAlign.Start
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
+    val overflow = style.overflowPosition.takeIf { settings.playerTopShowSongProperties }
+    val badgeLabel = when (style.qualityBadge) {
+        QualityBadgeStyle.HIDDEN -> null
+        QualityBadgeStyle.LOSSLESS -> "Lossless"
+        QualityBadgeStyle.DETAILED -> "FLAC 24/96kHz"
+    }
+    val badgeAt: @Composable (QualityBadgePosition) -> Unit = { position ->
+        if (badgeLabel != null && style.qualityBadgePosition == position) PreviewBadge(badgeLabel, style.controlStyle)
+    }
+    BoxWithConstraints(modifier) {
+        val coverHeight = (maxWidth * (1f - style.coverFadePercent / 200f) - 64.dp).coerceAtLeast(120.dp)
+        PlayerStylePreviewSurface(
+            style = style,
+            artworkUri = artworkUri,
+            palette = palette,
+            shape = RoundedCornerShape(32.dp),
+            coverBottomFraction = 1.0f,
+        ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             PreviewRegion(PlayerLookSection.TOP_BAR, selected, onSelect) {
                 Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (settings.playerTopShowBack) PreviewIcon(Icons.AutoMirrored.Filled.ArrowBack)
-                    Spacer(Modifier.weight(1f))
+                    if (settings.playerTopShowBack) PreviewIcon(Icons.Filled.ExpandMore, style.controlStyle)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        PreviewHeader(style.header, songArtist)
+                    }
                     when (settings.playerTopBarStyle) {
-                        PlayerTopBarStyle.COLLAPSIBLE -> PreviewIcon(Icons.Filled.ChevronLeft)
+                        PlayerTopBarStyle.COLLAPSIBLE -> PreviewIcon(Icons.Filled.ChevronLeft, style.controlStyle)
                         PlayerTopBarStyle.ACTIONS,
                         PlayerTopBarStyle.OVERFLOW,
-                        -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach { PreviewIcon(it.icon()) }
+                        -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                     }
-                    if (settings.playerTopShowSongProperties) PreviewIcon(Icons.Filled.MoreHoriz)
+                    if (overflow == PlayerOverflowPosition.TOP_BAR) PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle)
                 }
             }
             PreviewRegion(PlayerLookSection.ARTWORK, selected, onSelect) {
-                Box(Modifier.fillMaxWidth().height(168.dp), contentAlignment = Alignment.Center) {
-                    if (lyricsFirst) {
-                        PreviewLyrics()
-                    } else {
-                        ArtworkImage(
+                Box(
+                    Modifier.fillMaxWidth().height(if (fullBleed && !lyricsFirst) coverHeight else 168.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        lyricsFirst -> PreviewLyrics()
+                        fullBleed -> Unit
+                        else -> ArtworkImage(
                             model = artworkUri,
                             contentDescription = null,
                             modifier = Modifier.size(168.dp),
@@ -126,28 +173,38 @@ internal fun PlayerLookPreview(
                 }
             }
             PreviewRegion(PlayerLookSection.TRACK_INFO, selected, onSelect) {
-                if (settings.playerShowOneLineLyric && !lyricsFirst) {
-                    Text(
-                        "A shame, you seemed an honest man",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = textAlign,
-                        maxLines = 1,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                    )
+                val lyricLine: @Composable (Modifier) -> Unit = { lyricModifier ->
+                    if (settings.playerShowOneLineLyric && !lyricsFirst) {
+                        Text(
+                            "A shame, you seemed an honest man",
+                            style = MaterialTheme.typography.labelMedium.let {
+                                val scale = playerLyricsFontScale(settings.playerOneLineLyricsFontScalePercent)
+                                it.copy(fontSize = it.fontSize * scale, lineHeight = if (it.lineHeight.isSpecified) it.lineHeight * scale else it.lineHeight)
+                            },
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = textAlign,
+                            maxLines = 1,
+                            modifier = lyricModifier.fillMaxWidth(),
+                        )
+                    }
                 }
+                if (style.lyricLinePosition == LyricLinePosition.ABOVE_TITLE) lyricLine(Modifier.padding(bottom = 2.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    settings.actionsAt(PlayerActionPosition.TRACK_INFO_START).forEach { PreviewIcon(it.icon()) }
+                    settings.actionsAt(PlayerActionPosition.TRACK_INFO_START).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                     Column(
                         Modifier.weight(1f).padding(horizontal = 4.dp),
                         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
                     ) {
                         Text(
                             songTitle,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = when (style.titleSize) {
+                                PlayerTitleSize.COMPACT -> MaterialTheme.typography.titleSmall
+                                PlayerTitleSize.REGULAR -> MaterialTheme.typography.titleMedium
+                                PlayerTitleSize.LARGE -> MaterialTheme.typography.titleLarge
+                            },
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = if (style.marqueeTitle) TextOverflow.Clip else TextOverflow.Ellipsis,
                             textAlign = textAlign,
                         )
                         Text(
@@ -159,8 +216,17 @@ internal fun PlayerLookPreview(
                             textAlign = textAlign,
                         )
                     }
-                    settings.actionsAt(PlayerActionPosition.TRACK_INFO).forEach { PreviewIcon(it.icon()) }
+                    settings.actionsAt(PlayerActionPosition.TRACK_INFO).forEach {
+                        PreviewIcon(it.icon(), style.controlStyle, disc = style.controlStyle == PlayerControlStyle.PLAIN)
+                    }
+                    if (overflow == PlayerOverflowPosition.TRACK_INFO) {
+                        PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle, disc = style.controlStyle == PlayerControlStyle.PLAIN)
+                    }
                 }
+                Box(Modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) {
+                    badgeAt(QualityBadgePosition.TRACK_INFO)
+                }
+                if (style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS) lyricLine(Modifier.padding(top = 4.dp))
                 if (settings.playerShowSectionSeparator) {
                     HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -172,46 +238,95 @@ internal fun PlayerLookPreview(
                     onProgressChangeFinished = {},
                     style = settings.progressBarStyle,
                     activeColor = MaterialTheme.colorScheme.primary,
-                    inactiveColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    inactiveColor = if (style.immersive) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerHighest,
                     fluid = settings.fluidProgressEnabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text("1:41", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("4:18", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { badgeAt(QualityBadgePosition.UNDER_PROGRESS) }
+                    Text(
+                        if (style.remainingTime) "\u22122:37" else "4:18",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             PreviewRegion(PlayerLookSection.CONTROLS, selected, onSelect) {
+                val seek = style.transportIcons == TransportIconStyle.SEEK
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TransportSlot(settings.actionsAt(PlayerActionPosition.TRANSPORT_START).firstOrNull())
-                    PreviewIcon(Icons.Filled.SkipPrevious, size = 26)
-                    PreviewPlayButton(radiusDp = playButtonRadiusDp, wide = settings.playerPlayButtonWide)
-                    PreviewIcon(Icons.Filled.SkipNext, size = 26)
-                    TransportSlot(settings.actionsAt(PlayerActionPosition.TRANSPORT_END).firstOrNull())
+                    TransportSlot(settings.actionsAt(PlayerActionPosition.TRANSPORT_START).firstOrNull(), style.controlStyle)
+                    PreviewSkip(if (seek) Icons.Filled.FastRewind else Icons.Filled.SkipPrevious, style.controlStyle)
+                    if (style.playButtonStyle == PlayButtonStyle.SHAPE) {
+                        PreviewPlayButton(radiusDp = playButtonRadiusDp, wide = settings.playerPlayButtonWide)
+                    } else {
+                        PreviewStyledPlay(style.playButtonStyle, style.controlStyle)
+                    }
+                    PreviewSkip(if (seek) Icons.Filled.FastForward else Icons.Filled.SkipNext, style.controlStyle)
+                    TransportSlot(settings.actionsAt(PlayerActionPosition.TRANSPORT_END).firstOrNull(), style.controlStyle)
+                }
+                if (style.showVolumeSlider) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.VolumeDown, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(
+                            Modifier.weight(1f).height(4.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)),
+                        ) {
+                            Box(Modifier.fillMaxWidth(0.7f).height(4.dp).background(MaterialTheme.colorScheme.onSurface))
+                        }
+                        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             PreviewRegion(PlayerLookSection.BOTTOM, selected, onSelect) {
                 val bottomActions = settings.actionsAt(PlayerActionPosition.BOTTOM)
+                val overflowInBottom = overflow == PlayerOverflowPosition.BOTTOM ||
+                    (!settings.playerTopShowSongProperties && bottomActions.isNotEmpty())
+                val hasCenter = style.showOutputDevice || overflowInBottom ||
+                    (badgeLabel != null && style.qualityBadgePosition == QualityBadgePosition.BOTTOM)
                 Row(
                     Modifier.fillMaxWidth().height(32.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (bottomActions.isEmpty()) {
+                    if (bottomActions.isEmpty() && !hasCenter) {
                         Text(
                             "No bottom actions",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        bottomActions.forEach { PreviewIcon(it.icon()) }
+                        val half = (bottomActions.size + 1) / 2
+                        bottomActions.take(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
+                        badgeAt(QualityBadgePosition.BOTTOM)
+                        if (style.showOutputDevice) PreviewIcon(Icons.Filled.PhoneAndroid, style.controlStyle)
+                        if (overflowInBottom) PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle)
+                        bottomActions.drop(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                     }
                 }
+                if (style.showOutputDevice) {
+                    Text(
+                        "This phone",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
+        }
         }
     }
 }
@@ -297,18 +412,109 @@ private fun PreviewPlayButton(radiusDp: Int, wide: Boolean) {
 }
 
 @Composable
-private fun TransportSlot(action: PlayerCustomAction?) {
-    if (action != null) PreviewIcon(action.icon()) else Spacer(Modifier.size(28.dp))
+private fun PreviewStyledPlay(play: PlayButtonStyle, controls: PlayerControlStyle) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = CircleShape
+    val container = when {
+        play == PlayButtonStyle.GLYPH -> Modifier
+        controls == PlayerControlStyle.GLASS -> Modifier.playerGlass(shape)
+        controls == PlayerControlStyle.PLAIN -> Modifier.clip(shape).background(scheme.onSurface)
+        else -> Modifier.clip(shape).background(scheme.primaryContainer)
+    }
+    val tint = when {
+        play == PlayButtonStyle.GLYPH || controls == PlayerControlStyle.GLASS -> scheme.onSurface
+        controls == PlayerControlStyle.PLAIN -> scheme.surface
+        else -> scheme.onPrimaryContainer
+    }
+    Row(
+        modifier = Modifier
+            .height(if (play == PlayButtonStyle.PILL) 48.dp else 56.dp)
+            .then(if (play == PlayButtonStyle.PILL) Modifier.width(112.dp) else Modifier.size(56.dp))
+            .then(container),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Pause, null, Modifier.size(if (play == PlayButtonStyle.GLYPH) 40.dp else 26.dp), tint = tint)
+        if (play == PlayButtonStyle.PILL) {
+            Spacer(Modifier.width(6.dp))
+            Text("Pause", style = MaterialTheme.typography.labelLarge, color = tint)
+        }
+    }
 }
 
 @Composable
-private fun PreviewIcon(icon: ImageVector, size: Int = 20) {
-    Icon(
-        icon,
-        contentDescription = null,
-        modifier = Modifier.padding(horizontal = 4.dp).size(size.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun PreviewSkip(icon: ImageVector, controls: PlayerControlStyle) {
+    when (controls) {
+        PlayerControlStyle.GLASS -> Box(Modifier.size(40.dp).playerGlass(CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface)
+        }
+        PlayerControlStyle.PLAIN -> Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurface)
+        PlayerControlStyle.MATERIAL -> Icon(icon, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PreviewBadge(label: String, controls: PlayerControlStyle) {
+    val shape = RoundedCornerShape(if (controls == PlayerControlStyle.GLASS) 50 else 6)
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        modifier = Modifier
+            .then(
+                if (controls == PlayerControlStyle.GLASS) {
+                    Modifier.playerGlass(shape)
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
+                },
+            )
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+@Composable
+private fun PreviewHeader(header: PlayerHeaderStyle, source: String) {
+    when (header) {
+        PlayerHeaderStyle.NONE -> Unit
+        PlayerHeaderStyle.NOW_PLAYING -> Text(
+            "NOW PLAYING",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.2.sp,
+            maxLines = 1,
+        )
+        PlayerHeaderStyle.PLAYING_FROM -> Text(
+            "Playing from $source",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun TransportSlot(action: PlayerCustomAction?, controls: PlayerControlStyle) {
+    if (action != null) PreviewIcon(action.icon(), controls) else Spacer(Modifier.size(28.dp))
+}
+
+@Composable
+private fun PreviewIcon(icon: ImageVector, controls: PlayerControlStyle = PlayerControlStyle.MATERIAL, disc: Boolean = false, size: Int = 20) {
+    val scheme = MaterialTheme.colorScheme
+    val container = when {
+        controls == PlayerControlStyle.GLASS -> Modifier.size(30.dp).playerGlass(CircleShape)
+        disc -> Modifier.size(28.dp).clip(CircleShape).background(scheme.onSurface.copy(alpha = 0.12f))
+        else -> Modifier.size(size.dp + 8.dp)
+    }
+    Box(Modifier.padding(horizontal = 2.dp).then(container), contentAlignment = Alignment.Center) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(if (controls == PlayerControlStyle.MATERIAL) size.dp else (size - 4).dp),
+            tint = if (controls == PlayerControlStyle.MATERIAL) scheme.onSurfaceVariant else scheme.onSurface,
+        )
+    }
 }
 
 internal fun PlayerCustomAction.label(): String = when (this) {

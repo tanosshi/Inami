@@ -1,0 +1,191 @@
+package com.tanos.inami.model
+
+enum class PlayerLookPreset(val title: String, val description: String) {
+    ARTWORK_FIRST("Artwork first", "Material You card with tonal controls"),
+    LYRICS_FIRST("Lyrics first", "Material You with lyrics in front"),
+    GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
+    FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
+    SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
+    GRADIENT_CARD("Gradient card", "Floating cover over a mesh of its colours"),
+    ;
+
+    fun applyTo(settings: AppSettings): AppSettings {
+        val comments = if (settings.playerCommentButtonEnabled) PlayerActionPosition.BOTTOM else PlayerActionPosition.HIDDEN
+        return when (this) {
+            ARTWORK_FIRST -> settings.materialLook(classic = true)
+            LYRICS_FIRST -> settings.materialLook(classic = false)
+            GLASS -> settings.copy(
+                uiPreset = UiPreset.DEFAULT,
+                defaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
+                playerActionOrder = PlayerCustomAction.entries,
+                playerTopBarStyle = PlayerTopBarStyle.ACTIONS,
+                playerTopShowBack = true,
+                playerTopShowSongProperties = true,
+                playerLikePosition = PlayerActionPosition.TRACK_INFO,
+                playerLyricsPosition = PlayerActionPosition.TRACK_INFO,
+                playerSleepTimerPosition = PlayerActionPosition.HIDDEN,
+                playerQueuePosition = PlayerActionPosition.HIDDEN,
+                playerShufflePosition = PlayerActionPosition.BOTTOM,
+                playerRepeatPosition = PlayerActionPosition.BOTTOM,
+                playerCommentsPosition = comments,
+                playerCenterTrackInfo = false,
+                playerShowOneLineLyric = false,
+                playerOneLineLyricsFontScalePercent = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
+                playerShowSectionSeparator = false,
+                playerPlayButtonWide = false,
+                playerPlayButtonAnimateRadius = false,
+                playerPlayButtonCornerRadiusDp = 36,
+                progressBarStyle = ProgressBarStyle.RIBBON,
+                fluidProgressEnabled = true,
+                playerStyle = PlayerStyle(
+                    backdrop = PlayerBackdrop.FLUID,
+                    coverStyle = PlayerCoverStyle.FULL_BLEED,
+                    coverFadePercent = 38,
+                    dimPercent = 0,
+                    animatedBackdrop = true,
+                    controlStyle = PlayerControlStyle.GLASS,
+                    playButtonStyle = PlayButtonStyle.PILL,
+                    header = PlayerHeaderStyle.NOW_PLAYING,
+                    qualityBadge = QualityBadgeStyle.DETAILED,
+                    qualityBadgePosition = QualityBadgePosition.BOTTOM,
+                    remainingTime = true,
+                    marqueeTitle = true,
+                ),
+            )
+            FROSTED -> settings.appleLook(comments).let { base ->
+                base.copy(
+                    playerStyle = base.playerStyle.copy(
+                        backdrop = PlayerBackdrop.BLUR,
+                        coverStyle = PlayerCoverStyle.FULL_BLEED,
+                        header = PlayerHeaderStyle.PLAYING_FROM,
+                    ),
+                )
+            }
+            SPOTLIGHT -> settings.appleLook(comments).let { base ->
+                base.copy(
+                    playerStyle = base.playerStyle.copy(
+                        backdrop = PlayerBackdrop.MESH,
+                        coverStyle = PlayerCoverStyle.FULL_BLEED,
+                        qualityBadge = QualityBadgeStyle.LOSSLESS,
+                        qualityBadgePosition = QualityBadgePosition.UNDER_PROGRESS,
+                    ),
+                )
+            }
+            GRADIENT_CARD -> settings.appleLook(comments).let { base ->
+                base.copy(playerStyle = base.playerStyle.copy(backdrop = PlayerBackdrop.MESH))
+            }
+        }
+    }
+
+    fun matches(settings: AppSettings): Boolean = applyTo(settings) == settings
+
+    companion object {
+        fun detect(settings: AppSettings): PlayerLookPreset? = entries.firstOrNull { it.matches(settings) }
+    }
+}
+
+private fun AppSettings.materialLook(classic: Boolean): AppSettings {
+    val utility = if (classic) PlayerActionPosition.TOP_BAR else PlayerActionPosition.BOTTOM
+    return copy(
+        uiPreset = UiPreset.DEFAULT,
+        defaultPlayerLayout = if (classic) DefaultPlayerLayout.CLASSIC else DefaultPlayerLayout.BOTTOM_PREF,
+        playerActionOrder = PlayerCustomAction.entries,
+        playerTopBarStyle = PlayerTopBarStyle.ACTIONS,
+        playerTopShowBack = true,
+        playerTopShowSongProperties = true,
+        progressBarStyle = if (classic) ProgressBarStyle.CAPSULE else ProgressBarStyle.SPLIT_MARKER,
+        fluidProgressEnabled = classic,
+        playerLikePosition = if (classic) PlayerActionPosition.TRACK_INFO else PlayerActionPosition.TRANSPORT_START,
+        playerSleepTimerPosition = utility,
+        playerLyricsPosition = utility,
+        playerQueuePosition = utility,
+        playerShufflePosition = if (classic) PlayerActionPosition.TRANSPORT_START else PlayerActionPosition.BOTTOM,
+        playerRepeatPosition = PlayerActionPosition.TRANSPORT_END,
+        playerCommentsPosition = when {
+            !playerCommentButtonEnabled -> PlayerActionPosition.HIDDEN
+            classic -> PlayerActionPosition.TRACK_INFO
+            else -> PlayerActionPosition.BOTTOM
+        },
+        playerCenterTrackInfo = !classic,
+        playerShowOneLineLyric = true,
+        playerOneLineLyricsFontScalePercent = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
+        playerShowSectionSeparator = false,
+        playerPlayButtonCornerRadiusDp = if (classic) 36 else 20,
+        playerPlayButtonWide = false,
+        playerPlayButtonAnimateRadius = false,
+        playerStyle = PlayerStyle(),
+    )
+}
+
+private fun AppSettings.appleLook(comments: PlayerActionPosition): AppSettings = copy(
+    uiPreset = UiPreset.DEFAULT,
+    defaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
+    playerActionOrder = PlayerCustomAction.entries,
+    playerTopBarStyle = PlayerTopBarStyle.ACTIONS,
+    playerTopShowBack = false,
+    playerTopShowSongProperties = true,
+    playerLikePosition = PlayerActionPosition.TRACK_INFO,
+    playerLyricsPosition = PlayerActionPosition.BOTTOM,
+    playerSleepTimerPosition = PlayerActionPosition.BOTTOM,
+    playerQueuePosition = PlayerActionPosition.BOTTOM,
+    playerShufflePosition = PlayerActionPosition.HIDDEN,
+    playerRepeatPosition = PlayerActionPosition.HIDDEN,
+    playerCommentsPosition = comments,
+    playerCenterTrackInfo = false,
+    playerShowOneLineLyric = true,
+    playerOneLineLyricsFontScalePercent = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
+    playerShowSectionSeparator = false,
+    playerPlayButtonWide = false,
+    playerPlayButtonAnimateRadius = false,
+    progressBarStyle = ProgressBarStyle.SLIM,
+    fluidProgressEnabled = true,
+    playerStyle = PlayerStyle(
+        dimPercent = 0,
+        controlStyle = PlayerControlStyle.PLAIN,
+        playButtonStyle = PlayButtonStyle.GLYPH,
+        transportIcons = TransportIconStyle.SEEK,
+        overflowPosition = PlayerOverflowPosition.TRACK_INFO,
+        showVolumeSlider = true,
+        remainingTime = true,
+        showOutputDevice = true,
+        lyricLinePosition = LyricLinePosition.ABOVE_PROGRESS,
+    ),
+)
+
+fun AppSettings.withPlayerLookOf(source: AppSettings): AppSettings = copy(
+    uiPreset = source.uiPreset,
+    defaultPlayerLayout = source.defaultPlayerLayout,
+    progressBarStyle = source.progressBarStyle,
+    fluidProgressEnabled = source.fluidProgressEnabled,
+    playerTopBarStyle = source.playerTopBarStyle,
+    playerTopShowBack = source.playerTopShowBack,
+    playerTopShowSongProperties = source.playerTopShowSongProperties,
+    playerTopShowSleepTimer = source.playerTopShowSleepTimer,
+    playerTopShowLyrics = source.playerTopShowLyrics,
+    playerTopShowQueue = source.playerTopShowQueue,
+    playerShowShuffle = source.playerShowShuffle,
+    playerShowRepeat = source.playerShowRepeat,
+    playerShowLike = source.playerShowLike,
+    playerShowLyrics = source.playerShowLyrics,
+    playerCommentButtonEnabled = source.playerCommentButtonEnabled,
+    playerBottomPrefAutoArtworkFallback = source.playerBottomPrefAutoArtworkFallback,
+    playerLikePosition = source.playerLikePosition,
+    playerSleepTimerPosition = source.playerSleepTimerPosition,
+    playerLyricsPosition = source.playerLyricsPosition,
+    playerQueuePosition = source.playerQueuePosition,
+    playerShufflePosition = source.playerShufflePosition,
+    playerRepeatPosition = source.playerRepeatPosition,
+    playerCommentsPosition = source.playerCommentsPosition,
+    playerArtworkTapShowsLyrics = source.playerArtworkTapShowsLyrics,
+    playerAlwaysShowLyrics = source.playerAlwaysShowLyrics,
+    playerCenterTrackInfo = source.playerCenterTrackInfo,
+    playerPlayButtonCornerRadiusDp = source.playerPlayButtonCornerRadiusDp,
+    playerPlayButtonWide = source.playerPlayButtonWide,
+    playerPlayButtonAnimateRadius = source.playerPlayButtonAnimateRadius,
+    playerPlayButtonPlayingRadiusDp = source.playerPlayButtonPlayingRadiusDp,
+    playerShowOneLineLyric = source.playerShowOneLineLyric,
+    playerOneLineLyricsFontScalePercent = source.playerOneLineLyricsFontScalePercent,
+    playerShowSectionSeparator = source.playerShowSectionSeparator,
+    playerActionOrder = source.playerActionOrder,
+    playerStyle = source.playerStyle,
+)
