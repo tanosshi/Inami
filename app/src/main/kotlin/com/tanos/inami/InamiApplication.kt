@@ -19,8 +19,10 @@ import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -85,6 +87,11 @@ class InamiApplication : Application(), Configuration.Provider {
                 launch {
                     runStartupTask("Floating lyrics") {
                         floatingLyricsController.get().attach(applicationScope)
+                    }
+                }
+                launch {
+                    runStartupTask("Image disk cache") {
+                        withContext(Dispatchers.IO) { SingletonImageLoader.get(this@InamiApplication).diskCache?.size }
                     }
                 }
             }
