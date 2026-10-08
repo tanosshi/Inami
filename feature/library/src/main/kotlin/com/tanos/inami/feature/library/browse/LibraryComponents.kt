@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -36,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -288,25 +291,23 @@ fun SongRow(
             },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = {
-            val highlightedTitle = remember(title, searchQuery) { highlightSearchMatch(title, searchQuery) }
-            Text(
-                highlightedTitle,
+            SearchMatchText(
+                text = title,
+                query = searchQuery,
                 style = if (isCurrent) {
                     MaterialTheme.typography.bodyLargeEmphasized
                 } else {
                     MaterialTheme.typography.bodyLarge
                 },
                 color = titleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         },
         supportingContent = {
-            Column {
-                val highlightedSubtitle = remember(subtitle, searchQuery) { highlightSearchMatch(subtitle, searchQuery) }
-                Text(highlightedSubtitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-
-                if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
+            if (lyricsQuery == null || matchedLyrics.isEmpty()) {
+                SearchMatchText(text = subtitle, query = searchQuery)
+            } else {
+                Column {
+                    SearchMatchText(text = subtitle, query = searchQuery)
                     matchedLyrics.forEach { line ->
                         val highlightedLine = remember(line, lyricsQuery) { highlightSearchMatch(line, lyricsQuery) }
                         Text(
@@ -339,8 +340,10 @@ fun SongRow(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = selected,
+                val selectionMark = remember { MutableTransitionState(selected) }
+                selectionMark.targetState = selected
+                if (selectionMark.currentState || selectionMark.targetState) androidx.compose.animation.AnimatedVisibility(
+                    visibleState = selectionMark,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
                     modifier = Modifier.fillMaxSize(),
@@ -362,6 +365,23 @@ fun SongRow(
         },
         trailingContent = trailing,
     )
+}
+
+@Composable
+private fun SearchMatchText(
+    text: String,
+    query: String,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+) {
+    val highlighted = remember(text, query) {
+        highlightSearchMatch(text, query).takeIf { it.spanStyles.isNotEmpty() }
+    }
+    if (highlighted == null) {
+        Text(text, color = color, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    } else {
+        Text(highlighted, color = color, style = style, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 private val SongRowInset = 8.dp

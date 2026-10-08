@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.flow.collectLatest
@@ -61,8 +62,9 @@ fun InamiSwipeLinkedTabRow(
         val contentWidth = tabsWidth.coerceAtLeast(maxWidth)
         val tabsStartOffset = (contentWidth - tabsWidth) / 2
         val indicatorInset = 6.dp
-        val pagerPosition = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-            .coerceIn(0f, labels.lastIndex.toFloat())
+        // Read in placement only; reading it in composition recomposes every tab each swipe frame.
+        val lastIndex = labels.lastIndex.toFloat()
+        fun pagerPosition() = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, lastIndex)
         val density = LocalDensity.current
         val tabWidthPx = with(density) { tabWidth.roundToPx() }
         val tabsStartOffsetPx = with(density) { tabsStartOffset.roundToPx() }
@@ -95,10 +97,12 @@ fun InamiSwipeLinkedTabRow(
                     TabIndicatorStyle.UNDERLINE -> Box(
                         Modifier
                             .align(Alignment.BottomStart)
-                            .offset(
-                                x = tabsStartOffset + tabWidth * (pagerPosition + 0.5f) - 12.dp,
-                                y = (-4).dp,
-                            )
+                            .offset {
+                                IntOffset(
+                                    x = (tabsStartOffset + tabWidth * (pagerPosition() + 0.5f) - 12.dp).roundToPx(),
+                                    y = (-4).dp.roundToPx(),
+                                )
+                            }
                             .width(24.dp)
                             .height(3.dp)
                             .background(
@@ -110,7 +114,9 @@ fun InamiSwipeLinkedTabRow(
                     TabIndicatorStyle.PILL -> Box(
                         Modifier
                             .align(Alignment.CenterStart)
-                            .offset(x = tabsStartOffset + tabWidth * pagerPosition + indicatorInset)
+                            .offset {
+                                IntOffset(x = (tabsStartOffset + tabWidth * pagerPosition() + indicatorInset).roundToPx(), y = 0)
+                            }
                             .width(tabWidth - indicatorInset * 2)
                             .height(36.dp)
                             .background(

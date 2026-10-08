@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import java.util.IdentityHashMap
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -801,8 +802,22 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    /** Reuses Song instances so queue comparisons hit the identity check instead of deep equals. */
+    private var queueSongs = IdentityHashMap<MediaItem, Song>()
+
+    private fun queueSongsOf(player: Player): List<Song> {
+        val previous = queueSongs
+        val next = IdentityHashMap<MediaItem, Song>(player.mediaItemCount)
+        val songs = List(player.mediaItemCount) { index ->
+            val item = player.getMediaItemAt(index)
+            (previous[item] ?: item.toSong()).also { next[item] = it }
+        }
+        queueSongs = next
+        return songs
+    }
+
     private fun pushState(player: Player) {
-        val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
+        val items = queueSongsOf(player)
         val displayedIndex = player.displayedMediaItemIndex(crossfadeTargetMediaId)
         val displayedItem = displayedIndex.takeIf { it in 0 until player.mediaItemCount }
             ?.let(player::getMediaItemAt)
@@ -848,7 +863,7 @@ class PlayerControllerImpl @Inject constructor(
         val publishedBuffering = if (isStream) visibleStreamBuffering else isBufferingNow
 
         _state.value = _state.value.copy(
-            currentSong = displayedItem?.toSong(),
+            currentSong = displayedItem?.let { queueSongs[it] ?: it.toSong() },
             queue = items,
             currentIndex = displayedIndex,
             playOrder = playOrder,
