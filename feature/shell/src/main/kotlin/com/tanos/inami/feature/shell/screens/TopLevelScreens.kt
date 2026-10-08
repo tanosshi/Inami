@@ -93,6 +93,9 @@ import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
+import com.tanos.inami.designsystem.LocalHapticController
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.filled.Close
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.CatalogTrack
@@ -145,7 +148,6 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import kotlinx.coroutines.launch
 
-
 @Composable
 fun HomeScreen(
     onSongClick: (Long) -> Unit = {},
@@ -179,6 +181,8 @@ fun HomeScreen(
         onOpenGenres = onOpenGenres,
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
+        onOpenArtistByName = { name -> onOpenArtist(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
+        onConnectLastFm = com.tanos.inami.feature.shell.nav.LocalLastFmConnectRequest.current,
     )
 }
 
@@ -535,10 +539,11 @@ fun AlbumDetailScreen(
             ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
     }
     val tracksState by tracksFlow.collectAsStateWithLifecycle(initialValue = UiState.Loading)
-    val album = (albumsState as? UiState.Content)?.data?.firstOrNull { it.id == albumId }
+    val album = albumId?.let { id -> (albumsState as? UiState.Content)?.data?.firstOrNull { it.matchesId(id) } }
+    val canonicalAlbumId = album?.id ?: albumId
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val songs = remember(tracks, album?.name) {
-        tracks.filter { album != null && it.album == album.name }
+        tracks.filter { album != null && it.album.trim().equals(album.name.trim(), ignoreCase = true) }
     }
     val missingState by missingViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(album?.artistName, album?.name, songs) {
@@ -564,10 +569,10 @@ fun AlbumDetailScreen(
                     album?.year?.takeIf { it > 0 }?.toString(),
                     "${songs.size} tracks",
                 ).joinToString(" • "),
-                onPlay = { albumId?.let(handoff::playAlbum) },
-                onShuffle = { albumId?.let(handoff::shuffleAlbum) },
-                liked = albumId != null && albumId in favoriteAlbumIds,
-                onToggleLiked = { albumId?.let(favouritesViewModel::toggleAlbum) },
+                onPlay = { canonicalAlbumId?.let(handoff::playAlbum) },
+                onShuffle = { canonicalAlbumId?.let(handoff::shuffleAlbum) },
+                liked = canonicalAlbumId != null && canonicalAlbumId in favoriteAlbumIds,
+                onToggleLiked = { canonicalAlbumId?.let(favouritesViewModel::toggleAlbum) },
                 songs = songs,
                 onSongClick = { handoff.playSong(it.id) },
                 onSongSelect = { sheetSong = it },
@@ -578,6 +583,9 @@ fun AlbumDetailScreen(
                 missingSongLoadingKeys = missingState.resolvingTrackKeys,
                 onMissingSongClick = missingViewModel::play,
                 onMissingSongOptions = { missingSheetTrack = it },
+                footer = album?.takeIf { it.artistName.isNotBlank() && it.name.isNotBlank() }?.let { current ->
+                    { com.tanos.inami.feature.library.lastfm.LastFmAlbumCard(artist = current.artistName, album = current.name) }
+                },
             )
         SnackbarHost(
             hostState = snackbarHostState,
@@ -598,6 +606,7 @@ fun AlbumDetailScreen(
     missingSheetTrack?.let { track ->
         MissingSongActionsSheet(
             track = track,
+            artworkUri = album?.artworkUri,
             onDismiss = { missingSheetTrack = null },
             onPlay = { missingViewModel.play(track) },
             onPlayNext = { missingViewModel.playNext(track) },
@@ -628,13 +637,26 @@ fun ArtistDetailScreen(
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
     onOpenLocalSongs: (Long, String) -> Unit = { _, _ -> },
+    onOpenArtistByName: (String) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
     artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
 ) {
-    val artistId = key.artistId.toLongOrNull()
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
+    val localArtists = (artistsState as? UiState.Content)?.data.orEmpty()
+    // Online entries carry the provider's id (or a numeric Deezer id that means nothing locally), so the
+    // local artist is found by name; a local entry's own id is only trusted when it names that artist.
+    val artistId = remember(key, localArtists) {
+        val byId = key.artistId.toLongOrNull()?.let { id -> localArtists.firstOrNull { it.id == id } }
+        val wanted = key.artistName?.let(::artistMatchKey)
+        when {
+            byId != null && (wanted == null || artistMatchKey(byId.name) == wanted) -> byId.id
+            wanted != null -> localArtists.firstOrNull { artistMatchKey(it.name) == wanted }?.id
+                ?: localArtists.firstOrNull { artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(it.name)) == wanted }?.id
+            else -> key.artistId.toLongOrNull()
+        }
+    }
     val tracksFlow = remember(artistId, libraryViewModel) {
         artistId?.let(libraryViewModel::observeArtistTracks)
             ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
@@ -647,7 +669,10 @@ fun ArtistDetailScreen(
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val songs = remember(tracks, artistName) {
-        tracks.filter { artistName != null && it.artist.equals(artistName, ignoreCase = true) }
+        val wanted = artistName?.let(::artistMatchKey)
+        tracks.filter { song ->
+            wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist).any { artistMatchKey(it) == wanted }
+        }
     }
 
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
@@ -670,7 +695,7 @@ fun ArtistDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
             backdropUri = backdropUri,
-            title = onlineState.displayName ?: artistName ?: "Artist",
+            title = (onlineState.displayName ?: artistName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist",
             subtitle = artistDetailSubtitle(
                 albumCount = artist?.albumCount ?: 0,
                 localSongCount = songs.size,
@@ -693,6 +718,9 @@ fun ArtistDetailScreen(
             onOnlineSongClick = artistDetailViewModel::play,
             onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
             onNavigateUp = onNavigateUp,
+            footer = (onlineState.displayName ?: artistName)?.takeIf(String::isNotBlank)?.let { name ->
+                { com.tanos.inami.feature.library.lastfm.LastFmArtistCard(artist = name, onOpenArtist = onOpenArtistByName) }
+            },
         )
     }
     sheetSong?.let { song ->
@@ -991,6 +1019,7 @@ private data class MissingSongAction(
 @Composable
 private fun MissingSongActionsSheet(
     track: CatalogTrack,
+    artworkUri: String?,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
@@ -998,10 +1027,12 @@ private fun MissingSongActionsSheet(
     onShowProperties: () -> Unit,
     onShare: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
+    LaunchedEffect(Unit) { haptic.accordionUnfold() }
     val actions = listOf(
-        MissingSongAction("Play song", Icons.Filled.PlayArrow, onPlay),
+        MissingSongAction("Play", Icons.Filled.PlayArrow, onPlay),
         MissingSongAction("Play next", Icons.AutoMirrored.Filled.QueueMusic, onPlayNext),
-        MissingSongAction("Download song", Icons.Filled.Download, onDownload),
+        MissingSongAction("Download", Icons.Filled.Download, onDownload),
         MissingSongAction("Show properties", Icons.Filled.Info, onShowProperties),
         MissingSongAction("Share", Icons.Filled.Share, onShare),
     )
@@ -1009,29 +1040,38 @@ private fun MissingSongActionsSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ArtworkImage(artworkUri, null, Modifier.size(58.dp))
+                Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
             actions.forEach { action ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
+                            haptic.quickClick()
                             onDismiss()
                             action.run()
                         }
@@ -1581,3 +1621,7 @@ private fun DetailPlaceholderPreview() {
         DetailPlaceholder()
     }
 }
+
+private fun artistMatchKey(name: String): String = com.tanos.inami.common.TrackMatching.normalize(name)
+    .replace(Regex("\\s*-\\s*topic$"), "")
+    .replace(Regex("[^\\p{L}\\p{N}]+"), "")
