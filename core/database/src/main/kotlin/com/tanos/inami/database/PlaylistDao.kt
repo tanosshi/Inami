@@ -105,6 +105,76 @@ interface PlaylistDao {
     )
     fun observePlaylistTracks(playlistId: Long): Flow<List<SongListRow>>
 
+    // Duplicate-merged rows are hidden but still playable, so only scanner removals and revoked sources count.
+    @Query(
+        """
+        SELECT s.id FROM songs s
+        JOIN playlist_songs ps ON ps.songId = s.id
+        WHERE ps.playlistId = :playlistId
+          AND ((s.isDeleted = 1 AND s.duplicateOfId IS NULL) OR s.isUnavailable = 1)
+        """,
+    )
+    fun observeUnavailablePlaylistSongIds(playlistId: Long): Flow<List<Long>>
+
+    @Query(
+        """
+        SELECT CAST(SUBSTR(r.remotePlaylistId, 7) AS INTEGER) AS playlistId, COUNT(*) AS count
+        FROM cross_sync_remote_items r
+        WHERE r.provider = 'RESOLVED' AND r.remotePlaylistId LIKE 'local:%'
+          AND NOT EXISTS (
+              SELECT 1 FROM cross_sync_remote_items y
+              JOIN cross_sync_playlist_links l
+                ON l.provider = y.provider AND l.remotePlaylistId = y.remotePlaylistId
+              WHERE y.provider = 'YOUTUBE_MUSIC'
+                AND l.missingTrackPolicy = 'SHOW_ONLINE'
+                AND l.localPlaylistId = CAST(SUBSTR(r.remotePlaylistId, 7) AS INTEGER)
+                AND y.remoteTrackId = r.remoteTrackId
+          )
+        GROUP BY r.remotePlaylistId
+        """,
+    )
+    fun observeResolvedItemCounts(): Flow<List<PlaylistItemCountRow>>
+
+    @Query(
+        """
+        SELECT p.playlistId AS playlistId, COUNT(*) AS count
+        FROM cross_sync_pending_downloads p
+        WHERE EXISTS (
+            SELECT 1 FROM cross_sync_remote_items y
+            JOIN cross_sync_playlist_links l
+              ON l.provider = y.provider AND l.remotePlaylistId = y.remotePlaylistId
+            WHERE y.provider = 'YOUTUBE_MUSIC'
+              AND l.localPlaylistId = p.playlistId
+              AND y.remoteTrackId = p.remoteTrackId
+        )
+        GROUP BY p.playlistId
+        """,
+    )
+    fun observePendingItemCounts(): Flow<List<PlaylistItemCountRow>>
+
+    @Query("SELECT playlistId FROM playlist_songs WHERE songId = :songId")
+    suspend fun playlistIdsContaining(songId: Long): List<Long>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId)")
+    suspend fun isMember(playlistId: Long, songId: Long): Boolean
+
+    @Query("UPDATE playlist_songs SET songId = :newSongId WHERE playlistId = :playlistId AND songId = :oldSongId")
+    suspend fun updateMemberSong(playlistId: Long, oldSongId: Long, newSongId: Long)
+
+    @Transaction
+    suspend fun replaceSongInPlaylists(oldSongId: Long, newSongId: Long): Int {
+        if (oldSongId == newSongId) return 0
+        val playlistIds = playlistIdsContaining(oldSongId)
+        playlistIds.forEach { playlistId ->
+            if (isMember(playlistId, newSongId)) {
+                removeMember(playlistId, oldSongId)
+            } else {
+                updateMemberSong(playlistId, oldSongId, newSongId)
+            }
+        }
+        return playlistIds.size
+    }
+
     @Query("SELECT songId FROM playlist_songs WHERE playlistId = :playlistId ORDER BY position ASC")
     suspend fun playlistSongIds(playlistId: Long): List<Long>
 

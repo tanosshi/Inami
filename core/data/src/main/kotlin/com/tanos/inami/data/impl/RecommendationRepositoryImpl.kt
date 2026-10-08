@@ -15,6 +15,13 @@ import com.tanos.inami.data.internal.TagCloudBuilder
 import com.tanos.inami.data.internal.genreList
 import com.tanos.inami.data.internal.mainArtistKey
 import com.tanos.inami.data.internal.lastFmScoreAdjustment
+import com.tanos.inami.data.internal.LastFmSignalIndex
+import com.tanos.inami.data.internal.interleave
+import com.tanos.inami.data.internal.normalizeIdentity
+import com.tanos.inami.common.TrackMatching
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import com.tanos.inami.data.internal.prepareRadioCandidates
 import com.tanos.inami.data.internal.prepareRadioCandidatesWithDiagnostics
 import com.tanos.inami.data.internal.rerankRadioCandidates
@@ -114,7 +121,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                 )
             }.orEmpty()
             if (primaryPage != null && primaryCandidates.isNotEmpty()) {
-                val (refined, lastFmMode) = refineWithLastFm(primaryCandidates)
+                val (refined, lastFmMode) = refineWithLastFm(primaryCandidates, seed, setOfNotNull(seedVideoId))
                 return@withLock publishInitialPage(
                     seed = seed.copy(videoId = seedVideoId),
                     page = primaryPage.copy(candidates = refined),
@@ -131,7 +138,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             val fallback = loadNewPipeFallback(seed.copy(videoId = seedVideoId), limit)
             if (generation != radioGeneration.get()) return@withLock null
             if (fallback != null && fallback.candidates.isNotEmpty()) {
-                val (refined, lastFmMode) = refineWithLastFm(fallback.candidates)
+                val (refined, lastFmMode) = refineWithLastFm(fallback.candidates, seed, setOfNotNull(seedVideoId))
                 return@withLock publishInitialPage(
                     seed = seed.copy(videoId = seedVideoId),
                     page = fallback.copy(candidates = refined),
@@ -184,7 +191,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                     skipped = ready.session.skippedTrackKeys,
                     recentArtists = ready.session.recentArtistKeys,
                 )
-                val (refined, lastFmMode) = refineWithLastFm(candidates)
+                val (refined, lastFmMode) = refineWithLastFm(candidates, ready.session.seed, ready.session.queuedRemoteIds, ready.session.emittedTrackKeys)
                 val updated = ready.session.append(refined, result.page).copy(lastFmMode = lastFmMode)
                 _songRadioState.value = SongRadioState.Ready(updated, result.page.source)
                 result.page.copy(candidates = refined)
@@ -361,7 +368,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             settingsRepository.observeSettings().first().lastFmRecommendationImprovementEnabled
         ) {
             try {
-                signals = lastFmRepository.get().recommendationSignals()
+                signals = lastFmRepository.get().recommendationSignals(seed)
                 selectedCandidates = rerankRadioCandidates(selectedCandidates, signals)
             } catch (error: CancellationException) {
                 throw error
@@ -481,17 +488,71 @@ internal class RecommendationRepositoryImpl @Inject constructor(
 
     private suspend fun refineWithLastFm(
         candidates: List<RecommendationCandidate>,
+        seed: RecommendationSeed,
+        emittedIds: Set<String>,
+        emittedKeys: Set<String> = emptySet(),
     ): Pair<List<RecommendationCandidate>, LastFmRecommendationMode> {
-        val enabled = settingsRepository.observeSettings().first().lastFmRecommendationImprovementEnabled
-        if (!enabled) return candidates to LastFmRecommendationMode.NONE
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.lastFmRecommendationImprovementEnabled || settings.networking.offlineMode) {
+            return candidates to LastFmRecommendationMode.NONE
+        }
         return try {
-            val signals = lastFmRepository.get().recommendationSignals()
-            rerankRadioCandidates(candidates, signals) to signals.mode
+            val signals = lastFmRepository.get().recommendationSignals(seed)
+            if (signals.mode == LastFmRecommendationMode.NONE) return candidates to signals.mode
+            val reranked = rerankRadioCandidates(candidates, signals)
+            val taken = buildSet {
+                addAll(emittedKeys)
+                reranked.forEach { add(it.trackIdentityKey()) }
+                add(RecommendationCandidate(remoteId = "", title = seed.title, artists = listOf(seed.artist), source = RecommendationSource.LAST_FM, providerRank = 0).trackIdentityKey())
+            }
+            val injected = resolveLastFmSuggestions(signals, taken, emittedIds + reranked.map { it.remoteId })
+            interleave(reranked, injected) to signals.mode
         } catch (error: CancellationException) {
             throw error
         } catch (_: Throwable) {
             candidates to LastFmRecommendationMode.NONE
         }
+    }
+
+    private suspend fun resolveLastFmSuggestions(
+        signals: LastFmSignalBundle,
+        takenKeys: Set<String>,
+        takenIds: Set<String>,
+    ): List<RecommendationCandidate> = coroutineScope {
+        val index = LastFmSignalIndex(signals)
+        val picks = signals.similarTracks.entries
+            .sortedByDescending { it.value }
+            .map { it.key }
+            .filter { identity ->
+                val probe = RecommendationCandidate(remoteId = "", title = identity.title, artists = listOf(identity.artist), source = RecommendationSource.LAST_FM, providerRank = 0)
+                probe.trackIdentityKey() !in takenKeys && !index.isRecent(probe)
+            }
+            .distinctBy { normalizeIdentity(it.artist) }
+            .take(MAX_LAST_FM_INJECTIONS * 2)
+        picks.map { identity ->
+            async {
+                runCatching {
+                    val hits = streamingRepository.search("${identity.artist} ${identity.title}", limit = 8)
+                        .first { it !is InamiResult.Loading }
+                        .let { (it as? InamiResult.Success)?.data.orEmpty() }
+                    TrackMatching.best(
+                        targetTitle = identity.title,
+                        targetArtist = identity.artist,
+                        targetDurationMs = 0L,
+                        candidates = hits,
+                        title = { it.title },
+                        artist = { it.artist },
+                        durationMs = { it.durationMs },
+                        minimum = 0.6f,
+                    )
+                }.getOrNull()
+            }
+        }.awaitAll()
+            .filterNotNull()
+            .filter { it.sourceId !in takenIds }
+            .distinctBy { it.sourceId }
+            .take(MAX_LAST_FM_INJECTIONS)
+            .mapIndexed { position, track -> track.toRecommendationCandidate(position).copy(source = RecommendationSource.LAST_FM) }
     }
 
     private fun RecommendationSession.append(
@@ -579,6 +640,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private companion object {
         const val ANALYSIS_SEARCH_LIMIT = 10
         const val MAX_RADIO_PAGE_SIZE = 50
+        const val MAX_LAST_FM_INJECTIONS = 3
         const val MAX_LOCAL_RECOMMENDATION_CANDIDATES = 1_000
         const val MAX_RADIO_SESSION_IDENTITIES = 500
     }

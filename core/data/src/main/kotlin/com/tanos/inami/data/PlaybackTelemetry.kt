@@ -5,10 +5,13 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Provider
@@ -23,22 +26,25 @@ class PlaybackTelemetry @Inject constructor(
     private val lastFmRepository: Provider<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
     private val telemetryRepository: Provider<TelemetryRepository>,
+    private val loveSync: Provider<com.tanos.inami.data.scrobble.LastFmLoveSync>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
-    /** Per-track progress accumulator; reset whenever the current song id changes. */
-    private data class Tracking(
+    private class Tracking(
         val song: Song,
         val startedAtSec: Long,
-        var maxPositionMs: Long = 0L,
+        var lastPositionMs: Long,
+        var listenedMs: Long = 0L,
         var durationMs: Long = song.durationMs.coerceAtLeast(0L),
         var nowPlayingSent: Boolean = false,
+        var pausedSinceMs: Long = 0L,
         var recorded: Boolean = false,
     )
 
     private var tracking: Tracking? = null
 
     fun attach(scope: CoroutineScope) {
+        loveSync.get().attach(scope)
         scope.launch(ioDispatcher) {
             combine(
                 playerController.state,
@@ -59,6 +65,13 @@ class PlaybackTelemetry @Inject constructor(
                 .distinctUntilChanged()
                 .collect { snapshot -> onSnapshot(scope, snapshot) }
         }
+        scope.launch(ioDispatcher) {
+            settingsRepository.observeSettings()
+                .map { it.scrobblingEnabled && it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+                .distinctUntilChanged()
+                .filter { it }
+                .collect { runCatching { lastFmRepository.get().flushPendingScrobbles() } }
+        }
     }
 
     private data class Snapshot(
@@ -73,7 +86,6 @@ class PlaybackTelemetry @Inject constructor(
     private var bufferingSinceMs = 0L
 
     private suspend fun onSnapshot(scope: CoroutineScope, snapshot: Snapshot) {
-        // Telemetry: total time spent waiting on stream buffering.
         if (snapshot.isBuffering && bufferingSinceMs == 0L) {
             bufferingSinceMs = System.currentTimeMillis()
         } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
@@ -81,40 +93,63 @@ class PlaybackTelemetry @Inject constructor(
             bufferingSinceMs = 0L
         }
 
-        val current = tracking
         val song = snapshot.song
-
+        val current = tracking
         if (current != null && current.song.id != song?.id) {
-            flush(current, current.maxPositionMs, snapshot.lastFmEnabled)
+            flush(current, snapshot.lastFmEnabled)
             tracking = null
         }
-
         if (song == null) return
 
-        val active = tracking ?: Tracking(song = song, startedAtSec = nowSec()).also { tracking = it }
-        active.maxPositionMs = max(active.maxPositionMs, snapshot.positionMs)
+        var active = tracking
+        // Back at the start after a play was counted: repeat-one or a replay is a new listen.
+        if (active != null && active.recorded && snapshot.positionMs < RestartWindowMs && active.lastPositionMs > snapshot.positionMs + RestartWindowMs) {
+            tracking = null
+            active = null
+        }
+        if (active == null) {
+            active = Tracking(song = song, startedAtSec = nowSec(), lastPositionMs = snapshot.positionMs)
+            tracking = active
+        }
+
+        val delta = snapshot.positionMs - active.lastPositionMs
+        if (snapshot.isPlaying && !snapshot.isBuffering && delta in 1..MaxTickMs) {
+            active.listenedMs += delta
+        }
+        active.lastPositionMs = snapshot.positionMs
         active.durationMs = max(active.durationMs, snapshot.durationMs)
 
-        if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying) {
+        // A long pause ends the "now playing" status on Last.fm; resuming should announce it again.
+        if (!snapshot.isPlaying) {
+            if (active.pausedSinceMs == 0L) active.pausedSinceMs = System.currentTimeMillis()
+        } else {
+            if (active.pausedSinceMs != 0L && System.currentTimeMillis() - active.pausedSinceMs > NowPlayingRefreshMs) {
+                active.nowPlayingSent = false
+            }
+            active.pausedSinceMs = 0L
+        }
+
+        if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying && !snapshot.isBuffering && isScrobblable(song)) {
             active.nowPlayingSent = true
+            val announced = active
             scope.launch(ioDispatcher) {
-                runCatching { lastFmRepository.get().updateNowPlaying(song.toScrobble(active.startedAtSec)) }
+                runCatching { lastFmRepository.get().updateNowPlaying(song.toScrobble(announced.startedAtSec, announced.durationMs)) }
             }
         }
 
-        if (!active.recorded && passedThreshold(active.maxPositionMs, durationOf(song, snapshot.durationMs))) {
-            flush(active, active.maxPositionMs, snapshot.lastFmEnabled)
+        if (!active.recorded && passedThreshold(active.listenedMs, durationOf(song, snapshot.durationMs))) {
+            flush(active, snapshot.lastFmEnabled)
         }
     }
 
-    private suspend fun flush(track: Tracking, playedMs: Long, lastFmEnabled: Boolean) {
+    private suspend fun flush(track: Tracking, lastFmEnabled: Boolean) {
         if (track.recorded) return
+        val playedMs = track.listenedMs
+        if (playedMs <= 0L) return
         val duration = durationOf(track.song, track.durationMs)
         val completed = passedThreshold(playedMs, duration)
-        if (playedMs <= 0L) return
         track.recorded = true
 
-        // Local telemetry: quick skips read as dislikes, full plays as likes.
         telemetryRepository.get().recordDuration("listen", "totalMs", playedMs)
         if (completed) {
             telemetryRepository.get().record("fullPlay", "song:${track.song.id}")
@@ -132,28 +167,32 @@ class PlaybackTelemetry @Inject constructor(
                 ),
             )
         }
-        if (completed && lastFmEnabled) {
-            runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec)) }
+        if (completed && lastFmEnabled && isScrobblable(track.song)) {
+            runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec, track.durationMs)) }
         }
     }
+
+    private fun isScrobblable(song: Song): Boolean =
+        song.title.isNotBlank() && song.artist.isNotBlank() && !song.artist.equals("<unknown>", ignoreCase = true) &&
+            (song.durationMs <= 0L || song.durationMs >= MIN_THRESHOLD_MS) && song.source != SongSource.REMOTE
 
     private fun durationOf(song: Song, fallbackMs: Long): Long =
         if (song.durationMs > 0L) song.durationMs else max(fallbackMs, 0L)
 
-    /** Last.fm threshold: half the track OR 4 minutes, whichever comes first (never below 30s). */
+    /** Last.fm threshold: half the track or four minutes, whichever comes first (never below 30 s). */
     private fun passedThreshold(playedMs: Long, durationMs: Long): Boolean {
-        if (durationMs <= 0L) return false
+        if (durationMs <= 0L) return playedMs >= FOUR_MINUTES_MS
         val half = durationMs / 2
         val cap = min(half, FOUR_MINUTES_MS)
         val target = max(cap, min(durationMs, MIN_THRESHOLD_MS))
         return playedMs >= target
     }
 
-    private fun Song.toScrobble(startedAtSec: Long): Scrobble = Scrobble(
+    private fun Song.toScrobble(startedAtSec: Long, observedDurationMs: Long): Scrobble = Scrobble(
         track = title,
         artist = artist,
-        album = album.takeIf { it.isNotBlank() },
-        durationSec = (durationMs / 1000L).toInt().takeIf { it > 0 },
+        album = album.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) },
+        durationSec = (durationOf(this, observedDurationMs) / 1000L).toInt().takeIf { it > 0 },
         timestampSec = startedAtSec,
     )
 
@@ -163,5 +202,8 @@ class PlaybackTelemetry @Inject constructor(
         const val FOUR_MINUTES_MS = 4 * 60 * 1000L
         const val MIN_THRESHOLD_MS = 30 * 1000L
         const val SKIP_DISLIKE_MS = 15_000L
+        const val MaxTickMs = 3_000L
+        const val RestartWindowMs = 5_000L
+        const val NowPlayingRefreshMs = 5 * 60 * 1000L
     }
 }

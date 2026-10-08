@@ -83,6 +83,7 @@ import androidx.compose.ui.semantics.semantics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
+import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.designsystem.component.NowPlayingBars
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.designsystem.component.ReorderHandle
@@ -130,6 +131,7 @@ fun CollectionDetailPresentation(
     onMissingSongOptions: (CatalogTrack) -> Unit = {},
     /** Playlists the active device may edit show drag handles; null hides them. */
     onMoveSong: ((from: Int, to: Int) -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val reorder = rememberReorderState()
     val rowHeightPx = with(LocalDensity.current) { DETAIL_ROW_HEIGHT.toPx() }
@@ -166,7 +168,7 @@ fun CollectionDetailPresentation(
                     showSongCovers = showSongCovers,
                     songs = songs,
                     selectedSongIds = selectedSongIds,
-                    currentSongId = currentSongId,
+                    currentSongId = currentSongId ?: LocalNowPlaying.current.songId,
                     onSongClick = onSongClick,
                     onSongSelect = onSongSelect,
                     onSongOptions = onSongOptions,
@@ -180,6 +182,7 @@ fun CollectionDetailPresentation(
                     reorder = reorder,
                     rowHeightPx = rowHeightPx,
                     onMoveSong = onMoveSong,
+                    footer = footer,
                 )
             }
         } else {
@@ -234,6 +237,7 @@ fun CollectionDetailPresentation(
                     onMissingSongClick,
                     onMissingSongOptions,
                 )
+                footer?.let { content -> item(key = "collection-footer") { content() } }
                 item { Spacer(Modifier.height(12.dp)) }
             }
         }
@@ -413,6 +417,7 @@ private fun SongDetailList(
     reorder: ReorderState,
     rowHeightPx: Float,
     onMoveSong: ((from: Int, to: Int) -> Unit)?,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     LazyColumn(modifier) {
         if (songs.isEmpty() && missingSongs.isEmpty() && !missingSongsLoading) item { EmptyCollection(kind) }
@@ -438,6 +443,7 @@ private fun SongDetailList(
             onMissingSongClick,
             onMissingSongOptions,
         )
+        footer?.let { content -> item(key = "collection-footer") { content() } }
     }
 }
 
@@ -890,10 +896,12 @@ fun ArtistDetailPresentation(
     contentPadding: PaddingValues = PaddingValues(),
     selectedSongIds: Set<Long> = emptySet(),
     onNavigateUp: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val maxContentWidth = if (maxWidth >= 720.dp) 1_100.dp else maxWidth
         ArtistDetailColumn(
+            footer = footer,
             backdropUri = backdropUri,
             title = title,
             subtitle = subtitle,
@@ -940,6 +948,7 @@ private fun ArtistDetailColumn(
     selectedSongIds: Set<Long>,
     onNavigateUp: (() -> Unit)?,
     modifier: Modifier,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val background = MaterialTheme.colorScheme.background
     val pages = remember(songs, favoriteSongIds) { rankedArtistSongs(songs, favoriteSongIds).chunked(5) }
@@ -1023,7 +1032,7 @@ private fun ArtistDetailColumn(
                                 song,
                                 showCover = true,
                                 selected = song.id in selectedSongIds,
-                                current = false,
+                                current = song.id == LocalNowPlaying.current.songId,
                                 onClick = { onSongClick(song) },
                                 onLongClick = { onSongSelect(song) },
                                 onOptions = { onSongOptions(song) },
@@ -1071,6 +1080,7 @@ private fun ArtistDetailColumn(
             }
         }
         if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) item { EmptyCollection(CollectionDetailKind.Album) }
+        footer?.let { content -> item(key = "artist-footer") { content() } }
     }
 }
 

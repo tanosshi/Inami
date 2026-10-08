@@ -19,9 +19,32 @@ fun HomeDashboardScreen(
     onOpenGenres: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenArtistByName: (String) -> Unit = {},
+    onConnectLastFm: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
+    lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
+    androidx.compose.runtime.LaunchedEffect(lastFmViewModel) {
+        lastFmViewModel.eventFlow.collect { event ->
+            when (event) {
+                is LastFmHomeEvent.PlayLocal -> currentOnSongClick(event.songId)
+                is LastFmHomeEvent.Message -> android.widget.Toast.makeText(context, event.text, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val lastFmActions = androidx.compose.runtime.remember(lastFmViewModel, onOpenArtistByName, onConnectLastFm) {
+        LastFmHomeActions(
+            onPlay = lastFmViewModel::play,
+            onOpenArtist = onOpenArtistByName,
+            onRefresh = lastFmViewModel::refresh,
+            onRetrySending = lastFmViewModel::retrySending,
+            onConnect = onConnectLastFm,
+        )
+    }
     HomeDashboardContent(
         state = HomeDashboardState(
             recentSongs = state.recentSongs,
@@ -39,9 +62,14 @@ fun HomeDashboardScreen(
         onOpenFavourites = onOpenFavourites,
         onGenreClick = onGenreClick,
         onOpenGenres = onOpenGenres,
-        onRefresh = viewModel::refresh,
+        onRefresh = {
+            viewModel.refresh()
+            lastFmViewModel.refresh()
+        },
         modifier = modifier,
         contentPadding = contentPadding,
+        lastFm = lastFmState,
+        lastFmActions = lastFmActions,
     )
 }
 

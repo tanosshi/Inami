@@ -12,6 +12,7 @@ import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportItemEntity
@@ -33,6 +34,7 @@ import com.tanos.inami.model.SongSource
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -48,6 +50,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
 
@@ -57,22 +60,52 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             playlistDao.observeYouTubeMusicLinks(),
         ) { entities, links ->
             val hidden = links.filter { it.autoLinked }.mapTo(hashSetOf()) { it.localPlaylistId }
-            entities.filterNot { it.id in hidden }
-        }.flatMapLatest { entities ->
+            val showOnline = links
+                .filter { it.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE.name }
+                .mapTo(hashSetOf()) { it.localPlaylistId }
+            entities.filterNot { it.id in hidden } to showOnline
+        }.distinctUntilChanged().flatMapLatest { (entities, showOnline) ->
             if (entities.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                combine(
+                val members = combine(
                     entities.map { entity ->
                         combine(
                             playlistDao.observePlaylistTracks(entity.id),
                             playlistDao.observeYouTubeMusicRemoteItems(entity.id),
-                        ) { tracks, onlineTracks ->
-                            playlistSummary(entity, tracks.map { it.toSong() }, onlineTracks)
-                        }
+                        ) { tracks, onlineTracks -> Triple(entity, tracks, onlineTracks) }
                     },
-                ) { playlists -> playlists.toList() }
+                ) { rows -> rows.toList() }
+                combine(
+                    members,
+                    playlistDao.observeResolvedItemCounts(),
+                    playlistDao.observePendingItemCounts(),
+                    settingsRepository.observeSettings().map { it.streamingEnabled }.distinctUntilChanged(),
+                ) { rows, resolved, pending, streamingEnabled ->
+                    val resolvedById = resolved.associate { it.playlistId to it.count }
+                    val pendingById = pending.associate { it.playlistId to it.count }
+                    rows.map { (entity, tracks, onlineTracks) ->
+                        playlistSummary(
+                            entity = entity,
+                            localTracks = tracks.map { it.toSong() },
+                            onlineTracks = onlineTracks,
+                            onlineVisible = streamingEnabled && entity.id in showOnline,
+                            resolvedCount = if (streamingEnabled) resolvedById[entity.id] ?: 0 else 0,
+                            pendingCount = pendingById[entity.id] ?: 0,
+                        )
+                    }
+                }
             }
+        }
+
+    override fun observeUnavailableSongIds(playlistId: Long): Flow<Set<Long>> =
+        playlistDao.observeUnavailablePlaylistSongIds(playlistId)
+            .map { ids -> ids.toSet() }
+            .distinctUntilChanged()
+
+    override suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long): Int =
+        withContext(ioDispatcher) {
+            playlistDao.replaceSongInPlaylists(oldSongId = missingSongId, newSongId = replacementSongId)
         }
 
     override fun observePlaylist(playlistId: Long): Flow<Playlist?> =
@@ -521,8 +554,11 @@ internal fun playlistSummary(
     entity: PlaylistEntity,
     localTracks: List<Song>,
     onlineTracks: List<CrossSyncRemoteItemEntity>,
+    onlineVisible: Boolean = true,
+    resolvedCount: Int = 0,
+    pendingCount: Int = 0,
 ): Playlist = entity.toPlaylist(
-    trackCount = localTracks.size + onlineTracks.size,
+    trackCount = localTracks.size + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     artworkUris = (
         localTracks.mapNotNull { it.artworkUri } + onlineTracks.mapNotNull { it.thumbnailUrl }
         ).distinct().take(4),

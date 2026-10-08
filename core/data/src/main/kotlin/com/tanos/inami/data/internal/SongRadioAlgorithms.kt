@@ -110,35 +110,49 @@ internal fun RecommendationCandidate.trackIdentityKey(): String =
 internal fun RecommendationCandidate.mainArtistKey(): String =
     normalizeIdentity(artists.firstOrNull().orEmpty())
 
+internal class LastFmSignalIndex(signals: LastFmSignalBundle) {
+    val active = signals.mode != com.tanos.inami.model.LastFmRecommendationMode.NONE
+    private val topArtists = signals.topArtists.mapTo(hashSetOf(), ::normalizeIdentity)
+    private val topTracks = signals.topTracks.mapTo(hashSetOf()) { trackKey(it.artist, it.title) }
+    private val recentTracks = signals.recentTracks.mapTo(hashSetOf()) { trackKey(it.artist, it.title) }
+    private val lovedTracks = signals.lovedTracks.mapTo(hashSetOf()) { trackKey(it.artist, it.title) }
+    private val similarTracks = signals.similarTracks.entries.associate { (identity, match) -> trackKey(identity.artist, identity.title) to match }
+    private val similarArtists = signals.similarArtists.entries.associate { (name, match) -> normalizeIdentity(name) to match }
+
+    fun isRecent(candidate: RecommendationCandidate): Boolean = candidate.trackIdentityKey() in recentTracks
+
+    fun adjustment(candidate: RecommendationCandidate): Float {
+        if (!active) return 0f
+        val key = candidate.trackIdentityKey()
+        val artist = candidate.mainArtistKey()
+        val knownTrack = key in topTracks || key in lovedTracks
+        return (if (key in topTracks) TOP_TRACK_BONUS else 0f) +
+            (if (key in lovedTracks) LOVED_TRACK_BONUS else 0f) +
+            (if (artist in topArtists) TOP_ARTIST_BONUS else 0f) +
+            (similarTracks[key] ?: 0f) * SIMILAR_TRACK_WEIGHT +
+            (similarArtists[artist] ?: 0f) * SIMILAR_ARTIST_WEIGHT +
+            (if (!knownTrack) DISCOVERY_BONUS else 0f) -
+            (if (key in recentTracks) RECENT_TRACK_PENALTY else 0f) -
+            (if (similarArtists.isNotEmpty() && artist !in similarArtists && artist !in topArtists) UNRELATED_ARTIST_PENALTY else 0f)
+    }
+
+    private fun trackKey(artist: String, title: String) = "${normalizeIdentity(artist)}|${normalizeIdentity(title)}"
+}
+
 internal fun rerankRadioCandidates(
     candidates: List<RecommendationCandidate>,
     signals: LastFmSignalBundle,
 ): List<RecommendationCandidate> {
-    if (candidates.size < 2 || signals.mode == com.tanos.inami.model.LastFmRecommendationMode.NONE) {
-        return candidates
-    }
-    val topArtists = signals.topArtists.mapTo(hashSetOf(), ::normalizeIdentity)
-    val topTracks = signals.topTracks.mapTo(hashSetOf()) {
-        "${normalizeIdentity(it.artist)}|${normalizeIdentity(it.title)}"
-    }
-    val recentTracks = signals.recentTracks.mapTo(hashSetOf()) {
-        "${normalizeIdentity(it.artist)}|${normalizeIdentity(it.title)}"
-    }
+    val index = LastFmSignalIndex(signals)
+    if (candidates.size < 2 || !index.active) return candidates
     val pending = candidates.drop(1).toMutableList()
     return buildList(candidates.size) {
         add(candidates.first())
         while (pending.isNotEmpty()) {
-            val selectedIndex = pending.take(RERANK_WINDOW_SIZE).indices.maxByOrNull { index ->
-                val candidate = pending[index]
-                val key = candidate.trackIdentityKey()
-                val knownTrack = key in topTracks
-                -index * PROVIDER_POSITION_STEP +
-                    (if (knownTrack) TOP_TRACK_BONUS else 0f) +
-                    (if (candidate.mainArtistKey() in topArtists) TOP_ARTIST_BONUS else 0f) +
-                    (if (!knownTrack) DISCOVERY_BONUS else 0f) -
-                    (if (key in recentTracks) RECENT_TRACK_PENALTY else 0f)
+            val selected = pending.take(RERANK_WINDOW_SIZE).indices.maxByOrNull { position ->
+                -position * PROVIDER_POSITION_STEP + index.adjustment(pending[position])
             } ?: 0
-            add(pending.removeAt(selectedIndex))
+            add(pending.removeAt(selected))
         }
     }
 }
@@ -146,20 +160,18 @@ internal fun rerankRadioCandidates(
 internal fun lastFmScoreAdjustment(
     candidate: RecommendationCandidate,
     signals: LastFmSignalBundle,
-): Float {
-    if (signals.mode == com.tanos.inami.model.LastFmRecommendationMode.NONE) return 0f
-    val topArtists = signals.topArtists.mapTo(hashSetOf(), ::normalizeIdentity)
-    val topTracks = signals.topTracks.mapTo(hashSetOf()) {
-        "${normalizeIdentity(it.artist)}|${normalizeIdentity(it.title)}"
+): Float = LastFmSignalIndex(signals).adjustment(candidate)
+
+internal fun <T> interleave(base: List<T>, extra: List<T>, spacing: Int = 3): List<T> {
+    if (extra.isEmpty()) return base
+    val pending = ArrayDeque(extra)
+    return buildList(base.size + extra.size) {
+        base.forEachIndexed { index, item ->
+            add(item)
+            if (index >= 1 && (index - 1) % spacing == 0) pending.removeFirstOrNull()?.let(::add)
+        }
+        addAll(pending)
     }
-    val recentTracks = signals.recentTracks.mapTo(hashSetOf()) {
-        "${normalizeIdentity(it.artist)}|${normalizeIdentity(it.title)}"
-    }
-    val key = candidate.trackIdentityKey()
-    val knownTrack = key in topTracks
-    return (if (knownTrack) TOP_TRACK_BONUS else DISCOVERY_BONUS) +
-        (if (candidate.mainArtistKey() in topArtists) TOP_ARTIST_BONUS else 0f) -
-        (if (key in recentTracks) RECENT_TRACK_PENALTY else 0f)
 }
 
 internal fun normalizeIdentity(value: String): String = value
@@ -168,9 +180,13 @@ internal fun normalizeIdentity(value: String): String = value
     .trim()
     .replace(Regex("\\s+"), " ")
 
-private const val RERANK_WINDOW_SIZE = 4
+private const val RERANK_WINDOW_SIZE = 5
 private const val PROVIDER_POSITION_STEP = 0.025f
 private const val TOP_TRACK_BONUS = 0.12f
+private const val LOVED_TRACK_BONUS = 0.10f
 private const val TOP_ARTIST_BONUS = 0.06f
+private const val SIMILAR_TRACK_WEIGHT = 0.25f
+private const val SIMILAR_ARTIST_WEIGHT = 0.12f
 private const val DISCOVERY_BONUS = 0.03f
 private const val RECENT_TRACK_PENALTY = 0.10f
+private const val UNRELATED_ARTIST_PENALTY = 0.04f

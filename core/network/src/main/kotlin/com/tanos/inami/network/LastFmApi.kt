@@ -43,13 +43,78 @@ interface LastFmApi {
     suspend fun getTopArtists(
         @Query("user") user: String,
         @Query("limit") limit: Int = 5,
+        @Query("period") period: String? = null,
     ): LastFmTopArtistsResponse
 
     @GET("2.0/?method=user.getTopTracks&format=json")
     suspend fun getTopTracks(
         @Query("user") user: String,
         @Query("limit") limit: Int = 5,
+        @Query("period") period: String? = null,
     ): LastFmTopTracksResponse
+
+    @GET("2.0/?method=user.getLovedTracks&format=json")
+    suspend fun getLovedTracks(
+        @Query("user") user: String,
+        @Query("limit") limit: Int = 100,
+    ): LastFmLovedTracksResponse
+
+    @GET("2.0/?method=track.getInfo&format=json")
+    suspend fun getTrackInfo(
+        @Query("artist") artist: String,
+        @Query("track") track: String,
+        @Query("username") username: String? = null,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmTrackInfoResponse
+
+    @GET("2.0/?method=artist.getInfo&format=json")
+    suspend fun getArtistInfo(
+        @Query("artist") artist: String,
+        @Query("username") username: String? = null,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmArtistInfoResponse
+
+    @GET("2.0/?method=album.getInfo&format=json")
+    suspend fun getAlbumInfo(
+        @Query("artist") artist: String,
+        @Query("album") album: String,
+        @Query("username") username: String? = null,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmAlbumInfoResponse
+
+    @GET("2.0/?method=track.getSimilar&format=json")
+    suspend fun getSimilarTracks(
+        @Query("artist") artist: String,
+        @Query("track") track: String,
+        @Query("limit") limit: Int = 50,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmSimilarTracksResponse
+
+    @GET("2.0/?method=artist.getSimilar&format=json")
+    suspend fun getSimilarArtists(
+        @Query("artist") artist: String,
+        @Query("limit") limit: Int = 30,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmSimilarArtistsResponse
+
+    @GET("2.0/?method=artist.getTopTracks&format=json")
+    suspend fun getArtistTopTracks(
+        @Query("artist") artist: String,
+        @Query("limit") limit: Int = 10,
+        @Query("autocorrect") autocorrect: Int = 1,
+    ): LastFmArtistTopTracksResponse
+
+    @POST("2.0/?method=track.love&format=json")
+    suspend fun loveTrack(
+        @Query("artist") artist: String,
+        @Query("track") track: String,
+    ): LastFmStatusResponse
+
+    @POST("2.0/?method=track.unlove&format=json")
+    suspend fun unloveTrack(
+        @Query("artist") artist: String,
+        @Query("track") track: String,
+    ): LastFmStatusResponse
 
     @GET("2.0/?method=user.getTopAlbums&format=json")
     suspend fun getTopAlbums(
@@ -62,6 +127,7 @@ interface LastFmApi {
         @Query("artist") artist: String,
         @Query("track") track: String,
         @Query("album") album: String? = null,
+        @Query("duration") durationSec: Int? = null,
     ): LastFmStatusResponse
 
     @POST("2.0/?method=track.scrobble&format=json")
@@ -70,7 +136,9 @@ interface LastFmApi {
         @Query("track") track: String,
         @Query("timestamp") timestampSec: Long,
         @Query("album") album: String? = null,
-    ): LastFmStatusResponse
+        @Query("duration") durationSec: Int? = null,
+        @Query("chosenByUser") chosenByUser: Int? = null,
+    ): LastFmScrobbleResponse
 
     companion object {
         // Retrofit enforces a trailing slash on base URLs.
@@ -205,8 +273,23 @@ class StubLastFmApi : LastFmApi {
     override suspend fun getSession(token: String): LastFmSessionResponse = throw NotConfigured
     override suspend fun getMobileSession(username: String, password: String): LastFmSessionResponse = throw NotConfigured
     override suspend fun getUserInfo(user: String): LastFmUserInfoResponse = throw NotConfigured
-    override suspend fun getTopArtists(user: String, limit: Int): LastFmTopArtistsResponse = throw NotConfigured
-    override suspend fun getTopTracks(user: String, limit: Int): LastFmTopTracksResponse = throw NotConfigured
+    override suspend fun getTopArtists(user: String, limit: Int, period: String?): LastFmTopArtistsResponse = throw NotConfigured
+    override suspend fun getTopTracks(user: String, limit: Int, period: String?): LastFmTopTracksResponse = throw NotConfigured
+    override suspend fun getLovedTracks(user: String, limit: Int): LastFmLovedTracksResponse = throw NotConfigured
+    override suspend fun getTrackInfo(artist: String, track: String, username: String?, autocorrect: Int): LastFmTrackInfoResponse =
+        throw NotConfigured
+    override suspend fun getArtistInfo(artist: String, username: String?, autocorrect: Int): LastFmArtistInfoResponse =
+        throw NotConfigured
+    override suspend fun getAlbumInfo(artist: String, album: String, username: String?, autocorrect: Int): LastFmAlbumInfoResponse =
+        throw NotConfigured
+    override suspend fun getSimilarTracks(artist: String, track: String, limit: Int, autocorrect: Int): LastFmSimilarTracksResponse =
+        throw NotConfigured
+    override suspend fun getSimilarArtists(artist: String, limit: Int, autocorrect: Int): LastFmSimilarArtistsResponse =
+        throw NotConfigured
+    override suspend fun getArtistTopTracks(artist: String, limit: Int, autocorrect: Int): LastFmArtistTopTracksResponse =
+        throw NotConfigured
+    override suspend fun loveTrack(artist: String, track: String): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
+    override suspend fun unloveTrack(artist: String, track: String): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
     override suspend fun getTopAlbums(user: String, limit: Int): LastFmTopAlbumsResponse = throw NotConfigured
     override suspend fun getRecentTracks(user: String, limit: Int, fromSec: Long?): LastFmRecentTracksResponse =
         throw NotConfigured
@@ -220,7 +303,7 @@ class StubLastFmApi : LastFmApi {
         extended: Int,
     ): retrofit2.Response<LastFmHistoryResponseDto> = throw NotConfigured
 
-    override suspend fun updateNowPlaying(artist: String, track: String, album: String?): LastFmStatusResponse =
+    override suspend fun updateNowPlaying(artist: String, track: String, album: String?, durationSec: Int?): LastFmStatusResponse =
         LastFmStatusResponse(status = "ignored")
 
     override suspend fun scrobble(
@@ -228,7 +311,9 @@ class StubLastFmApi : LastFmApi {
         track: String,
         timestampSec: Long,
         album: String?,
-    ): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
+        durationSec: Int?,
+        chosenByUser: Int?,
+    ): LastFmScrobbleResponse = LastFmScrobbleResponse()
 
     private companion object {
         val NotConfigured = UnsupportedOperationException("Last.fm API credentials are not configured")

@@ -7,7 +7,22 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
+import android.content.Context
+import com.tanos.inami.data.internal.LastFmCatalogSource
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
+import com.tanos.inami.data.scrobble.ScrobbleSyncWorker
+import com.tanos.inami.model.LastFmAlbumInfo
+import com.tanos.inami.model.LastFmArtistInfo
+import com.tanos.inami.model.LastFmHomeFeed
+import com.tanos.inami.model.LastFmPeriod
+import com.tanos.inami.model.LastFmSimilarArtist
+import com.tanos.inami.model.LastFmSimilarTrack
+import com.tanos.inami.model.LastFmTrackInfo
+import com.tanos.inami.model.RecommendationSeed
+import com.tanos.inami.network.lastfm.LastFmApiException
+import com.tanos.inami.network.lastFmLong
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.StateFlow
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
@@ -61,11 +76,23 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val configProvider: MutableLastFmConfigProvider,
     private val deezerArtistSearchService: DeezerArtistSearchService,
+    private val catalog: LastFmCatalogSource,
+    @ApplicationContext private val context: Context,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LastFmRepository {
     private val profileState = MutableStateFlow(ProfileUiState())
     private val refreshMutex = Mutex()
+    private val scrobbleMutex = Mutex()
+    private val pendingCount = MutableStateFlow(runCatching { sessionStore.pending().size }.getOrDefault(0))
+    private val homeFeed = MutableStateFlow(LastFmHomeFeed())
+    private val homeFeedMutex = Mutex()
+
+    @Volatile
+    private var homeFeedFetchedAt = 0L
+
+    @Volatile
+    private var signalCache: Pair<Long, LastFmSignalBundle>? = null
 
     @Volatile
     private var pendingProfile: LastFmProfile? = null
@@ -111,18 +138,153 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     override fun observeProfile(): Flow<ProfileUiState> = profileState.asStateFlow()
 
-    override suspend fun recommendationSignals(): LastFmSignalBundle {
-        val profile = profileState.value
-        if (!profile.isLoggedIn) return LastFmSignalBundle()
-        return LastFmSignalBundle(
+    override suspend fun recommendationSignals(seed: RecommendationSeed?): LastFmSignalBundle = coroutineScope {
+        val username = sessionStore.profile.value?.username?.takeIf { profileState.value.isLoggedIn || it.isNotBlank() }
+        val similarTracksRequest = seed?.let { async { catalog.similarTracks(cleanArtist(it.artist), cleanTitle(it.title), SimilarTrackLimit) } }
+        val similarArtistsRequest = seed?.let { async { catalog.similarArtists(cleanArtist(it.artist), SimilarArtistLimit) } }
+        val taste = username?.let { tasteSignals(it) }
+        val similarTracks = similarTracksRequest?.await().orEmpty()
+        val similarArtists = similarArtistsRequest?.await().orEmpty()
+        val mode = when {
+            taste != null -> LastFmRecommendationMode.CONNECTED_ACCOUNT
+            similarTracks.isNotEmpty() || similarArtists.isNotEmpty() -> LastFmRecommendationMode.SIMILARITY_ONLY
+            else -> LastFmRecommendationMode.NONE
+        }
+        (taste ?: LastFmSignalBundle()).copy(
+            mode = mode,
+            similarTracks = similarTracks.associate { LastFmTrackIdentity(it.title, it.artist) to it.match },
+            similarArtists = buildMap {
+                similarArtists.forEach { put(it.name, it.match) }
+                seed?.let { put(cleanArtist(it.artist), 1f) }
+            },
+        )
+    }
+
+    private suspend fun tasteSignals(username: String): LastFmSignalBundle = coroutineScope {
+        signalCache?.takeIf { System.currentTimeMillis() - it.first < SignalTtlMs }?.let { return@coroutineScope it.second }
+        val allTimeArtists = async { catalog.topArtists(username, LastFmPeriod.OVERALL, 100) }
+        val recentArtists = async { catalog.topArtists(username, LastFmPeriod.QUARTER, 50) }
+        val allTimeTracks = async { catalog.topTracks(username, LastFmPeriod.OVERALL, 100) }
+        val recentTop = async { catalog.topTracks(username, LastFmPeriod.QUARTER, 50) }
+        val recent = async { catalog.recentTracks(username, 50) }
+        val loved = async { catalog.lovedTracks(username, 200) }
+        val bundle = LastFmSignalBundle(
             mode = LastFmRecommendationMode.CONNECTED_ACCOUNT,
-            topArtists = profile.topArtists.mapTo(mutableSetOf()) { it.name },
-            topTracks = profile.topTracks.mapTo(mutableSetOf()) {
+            topArtists = (allTimeArtists.await() + recentArtists.await()).mapTo(mutableSetOf()) { it.name },
+            topTracks = (allTimeTracks.await() + recentTop.await()).mapTo(mutableSetOf()) {
                 LastFmTrackIdentity(title = it.name, artist = it.artist)
             },
-            recentTracks = profile.recentTracks.mapTo(mutableSetOf()) {
-                LastFmTrackIdentity(title = it.name, artist = it.artist)
+            recentTracks = recent.await().mapTo(mutableSetOf()) { LastFmTrackIdentity(title = it.name, artist = it.artist) },
+            lovedTracks = loved.await().mapTo(mutableSetOf()) { LastFmTrackIdentity(title = it.name, artist = it.artist) },
+        )
+        signalCache = System.currentTimeMillis() to bundle
+        bundle
+    }
+
+    override fun observePendingScrobbleCount(): Flow<Int> = pendingCount.asStateFlow()
+
+    override suspend fun trackInfo(artist: String, title: String): LastFmTrackInfo? = withContext(ioDispatcher) {
+        catalog.trackInfo(cleanArtist(artist), cleanTitle(title), sessionStore.profile.value?.username)
+    }
+
+    override suspend fun artistInfo(artist: String): LastFmArtistInfo? = withContext(ioDispatcher) {
+        catalog.artistInfo(cleanArtist(artist), sessionStore.profile.value?.username)
+    }
+
+    override suspend fun albumInfo(artist: String, album: String): LastFmAlbumInfo? = withContext(ioDispatcher) {
+        catalog.albumInfo(cleanArtist(artist), album, sessionStore.profile.value?.username)
+    }
+
+    override suspend fun similarTracks(artist: String, title: String, limit: Int): List<LastFmSimilarTrack> =
+        withContext(ioDispatcher) { catalog.similarTracks(cleanArtist(artist), cleanTitle(title), limit) }
+
+    override suspend fun similarArtists(artist: String, limit: Int): List<LastFmSimilarArtist> =
+        withContext(ioDispatcher) { catalog.similarArtists(cleanArtist(artist), limit) }
+
+    override suspend fun artistTopTracks(artist: String, limit: Int): List<LastFmTrackPlayCount> =
+        withContext(ioDispatcher) { catalog.artistTopTracks(cleanArtist(artist), limit) }
+
+    override suspend fun setLoved(artist: String, title: String, loved: Boolean): InamiResult<Unit> = withContext(ioDispatcher) {
+        if (sessionStore.profile.value == null) return@withContext InamiResult.Success(Unit)
+        val cleanedArtist = cleanArtist(artist)
+        val cleanedTitle = cleanTitle(title)
+        runCatching {
+            if (loved) api.loveTrack(cleanedArtist, cleanedTitle) else api.unloveTrack(cleanedArtist, cleanedTitle)
+        }.fold(
+            onSuccess = {
+                catalog.invalidateTrack(cleanedArtist, cleanedTitle)
+                signalCache = null
+                LastFmDebugLog.i("love", "${if (loved) "Loved" else "Unloved"} $cleanedArtist - $cleanedTitle")
+                InamiResult.Success(Unit)
             },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                LastFmDebugLog.w("love", "Could not update loved state", error)
+                InamiResult.Error(error)
+            },
+        )
+    }
+
+    override fun observeHomeFeed(): Flow<LastFmHomeFeed> = homeFeed.asStateFlow()
+
+    override suspend fun refreshHomeFeed(force: Boolean) {
+        val username = sessionStore.profile.value?.username
+        if (username.isNullOrBlank()) {
+            homeFeed.value = LastFmHomeFeed()
+            return
+        }
+        if (!force && homeFeed.value.username == username && System.currentTimeMillis() - homeFeedFetchedAt < HomeFeedTtlMs) return
+        homeFeedMutex.withLock {
+            if (force) catalog.invalidateRecent(username)
+            homeFeed.value = homeFeed.value.copy(username = username, isLoading = true, error = null)
+            val feed = withContext(ioDispatcher) { buildHomeFeed(username) }
+            homeFeedFetchedAt = System.currentTimeMillis()
+            homeFeed.value = feed
+        }
+    }
+
+    private suspend fun buildHomeFeed(username: String): LastFmHomeFeed = coroutineScope {
+        val recent = async { catalog.recentTracks(username, 30) }
+        val weeklyArtists = async { catalog.topArtists(username, LastFmPeriod.WEEK, 15) }
+        val weeklyTracks = async { catalog.topTracks(username, LastFmPeriod.WEEK, 15) }
+        val loved = async { catalog.lovedTracks(username, 20) }
+        val recentTracks = recent.await()
+        val topTracks = weeklyTracks.await().ifEmpty { catalog.topTracks(username, LastFmPeriod.MONTH, 15) }
+        val topArtists = weeklyArtists.await().ifEmpty { catalog.topArtists(username, LastFmPeriod.MONTH, 15) }
+        val lovedTracks = loved.await()
+        val known = buildSet {
+            recentTracks.forEach { add(identityKey(it.artist, it.name)) }
+            topTracks.forEach { add(identityKey(it.artist, it.name)) }
+            lovedTracks.forEach { add(identityKey(it.artist, it.name)) }
+        }
+        val seeds = (topTracks.take(3).map { it.artist to it.name } + recentTracks.take(2).map { it.artist to it.name }).distinct()
+        val discover = seeds
+            .map { (artist, title) -> async { catalog.similarTracks(artist, title, 20) } }
+            .flatMap { it.await() }
+            .filterNot { identityKey(it.artist, it.title) in known }
+            .groupBy { identityKey(it.artist, it.title) }
+            .map { (_, matches) -> matches.maxBy { it.match }.copy(match = matches.sumOf { it.match.toDouble() }.toFloat()) }
+            .sortedByDescending { it.match }
+            .let { ranked ->
+                val perArtist = HashMap<String, Int>()
+                ranked.filter { track -> perArtist.merge(track.artist.lowercase(), 1, Int::plus)!! <= 2 }
+            }
+            .take(20)
+        val profile = profileState.value
+        val failed = recentTracks.isEmpty() && topTracks.isEmpty() && topArtists.isEmpty()
+        LastFmHomeFeed(
+            username = username,
+            nowPlaying = recentTracks.firstOrNull { it.isNowPlaying },
+            recentTracks = recentTracks.filterNot { it.isNowPlaying },
+            weeklyArtists = topArtists,
+            weeklyTracks = topTracks,
+            lovedTracks = lovedTracks,
+            discover = discover,
+            scrobblesToday = profile.scrobblesToday,
+            totalScrobbles = profile.totalScrobbles,
+            pendingScrobbles = pendingCount.value,
+            isLoading = false,
+            error = if (failed) "Couldn't reach Last.fm" else null,
         )
     }
 
@@ -246,6 +408,13 @@ internal class LastFmRepositoryImpl @Inject constructor(
             )
         }
         LastFmDebugLog.i("auth/confirm", "Last.fm connected successfully as ${profile.username}")
+        // Connecting an account is asking for scrobbles; turning them on here is what makes it work.
+        runCatching { settingsRepository.setScrobblingEnabled(true) }
+        signalCache = null
+        applicationScope.launch {
+            flushPendingScrobbles()
+            refreshHomeFeed(force = true)
+        }
         InamiResult.Success(Unit)
     }
 
@@ -305,7 +474,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 message = "Sending artist=${scrobble.artist.take(100)} track=${scrobble.track.take(100)}",
             )
             runCatching {
-                api.updateNowPlaying(scrobble.artist, scrobble.track, scrobble.album)
+                api.updateNowPlaying(cleanArtist(scrobble.artist), cleanTitle(scrobble.track), scrobble.album, scrobble.durationSec)
             }.map { Unit }.fold(
                 onSuccess = {
                     LastFmDebugLog.i("scrobble/nowPlaying", "Now-playing update accepted")
@@ -324,63 +493,112 @@ internal class LastFmRepositoryImpl @Inject constructor(
             LastFmDebugLog.d("scrobble/submit", "Skipped because no Last.fm session is stored")
             return@withContext InamiResult.Success(Unit)
         }
+        val cleaned = scrobble.copy(artist = cleanArtist(scrobble.artist), track = cleanTitle(scrobble.track))
         LastFmDebugLog.d(
             stage = "scrobble/submit",
-            message = "Sending artist=${scrobble.artist.take(100)} track=${scrobble.track.take(100)} " +
-                    "timestamp=${scrobble.timestampSec}",
+            message = "Sending artist=${cleaned.artist.take(100)} track=${cleaned.track.take(100)} timestamp=${cleaned.timestampSec}",
         )
-        runCatching {
-            api.scrobble(scrobble.artist, scrobble.track, scrobble.timestampSec, scrobble.album)
-        }.map { Unit }.fold(
-            onSuccess = {
-                LastFmDebugLog.i("scrobble/submit", "Scrobble accepted")
+        when (val outcome = submit(cleaned)) {
+            SubmitOutcome.Accepted, SubmitOutcome.Ignored -> {
+                sessionStore.profile.value?.username?.let(catalog::invalidateRecent)
+                signalCache = null
+                if (pendingCount.value > 0) applicationScope.launch { flushPendingScrobbles() }
+                applicationScope.launch { refreshHomeFeed(force = true) }
                 InamiResult.Success(Unit)
-            },
-            onFailure = { error ->
-                if (error is CancellationException) throw error
-                LastFmDebugLog.e("scrobble/submit", "Scrobble failed; queueing for retry", error)
-                sessionStore.queuePending(scrobble)
-                InamiResult.Error(error)
-            },
+            }
+            is SubmitOutcome.Retry -> {
+                enqueuePending(cleaned)
+                InamiResult.Error(outcome.error)
+            }
+            is SubmitOutcome.Rejected -> InamiResult.Error(outcome.error)
+        }
+    }
+
+    private sealed interface SubmitOutcome {
+        data object Accepted : SubmitOutcome
+        data object Ignored : SubmitOutcome
+        data class Retry(val error: Throwable) : SubmitOutcome
+        data class Rejected(val error: Throwable) : SubmitOutcome
+    }
+
+    private suspend fun submit(scrobble: Scrobble): SubmitOutcome = try {
+        val response = api.scrobble(
+            artist = scrobble.artist,
+            track = scrobble.track,
+            timestampSec = scrobble.timestampSec,
+            album = scrobble.album,
+            durationSec = scrobble.durationSec,
+            chosenByUser = 1,
         )
+        val ignored = response.scrobbles?.attr?.ignored.lastFmLong() ?: 0L
+        if (ignored > 0) {
+            LastFmDebugLog.w("scrobble/submit", "Last.fm ignored the scrobble (filtered or too old)")
+            SubmitOutcome.Ignored
+        } else {
+            LastFmDebugLog.i("scrobble/submit", "Scrobble accepted")
+            SubmitOutcome.Accepted
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: LastFmApiException) {
+        if (error.code in RetryableApiErrors) {
+            LastFmDebugLog.w("scrobble/submit", "Last.fm temporarily refused (${error.code}); queued", error)
+            SubmitOutcome.Retry(error)
+        } else {
+            LastFmDebugLog.e("scrobble/submit", "Last.fm rejected the scrobble (${error.code}); dropped", error)
+            SubmitOutcome.Rejected(error)
+        }
+    } catch (error: Throwable) {
+        LastFmDebugLog.w("scrobble/submit", "Network failure; queued for retry", error)
+        SubmitOutcome.Retry(error)
+    }
+
+    private fun enqueuePending(scrobble: Scrobble) {
+        val existing = sessionStore.pending()
+        if (existing.none { it.timestampSec == scrobble.timestampSec && it.track == scrobble.track }) {
+            sessionStore.queuePending(scrobble)
+        }
+        pendingCount.value = sessionStore.pending().size
+        runCatching { ScrobbleSyncWorker.enqueue(context) }
+            .onFailure { LastFmDebugLog.w("scrobble/queue", "Could not schedule scrobble sync", it) }
     }
 
     override suspend fun flushPendingScrobbles(): InamiResult<Int> = withContext(ioDispatcher) {
-        val pending = sessionStore.pending()
-        if (pending.isEmpty()) return@withContext InamiResult.Success(0)
-        LastFmDebugLog.i("scrobble/flush", "Flushing ${pending.size} queued scrobbles")
-        runCatching {
+        if (sessionStore.profile.value == null) return@withContext InamiResult.Success(0)
+        scrobbleMutex.withLock {
+            val pending = sessionStore.pending()
+                .distinctBy { "${it.timestampSec}|${it.artist.lowercase()}|${it.track.lowercase()}" }
+            if (pending.isEmpty()) {
+                pendingCount.value = 0
+                return@withLock InamiResult.Success(0)
+            }
+            val oldestAccepted = System.currentTimeMillis() / 1000L - MaxScrobbleAgeSec
+            LastFmDebugLog.i("scrobble/flush", "Flushing ${pending.size} queued scrobbles")
             var flushed = 0
-            val failed = mutableListOf<Scrobble>()
-            for (scrobble in pending) {
-                val succeeded = runCatching {
-                    api.scrobble(
-                        scrobble.artist,
-                        scrobble.track,
-                        scrobble.timestampSec,
-                        scrobble.album,
-                    )
-                }.onFailure {
-                    LastFmDebugLog.w(
-                        "scrobble/flush",
-                        "Queued scrobble failed: ${scrobble.artist.take(60)} - ${scrobble.track.take(60)}",
-                        it,
-                    )
-                }.isSuccess
-                if (succeeded) flushed++ else failed += scrobble
+            var lastError: Throwable? = null
+            val keep = mutableListOf<Scrobble>()
+            for (scrobble in pending.sortedBy { it.timestampSec }) {
+                if (scrobble.timestampSec < oldestAccepted) continue
+                when (val outcome = submit(scrobble)) {
+                    SubmitOutcome.Accepted, SubmitOutcome.Ignored -> flushed++
+                    is SubmitOutcome.Retry -> {
+                        keep += scrobble
+                        lastError = outcome.error
+                    }
+                    is SubmitOutcome.Rejected -> Unit
+                }
+                delay(FlushSpacingMs)
             }
             sessionStore.clearPending()
-            failed.forEach(sessionStore::queuePending)
-            LastFmDebugLog.i("scrobble/flush", "Flush complete: sent=$flushed failed=${failed.size}")
-            flushed
-        }.fold(
-            onSuccess = { InamiResult.Success(it) },
-            onFailure = { error ->
-                if (error is CancellationException) throw error
-                LastFmDebugLog.e("scrobble/flush", "Pending-scrobble flush crashed", error)
-                InamiResult.Error(error)
-            },
-        )
+            keep.forEach(sessionStore::queuePending)
+            pendingCount.value = keep.size
+            if (flushed > 0) {
+                sessionStore.profile.value?.username?.let(catalog::invalidateRecent)
+                applicationScope.launch { refreshHomeFeed(force = true) }
+            }
+            LastFmDebugLog.i("scrobble/flush", "Flush complete: sent=$flushed kept=${keep.size}")
+            if (keep.isNotEmpty() && flushed == 0) InamiResult.Error(lastError ?: IllegalStateException("Scrobbles still pending")) else InamiResult.Success(flushed)
+        }
     }
 
     private suspend fun refreshStoredProfile(profile: LastFmProfile) {
@@ -660,7 +878,21 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val remoteAvatarUrl: String?,
     )
 
+    private fun cleanArtist(artist: String): String = com.tanos.inami.common.TrackMatching.scrobbleArtist(artist)
+
+    private fun cleanTitle(title: String): String = com.tanos.inami.common.TrackMatching.scrobbleTitle(title)
+
+    private fun identityKey(artist: String, title: String): String =
+        "${artist.lowercase().filter(Char::isLetterOrDigit)}|${title.lowercase().filter(Char::isLetterOrDigit)}"
+
     private companion object {
+        const val SimilarTrackLimit = 100
+        const val SimilarArtistLimit = 50
+        const val SignalTtlMs = 30 * 60 * 1_000L
+        const val HomeFeedTtlMs = 3 * 60 * 1_000L
+        const val MaxScrobbleAgeSec = 14L * 24 * 60 * 60
+        const val FlushSpacingMs = 250L
+        val RetryableApiErrors = setOf(8, 9, 11, 16, 26, 29)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
         const val RECENT_TRACK_LIMIT = 4
         const val TOP_ITEM_LIMIT = 5

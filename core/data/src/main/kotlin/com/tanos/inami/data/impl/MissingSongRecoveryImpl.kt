@@ -1,0 +1,208 @@
+package com.tanos.inami.data.impl
+
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.toUserMessage
+import com.tanos.inami.data.DownloadRepository
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MissingSongRecovery
+import com.tanos.inami.data.MissingSongRecoveryState
+import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadState
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamSource
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+@Singleton
+internal class MissingSongRecoveryImpl @Inject constructor(
+    @param:LocalBackend private val playlistRepository: PlaylistRepository,
+    private val libraryRepository: LibraryRepository,
+    private val settingsRepository: SettingsRepository,
+    private val streamingRepository: StreamingRepository,
+    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val downloadController: SoulseekDownloadController,
+    private val downloadRepository: DownloadRepository,
+    private val metadataRepository: MetadataRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
+) : MissingSongRecovery {
+
+    private val _states = MutableStateFlow<Map<Long, MissingSongRecoveryState>>(emptyMap())
+    override val states: StateFlow<Map<Long, MissingSongRecoveryState>> = _states.asStateFlow()
+    private val jobs = ConcurrentHashMap<Long, Job>()
+
+    override fun recover(song: Song) = launchRecovery(song) { runRecovery(song) }
+
+    override fun addAsOnlineEntry(playlistId: Long, song: Song) = launchRecovery(song) {
+        val track = findOnlineTrack(song) ?: return@launchRecovery "No online match found for this song."
+        playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track))
+        playlistRepository.removeFromPlaylist(playlistId, song.id)
+        null
+    }
+
+    private fun launchRecovery(song: Song, block: suspend () -> String?) {
+        if (jobs[song.id]?.isActive == true) return
+        setState(song.id, MissingSongRecoveryState.Searching)
+        val job = appScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val failure = block()
+                if (failure == null) {
+                    _states.update { it - song.id }
+                } else {
+                    setState(song.id, MissingSongRecoveryState.Failed(failure))
+                }
+            } catch (error: CancellationException) {
+                _states.update { it - song.id }
+                throw error
+            } catch (error: Throwable) {
+                setState(song.id, MissingSongRecoveryState.Failed(error.toUserMessage("Could not bring this song back.")))
+            } finally {
+                jobs.remove(song.id)
+            }
+        }
+        jobs[song.id] = job
+        job.start()
+    }
+
+    override fun dismiss(songId: Long) {
+        if (jobs[songId]?.isActive == true) return
+        _states.update { it - songId }
+    }
+
+    private suspend fun runRecovery(song: Song): String? {
+        val settings = settingsRepository.observeSettings().first()
+        if (relink(song, song.toM3u(), downloaded = null, settings = settings)) return null
+
+        val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
+            settings.soulseekSearchEnabled
+        if (!preferSoulseek && settings.downloadTreeUri.isNullOrBlank()) {
+            return "Pick a downloads folder in Settings > Downloads first."
+        }
+        val online = findOnlineTrack(song)
+        val track = online ?: if (preferSoulseek) song.toSearchTrack() else return "No online match found for this song."
+
+        setState(song.id, MissingSongRecoveryState.Downloading(progress = null))
+        val downloadId = downloadController.startDownload(
+            track = track,
+            format = settings.defaultDownloadFormat,
+            fallbackToYtDlpIfNoMatch = online != null,
+        )
+        if (downloadId != null) {
+            val terminal = downloadRepository.observeDownload(downloadId)
+                .onEach { state ->
+                    if (state is DownloadState.Running) {
+                        setState(song.id, MissingSongRecoveryState.Downloading(state.progress.coerceIn(0f, 1f)))
+                    }
+                }
+                .first { state ->
+                    state is DownloadState.Completed ||
+                        state is DownloadState.Failed ||
+                        state is DownloadState.WaitingForPermission ||
+                        state is DownloadState.Cancelled
+                }
+            when (terminal) {
+                is DownloadState.Failed -> return terminal.reason
+                is DownloadState.WaitingForPermission -> return terminal.reason
+                DownloadState.Cancelled -> return "Download cancelled."
+                else -> Unit
+            }
+        }
+
+        setState(song.id, MissingSongRecoveryState.Adding)
+        libraryRepository.rescanAndAwaitSettled()
+        val downloadedM3u = singleTrackM3u(track.title, track.artist, track.durationMs, track.sourceUrl)
+        if (relink(song, downloadedM3u, downloaded = track, settings = settings)) return null
+        if (relink(song, song.toM3u(), downloaded = track, settings = settings)) return null
+        return if (downloadId == null && preferSoulseek) {
+            "No automatic Soulseek match. Pick a result, then try again."
+        } else {
+            "The downloaded song was not found after the library scan."
+        }
+    }
+
+    private suspend fun relink(
+        song: Song,
+        m3u: String,
+        downloaded: RemoteTrack?,
+        settings: AppSettings,
+    ): Boolean {
+        val replacementId = playlistRepository.matchLinkedPlaylistEntry(m3u)
+            .added.singleOrNull()?.matchedSongId
+            ?.takeIf { it != song.id }
+            ?: return false
+        if (playlistRepository.replaceMissingSong(song.id, replacementId) == 0) return false
+        downloaded?.let { metadataRepository.enrichDownloadedTrack(settings, replacementId, it) }
+        return true
+    }
+
+    private suspend fun findOnlineTrack(song: Song): RemoteTrack? {
+        val query = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ")
+        if (query.isBlank()) return null
+        youtubeMusicRepository.searchTrack(query).getOrNull()
+            ?.takeIf { candidate ->
+                TrackMatching.score(
+                    song.title, song.artist, song.durationMs,
+                    candidate.title, candidate.artist, candidate.durationMs,
+                ) != null
+            }
+            ?.let { return it }
+        val results = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+            streamingRepository.search(query, SEARCH_LIMIT).firstOrNull { it !is InamiResult.Loading }
+        } as? InamiResult.Success ?: return null
+        return TrackMatching.best(
+            targetTitle = song.title,
+            targetArtist = song.artist,
+            targetDurationMs = song.durationMs,
+            candidates = results.data.filter { it.sourceUrl.isNotBlank() },
+            title = RemoteTrack::title,
+            artist = RemoteTrack::artist,
+            durationMs = RemoteTrack::durationMs,
+        )
+    }
+
+    private fun setState(songId: Long, state: MissingSongRecoveryState) {
+        _states.update { it + (songId to state) }
+    }
+
+    private fun Song.toM3u(): String = singleTrackM3u(title, artist, durationMs, sourceUri)
+
+    private fun Song.toSearchTrack(): RemoteTrack = RemoteTrack(
+        sourceId = "missing-$id",
+        sourceUrl = "",
+        title = title,
+        artist = artist.takeIf { it.isNotBlank() },
+        album = album.takeIf { it.isNotBlank() },
+        durationMs = durationMs,
+        thumbnailUrl = artworkUri,
+        backend = StreamSource.NEWPIPE,
+    )
+
+    private companion object {
+        const val SEARCH_TIMEOUT_MS = 20_000L
+        const val SEARCH_LIMIT = 10
+    }
+}

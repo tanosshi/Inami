@@ -1,0 +1,262 @@
+package com.tanos.inami.feature.library.lastfm
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.model.LastFmSimilarArtist
+import java.text.NumberFormat
+import java.util.Locale
+
+private sealed interface Lookup<out T> {
+    data object Loading : Lookup<Nothing>
+    data class Ready<T>(val value: T?) : Lookup<T>
+}
+
+@Composable
+fun LastFmArtistCard(
+    artist: String,
+    onOpenArtist: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    inset: Dp = 16.dp,
+    viewModel: LastFmInfoViewModel = hiltViewModel(),
+) {
+    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmArtistInfo>>(Lookup.Loading, artist) {
+        value = Lookup.Ready(viewModel.artist(artist))
+    }
+    LastFmCardFrame(lookup, modifier, inset) { info ->
+        StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
+        Tags(info.tags)
+        info.bio?.let { ExpandableText(it) }
+        if (info.similar.isNotEmpty()) {
+            Text("Similar artists", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+            SimilarArtists(info.similar, onOpenArtist)
+        }
+        info.url?.let { OpenOnLastFm(it) }
+    }
+}
+
+@Composable
+fun LastFmAlbumCard(
+    artist: String,
+    album: String,
+    modifier: Modifier = Modifier,
+    inset: Dp = 16.dp,
+    viewModel: LastFmInfoViewModel = hiltViewModel(),
+) {
+    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmAlbumInfo>>(Lookup.Loading, artist, album) {
+        value = Lookup.Ready(viewModel.album(artist, album))
+    }
+    LastFmCardFrame(lookup, modifier, inset) { info ->
+        StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
+        Tags(info.tags)
+        info.summary?.let { ExpandableText(it) }
+        info.url?.let { OpenOnLastFm(it) }
+    }
+}
+
+@Composable
+fun LastFmTrackCard(
+    artist: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    inset: Dp = 16.dp,
+    viewModel: LastFmInfoViewModel = hiltViewModel(),
+) {
+    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmTrackInfo>>(Lookup.Loading, artist, title) {
+        value = Lookup.Ready(viewModel.track(artist, title))
+    }
+    LastFmCardFrame(lookup, modifier, inset) { info ->
+        if (info.loved) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Favorite, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(6.dp))
+                Text("Loved on Last.fm", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
+        Tags(info.tags)
+        info.summary?.let { ExpandableText(it) }
+        info.url?.let { OpenOnLastFm(it) }
+    }
+}
+
+@Composable
+private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp, content: @Composable (T) -> Unit) {
+    AnimatedContent(
+        targetState = lookup,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        contentKey = { it is Lookup.Ready },
+        label = "lastFmCard",
+        modifier = modifier,
+    ) { state ->
+        when (state) {
+            Lookup.Loading -> Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CardHeader()
+                    Box(Modifier.width(200.dp).height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                    Box(Modifier.width(140.dp).height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+                }
+            }
+            is Lookup.Ready -> state.value?.let { value ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Column(
+                        Modifier.padding(20.dp).animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CardHeader()
+                        content(value)
+                    }
+                }
+            } ?: Spacer(Modifier.height(0.dp))
+        }
+    }
+}
+
+@Composable
+private fun CardHeader() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Text("as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
+        }
+        Spacer(Modifier.width(10.dp))
+        Text("On Last.fm", style = MaterialTheme.typography.titleMediumEmphasized)
+    }
+}
+
+@Composable
+private fun StatLine(listeners: Long?, plays: Long?, yours: Long?) {
+    val format = remember { android.icu.text.CompactDecimalFormat.getInstance(Locale.getDefault(), android.icu.text.CompactDecimalFormat.CompactStyle.SHORT) }
+    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        listeners?.let { Stat(format.format(it), "listeners") }
+        plays?.let { Stat(format.format(it), "scrobbles") }
+        yours?.let { Stat(NumberFormat.getIntegerInstance().format(it), "your plays", emphasized = true) }
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, emphasized: Boolean = false) {
+    Column {
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLargeEmphasized,
+            color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tags(tags: List<String>) {
+    if (tags.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tags.forEach { tag -> SuggestionChip(onClick = {}, label = { Text(tag) }) }
+    }
+}
+
+@Composable
+private fun ExpandableText(text: String) {
+    var expanded by rememberSaveable(text) { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = if (expanded) Int.MAX_VALUE else 4,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clickable {
+            haptic.quickClick()
+            expanded = !expanded
+        },
+    )
+}
+
+@Composable
+private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (String) -> Unit) {
+    val haptic = LocalHapticController.current
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 4.dp)) {
+        items(artists, key = { it.name }) { artist ->
+            Column(
+                Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable {
+                    haptic.quickClick()
+                    onOpenArtist(artist.name)
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ArtworkImage(artist.imageUrl, null, Modifier.size(72.dp), CircleShape)
+                Text(
+                    artist.name,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OpenOnLastFm(url: String) {
+    val uriHandler = LocalUriHandler.current
+    TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
+        Text("Open on Last.fm")
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(16.dp))
+    }
+}

@@ -87,6 +87,7 @@ class LibraryContractsTest {
             every { observeCrossSyncOnlineTracks(9) } returns flowOf(emptyList())
             every { observePendingCrossSyncDownloads(9) } returns flowOf(emptyList())
             every { observeResolvedOnlineTracks(9) } returns flowOf(emptyList())
+            every { observeUnavailableSongIds(9) } returns flowOf(setOf(2L))
         }
         val player = mockk<PlayerController>(relaxed = true) { every { state } returns MutableStateFlow(PlaybackState()) }
         val settingsRepository = mockk<SettingsRepository> {
@@ -111,6 +112,10 @@ class LibraryContractsTest {
             },
             crossSyncTrackDownloader = mockk<CrossSyncTrackDownloader>(relaxed = true),
             resolveController = mockk<PlaylistResolveController>(relaxed = true),
+            libraryRepository = mockk<com.tanos.inami.data.LibraryRepository>(relaxed = true),
+            missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {
+                every { states } returns MutableStateFlow(emptyMap())
+            },
         )
         var created: Long? = null
         viewModel.createPlaylist("   ") { created = it }
@@ -135,7 +140,8 @@ class LibraryContractsTest {
         coVerify(exactly = 1) { repository.addToPlaylist(9, listOf(1, 2)) }
         coVerify { repository.reorder(9, listOf(2, 3, 1)) }
         verify { player.setShuffleEnabled(false) }
-        verify { player.setQueue(any(), 0) }
+        verify { player.setQueue(match { queue -> queue.map { it.id } == listOf("1", "3") }, 0) }
+        assertEquals(setOf(2L), viewModel.detail.value.unavailableSongIds)
         coVerifyOrder {
             repository.unlinkYouTubeMusicPlaylist(9)
             repository.deletePlaylist(9)

@@ -7,6 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.MissingSongRecovery
+import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
@@ -55,6 +58,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
@@ -67,6 +71,8 @@ class PlaylistViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val crossSyncTrackDownloader: CrossSyncTrackDownloader,
     private val resolveController: PlaylistResolveController,
+    private val libraryRepository: LibraryRepository,
+    private val missingSongRecovery: MissingSongRecovery,
 ) : ViewModel() {
 
     val playbackState = playerController.state
@@ -103,6 +109,7 @@ class PlaylistViewModel @Inject constructor(
     private var detailPlaylistJob: Job? = null
     private var detailTracksJob: Job? = null
     private var detailOnlineJob: Job? = null
+    private var detailAvailabilityJob: Job? = null
     private val streamPrefetches = mutableSetOf<String>()
     private val newPipeOnlyResolves = mutableSetOf<String>()
     private val prefetchJobs = mutableListOf<Job>()
@@ -118,6 +125,88 @@ class PlaylistViewModel @Inject constructor(
             onComplete()
         }
     }
+
+    fun refreshPlaylists(onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                coroutineScope {
+                    launch { youtubeMusicRepository.refreshLibrary() }
+                    launch { libraryRepository.rescan() }
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    fun refreshDetail(playlistId: Long) {
+        if (_detail.value.playlistId != playlistId || _detail.value.refreshing) return
+        updateDetailIfCurrent(playlistId) { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            try {
+                coroutineScope {
+                    launch { libraryRepository.rescan() }
+                    val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
+                    if (link != null) {
+                        launch {
+                            syncYouTubeMusicPlaylistItems(
+                                playlistId = playlistId,
+                                remotePlaylistId = link.remotePlaylistId,
+                                firstLoad = link.lastSyncedAtSec == null,
+                                preferCache = false,
+                            )
+                        }
+                    }
+                }
+            } finally {
+                updateDetailIfCurrent(playlistId) { it.copy(refreshing = false) }
+            }
+        }
+    }
+
+    fun refreshYouTubeMusicPlaylist() {
+        val state = _youtubeMusicDetail.value
+        val playlist = state.playlist ?: return
+        if (state.refreshing || state.loading) return
+        _youtubeMusicDetail.update { it.copy(refreshing = true) }
+        viewModelScope.launch {
+            try {
+                youtubeMusicRepository.playlistMetadata(playlist.id).onSuccess { resolved ->
+                    _youtubeMusicDetail.update { current ->
+                        if (current.playlist?.id != playlist.id) current
+                        else current.copy(playlist = resolved.copy(isLikedSongs = playlist.isLikedSongs))
+                    }
+                }
+                youtubeMusicRepository.playlistTracks(playlist.id, preferCache = false)
+                    .onSuccess { tracks ->
+                        _youtubeMusicDetail.update { current ->
+                            if (current.playlist?.id != playlist.id) current
+                            else current.copy(tracks = tracks, error = null)
+                        }
+                        prefetchStreamingTracks(tracks)
+                    }
+                    .onFailure { error ->
+                        _youtubeMusicDetail.update { current ->
+                            if (current.playlist?.id != playlist.id) current
+                            else current.copy(error = error.userMessage ?: "Could not refresh this playlist.")
+                        }
+                    }
+            } finally {
+                _youtubeMusicDetail.update { current ->
+                    if (current.playlist?.id != playlist.id) current else current.copy(refreshing = false)
+                }
+            }
+        }
+    }
+
+    fun recoverMissingSong(song: Song) = missingSongRecovery.recover(song)
+
+    fun addMissingSongAsOnlineEntry(song: Song) {
+        val playlistId = _detail.value.playlistId ?: return
+        missingSongRecovery.addAsOnlineEntry(playlistId, song)
+    }
+
+    fun dismissMissingSongRecovery(songId: Long) = missingSongRecovery.dismiss(songId)
 
     val resolveLogs: StateFlow<List<ResolveLogEntry>> get() = resolveController.logs
 
@@ -452,9 +541,16 @@ class PlaylistViewModel @Inject constructor(
             val enricherWantsStreamData = settings.value.metadataEnricherOptions.any { option ->
                 option.name.startsWith("COVERS_") || option.name.startsWith("TAGS_")
             }
+            val creditedTrack = if (track.artist.isNullOrBlank()) {
+                youtubeMusicRepository.trackArtist(track.sourceId)
+                    ?.let { artist -> track.copy(artist = artist) }
+                    ?: track
+            } else {
+                track
+            }
             val cleanedTrack = if (enricherWantsStreamData || settings.value.youtubeMusicLightMetadata) {
-                runCatching { streamingRepository.cleanTrackMetadata(track) }
-                    .getOrDefault(track)
+                runCatching { streamingRepository.cleanTrackMetadata(creditedTrack) }
+                    .getOrDefault(creditedTrack)
                     .let { cleaned ->
                         cleaned.copy(
                             sourceId = track.sourceId,
@@ -463,7 +559,7 @@ class PlaylistViewModel @Inject constructor(
                         )
                     }
             } else {
-                track
+                creditedTrack
             }
 
             var awaited = resolveDeferred.await()
@@ -748,14 +844,18 @@ class PlaylistViewModel @Inject constructor(
 
     fun playPlaylist(playlistId: Long) {
         viewModelScope.launch {
+            val unavailable = playlistRepository.observeUnavailableSongIds(playlistId).first()
             val tracks = playlistRepository.observePlaylistTracks(playlistId).first()
+                .filterNot { it.id in unavailable }
             if (tracks.isEmpty()) return@launch
             playerController.setShuffleEnabled(false)
             playerController.setQueue(tracks.map { it.toSpec() }, 0)
         }
     }
 
-    fun playSelection(songs: List<Song>, onlineTracks: List<RemoteTrack>) {
+    fun playSelection(selectedSongs: List<Song>, onlineTracks: List<RemoteTrack>) {
+        val unavailable = _detail.value.unavailableSongIds
+        val songs = selectedSongs.filterNot { it.id in unavailable }
         if (songs.isEmpty() && onlineTracks.isEmpty()) return
         viewModelScope.launch {
             val remoteSpecs = onlineTracks.map { launchResolve(it) }.awaitAll().mapNotNull { result ->
@@ -850,6 +950,7 @@ class PlaylistViewModel @Inject constructor(
     fun observeDetail(playlistId: Long) {
         clearDetailObservers()
         _detail.value = PlaylistDetailState(playlistId = playlistId)
+        observeDetailAvailability(playlistId)
 
         data class DetailStateUpdate(
             val playlist: Playlist?,
@@ -959,9 +1060,26 @@ class PlaylistViewModel @Inject constructor(
         detailPlaylistJob?.cancel()
         detailTracksJob?.cancel()
         detailOnlineJob?.cancel()
+        detailAvailabilityJob?.cancel()
         detailPlaylistJob = null
         detailTracksJob = null
         detailOnlineJob = null
+        detailAvailabilityJob = null
+    }
+
+    private fun observeDetailAvailability(playlistId: Long) {
+        detailAvailabilityJob = viewModelScope.launch {
+            combine(
+                playlistRepository.observeUnavailableSongIds(playlistId),
+                missingSongRecovery.states,
+            ) { unavailable, recoveries -> unavailable to recoveries }
+                .catch { emit(emptySet<Long>() to emptyMap()) }
+                .collect { (unavailable, recoveries) ->
+                    updateDetailIfCurrent(playlistId) {
+                        it.copy(unavailableSongIds = unavailable, recoveries = recoveries)
+                    }
+                }
+        }
     }
 
     private fun updateDetailIfCurrent(
@@ -1015,11 +1133,12 @@ class PlaylistViewModel @Inject constructor(
         playlistId: Long,
         remotePlaylistId: String,
         firstLoad: Boolean,
+        preferCache: Boolean = true,
     ): Result<Unit> {
         updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = true) }
         return try {
             val syncedAtSec = Instant.now().epochSecond
-            val tracks = youtubeMusicRepository.playlistTracks(remotePlaylistId).getOrThrow()
+            val tracks = youtubeMusicRepository.playlistTracks(remotePlaylistId, preferCache).getOrThrow()
             playlistRepository.recordYouTubeMusicRemoteItems(
                 remotePlaylistId = remotePlaylistId,
                 tracks = tracks,
@@ -1101,6 +1220,14 @@ class PlaylistViewModel @Inject constructor(
     private fun backfillOnlineArtistIfMissing(track: RemoteTrack, resolvedArtist: String?) {
         if (!track.artist.isNullOrBlank()) return
         val artist = resolvedArtist?.takeIf { it.isNotBlank() && it != "Unknown" } ?: return
+        _youtubeMusicDetail.update { state ->
+            if (state.tracks.none { it.sourceId == track.sourceId && it.artist.isNullOrBlank() }) state
+            else state.copy(
+                tracks = state.tracks.map {
+                    if (it.sourceId == track.sourceId && it.artist.isNullOrBlank()) it.copy(artist = artist) else it
+                },
+            )
+        }
         viewModelScope.launch {
             runCatching { playlistRepository.backfillOnlineTrackArtist(track.sourceId, artist) }
         }
@@ -1155,6 +1282,9 @@ data class PlaylistDetailState(
     val pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
     val onlineLoading: Boolean = false,
     val error: String? = null,
+    val unavailableSongIds: Set<Long> = emptySet(),
+    val recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
+    val refreshing: Boolean = false,
 )
 
 data class PendingPlaylistTrackItem(
@@ -1177,6 +1307,7 @@ data class YouTubeMusicPlaylistDetailState(
     val isAccountLibraryPlaylist: Boolean = false,
     val libraryPlaylistId: Long? = null,
     val libraryUpdating: Boolean = false,
+    val refreshing: Boolean = false,
     val error: String? = null,
 ) {
     val isInLibrary: Boolean get() = isAccountLibraryPlaylist || libraryPlaylistId != null

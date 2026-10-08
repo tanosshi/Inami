@@ -128,6 +128,8 @@ class LastFmSigningInterceptor(
         private val SESSION_REQUIRED_METHODS = setOf(
             "track.scrobble",
             "track.updateNowPlaying",
+            "track.love",
+            "track.unlove",
         )
         private val EXCLUDED_FROM_SIGNATURE = setOf("format", "callback", "api_sig")
 

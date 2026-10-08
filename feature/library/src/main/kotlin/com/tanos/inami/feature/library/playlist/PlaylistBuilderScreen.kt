@@ -14,6 +14,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -53,6 +55,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
@@ -135,6 +138,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.data.ResolveLogEntry
+import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.flowOf
 import kotlin.math.roundToInt
@@ -192,8 +196,15 @@ fun PlaylistBuilderScreen(
         onNavigateUp = onNavigateUp,
         // Songs opened from a playlist queue ONLY that playlist's tracks.
         onSongClick = { songId ->
-            onPlaySongInPlaylist?.invoke(detail.tracks, songId) ?: onSongClick(songId)
+            val playable = detail.tracks.filterNot { it.id in detail.unavailableSongIds }
+            onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
         },
+        onRecoverMissingSong = viewModel::recoverMissingSong,
+        // Online rows only render while streaming is on, so the swap would hide the song otherwise.
+        onAddMissingAsOnline = viewModel::addMissingSongAsOnlineEntry.takeIf { appSettings.streamingEnabled },
+        onDismissRecovery = viewModel::dismissMissingSongRecovery,
+        isRefreshing = detail.refreshing,
+        onRefresh = { viewModel.refreshDetail(playlistId) },
         onShufflePlaylistTracks = onShufflePlaylistTracks,
         onMoveTrack = viewModel::moveTrack,
         onCommitReorder = viewModel::commitReorder,
@@ -328,6 +339,8 @@ fun OnlinePlaylistScreen(
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
         playingSongId = playbackState.currentSong?.id,
+        isRefreshing = ytm.refreshing,
+        onRefresh = viewModel::refreshYouTubeMusicPlaylist,
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
@@ -392,9 +405,19 @@ private fun PlaylistBuilderContent(
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
     resolveLogs: List<ResolveLogEntry> = emptyList(),
     onResolveNotFound: (() -> Unit)? = null,
+    onRecoverMissingSong: ((Song) -> Unit)? = null,
+    onAddMissingAsOnline: ((Song) -> Unit)? = null,
+    onDismissRecovery: (Long) -> Unit = {},
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var showAddMusic by remember { mutableStateOf(false) }
+    var missingSongOptions by remember { mutableStateOf<Song?>(null) }
+    val playableTracks = remember(detail.tracks, detail.unavailableSongIds) {
+        if (detail.unavailableSongIds.isEmpty()) detail.tracks
+        else detail.tracks.filterNot { it.id in detail.unavailableSongIds }
+    }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
     var showImportLog by remember { mutableStateOf(false) }
     var showResolveLogs by remember { mutableStateOf(false) }
@@ -506,7 +529,10 @@ private fun PlaylistBuilderContent(
                 SelectionActionBar(
                     actions = listOf(
                         SelectionAction("Play", Icons.Filled.PlayArrow) {
-                            onPlaySelection(selectedSongs, selectedOnlineTracks)
+                            onPlaySelection(
+                                selectedSongs.filterNot { it.id in detail.unavailableSongIds },
+                                selectedOnlineTracks,
+                            )
                             clearSelection()
                         },
                         SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
@@ -543,16 +569,20 @@ private fun PlaylistBuilderContent(
                 contentPadding = contentPadding,
                 onRetryPendingTrack = onRetryPendingTrack,
                 onRemovePendingTrack = onRemovePendingTrack,
+                unavailableSongIds = detail.unavailableSongIds,
+                recoveries = detail.recoveries,
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
                 onPlay = onPlayAllOverride ?: fun() {
-                    detail.tracks.firstOrNull()?.let { onSongClick(it.id) }
+                    playableTracks.firstOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.firstOrNull()?.let(onOnlineTrackClick)
                 },
                 onShuffle = onShuffleAllOverride ?: fun() {
-                    if (detail.tracks.isNotEmpty() && onShufflePlaylistTracks != null) {
-                        onShufflePlaylistTracks(detail.tracks)
+                    if (playableTracks.isNotEmpty() && onShufflePlaylistTracks != null) {
+                        onShufflePlaylistTracks(playableTracks)
                         return
                     }
-                    detail.tracks.randomOrNull()?.let { onSongClick(it.id) }
+                    playableTracks.randomOrNull()?.let { onSongClick(it.id) }
                         ?: detail.onlineTracks.randomOrNull()?.let(onOnlineTrackClick)
                 },
                 onAddMusic = { showAddMusic = true },
@@ -566,9 +596,17 @@ private fun PlaylistBuilderContent(
                 onMove = onMoveTrack,
                 onDrop = onCommitReorder,
                 onRemove = onRemoveFromPlaylist,
-                onSongClick = onSongClick,
+                onSongClick = { songId ->
+                    if (songId in detail.unavailableSongIds) {
+                        missingSongOptions = detail.tracks.firstOrNull { it.id == songId }
+                    } else {
+                        onSongClick(songId)
+                    }
+                },
                 onOnlineTrackClick = onOnlineTrackClick,
-                onSongOptions = { songOptions = it },
+                onSongOptions = { song ->
+                    if (song.id in detail.unavailableSongIds) missingSongOptions = song else songOptions = song
+                },
                 onOnlineOptions = { onlineOptions = it },
                 onChangeCover = { showCoverPicker = true },
                 onRename = { showRename = true },
@@ -623,6 +661,40 @@ private fun PlaylistBuilderContent(
                 SheetOption("Share", Icons.Filled.Share) { shareSongFile(context, song) }.takeIf { backendPolicy.localFiles },
             ).filterNotNull(),
             onDismiss = { songOptions = null },
+        )
+    }
+
+    missingSongOptions?.let { song ->
+        val recovery = detail.recoveries[song.id]
+        SongOptionsSheet(
+            title = song.title,
+            subtitle = song.artist.takeIf { it.isNotBlank() },
+            tertiary = missingSongStatusText(recovery),
+            artworkModel = song.artworkUri,
+            options = buildList {
+                if (onRecoverMissingSong != null && backendPolicy.localFiles && !recovery.isRecovering) {
+                    val label = if (recovery is MissingSongRecoveryState.Failed) {
+                        "Try re-downloading again"
+                    } else {
+                        "Re-download and add back"
+                    }
+                    add(SheetOption(label, Icons.Filled.Download) { onRecoverMissingSong(song) })
+                }
+                if (onAddMissingAsOnline != null && !recovery.isRecovering) {
+                    add(SheetOption("Add as online entry", Icons.Filled.Cloud) { onAddMissingAsOnline(song) })
+                }
+                if (song.artist.isNotBlank()) {
+                    add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToArtist(song) })
+                }
+                add(SheetOption("Select", Icons.Filled.CheckCircle) { selectedSongIds = selectedSongIds + song.id })
+                add(
+                    SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
+                        onDismissRecovery(song.id)
+                        onRemoveFromPlaylist(song.id)
+                    },
+                )
+            },
+            onDismiss = { missingSongOptions = null },
         )
     }
 
@@ -1044,6 +1116,10 @@ private fun PlaylistTrackList(
     selectedOnlineTrackIds: Set<String>,
     onToggleSongSelection: (Long) -> Unit,
     onToggleOnlineTrackSelection: (String) -> Unit,
+    unavailableSongIds: Set<Long> = emptySet(),
+    recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
+    isRefreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
@@ -1064,7 +1140,11 @@ private fun PlaylistTrackList(
     val locale = LocalConfiguration.current.locales[0]
     val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
-    Box(modifier) {
+    PlaylistRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh?.takeIf { reorderState.draggingIndex == null && !selectionActive },
+        modifier = modifier,
+    ) {
     InamiFastScrollbar(
         listState = reorderState.listState,
         items = fastScrollItems,
@@ -1137,6 +1217,8 @@ private fun PlaylistTrackList(
                         song = row.song,
                         showCover = showCovers,
                         dragging = dragging,
+                        unavailable = row.song.id in unavailableSongIds,
+                        recovery = recoveries[row.song.id],
                         isCurrent = row.song.id == playingSongId,
                         selected = row.song.id in selectedSongIds,
                         onClick = {
@@ -1380,7 +1462,18 @@ internal fun PlaylistTrackRow(
     onOptions: () -> Unit,
     reorderModifier: Modifier,
     modifier: Modifier = Modifier,
+    unavailable: Boolean = false,
+    recovery: MissingSongRecoveryState? = null,
 ) {
+    val contentAlpha by animateFloatAsState(
+        targetValue = when {
+            !unavailable -> 1f
+            recovery.isRecovering -> 0.6f
+            else -> 0.38f
+        },
+        animationSpec = InamiMotion.current.effects(),
+        label = "playlist song availability",
+    )
     val highlightColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -1402,7 +1495,10 @@ internal fun PlaylistTrackRow(
             .background(highlightColor, MaterialTheme.shapes.large)
             .semantics {
                 this.selected = selected
-                if (isCurrent) stateDescription = "Currently playing"
+                when {
+                    unavailable -> stateDescription = missingSongStatusText(recovery)
+                    isCurrent -> stateDescription = "Currently playing"
+                }
             }
             .combinedClickable(
                 role = Role.Button,
@@ -1413,7 +1509,9 @@ internal fun PlaylistTrackRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.width(if (showCover) 62.dp else 44.dp),
+            Modifier
+                .width(if (showCover) 62.dp else 44.dp)
+                .graphicsLayer { alpha = contentAlpha },
             contentAlignment = Alignment.CenterStart,
         ) {
             when {
@@ -1444,6 +1542,7 @@ internal fun PlaylistTrackRow(
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
             Text(
                 text = buildString {
@@ -1454,7 +1553,14 @@ internal fun PlaylistTrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
+            AnimatedVisibility(visible = unavailable) {
+                MissingSongStatusLine(recovery)
+            }
+        }
+        AnimatedVisibility(visible = unavailable) {
+            MissingSongIndicator(recovery)
         }
         IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.MoreVert, contentDescription = "Track options")

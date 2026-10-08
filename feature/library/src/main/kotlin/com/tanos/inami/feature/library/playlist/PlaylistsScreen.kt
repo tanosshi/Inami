@@ -64,7 +64,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -197,20 +196,17 @@ fun PlaylistsScreen(
         var refreshing by remember { mutableStateOf(false) }
         val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
             (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.isRefreshing == true
-        LaunchedEffect(repositoryRefreshing) {
-            if (!repositoryRefreshing) refreshing = false
-        }
         Column(
             modifier = Modifier
                 .padding(innerPadding)
                 .padding(top = contentPadding.calculateTopPadding())
                 .fillMaxSize(),
         ) {
-            PullToRefreshBox(
+            PlaylistRefreshBox(
                 isRefreshing = refreshing || repositoryRefreshing,
                 onRefresh = {
                     refreshing = true
-                    viewModel.refreshYouTubeMusic { refreshing = false }
+                    viewModel.refreshPlaylists { refreshing = false }
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
