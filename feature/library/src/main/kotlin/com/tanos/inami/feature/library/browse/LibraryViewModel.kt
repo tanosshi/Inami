@@ -18,6 +18,7 @@ import com.tanos.inami.data.SongLibraryFilter
 import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.feature.library.model.FolderNode
 import com.tanos.inami.feature.library.model.UiState
+import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.feature.library.model.songsInFolder
 import com.tanos.inami.feature.library.model.toFolderNodes
 import com.tanos.inami.feature.library.model.toUiState
@@ -140,6 +141,14 @@ class LibraryViewModel @Inject constructor(
                 }
             }
             .map { it.toUiState() }
+            .asUiStateFlow()
+
+    val artistsWithArtwork: StateFlow<UiState<List<Artist>>> =
+        combine(artists, albums) { artistState, albumState ->
+            val albumList = (albumState as? UiState.Content)?.data.orEmpty()
+            artistState.mapContent { applyArtistAlbumArtworkFallbacks(it, albumList) }
+        }
+            .flowOn(defaultDispatcher)
             .asUiStateFlow()
 
     val genres: StateFlow<UiState<List<Genre>>> =

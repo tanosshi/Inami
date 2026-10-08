@@ -24,12 +24,9 @@ fun AlbumsScreen(
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
     var selectedAlbum by remember { mutableStateOf<Album?>(null) }
-    val state = rawState.mapContent { albums ->
-        if (LibraryFilterOption.LIKED in sortFilter.filters) {
-            albums.filter { it.id in favoriteIds }
-        } else {
-            albums
-        }
+    val likedOnly = LibraryFilterOption.LIKED in sortFilter.filters
+    val state = remember(rawState, likedOnly, favoriteIds) {
+        rawState.mapContent { albums -> if (likedOnly) albums.filter { it.id in favoriteIds } else albums }
     }
     InamiAlbumsContent(
         state = state,

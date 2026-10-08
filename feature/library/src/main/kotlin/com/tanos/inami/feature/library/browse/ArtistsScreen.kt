@@ -9,8 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.feature.library.model.UiState
-import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import java.util.Locale
@@ -22,13 +20,8 @@ fun ArtistsScreen(
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: LibraryViewModel = hiltViewModel(),
 ) {
-    val artistState by viewModel.artists.collectAsStateWithLifecycle()
-    val albumState by viewModel.albums.collectAsStateWithLifecycle()
+    val state by viewModel.artistsWithArtwork.collectAsStateWithLifecycle()
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
-    val albums = (albumState as? UiState.Content)?.data.orEmpty()
-    val state = remember(artistState, albums) {
-        artistState.mapContent { artists -> applyArtistAlbumArtworkFallbacks(artists, albums) }
-    }
     var selectedArtist by remember { mutableStateOf<Artist?>(null) }
     InamiArtistsContent(
         state = state,

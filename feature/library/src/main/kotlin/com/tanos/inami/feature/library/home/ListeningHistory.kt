@@ -2,6 +2,8 @@ package com.tanos.inami.feature.library.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
@@ -20,6 +22,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.catch
@@ -129,6 +133,7 @@ class ListeningHistoryViewModel @Inject constructor(
     private val playStatsRepository: PlayStatsRepository,
     private val musicRepository: MusicRepository,
     playerController: PlayerController,
+    @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val mode = MutableStateFlow(ListeningHistoryMode.RECENTLY_PLAYED)
     private val selectedDate = MutableStateFlow<LocalDate?>(null)
@@ -169,7 +174,7 @@ class ListeningHistoryViewModel @Inject constructor(
             highlightedKey = highlighted,
             userMessage = message,
         )
-    }.stateIn(
+    }.flowOn(defaultDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ListeningHistoryUiState(),
