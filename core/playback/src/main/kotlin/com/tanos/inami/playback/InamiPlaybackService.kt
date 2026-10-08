@@ -8,7 +8,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CacheBitmapLoader
+import com.tanos.inami.playback.session.CachingNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.tanos.inami.common.Dispatcher
@@ -76,6 +79,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var session: MediaLibrarySession? = null
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private var smartShuffleEnabled = false
+    private var appliedNotificationButtons: List<Any> =
+        listOf(DEFAULT_NOTIFICATION_PLAYER_ACTIONS, false, false, Player.REPEAT_MODE_OFF)
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var systemAudioEffects: SystemAudioEffectsBridge? = null
     private var becomingNoisy: BecomingNoisyReceiver? = null
@@ -90,6 +95,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     override fun onCreate() {
         super.onCreate()
+        setMediaNotificationProvider(CachingNotificationProvider(this))
 
         val built = playerFactory.create()
         val exo = built.exoPlayer.also { player = it }
@@ -112,6 +118,14 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         session = MediaLibrarySession.Builder(this, exo, callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
+            .setBitmapLoader(
+                CacheBitmapLoader(
+                    DataSourceBitmapLoader.Builder(this)
+                        .setMaximumOutputDimension(SESSION_ARTWORK_MAX_PX)
+                        .setMakeShared(true)
+                        .build(),
+                ),
+            )
             .setMediaButtonPreferences(NotificationMediaButtons.create(DEFAULT_NOTIFICATION_PLAYER_ACTIONS))
             .build()
 
@@ -263,6 +277,9 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun updateNotificationButtons(player: Player) {
+        val key = listOf(notificationActions, player.shuffleModeEnabled, smartShuffleEnabled, player.repeatMode)
+        if (key == appliedNotificationButtons) return
+        appliedNotificationButtons = key
         session?.setMediaButtonPreferences(
             NotificationMediaButtons.create(
                 actions = notificationActions,
@@ -632,6 +649,7 @@ internal fun shouldResumeAfterTrackGap(
         playbackState != Player.STATE_ENDED
 
 private const val AUDIO_PATH_REAPPLY_DEBOUNCE_MS = 400L
+private const val SESSION_ARTWORK_MAX_PX = 720
 private const val AUDIO_PATH_TAG = "InamiPlayback"
 
 private fun ExternalAudioSettings.audioPathKey(): List<Any?> = listOf(
