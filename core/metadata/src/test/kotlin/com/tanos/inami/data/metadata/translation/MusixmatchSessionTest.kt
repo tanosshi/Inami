@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.test.runTest
 
 class MusixmatchSessionTest {
 
@@ -39,7 +40,7 @@ class MusixmatchSessionTest {
         """{"message":{"header":{"status_code":200},"body":{"user_token":"$token"}}}"""
 
     @Test
-    fun `token is cached within the ttl`() {
+    fun `token is cached within the ttl`() = runTest {
         val calls = AtomicInteger()
         val session = session(calls, tokenBody("tok-1"), tokenBody("tok-2"))
 
@@ -49,7 +50,7 @@ class MusixmatchSessionTest {
     }
 
     @Test
-    fun `upgrade-only token is rejected and not cached`() {
+    fun `upgrade-only token is rejected and not cached`() = runTest {
         val calls = AtomicInteger()
         val session = session(calls, tokenBody("UpgradeOnlyUpgradeOnly"), tokenBody("tok-good"))
 
@@ -59,7 +60,7 @@ class MusixmatchSessionTest {
     }
 
     @Test
-    fun `captcha status code fails gracefully`() {
+    fun `captcha status code fails gracefully`() = runTest {
         val calls = AtomicInteger()
         val session = session(
             calls,
@@ -69,7 +70,7 @@ class MusixmatchSessionTest {
     }
 
     @Test
-    fun `invalidate forces a refetch`() {
+    fun `invalidate forces a refetch`() = runTest {
         val calls = AtomicInteger()
         val session = session(calls, tokenBody("tok-1"), tokenBody("tok-2"))
 
@@ -80,7 +81,7 @@ class MusixmatchSessionTest {
     }
 
     @Test
-    fun `force refresh skips the cache`() {
+    fun `force refresh skips the cache`() = runTest {
         val calls = AtomicInteger()
         val session = session(calls, tokenBody("tok-1"), tokenBody("tok-2"))
 

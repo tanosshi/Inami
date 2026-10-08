@@ -101,7 +101,7 @@ class SoulseekDownloadController @Inject constructor(
         val id = "slstream-${streamCounter.incrementAndGet()}"
         val peers = listOf(item) + SoulseekMatching.streamAlternates(item, pool, MAX_STREAM_PEERS - 1)
         val handle = startAttempt(id, attempt = 0, peers.first(), destTreeUri) ?: return
-        val url = streamServer.register(id, handle)
+        val url = withContext(ioDispatcher) { streamServer.register(id, handle) }
         activeStreamId = id
         activeHandle = handle
         val spec = MediaItemSpec(
@@ -176,12 +176,14 @@ class SoulseekDownloadController @Inject constructor(
         return handle.watermark.value > 0L
     }
 
-    private fun startAttempt(
+    private suspend fun startAttempt(
         id: String,
         attempt: Int,
         item: SoulseekSearchItem,
         destTreeUri: String?,
-    ): SoulseekStreamHandle? = runCatching { soulseek.get().streamDownload("$id-$attempt", item, destTreeUri) }
+    ): SoulseekStreamHandle? = runCatching {
+        withContext(ioDispatcher) { soulseek.get().streamDownload("$id-$attempt", item, destTreeUri) }
+    }
         .onFailure { error ->
             if (error is CancellationException) throw error
             _status.value = error.toUserMessage("Could not start Soulseek stream")

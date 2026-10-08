@@ -196,7 +196,7 @@ class LyricsFetcher internal constructor(
         }
     }
 
-    private fun search(provider: Provider, artist: String, track: String, ua: String): LyricsCandidate? =
+    private suspend fun search(provider: Provider, artist: String, track: String, ua: String): LyricsCandidate? =
         when (provider) {
             Provider.LRCLIB -> getLrcLib(artist, track, ua)
             Provider.VOCADB -> getVocaDb(artist, track, ua)
@@ -408,7 +408,7 @@ class LyricsFetcher internal constructor(
     private fun JSONObject.qqTitle(): String? =
         optStr("title") ?: optStr("name") ?: optStr("songname")
 
-    private fun getMusixmatch(artist: String, track: String, ua: String): LyricsCandidate? {
+    private suspend fun getMusixmatch(artist: String, track: String, ua: String): LyricsCandidate? {
         if (track.isBlank()) return null
         val token = musixmatch.token(ua) ?: return null
         val (candidate, unauthorized) = musixmatchAttempt(artist, track, ua, token)
