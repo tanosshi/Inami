@@ -87,7 +87,7 @@ internal fun PlayerBackdropLayer(
     val veilStrength = if (style.backdrop == PlayerBackdrop.FLUID) 0.4f else 1f
     val heroFade = style.coverFadePercent / 100f
 
-    Box(modifier.fillMaxSize().clipToBounds().glassSource(glassSource)) {
+    Box(modifier.fillMaxSize().graphicsLayer {}.clipToBounds().glassSource(glassSource)) {
         when (style.backdrop) {
             PlayerBackdrop.THEME -> {
                 val surface = MaterialTheme.colorScheme.surface

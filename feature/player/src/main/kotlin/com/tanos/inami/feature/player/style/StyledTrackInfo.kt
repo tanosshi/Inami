@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,7 +30,7 @@ internal fun StyledTrackInfo(
     onTitleLineCountChanged: (Int) -> Unit = {},
 ) {
     val (titleStyle, artistStyle) = trackInfoStyles(LocalPlayerStyle.current.controlStyle, titleSize)
-    val scroll = if (marquee) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = MarqueeDelayMs) else Modifier
+    val scroll = if (marquee) Modifier.graphicsLayer {}.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = MarqueeDelayMs) else Modifier
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = horizontalAlignment) {
         TaggedTitle(
             title = song.title,
