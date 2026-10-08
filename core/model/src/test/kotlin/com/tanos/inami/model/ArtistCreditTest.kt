@@ -21,6 +21,16 @@ class ArtistCreditTest {
         assertEquals("Florence + the Machine", ArtistCredit.primary("Florence + the Machine"))
         assertEquals("Lil Nas X", ArtistCredit.primary("Lil Nas X"))
         assertEquals("AC/DC", ArtistCredit.primary("AC/DC"))
+        assertEquals("Abc, de F", ArtistCredit.primary("Abc, de F"))
+        assertEquals("Tyler, the Creator", ArtistCredit.primary("Tyler, the Creator & Kali Uchis"))
+    }
+
+    @Test
+    fun `comma, ampersand and as credits show the lead artist`() {
+        assertEquals("abc", ArtistCredit.primary("abc, def"))
+        assertEquals("abc", ArtistCredit.primary("abc as def"))
+        assertEquals("abc", ArtistCredit.primary("abc & def"))
+        assertEquals("Abc", ArtistCredit.primary("Abc, Def Ghi"))
     }
 
     @Test

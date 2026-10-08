@@ -253,7 +253,7 @@ fun ArtistLibraryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ArtistLibraryHero(
-                artistName = artistName,
+                artistName = com.tanos.inami.model.ArtistCredit.primary(artistName),
                 artworkUri = state.songs.firstOrNull { !it.artworkUri.isNullOrBlank() }?.artworkUri,
                 songCount = state.songs.size,
                 albumCount = groups.size,

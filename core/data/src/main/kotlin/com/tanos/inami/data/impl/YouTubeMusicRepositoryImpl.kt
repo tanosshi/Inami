@@ -27,6 +27,7 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.security.MessageDigest
 import java.time.Instant
@@ -39,7 +40,12 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,6 +111,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     private val radioCache = object : LinkedHashMap<String, CachedRadioPage>(RADIO_CACHE_CAP, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<String, CachedRadioPage>): Boolean =
             size > RADIO_CACHE_CAP
+    }
+    private val trackArtistCache = object : LinkedHashMap<String, String>(TRACK_ARTIST_CACHE_CAP, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, String>): Boolean =
+            size > TRACK_ARTIST_CACHE_CAP
     }
 
     init {
@@ -236,6 +246,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             runCatchingCancellable {
                 val apiAttempt = runCatchingCancellable {
                     YouTubeMusicParser.parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
+                        .withMissingArtists()
                 }
                 apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: innertube loaded ${it.size} tracks for playlist=$playlistId")
@@ -261,7 +272,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                                 thumbnailUrl = entry.thumbnailUrl,
                                 backend = StreamSource.NEWPIPE,
                             )
-                        }.distinctBy { it.sourceId }
+                        }.distinctBy { it.sourceId }.withMissingArtists()
                         if (tracks.isNotEmpty()) {
                             Log.d(TAG, "playlistTracks: yt-dlp loaded ${tracks.size} tracks for playlist=$playlistId")
                             cachePlaylistTracks(id, tracks)
@@ -275,7 +286,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     val html = get("$BASE_URL/playlist?list=$id", cookies)
                     val data = YouTubeMusicParser.extractInitialData(html)
                         ?: error("playlist HTML did not contain ytInitialData")
-                    YouTubeMusicParser.parseTracks(data)
+                    YouTubeMusicParser.parseTracks(data).withMissingArtists()
                 }
                 htmlAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: html loaded ${it.size} tracks for playlist=$playlistId")
@@ -372,6 +383,51 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     ytmJson.encodeToString(CachedPlaylistTracks.serializer(), cached),
                 )
                 .apply()
+        }
+    }
+
+    override suspend fun trackArtist(videoId: String): String? = withContext(ioDispatcher) {
+        if (videoId.isBlank()) return@withContext null
+        synchronized(trackArtistCache) { trackArtistCache[videoId] }
+            ?.let { return@withContext it.ifBlank { null } }
+        val artist = runCatchingCancellable {
+            val root = postInnertube(
+                savedCookies().orEmpty(),
+                "next",
+                buildTrackLookupBody(videoId),
+                "innertube_track_artist",
+            )
+            YouTubeMusicParser.parseTracks(root).firstOrNull { it.sourceId == videoId }?.artist
+        }.getOrElse { error ->
+            Log.w(TAG, "trackArtist: lookup failed for $videoId", error)
+            return@withContext null
+        }
+        synchronized(trackArtistCache) { trackArtistCache[videoId] = artist.orEmpty() }
+        artist
+    }
+
+    private suspend fun List<RemoteTrack>.withMissingArtists(): List<RemoteTrack> {
+        val missing = asSequence()
+            .filter { it.artist.isNullOrBlank() }
+            .map { it.sourceId }
+            .distinct()
+            .take(MAX_ARTIST_LOOKUPS)
+            .toList()
+        if (missing.isEmpty()) return this
+        val found = ConcurrentHashMap<String, String>()
+        withTimeoutOrNull(ARTIST_LOOKUP_BUDGET_MS) {
+            val gate = Semaphore(ARTIST_LOOKUP_PARALLELISM)
+            coroutineScope {
+                missing.forEach { id ->
+                    launch { gate.withPermit { trackArtist(id)?.let { found[id] = it } } }
+                }
+            }
+        }
+        Log.d(TAG, "withMissingArtists: filled ${found.size}/${missing.size} missing artists")
+        if (found.isEmpty()) return this
+        return map { track ->
+            if (!track.artist.isNullOrBlank()) track
+            else found[track.sourceId]?.let { track.copy(artist = it) } ?: track
         }
     }
 
@@ -988,6 +1044,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val MAX_RADIO_PAGE_SIZE = 50
         const val RADIO_CACHE_CAP = 8
         const val RADIO_CACHE_TTL_MS = 20 * 60 * 1_000L
+        const val TRACK_ARTIST_CACHE_CAP = 512
+        const val MAX_ARTIST_LOOKUPS = 60
+        const val ARTIST_LOOKUP_PARALLELISM = 4
+        const val ARTIST_LOOKUP_BUDGET_MS = 8_000L
         const val TAG = "YouTubeMusicRepo"
         const val DESKTOP_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -1119,6 +1179,10 @@ fun extractAuthUser(input: String): String {
 internal fun buildSearchBody(query: String): JsonObject = buildJsonObject {
     put("query", query)
     put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+}
+
+internal fun buildTrackLookupBody(videoId: String): JsonObject = buildJsonObject {
+    put("videoId", videoId)
 }
 
 internal fun radioPlaylistId(videoId: String): String = "RDAMVM$videoId"
