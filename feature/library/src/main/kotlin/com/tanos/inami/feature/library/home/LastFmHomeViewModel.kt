@@ -2,6 +2,8 @@ package com.tanos.inami.feature.library.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.LastFmRepository
@@ -12,9 +14,14 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
+import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +29,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -44,22 +53,30 @@ sealed interface LastFmHomeEvent {
 
 @HiltViewModel
 class LastFmHomeViewModel @Inject constructor(
-    private val lastFmRepository: LastFmRepository,
+    lastFmRepositoryProvider: Lazy<LastFmRepository>,
     private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     private val playerController: PlayerController,
     settingsRepository: SettingsRepository,
+    @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+    // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
+    private val lastFmRepository: Deferred<LastFmRepository> =
+        viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
+
+    private fun <T> fromLastFm(block: (LastFmRepository) -> Flow<T>): Flow<T> =
+        flow { emitAll(block(lastFmRepository.await())) }
+
     private val resolving = MutableStateFlow<Set<String>>(emptySet())
     private val events = Channel<LastFmHomeEvent>(Channel.BUFFERED)
     val eventFlow: Flow<LastFmHomeEvent> = events.receiveAsFlow()
 
     val uiState: StateFlow<LastFmHomeUiState> = combine(
-        lastFmRepository.observeProfile().map { it.isLoggedIn }.distinctUntilChanged(),
+        fromLastFm { it.observeProfile() }.map { it.isLoggedIn }.distinctUntilChanged(),
         settingsRepository.observeSettings().map { (it.networking.lastFmTrackingEnabled && !it.networking.offlineMode) to it.scrobblingEnabled }
             .distinctUntilChanged(),
-        lastFmRepository.observeHomeFeed(),
-        lastFmRepository.observePendingScrobbleCount(),
+        fromLastFm { it.observeHomeFeed() },
+        fromLastFm { it.observePendingScrobbleCount() },
         resolving,
     ) { connected, (enabled, scrobbling), feed, pending, keys ->
         LastFmHomeUiState(
@@ -73,19 +90,20 @@ class LastFmHomeViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            lastFmRepository.observeProfile().map { it.isLoggedIn }.distinctUntilChanged().collect { connected ->
-                if (connected) lastFmRepository.refreshHomeFeed()
+            val repository = lastFmRepository.await()
+            repository.observeProfile().map { it.isLoggedIn }.distinctUntilChanged().collect { connected ->
+                if (connected) repository.refreshHomeFeed()
             }
         }
     }
 
     fun refresh() {
-        viewModelScope.launch { lastFmRepository.refreshHomeFeed(force = true) }
+        viewModelScope.launch { lastFmRepository.await().refreshHomeFeed(force = true) }
     }
 
     fun retrySending() {
         viewModelScope.launch {
-            when (lastFmRepository.flushPendingScrobbles()) {
+            when (lastFmRepository.await().flushPendingScrobbles()) {
                 is InamiResult.Success -> events.send(LastFmHomeEvent.Message("Scrobbles sent to Last.fm"))
                 else -> events.send(LastFmHomeEvent.Message("Last.fm is still unreachable; they'll send automatically"))
             }
