@@ -256,7 +256,7 @@ fun PlayerLookScreen(
             var presetsHeight by remember { mutableStateOf(0.dp) }
             val density = LocalDensity.current
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().padding(bottom = sheetReserve)) {
+                Column(Modifier.fillMaxSize().padding(bottom = sheetReserve.coerceAtLeast(0.dp))) {
                     Box(
                         Modifier
                             .onSizeChanged { presetsHeight = with(density) { it.height.toDp() } }
@@ -276,7 +276,7 @@ fun PlayerLookScreen(
                         availableHeight = screenHeight,
                         openTopClearance = presetsHeight + PresetsClearance,
                         onStopChange = ::moveSheet,
-                        onReservedHeightChange = { sheetReserve = it },
+                        onReservedHeightChange = { sheetReserve = it.coerceAtLeast(0.dp) },
                         header = { SectionSelector(selected = selected.takeIf { panelOpen }, onSelect = ::select) },
                         body = { bodyModifier -> SectionBody(selected, bodyModifier, controls) },
                     )

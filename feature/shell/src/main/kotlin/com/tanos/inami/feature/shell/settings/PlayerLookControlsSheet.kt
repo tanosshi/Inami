@@ -145,7 +145,7 @@ internal fun PlayerLookControlsSheet(
     val reserve by rememberUpdatedState(onReservedHeightChange)
     LaunchedEffect(chromePx, navPx) {
         snapshotFlow { minOf(state.bodyPx, state.openPx) }.collect { body ->
-            reserve(with(density) { (chromePx + navPx + body).toDp() })
+            reserve(with(density) { maxOf(0f, chromePx + navPx + body).toDp() })
         }
     }
 
