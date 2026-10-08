@@ -2,6 +2,7 @@ plugins {
     id("inami.android.application")
     id("inami.android.compose")
     id("inami.android.hilt")
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -46,7 +47,19 @@ android {
         debug {
             isMinifyEnabled = false
         }
+        // Release is unsigned; profiling build types need a signature to install.
+        create("benchmarkRelease") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        create("nonMinifiedRelease") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
+}
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
 }
 
 dependencies {
@@ -75,7 +88,9 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.work.runtime)
     implementation(libs.profile.installer)
+    baselineProfile(project(":baselineprofile"))
     implementation(libs.coil.compose)
+    debugImplementation(libs.compose.runtime.tracing)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit4)

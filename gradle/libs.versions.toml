@@ -39,6 +39,8 @@ coroutines = "1.10.2"
 workManager = "2.11.2"
 coreKtx = "1.15.0"
 profileInstaller = "1.4.1"
+benchmark = "1.5.0"
+uiautomator = "2.4.0"
 
 # --- Persistence ---
 room = "2.7.2"
@@ -78,6 +80,7 @@ junit = "4.12"
 # Compose (BOM-managed; no versions on BOM members)
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-runtime = { module = "androidx.compose.runtime:runtime" }
+compose-runtime-tracing = { module = "androidx.compose.runtime:runtime-tracing" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
@@ -140,6 +143,8 @@ coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", ve
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "workManager" }
 work-testing = { module = "androidx.work:work-testing", version.ref = "workManager" }
 profile-installer = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileInstaller" }
+benchmark-macro-junit4 = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
 
 # Room
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
@@ -234,6 +239,8 @@ ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
+android-test = { id = "com.android.test", version.ref = "agp" }
+baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
