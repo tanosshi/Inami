@@ -5,6 +5,7 @@ import com.tanos.inami.common.userMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
@@ -96,11 +97,7 @@ class AlbumMissingViewModel @Inject constructor(
                 is InamiResult.Error, InamiResult.Loading -> emptyList()
             }
             val matches = missing.mapNotNull { catalog ->
-                val keyTitle = catalog.title.catalogKey()
-                online.firstOrNull { candidate ->
-                    val candidateTitle = candidate.title.catalogKey()
-                    candidateTitle.contains(keyTitle) || keyTitle.contains(candidateTitle)
-                }?.let { keyTitle to it.enrichedBy(catalog) }
+                catalog.bestOf(online)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
             }.toMap()
             _state.update { it.copy(streamMatches = matches) }
             matches.values.firstOrNull()?.let { first ->
@@ -179,23 +176,41 @@ class AlbumMissingViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Searches until an upload of the same recording turns up. Never falls back to "whatever came
+     * first": that is how sped-up or remixed uploads ended up playing under the album's clean title.
+     */
     private suspend fun resolveRemote(track: CatalogTrack): RemoteTrack? {
         val key = track.title.catalogKey()
         state.value.streamMatches[key]?.let { return it.enrichedBy(track) }
-        val result = streamingRepository.search("${track.artist} ${track.title}", limit = 5)
-            .first { it !is InamiResult.Loading }
-        val hits = when (result) {
-            is InamiResult.Success -> result.data
-            is InamiResult.Error, InamiResult.Loading -> emptyList()
+        val queries = listOf(
+            "${track.artist} ${track.title}",
+            "${track.artist} ${track.title} official audio",
+            "${track.title} ${track.artist} $currentAlbum",
+        )
+        for (query in queries) {
+            val result = streamingRepository.search(query, limit = 12).first { it !is InamiResult.Loading }
+            val hits = when (result) {
+                is InamiResult.Success -> result.data
+                is InamiResult.Error, InamiResult.Loading -> emptyList()
+            }
+            val hit = track.bestOf(hits) ?: continue
+            val enriched = hit.enrichedBy(track)
+            _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
+            return enriched
         }
-        val hit = hits.firstOrNull { candidate ->
-            val candidateTitle = candidate.title.catalogKey()
-            candidateTitle.contains(key) || key.contains(candidateTitle)
-        } ?: hits.firstOrNull() ?: return null
-        val enriched = hit.enrichedBy(track)
-        _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
-        return enriched
+        return null
     }
+
+    private fun CatalogTrack.bestOf(candidates: List<RemoteTrack>): RemoteTrack? = TrackMatching.best(
+        targetTitle = title,
+        targetArtist = artist,
+        targetDurationMs = durationMs,
+        candidates = candidates,
+        title = { it.title },
+        artist = { it.artist },
+        durationMs = { it.durationMs },
+    )
 
     private suspend fun resolvedSpec(track: CatalogTrack, remote: RemoteTrack): MediaItemSpec? {
         val result = streamingRepository.resolveToSpec(remote)

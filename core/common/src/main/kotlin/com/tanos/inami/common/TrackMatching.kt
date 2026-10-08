@@ -1,0 +1,176 @@
+package com.tanos.inami.common
+
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.abs
+
+object TrackMatching {
+
+    fun score(
+        targetTitle: String,
+        targetArtist: String?,
+        targetDurationMs: Long,
+        candidateTitle: String,
+        candidateArtist: String?,
+        candidateDurationMs: Long,
+    ): Float? {
+        val target = normalize(targetTitle)
+        val candidate = normalize(candidateTitle)
+        if (target.isBlank() || candidate.isBlank()) return null
+
+        val targetVariants = variantsIn(target)
+        val candidateVariants = variantsIn(candidate)
+        if ((candidateVariants - targetVariants).isNotEmpty()) return null
+        if ((targetVariants - candidateVariants).isNotEmpty()) return null
+
+        val artistTokens = artistTokens(targetArtist)
+        val targetCore = coreTitle(target, artistTokens)
+        val candidateCore = coreTitle(candidate, artistTokens + artistTokens(candidateArtist))
+        if (targetCore.isBlank() || candidateCore.isBlank()) return null
+
+        val titleScore = when {
+            targetCore == candidateCore -> 1f
+            candidateCore.startsWith(targetCore) || targetCore.startsWith(candidateCore) -> 0.82f
+            else -> tokenOverlap(targetCore, candidateCore).takeIf { it >= MinTitleOverlap }?.times(0.75f) ?: return null
+        }
+
+        val candidateArtistText = normalize(listOfNotNull(candidateArtist, candidateTitle).joinToString(" "))
+        val artistScore = when {
+            artistTokens.isEmpty() -> 0.5f
+            artistTokens.any { it in candidateArtistText } -> 1f
+            else -> 0f
+        }
+
+        val durationScore = if (targetDurationMs > 0L && candidateDurationMs > 0L) {
+            val difference = abs(targetDurationMs - candidateDurationMs)
+            when {
+                difference <= 4_000L -> 1f
+                difference <= 12_000L -> 0.6f
+                // A sped-up or slowed upload with its tag stripped still gives itself away by length.
+                difference.toFloat() / targetDurationMs > MaxDurationDrift -> return null
+                else -> 0.2f
+            }
+        } else {
+            0.5f
+        }
+
+        return titleScore * 0.55f + artistScore * 0.25f + durationScore * 0.20f
+    }
+
+    fun <T> best(
+        targetTitle: String,
+        targetArtist: String?,
+        targetDurationMs: Long,
+        candidates: List<T>,
+        title: (T) -> String,
+        artist: (T) -> String?,
+        durationMs: (T) -> Long,
+        minimum: Float = DefaultMinimum,
+    ): T? = candidates
+        .mapNotNull { candidate ->
+            score(targetTitle, targetArtist, targetDurationMs, title(candidate), artist(candidate), durationMs(candidate))
+                ?.takeIf { it >= minimum }
+                ?.let { candidate to it }
+        }
+        .maxByOrNull { it.second }
+        ?.first
+
+    fun scrobbleArtist(artist: String): String {
+        val trimmed = artist.trim()
+            .replace(Regex("\\s*-\\s*Topic$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("VEVO$"), "")
+            .trim()
+        // Duo names joined by "&" stay whole; everything ArtistCredit treats as a list separator splits.
+        val shielded = trimmed.replace(" & ", "\u0001")
+        val lead = com.tanos.inami.model.ArtistCredit.primary(shielded).replace("\u0001", " & ").trim()
+        return lead.ifBlank { trimmed }
+    }
+
+    fun scrobbleTitle(title: String): String {
+        var result = title.trim()
+        UploadDecorations.forEach { result = result.replace(it, " ") }
+        val dash = Regex("^[^-–—]{1,60}\\s[-–—]\\s(.+)$").find(result)
+        if (dash != null && !result.contains("(")) result = dash.groupValues[1]
+        return result.replace(Regex("\\s{2,}"), " ").trim().ifBlank { title.trim() }
+    }
+
+    private val UploadDecorations = listOf(
+        Regex("[\\(\\[]\\s*(official\\s*)?(music\\s*)?(video|audio|lyric(s)?(\\s*video)?|visuali[sz]er|mv|hd|hq|4k)\\s*[\\)\\]]", RegexOption.IGNORE_CASE),
+        Regex("[\\(\\[]\\s*official[^\\)\\]]*[\\)\\]]", RegexOption.IGNORE_CASE),
+        Regex("\\|.*$"),
+    )
+
+    fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .lowercase(Locale.ROOT)
+        .replace('’', '\'')
+        .replace('‘', '\'')
+        .replace('–', '-')
+        .replace('—', '-')
+        .trim()
+
+    internal fun variantsIn(normalized: String): Set<String> =
+        VariantPatterns.filter { (_, pattern) -> pattern.containsMatchIn(normalized) }.keys
+
+    internal fun coreTitle(normalized: String, artistTokens: Set<String>): String {
+        var core = normalized
+        NeutralPatterns.forEach { core = core.replace(it, " ") }
+        core = core.replace(FeaturePattern, " ")
+        core = core.replace(Regex("[\\(\\[\\{]\\s*[\\)\\]\\}]"), " ")
+        val words = core.replace(Regex("[^\\p{L}\\p{N}']+"), " ").split(' ').filter(String::isNotBlank)
+        val withoutArtist = words.filterNot { it in artistTokens }.ifEmpty { words }
+        return withoutArtist.joinToString(" ")
+    }
+
+    private fun artistTokens(artist: String?): Set<String> = artist
+        ?.let(::normalize)
+        ?.replace(Regex("\\s*-\\s*topic$"), "")
+        ?.split(Regex("[^\\p{L}\\p{N}']+"))
+        ?.filter { it.length > 1 && it !in ArtistStopWords }
+        ?.toSet()
+        .orEmpty()
+
+    private fun tokenOverlap(a: String, b: String): Float {
+        val left = a.split(' ').toSet()
+        val right = b.split(' ').toSet()
+        if (left.isEmpty() || right.isEmpty()) return 0f
+        return left.intersect(right).size.toFloat() / maxOf(left.size, right.size)
+    }
+
+    private val VariantPatterns: Map<String, Regex> = mapOf(
+        "sped" to Regex("\\bsped[\\s-]*up\\b|\\bspeed\\s*up\\b|\\bfaster\\b"),
+        "slowed" to Regex("\\bslowed\\b|\\bslow(ed)?\\s*\\+|\\bdaycore\\b"),
+        "reverb" to Regex("\\breverb\\b"),
+        "nightcore" to Regex("\\bnightcore\\b"),
+        "remix" to Regex("\\bremix(ed)?\\b|\\bbootleg\\b|\\brework\\b|\\bflip\\b|\\bvip\\s*mix\\b"),
+        "mashup" to Regex("\\bmash[\\s-]*up\\b"),
+        "live" to Regex("\\blive\\b(?!\\s*(?:wire|forever|it up))|\\bconcert\\b|\\bon\\s*stage\\b|\\bunplugged\\b"),
+        "acoustic" to Regex("\\bacoustic\\b"),
+        "cover" to Regex("\\bcover\\b|\\btribute\\b"),
+        "karaoke" to Regex("\\bkaraoke\\b|\\bbacking\\s*track\\b"),
+        "instrumental" to Regex("\\binstrumental\\b|\\boff\\s*vocal\\b"),
+        "acapella" to Regex("\\ba\\s*cappella\\b|\\bacapella\\b"),
+        "8d" to Regex("\\b8d\\b|\\b16d\\b|\\b3d\\s*audio\\b"),
+        "bass" to Regex("\\bbass\\s*boost(ed)?\\b"),
+        "extended" to Regex("\\bextended\\b"),
+        "piano" to Regex("\\bpiano\\s*(version|cover)\\b"),
+        "loop" to Regex("\\b(1|one|10)\\s*hours?\\b|\\bloop(ed)?\\b"),
+        "demo" to Regex("\\bdemo\\b"),
+        "clean" to Regex("\\bclean\\s*(version)?\\b"),
+        "tiktok" to Regex("\\btik\\s*tok\\b"),
+    )
+
+    private val NeutralPatterns = listOf(
+        Regex("[\\(\\[\\{][^\\)\\]\\}]*\\b(official|lyric|lyrics|audio|video|visuali[sz]er|music\\s*video|mv|hd|hq|4k|explicit|remaster(ed)?)\\b[^\\)\\]\\}]*[\\)\\]\\}]"),
+        Regex("\\b(official\\s*(music\\s*)?(video|audio|lyric(s)?\\s*video|visuali[sz]er)|lyric(s)?\\s*video|with\\s*lyrics|\\blyrics\\b|audio\\s*only|hd|hq|4k|mv)\\b"),
+        Regex("\\s[-|•]\\s.*(official|lyrics|audio|video).*$"),
+    )
+
+    private val FeaturePattern = Regex("[\\(\\[]?\\b(feat|ft|featuring|with)\\.?\\s[^\\)\\]]*[\\)\\]]?")
+
+    private val ArtistStopWords = setOf("the", "and", "vevo", "official", "topic", "band", "music")
+
+    private const val MinTitleOverlap = 0.6f
+    private const val MaxDurationDrift = 0.08f
+    private const val DefaultMinimum = 0.5f
+}

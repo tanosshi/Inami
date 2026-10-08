@@ -19,6 +19,8 @@ interface YouTubeMusicRepository {
     /** Tracks how long the streaming engine has been off; purges cached playlists after 12h. */
     suspend fun onStreamingEngineState(enabled: Boolean)
     suspend fun searchTrack(query: String): Result<RemoteTrack?>
+
+    suspend fun trackArtist(videoId: String): String? = null
     suspend fun startRadio(seedVideoId: String, limit: Int = 25): RecommendationProviderResult =
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
     suspend fun continueRadio(
@@ -37,4 +39,3 @@ interface YouTubeMusicRepository {
     suspend fun exportSession(): String? = null
     suspend fun disconnect()
 }
-

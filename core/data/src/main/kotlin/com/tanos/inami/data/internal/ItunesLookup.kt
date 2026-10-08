@@ -61,7 +61,11 @@ class ItunesLookup @Inject constructor(
                 if (!sharesSignificantTokens(cleanAlbum, item.optString("collectionName"))) return@mapNotNull null
                 val title = item.optString("trackName").trim()
                 val trackArtist = item.optString("artistName").trim().ifBlank { cleanArtist }
-                if (title.isBlank()) null else CatalogTrack(title, trackArtist, item.optInt("trackNumber"))
+                if (title.isBlank()) {
+                    null
+                } else {
+                    CatalogTrack(title, trackArtist, item.optInt("trackNumber"), item.optLong("trackTimeMillis").coerceAtLeast(0L))
+                }
             }
         }
         val tracks = parse(results).ifEmpty {

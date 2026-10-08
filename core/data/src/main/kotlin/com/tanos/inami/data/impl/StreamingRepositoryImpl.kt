@@ -343,6 +343,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
             track.artist.orEmpty(),
             track.title,
         )
+        // A title-only lookup credits whichever artist ranks first for that title, usually the wrong one.
+        if (artist.isBlank()) {
+            return track.copy(title = title.takeIf { it.isNotBlank() } ?: track.title)
+        }
         // Retry with the first credited artist when a multi-artist string ("A & B", "A, B")
         // finds nothing online.
         val verified = itunesLookup.verify(artist, title)

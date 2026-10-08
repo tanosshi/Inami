@@ -387,7 +387,7 @@ fun InamiArtistsContent(
                 items(artists, key = Artist::id) { artist ->
                     val haptic = LocalHapticController.current
                     IconRow(
-                        title = artist.name,
+                        title = com.tanos.inami.model.ArtistCredit.primary(artist.name),
                         subtitle = artistSubtitle(artist),
                         modifier = Modifier.combinedClickable(
                             onClick = {

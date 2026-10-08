@@ -74,8 +74,10 @@ object YouTubeMusicParser {
             
             val artist = if (responsive != null) {
                 columns.getOrNull(1)?.firstOrNull { it.isMeaningfulMetadata() }
+                    ?: (renderer["flexColumns"] as? JsonArray)?.drop(1)?.firstNotNullOfOrNull { it.linkedArtistName() }
             } else {
                 renderer["shortBylineText"]?.allRunTexts()?.firstOrNull { it.isMeaningfulMetadata() }
+                    ?: renderer["longBylineText"]?.linkedArtistName()
             }
             
             val album = renderer.albumTitle()
@@ -218,6 +220,18 @@ object YouTubeMusicParser {
         val parts = this?.split(':')?.mapNotNull(String::toLongOrNull) ?: return 0L
         if (parts.size !in 2..3) return 0L
         return parts.fold(0L) { seconds, value -> seconds * 60 + value } * 1_000L
+    }
+
+    private fun JsonElement.linkedArtistName(): String? {
+        var name: String? = null
+        walkObjects { node ->
+            if (name != null) return@walkObjects
+            val pageType = node["navigationEndpoint"]?.findFirstString("pageType")
+            if (pageType == "MUSIC_PAGE_TYPE_ARTIST" || pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL") {
+                name = node["text"]?.stringValue()?.trim()?.takeIf(String::isNotBlank)
+            }
+        }
+        return name
     }
 
     private fun String.isMeaningfulMetadata(): Boolean =

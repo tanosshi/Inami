@@ -41,6 +41,7 @@ data class CatalogTrack(
     val title: String,
     val artist: String,
     val trackNumber: Int = 0,
+    val durationMs: Long = 0L,
 )
 
 enum class StreamDeliveryMethod {
