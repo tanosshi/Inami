@@ -111,7 +111,7 @@ fun StreamResultsList(
                         LocalSongRow(
                             song = song,
                             isLiked = song.id in favoriteSongIds,
-                            isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                            isDownloaded = remember(song.title, normalizedDownloadedTitles) { song.title.normalizedTrackText() in normalizedDownloadedTitles },
                             onPlay = { onPlayLocal(song) },
                             searchQuery = searchQuery,
                             lyricsQuery = lyricsQuery,
@@ -137,7 +137,7 @@ fun StreamResultsList(
                         LocalSongRow(
                             song = song,
                             isLiked = song.id in favoriteSongIds,
-                            isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                            isDownloaded = remember(song.title, normalizedDownloadedTitles) { song.title.normalizedTrackText() in normalizedDownloadedTitles },
                             onPlay = { onPlayLocal(song) },
                             searchQuery = searchQuery,
                             lyricsQuery = lyricsQuery,
@@ -202,7 +202,7 @@ fun StreamResultsList(
                                 LocalSongRow(
                                     song = song,
                                     isLiked = song.id in favoriteSongIds,
-                                    isDownloaded = song.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                    isDownloaded = remember(song.title, normalizedDownloadedTitles) { song.title.normalizedTrackText() in normalizedDownloadedTitles },
                                     onPlay = { onPlayLocal(song) },
                                     searchQuery = searchQuery,
                                     lyricsQuery = lyricsQuery,
@@ -230,7 +230,7 @@ fun StreamResultsList(
                                     track = track,
                                     isResolving = track.sourceId in resolvingIds,
                                     isLiked = false,
-                                    isDownloaded = track.title.normalizedTrackText() in normalizedDownloadedTitles,
+                                    isDownloaded = remember(track.title, normalizedDownloadedTitles) { track.title.normalizedTrackText() in normalizedDownloadedTitles },
                                     onPlay = { onPlay(track) },
                                     onEnqueue = { onEnqueue(track) },
                                     onDownload = { format -> onDownload(track, format) },
@@ -387,7 +387,7 @@ private fun RemoteArtistRow(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = highlightSearchMatch(artist.name, searchQuery),
+                text = remember(artist.name, searchQuery) { highlightSearchMatch(artist.name, searchQuery) },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -433,8 +433,9 @@ private fun LocalSongRow(
                 shape = RoundedCornerShape(8.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
+                val highlight = SpanStyle(color = MaterialTheme.colorScheme.primary)
                 Text(
-                    text = highlightSearchMatch(song.title, searchQuery, SpanStyle(color = MaterialTheme.colorScheme.primary)),
+                    text = remember(song.title, searchQuery, highlight) { highlightSearchMatch(song.title, searchQuery, highlight) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -444,11 +445,13 @@ private fun LocalSongRow(
                 ) {
                     TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
                     Text(
-                        text = highlightSearchMatch(
-                            listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
-                            searchQuery,
-                            SpanStyle(color = MaterialTheme.colorScheme.primary),
-                        ),
+                        text = remember(song.artist, song.album, searchQuery, highlight) {
+                            highlightSearchMatch(
+                                listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
+                                searchQuery,
+                                highlight,
+                            )
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -461,10 +464,8 @@ private fun LocalSongRow(
         // Display matched lyrics below the song card
         if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
             matchedLyrics.forEach { line ->
-                val highlightedText = if (lyricsQuery.isNotBlank()) {
-                    highlightSearchMatch(line, lyricsQuery)
-                } else {
-                    AnnotatedString(line)
+                val highlightedText = remember(line, lyricsQuery) {
+                    if (lyricsQuery.isNotBlank()) highlightSearchMatch(line, lyricsQuery) else AnnotatedString(line)
                 }
                 Text(
                     text = highlightedText,

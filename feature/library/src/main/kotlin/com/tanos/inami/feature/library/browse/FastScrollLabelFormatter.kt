@@ -142,7 +142,7 @@ internal fun playlistListFastScrollLabel(
 internal fun unicodeBucket(value: String?, locale: Locale): String {
     val text = value?.trim().orEmpty()
     if (text.isEmpty()) return "?"
-    val iterator = BreakIterator.getCharacterInstance(locale)
+    val iterator = characterIterator(locale)
     iterator.setText(text)
     var start = iterator.first()
     var end = iterator.next()
@@ -158,6 +158,12 @@ internal fun unicodeBucket(value: String?, locale: Locale): String {
     }
     return "#"
 }
+
+private val characterIterators = ThreadLocal<Pair<Locale, BreakIterator>>()
+
+private fun characterIterator(locale: Locale): BreakIterator =
+    characterIterators.get()?.takeIf { it.first == locale }?.second
+        ?: BreakIterator.getCharacterInstance(locale).also { characterIterators.set(locale to it) }
 
 internal fun positionLabel(index: Int, totalCount: Int, locale: Locale): String {
     val numbers = NumberFormat.getIntegerInstance(locale)

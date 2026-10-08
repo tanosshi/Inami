@@ -34,7 +34,9 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 internal fun <T : Any> rememberExitTouchPassthroughDecorator(): NavEntryDecorator<T> = remember {
     navEntryDecorator { entry ->
         val transition = LocalNavAnimatedContentScope.current.transition
-        Box(Modifier.passTouchesThroughWhile { transition.targetState == EnterExitState.PostExit }) {
+        // Stable lambda: a new one updates the node and remeasures the whole screen.
+        val isExiting = remember(transition) { { transition.targetState == EnterExitState.PostExit } }
+        Box(Modifier.passTouchesThroughWhile(isExiting)) {
             entry.Content()
         }
     }

@@ -245,9 +245,7 @@ private fun <T> FastScrollbarEngine(
         animationSpec = InamiMotion.current.fastEffects(),
         label = "fast scrollbar emphasis",
     )
-    val semanticsLabel = preview?.label ?: items.getOrNull(currentItemIndex)?.let {
-        labelForItem(it, currentItemIndex, items.size)
-    }.orEmpty()
+    val previewLabel = preview?.label
     val firstKey = items.firstOrNull()?.let(itemKey)
     val lastKey = items.lastOrNull()?.let(itemKey)
 
@@ -318,7 +316,9 @@ private fun <T> FastScrollbarEngine(
                 .onSizeChanged { trackHeightPx = it.height.toFloat() }
                 .semantics {
                     contentDescription = "Fast scroll"
-                    stateDescription = semanticsLabel
+                    stateDescription = previewLabel ?: items.getOrNull(currentItemIndex)?.let {
+                        labelForItem(it, currentItemIndex, items.size)
+                    }.orEmpty()
                     progressBarRangeInfo = ProgressBarRangeInfo(animatedProgress, 0f..1f)
                     setProgress { value ->
                         scrollToIndex(fastScrollIndex(value, currentItems.size), fromDrag = false)

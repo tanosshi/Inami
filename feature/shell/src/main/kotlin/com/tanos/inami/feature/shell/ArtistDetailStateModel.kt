@@ -144,8 +144,9 @@ open class ArtistDetailStateModel(
                 when (result) {
                     InamiResult.Loading -> _state.update { it.copy(isLoading = true, message = null) }
                     is InamiResult.Success -> {
+                        val expected = name.normalizedArtist()
                         val songs = result.data
-                            .filter { track -> track.matchesArtist(name) }
+                            .filter { track -> track.matchesArtist(expected) }
                             .dedupeArtistTracks()
                         val previousSize = state.value.songs.size
                         val hasMore = artistHasMoreSongs(
@@ -318,15 +319,14 @@ open class ArtistDetailStateModel(
                 (it.streamingEnabled || it.soundCloudSearchEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled)
         }
 
-    private fun RemoteTrack.matchesArtist(name: String): Boolean {
-        val expected = name.normalizedArtist()
+    private fun RemoteTrack.matchesArtist(expected: String): Boolean {
         val actual = artist.orEmpty().normalizedArtist()
         return actual.isNotBlank() &&
             (actual == expected || actual.contains(expected) || expected.contains(actual))
     }
 
     private fun String.normalizedArtist(): String = lowercase()
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(NonAlphanumericRun, " ")
         .trim()
 
     private companion object {
@@ -355,4 +355,6 @@ fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
     }
 
 private fun String.normalizedArtistTrackKey(): String =
-    lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    lowercase().replace(NonAlphanumericRun, " ").trim()
+
+private val NonAlphanumericRun = Regex("[^\\p{L}\\p{N}]+")
