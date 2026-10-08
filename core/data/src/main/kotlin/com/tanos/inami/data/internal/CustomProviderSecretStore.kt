@@ -27,7 +27,12 @@ internal class CustomProviderSecretStore @Inject constructor(
         )
     }.getOrNull()
 
+    /** Decrypted headers by provider id; EncryptedSharedPreferences.getAll decrypts every entry, so read it once. */
+    private var headersByProvider: Map<String, Map<String, String>>? = null
+
+    @Synchronized
     fun replace(providers: List<CustomMetadataProvider>): Boolean {
+        headersByProvider = null
         val headers = providers.flatMap { provider ->
             provider.headers.map { (name, value) ->
                 encodedKey(provider.id, name) to value
@@ -44,8 +49,17 @@ internal class CustomProviderSecretStore @Inject constructor(
         }.getOrDefault(false)
     }
 
+    @Synchronized
     fun hydrate(providers: List<CustomMetadataProvider>): List<CustomMetadataProvider> {
-        val stored = securePreferences?.all.orEmpty()
+        if (providers.isEmpty()) return providers
+        val stored = headersByProvider ?: readHeaders().also { headersByProvider = it }
+        return providers.map { provider ->
+            provider.copy(headers = stored[provider.id].orEmpty())
+        }
+    }
+
+    private fun readHeaders(): Map<String, Map<String, String>> =
+        securePreferences?.all.orEmpty()
             .mapNotNull { (key, value) ->
                 val parts = key.split(KEY_SEPARATOR, limit = 2)
                 if (parts.size != 2 || value !is String) return@mapNotNull null
@@ -53,13 +67,8 @@ internal class CustomProviderSecretStore @Inject constructor(
                 val headerName = decode(parts[1]) ?: return@mapNotNull null
                 Triple(providerId, headerName, value)
             }
-            .groupBy(Triple<String, String, String>::first)
-        return providers.map { provider ->
-            val headers = stored[provider.id].orEmpty()
-                .associate { (_, name, value) -> name to value }
-            provider.copy(headers = headers)
-        }
-    }
+            .groupBy(keySelector = { it.first }, valueTransform = { it.second to it.third })
+            .mapValues { (_, headers) -> headers.toMap() }
 
     private fun encodedKey(providerId: String, headerName: String): String =
         "${encode(providerId)}$KEY_SEPARATOR${encode(headerName)}"
