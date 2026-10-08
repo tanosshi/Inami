@@ -1,0 +1,93 @@
+package com.tanos.inami.feature.player
+
+import androidx.annotation.OptIn
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.util.UnstableApi
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.ArtworkColorRepository
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.QualityBadgeStyle
+import com.tanos.inami.playback.audio.AndroidOutputRoute
+import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
+import com.tanos.inami.playback.audio.AudioPipelineMonitor
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class PlayerAppearanceViewModel @Inject constructor(
+    playerController: PlayerController,
+    settingsRepository: SettingsRepository,
+    private val artworkColors: ArtworkColorRepository,
+    pipelineMonitor: AudioPipelineMonitor,
+    routeMonitor: AndroidOutputRouteMonitor,
+) : ViewModel() {
+
+    private val style = settingsRepository.observeSettings()
+        .map { it.playerStyle }
+        .distinctUntilChanged()
+
+    private val currentSong = playerController.state
+        .map { it.currentSong }
+        .distinctUntilChanged()
+
+    val palette: StateFlow<ArtworkPalette?> =
+        combine(currentSong.map { it?.artworkUri }, style.map { it.needsPalette }) { uri, needed -> uri.takeIf { needed } }
+            .distinctUntilChanged()
+            .mapLatest(artworkColors::paletteFor)
+            .catch { emit(null) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val previewPalette: StateFlow<ArtworkPalette?> =
+        currentSong.map { it?.artworkUri }
+            .distinctUntilChanged()
+            .mapLatest(artworkColors::paletteFor)
+            .catch { emit(null) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val audioQuality: StateFlow<AudioQuality?> =
+        style.map { it.qualityBadge != QualityBadgeStyle.HIDDEN }
+            .distinctUntilChanged()
+            .flatMapLatest { needed ->
+                if (!needed) {
+                    flowOf(null)
+                } else {
+                    combine(currentSong, pipelineMonitor.snapshot.map { it.source }.distinctUntilChanged()) { song, source ->
+                        song?.let {
+                            AudioQuality.resolve(
+                                song = it,
+                                codec = source.codec,
+                                sampleRateHz = source.sampleRateHz,
+                                bitsPerSample = source.bitsPerSample,
+                                bitrate = source.bitrate,
+                                dsdRateHz = source.dsdRateHz,
+                            )
+                        }
+                    }
+                }
+            }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val outputRoute: StateFlow<AndroidOutputRoute?> =
+        style.map { it.showOutputDevice }
+            .distinctUntilChanged()
+            .flatMapLatest { needed -> if (needed) routeMonitor.path.map { it.route } else flowOf(null) }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}

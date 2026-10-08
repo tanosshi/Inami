@@ -78,6 +78,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     private suspend fun secureCustomProviderHeaders(settings: AppSettings): AppSettings {
         val providers = settings.customMetadataProviders
+        if (providers.isEmpty()) return settings
         if (providers.none { it.headers.isNotEmpty() }) {
             return settings.copy(
                 customMetadataProviders = customProviderSecretStore.hydrate(providers),
@@ -111,6 +112,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setProgressBarStateStyles(styles) }
     override suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         store.edit { it.setDefaultPlayerLayout(layout) }
+    override suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) =
+        store.updatePlayerLook(transform)
     override suspend fun setFluidProgressEnabled(enabled: Boolean) =
         store.edit { it.setFluidProgressEnabled(enabled) }
     override suspend fun setAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setAnimationSpeed(speed) }

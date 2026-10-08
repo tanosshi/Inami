@@ -1,0 +1,215 @@
+package com.tanos.inami.feature.player.style
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.PlayerBackdrop
+import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.PlayerStyle
+
+@Immutable
+internal data class BackdropColors(val edges: List<Color>, val deep: Color, val accent: Color)
+
+@Composable
+internal fun rememberBackdropColors(palette: ArtworkPalette?): BackdropColors {
+    val seed = MaterialTheme.colorScheme.primary
+    val fallbackEdge = lerp(seed, Color.Black, 0.62f)
+    val fallbackDeep = lerp(seed, Color.Black, 0.86f)
+    val spec = InamiMotion.current.slowEffects<Color>()
+
+    @Composable
+    fun animated(target: Color, label: String): Color = animateColorAsState(target, spec, label = label).value
+
+    val edges = palette?.edgeColors?.takeIf { it.size == 3 }?.map { Color(it).deepened(EdgeMaxLuminance) }
+    return BackdropColors(
+        edges = listOf(
+            animated(edges?.get(0) ?: fallbackEdge, "backdropEdgeStart"),
+            animated(edges?.get(1) ?: fallbackEdge, "backdropEdgeCenter"),
+            animated(edges?.get(2) ?: fallbackEdge, "backdropEdgeEnd"),
+        ),
+        deep = animated(palette?.deepColor?.let { Color(it).deepened(DeepMaxLuminance) } ?: fallbackDeep, "backdropDeep"),
+        accent = animated(palette?.accentColor?.let(::Color) ?: seed, "backdropAccent"),
+    )
+}
+
+@Composable
+internal fun PlayerBackdropLayer(
+    style: PlayerStyle,
+    artworkUri: String?,
+    colors: BackdropColors,
+    focusLyrics: Boolean,
+    animate: Boolean,
+    heroBottom: Dp,
+    modifier: Modifier = Modifier,
+    running: Boolean = true,
+    glassSource: LayerBackdrop? = null,
+) {
+    val fullBleed = style.coverStyle == com.tanos.inami.model.PlayerCoverStyle.FULL_BLEED && heroBottom > 0.dp
+    val glass = style.controlStyle == PlayerControlStyle.GLASS
+    val heroAlpha by animateFloatAsState(if (fullBleed && !focusLyrics) 1f else 0f, tween(350), label = "heroAlpha")
+    val heroBlur by animateDpAsState(if (focusLyrics) 32.dp else 0.dp, tween(350), label = "heroBlur")
+    val veil by animateFloatAsState(if (focusLyrics) 1f else 0f, tween(350), label = "lyricsVeil")
+    val dim = style.dimPercent / 100f
+    val veilStrength = if (style.backdrop == PlayerBackdrop.FLUID) 0.4f else 1f
+    val heroFade = style.coverFadePercent / 100f
+
+    Box(modifier.fillMaxSize().clipToBounds().glassSource(glassSource)) {
+        when (style.backdrop) {
+            PlayerBackdrop.THEME -> {
+                val surface = MaterialTheme.colorScheme.surface
+                Box(Modifier.fillMaxSize().drawBehind { drawRect(surface) })
+            }
+            PlayerBackdrop.MESH -> ArtworkMeshBackdrop(
+                mesh = rememberArtworkMesh(artworkUri),
+                seam = if (fullBleed) heroBottom else 0.dp,
+            )
+            PlayerBackdrop.BLUR -> FullArtworkBlurBackdrop(rememberFullArtworkBlurImage(artworkUri))
+            PlayerBackdrop.FLUID -> {
+                FluidArtworkBackground(
+                    artworkUri = artworkUri,
+                    modifier = Modifier.fillMaxSize(),
+                    extraBlur = focusLyrics,
+                    animate = animate,
+                    running = running,
+                    fallback = { AmbientArtworkFallback(artworkUri, colors, extraBlur = focusLyrics) },
+                )
+                ContrastScrim()
+            }
+        }
+
+        if (heroAlpha > 0.001f && artworkUri != null) {
+            Crossfade(
+                targetState = artworkUri,
+                animationSpec = tween(400),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(heroBottom)
+                    .graphicsLayer {
+                        alpha = heroAlpha
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .then(if (heroBlur > 0.dp) Modifier.blur(heroBlur) else Modifier)
+                    .drawWithContent {
+                        drawContent()
+                        if (!glass) {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.36f),
+                                    (120.dp.toPx() / size.height).coerceIn(0.05f, 0.5f) to Color.Transparent,
+                                ),
+                            )
+                        }
+                        drawRect(
+                            Brush.verticalGradient(
+                                colors = listOf(Color.Black, Color.Transparent),
+                                startY = size.height * (1f - heroFade),
+                                endY = size.height,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+                label = "heroCover",
+            ) { uri ->
+                AsyncImage(
+                    model = uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        if (veil > 0.01f && style.backdrop != PlayerBackdrop.THEME) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.62f * veil * veilStrength),
+                        0.35f to Color.Black.copy(alpha = 0.52f * veil * veilStrength),
+                        0.70f to Color.Black.copy(alpha = 0.58f * veil * veilStrength),
+                        1f to Color.Black.copy(alpha = 0.72f * veil * veilStrength),
+                    ),
+                ),
+            )
+        }
+        if (dim > 0f && style.backdrop != PlayerBackdrop.THEME) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        }
+        if (glass && style.backdrop != PlayerBackdrop.THEME) {
+            val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            Box(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().height(statusBar + TopShadowHeight).background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.42f),
+                        0.5f to Color.Black.copy(alpha = 0.16f),
+                        1f to Color.Transparent,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContrastScrim() {
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            drawRect(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.35f),
+                    0.28f to Color.Black.copy(alpha = 0.15f),
+                    0.65f to Color.Black.copy(alpha = 0.40f),
+                    1f to Color.Black.copy(alpha = 0.72f),
+                ),
+            )
+            drawRect(
+                Brush.radialGradient(
+                    0f to Color.Transparent,
+                    0.65f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.30f),
+                    center = Offset(size.width * 0.5f, size.height * 0.4f),
+                    radius = maxOf(size.width, size.height) * 0.8f,
+                ),
+            )
+        },
+    )
+}
+
+private val TopShadowHeight = 96.dp
+private const val EdgeMaxLuminance = 0.16f
+private const val DeepMaxLuminance = 0.035f

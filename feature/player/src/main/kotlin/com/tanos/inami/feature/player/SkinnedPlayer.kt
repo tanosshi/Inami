@@ -1,0 +1,836 @@
+package com.tanos.inami.feature.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.Comment
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.expandedPlayerArtwork
+import com.tanos.inami.feature.player.style.AppleQualityLabel
+import com.tanos.inami.feature.player.style.playerInk
+import com.tanos.inami.feature.player.style.AppleScrubber
+import com.tanos.inami.feature.player.style.AppleTransportRow
+import com.tanos.inami.feature.player.style.AppleVolumeRow
+import com.tanos.inami.feature.player.style.BottomGlyph
+import com.tanos.inami.feature.player.style.CircleGlyph
+import com.tanos.inami.feature.player.style.ControlPill
+import com.tanos.inami.feature.player.style.GlassCircleButton
+import com.tanos.inami.feature.player.style.GlassMainControls
+import com.tanos.inami.feature.player.style.GlassModeButton
+import com.tanos.inami.feature.player.style.GlassQualityPill
+import com.tanos.inami.feature.player.style.StyledSeekBar
+import com.tanos.inami.feature.player.style.MarqueeText
+import com.tanos.inami.feature.player.style.OutputCaption
+import com.tanos.inami.feature.player.style.PillDivider
+import com.tanos.inami.feature.player.style.PillSegment
+import com.tanos.inami.feature.player.style.ReferenceIcons
+import com.tanos.inami.feature.player.style.icon
+import com.tanos.inami.feature.player.style.openOutputSwitcher
+import com.tanos.inami.model.LyricLine
+import com.tanos.inami.model.LyricLinePosition
+import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.PlayButtonStyle
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.PlayerCoverStyle
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerHeaderStyle
+import com.tanos.inami.model.PlayerOverflowPosition
+import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.ProgressBarStateStyles
+import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.QualityBadgePosition
+import com.tanos.inami.model.QualityBadgeStyle
+import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.TransportIconStyle
+import com.tanos.inami.playback.audio.AndroidOutputRoute
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+internal class SkinModel(
+    val state: PlayerUiState,
+    val song: Song,
+    val style: PlayerStyle,
+    val accentColors: Triple<Color, Color, Color>,
+    val audioQuality: AudioQuality?,
+    val outputRoute: AndroidOutputRoute?,
+    val showLyrics: Boolean,
+    val lyricsLook: LyricsLook,
+    val lyricsAvailable: Boolean,
+    val currentLyricLine: LyricLine?,
+    val lyricsFontScale: Float,
+    val oneLineLyricsFontScale: Float,
+    val showOneLineLyric: Boolean,
+    val centerTrackInfo: Boolean,
+    val actions: List<Pair<PlayerCustomAction, PlayerActionPosition>>,
+    val overflowPosition: PlayerOverflowPosition?,
+    val overflowFallbackInBottom: Boolean,
+    val navigateUp: (() -> Unit)?,
+    val artworkTapShowsLyrics: Boolean,
+    val progressBarStyle: ProgressBarStyle,
+    val progressBarStateStyles: ProgressBarStateStyles,
+    val fluidProgress: Boolean,
+    val showSectionSeparator: Boolean,
+    val playShapeCorner: Dp,
+    val playShapeWide: Boolean,
+    val sleepLabel: String?,
+) {
+    fun at(position: PlayerActionPosition): List<PlayerCustomAction> =
+        actions.filter { it.second == position }.map { it.first }
+
+    val lyricsInRegion: Boolean get() = showLyrics && lyricsLook != LyricsLook.FULLSCREEN
+}
+
+internal class SkinCallbacks(
+    val onAction: (PlayerCustomAction) -> Unit,
+    val onLyricsLongPress: () -> Unit,
+    val onOpenSongOptions: () -> Unit,
+    val onToggleLyrics: () -> Unit,
+    val onOpenQueue: () -> Unit,
+    val onPlayPause: () -> Unit,
+    val onSkipNext: () -> Unit,
+    val onSkipPrevious: () -> Unit,
+    val onSeekFraction: (Float) -> Unit,
+    val onHeroBottom: (Dp) -> Unit,
+)
+
+@Composable
+internal fun SkinnedPortraitPlayer(
+    model: SkinModel,
+    callbacks: SkinCallbacks,
+    rootCoordinates: () -> LayoutCoordinates?,
+    lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (model.style.controlStyle == PlayerControlStyle.GLASS) {
+        GlassPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+    } else {
+        PlainPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+    }
+}
+
+@Composable
+private fun GlassPortrait(
+    model: SkinModel,
+    callbacks: SkinCallbacks,
+    rootCoordinates: () -> LayoutCoordinates?,
+    lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
+    modifier: Modifier,
+) {
+    val state = model.state
+    val song = model.song
+    val style = model.style
+    val context = LocalContext.current
+    Column(
+        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 20.dp)) {
+            model.navigateUp?.let { up ->
+                Box(Modifier.align(Alignment.CenterStart)) {
+                    GlassCircleButton(Icons.Filled.ExpandMore, if (model.showLyrics) "Back to player" else "Minimize player", up, iconSize = 26.dp)
+                }
+            }
+            if (style.header != PlayerHeaderStyle.NONE) {
+                Column(Modifier.align(Alignment.Center).padding(horizontal = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        when {
+                            model.lyricsInRegion -> "LYRICS"
+                            style.header == PlayerHeaderStyle.PLAYING_FROM -> "PLAYING FROM"
+                            else -> "NOW PLAYING"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = playerInk.copy(alpha = 0.95f),
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.9.sp,
+                    )
+                    Text(
+                        if (model.lyricsInRegion) "${song.title} • ${song.artist}" else song.album.ifBlank { song.artist },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = playerInk.copy(alpha = 0.70f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                model.sleepLabel?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = playerInk.copy(alpha = 0.85f))
+                }
+                model.at(PlayerActionPosition.TOP_BAR).forEach { action -> GlassAction(action, model, callbacks, size = 44.dp, iconSize = 22.dp) }
+                if (model.overflowPosition == PlayerOverflowPosition.TOP_BAR) {
+                    GlassCircleButton(Icons.Filled.MoreVert, "Song options", callbacks.onOpenSongOptions)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CoverRegion(
+                model = model,
+                callbacks = callbacks,
+                rootCoordinates = rootCoordinates,
+                lyricsPanel = lyricsPanel,
+                heroExtra = 0.dp,
+                cardCorner = 22.dp,
+                cardMaxSize = 370.dp,
+                cardAlignment = BiasAlignment(0f, -0.55f),
+                pausedScale = 0.88f,
+                compactHeader = null,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -8.dp.toPx() }) {
+                AnimatedVisibility(
+                    visible = !model.lyricsInRegion,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Column {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            model.at(PlayerActionPosition.TRACK_INFO_START).forEach { GlassAction(it, model, callbacks, 46.dp, 24.dp) }
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = if (model.centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start,
+                            ) {
+                                if (style.lyricLinePosition == LyricLinePosition.ABOVE_TITLE) {
+                                    OneLineLyric(model, playerInk.copy(alpha = 0.82f), Modifier.padding(bottom = 4.dp))
+                                }
+                                MarqueeText(
+                                    text = song.title,
+                                    style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.35).sp, fontWeight = FontWeight.ExtraBold),
+                                    color = playerInk,
+                                    enabled = style.marqueeTitle,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                MarqueeText(
+                                    text = song.artist,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium),
+                                    color = playerInk.copy(alpha = 0.72f),
+                                    enabled = style.marqueeTitle,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                model.at(PlayerActionPosition.TRACK_INFO).forEach { GlassAction(it, model, callbacks, 46.dp, 24.dp) }
+                                if (model.overflowPosition == PlayerOverflowPosition.TRACK_INFO) {
+                                    GlassCircleButton(Icons.Filled.MoreVert, "Song options", callbacks.onOpenSongOptions, size = 46.dp, iconSize = 24.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.TRACK_INFO) {
+                    Spacer(Modifier.height(8.dp))
+                    GlassQualityPill(model.audioQuality, style.qualityBadge, Modifier.width(170.dp))
+                }
+                if (style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS) {
+                    OneLineLyric(model, playerInk.copy(alpha = 0.82f), Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
+                }
+                SectionSeparator(model, Modifier.padding(top = 12.dp, start = 4.dp, end = 4.dp))
+                Spacer(Modifier.height(if (model.showSectionSeparator) 6.dp else 14.dp))
+                StyledSeekBar(
+                    style = model.progressBarStyle,
+                    stateStyles = model.progressBarStateStyles,
+                    fluid = model.fluidProgress,
+                    progress = state.progressFraction,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    isPlaying = state.isPlaying,
+                    remainingTime = style.remainingTime,
+                    onSeekFraction = callbacks.onSeekFraction,
+                    primary = model.accentColors.first,
+                    secondary = model.accentColors.second,
+                    tertiary = model.accentColors.third,
+                ) {
+                    if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.UNDER_PROGRESS) {
+                        AppleQualityLabel(model.audioQuality, style.qualityBadge)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                GlassMainControls(
+                    isPlaying = state.isPlaying,
+                    isBuffering = state.isStreamingBuffering,
+                    hasPrevious = state.hasPrevious,
+                    hasNext = state.hasNext,
+                    onPrevious = callbacks.onSkipPrevious,
+                    onPlayPause = callbacks.onPlayPause,
+                    onNext = callbacks.onSkipNext,
+                    playStyle = style.playButtonStyle,
+                    shapeCorner = model.playShapeCorner,
+                    shapeWide = model.playShapeWide,
+                    previousIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Previous else Icons.Filled.SkipPrevious,
+                    nextIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Next else Icons.Filled.SkipNext,
+                )
+            }
+            if (style.showVolumeSlider) {
+                Spacer(Modifier.height(12.dp))
+                AppleVolumeRow()
+                Spacer(Modifier.height(10.dp))
+            } else {
+                Spacer(Modifier.height(24.dp))
+            }
+            val bottom = model.at(PlayerActionPosition.BOTTOM) +
+                model.at(PlayerActionPosition.TRANSPORT_START) + model.at(PlayerActionPosition.TRANSPORT_END)
+            val badge = style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.BOTTOM
+            val route = model.outputRoute.takeIf { style.showOutputDevice }
+            val overflowInBottom = model.overflowPosition == PlayerOverflowPosition.BOTTOM || model.overflowFallbackInBottom
+            if (bottom.isNotEmpty() || badge || route != null || overflowInBottom) {
+                val half = (bottom.size + 1) / 2
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    bottom.take(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
+                    if (badge) GlassQualityPill(model.audioQuality, style.qualityBadge, Modifier.weight(1.8f))
+                    if (route != null) {
+                        GlassModeButton(route.icon(), "Audio output: ${route.name}", active = false, onClick = { context.openOutputSwitcher() }, modifier = Modifier.weight(1f))
+                    }
+                    if (overflowInBottom) {
+                        GlassModeButton(Icons.Filled.MoreVert, "Song options", active = false, onClick = callbacks.onOpenSongOptions, modifier = Modifier.weight(1f))
+                    }
+                    bottom.drop(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
+                }
+                if (route != null) {
+                    Spacer(Modifier.height(6.dp))
+                    OutputCaption(route) { context.openOutputSwitcher() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassAction(action: PlayerCustomAction, model: SkinModel, callbacks: SkinCallbacks, size: Dp, iconSize: Dp) {
+    val active = action.isActive(model.state, model.showLyrics)
+    GlassCircleButton(
+        icon = action.glassIcon(model.state, active),
+        contentDescription = action.displayLabel(model.state, model.showLyrics),
+        onClick = { callbacks.onAction(action) },
+        size = size,
+        iconSize = iconSize,
+        active = action == PlayerCustomAction.LIKE && active,
+        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+    )
+}
+
+@Composable
+private fun GlassBottomAction(action: PlayerCustomAction, model: SkinModel, callbacks: SkinCallbacks, modifier: Modifier) {
+    val active = action.isActive(model.state, model.showLyrics)
+    GlassModeButton(
+        icon = action.glassIcon(model.state, active),
+        description = action.displayLabel(model.state, model.showLyrics),
+        active = active,
+        onClick = { callbacks.onAction(action) },
+        modifier = modifier,
+        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+    )
+}
+
+private fun PlayerCustomAction.glassIcon(state: PlayerUiState, active: Boolean): ImageVector = when (this) {
+    PlayerCustomAction.LIKE -> if (active) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+    PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
+    PlayerCustomAction.LYRICS -> Icons.Filled.FormatQuote
+    PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
+    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
+    PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
+    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+}
+
+@Composable
+private fun PlainPortrait(
+    model: SkinModel,
+    callbacks: SkinCallbacks,
+    rootCoordinates: () -> LayoutCoordinates?,
+    lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
+    modifier: Modifier,
+) {
+    val state = model.state
+    val song = model.song
+    val style = model.style
+    val context = LocalContext.current
+    Column(
+        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 18.dp)) {
+            model.navigateUp?.let { up ->
+                Box(Modifier.align(Alignment.CenterStart)) {
+                    BottomGlyph(Icons.Rounded.KeyboardArrowDown, "Minimize player", up)
+                }
+            }
+            if (style.header != PlayerHeaderStyle.NONE) {
+                Text(
+                    text = when (style.header) {
+                        PlayerHeaderStyle.PLAYING_FROM -> "Playing from ${song.album.ifBlank { song.artist }}"
+                        else -> "Now playing • ${song.album.ifBlank { song.artist }}"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = playerInk.copy(alpha = 0.7f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 56.dp),
+                )
+            }
+            Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+                model.sleepLabel?.let {
+                    Text(it, style = MaterialTheme.typography.labelMedium, color = playerInk.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp))
+                }
+                model.at(PlayerActionPosition.TOP_BAR).forEach { PlainBottomAction(it, model, callbacks) }
+                if (model.overflowPosition == PlayerOverflowPosition.TOP_BAR) {
+                    BottomGlyph(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
+                }
+            }
+        }
+        val compactHeader: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = RoundedCornerShape(8.dp), crossfade = false)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.SemiBold, color = playerInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = playerInk.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                CircleGlyph(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
+            }
+        }
+        CoverRegion(
+            model = model,
+            callbacks = callbacks,
+            rootCoordinates = rootCoordinates,
+            lyricsPanel = lyricsPanel,
+            heroExtra = 10.dp,
+            cardCorner = 8.dp,
+            cardMaxSize = 560.dp,
+            cardAlignment = Alignment.Center,
+            pausedScale = 0.8f,
+            compactHeader = compactHeader,
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 30.dp).padding(top = 8.dp),
+        )
+        Spacer(Modifier.height(20.dp))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AnimatedVisibility(
+                visible = !model.lyricsInRegion,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    model.at(PlayerActionPosition.TRACK_INFO_START).forEach { PlainCircleAction(it, model, callbacks) }
+                    var titleOverflowing by remember { mutableStateOf(false) }
+                    Column(Modifier.weight(1f), horizontalAlignment = if (model.centerTrackInfo) Alignment.CenterHorizontally else Alignment.Start) {
+                        if (style.lyricLinePosition == LyricLinePosition.ABOVE_TITLE) {
+                            OneLineLyric(model, playerInk.copy(alpha = 0.6f), Modifier.padding(bottom = 4.dp))
+                        }
+                        MarqueeText(
+                            text = song.title,
+                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                            color = playerInk,
+                            enabled = true,
+                            onOverflowChange = { titleOverflowing = it },
+                        )
+                        MarqueeText(
+                            text = song.artist,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.W500, fontSize = 20.sp),
+                            color = playerInk.copy(alpha = 0.55f),
+                            startDelayMillis = if (titleOverflowing) 3_000L else 0L,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    model.at(PlayerActionPosition.TRACK_INFO).forEach {
+                        PlainCircleAction(it, model, callbacks)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (model.overflowPosition == PlayerOverflowPosition.TRACK_INFO) {
+                        CircleGlyph(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
+                    }
+                }
+            }
+            if (style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS) {
+                OneLineLyric(model, playerInk.copy(alpha = 0.6f), Modifier.padding(vertical = 4.dp))
+            }
+            SectionSeparator(model, Modifier.padding(top = 6.dp, bottom = 8.dp))
+            val underProgress: @Composable () -> Unit = {
+                if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.UNDER_PROGRESS) {
+                    AppleQualityLabel(model.audioQuality, style.qualityBadge)
+                }
+            }
+            if (model.progressBarStyle == ProgressBarStyle.SLIM) {
+                AppleScrubber(
+                    progress = state.progressFraction,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    remainingTime = style.remainingTime,
+                    onSeekFraction = callbacks.onSeekFraction,
+                ) { underProgress() }
+            } else {
+                StyledSeekBar(
+                    style = model.progressBarStyle,
+                    stateStyles = model.progressBarStateStyles,
+                    fluid = model.fluidProgress,
+                    progress = state.progressFraction,
+                    positionMs = state.positionMs,
+                    durationMs = state.durationMs,
+                    isPlaying = state.isPlaying,
+                    remainingTime = style.remainingTime,
+                    onSeekFraction = callbacks.onSeekFraction,
+                    primary = model.accentColors.first,
+                    secondary = model.accentColors.second,
+                    tertiary = model.accentColors.third,
+                    centerLabel = underProgress,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            val startAction = model.at(PlayerActionPosition.TRANSPORT_START).firstOrNull()
+            val endAction = model.at(PlayerActionPosition.TRANSPORT_END).firstOrNull()
+            AppleTransportRow(
+                isPlaying = state.isPlaying,
+                isLoading = state.isStreamingBuffering,
+                previousEnabled = state.hasPrevious,
+                nextEnabled = state.hasNext,
+                onPrevious = callbacks.onSkipPrevious,
+                onPlayPause = callbacks.onPlayPause,
+                onNext = callbacks.onSkipNext,
+                seekGlyphs = style.transportIcons == TransportIconStyle.SEEK,
+                circlePlay = style.playButtonStyle == PlayButtonStyle.CIRCLE,
+                startAction = startAction?.let { { PlainBottomAction(it, model, callbacks) } },
+                endAction = endAction?.let { { PlainBottomAction(it, model, callbacks) } },
+            )
+            Spacer(Modifier.height(18.dp))
+            if (style.showVolumeSlider) AppleVolumeRow() else Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(6.dp))
+            PlainActionRow(model, callbacks)
+            model.outputRoute.takeIf { style.showOutputDevice }?.let { route ->
+                Spacer(Modifier.height(2.dp))
+                OutputCaption(route) { context.openOutputSwitcher() }
+            }
+            Spacer(Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun PlainActionRow(model: SkinModel, callbacks: SkinCallbacks) {
+    val context = LocalContext.current
+    val bottom = model.at(PlayerActionPosition.BOTTOM)
+    val left = bottom.firstOrNull { it == PlayerCustomAction.LYRICS }
+    val right = bottom.firstOrNull { it == PlayerCustomAction.QUEUE }
+    val middle = bottom.filter { it != left && it != right }
+    val route = model.outputRoute.takeIf { model.style.showOutputDevice }
+    val overflowInBottom = model.overflowPosition == PlayerOverflowPosition.BOTTOM || model.overflowFallbackInBottom
+    val badge = model.style.qualityBadge != QualityBadgeStyle.HIDDEN && model.style.qualityBadgePosition == QualityBadgePosition.BOTTOM
+    if (left == null && right == null && middle.isEmpty() && route == null && !overflowInBottom && !badge) {
+        Spacer(Modifier.height(44.dp))
+        return
+    }
+    val pill: @Composable () -> Unit = {
+        if (middle.isNotEmpty() || route != null || overflowInBottom) {
+            ControlPill {
+                var first = true
+                fun divider(): Boolean = if (first) {
+                    first = false
+                    false
+                } else {
+                    true
+                }
+                if (route != null) {
+                    if (divider()) PillDivider()
+                    PillSegment(route.icon(), "Audio output: ${route.name}", { context.openOutputSwitcher() })
+                }
+                middle.forEach { action ->
+                    if (divider()) PillDivider()
+                    val active = action.isActive(model.state, model.showLyrics)
+                    PillSegment(action.plainIcon(model.state, active), action.displayLabel(model.state, model.showLyrics), { callbacks.onAction(action) }, highlighted = active)
+                }
+                if (overflowInBottom) {
+                    if (divider()) PillDivider()
+                    PillSegment(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
+                }
+            }
+        }
+        if (badge) {
+            AppleQualityLabel(model.audioQuality, model.style.qualityBadge)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        if (left != null) PlainBottomAction(left, model, callbacks) else Spacer(Modifier.size(44.dp))
+        pill()
+        if (right != null) PlainBottomAction(right, model, callbacks) else Spacer(Modifier.size(44.dp))
+    }
+}
+
+@Composable
+private fun PlainBottomAction(action: PlayerCustomAction, model: SkinModel, callbacks: SkinCallbacks) {
+    val active = action.isActive(model.state, model.showLyrics)
+    val hiddenModes = model.actions.none { it.first == PlayerCustomAction.SHUFFLE || it.first == PlayerCustomAction.REPEAT }
+    val badge = if (action == PlayerCustomAction.QUEUE && hiddenModes) {
+        when {
+            model.state.shuffleEnabled -> ReferenceIcons.Shuffle
+            model.state.repeatMode == RepeatMode.ONE -> Icons.Rounded.RepeatOne
+            model.state.repeatMode == RepeatMode.ALL -> ReferenceIcons.Repeat
+            else -> null
+        }
+    } else {
+        null
+    }
+    BottomGlyph(
+        icon = action.plainIcon(model.state, active),
+        contentDescription = action.displayLabel(model.state, model.showLyrics),
+        onClick = { callbacks.onAction(action) },
+        highlighted = active && action != PlayerCustomAction.LIKE,
+        enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
+        badge = badge,
+    )
+}
+
+@Composable
+private fun PlainCircleAction(action: PlayerCustomAction, model: SkinModel, callbacks: SkinCallbacks) {
+    val active = action.isActive(model.state, model.showLyrics)
+    CircleGlyph(
+        icon = action.plainIcon(model.state, active),
+        contentDescription = action.displayLabel(model.state, model.showLyrics),
+        onClick = { callbacks.onAction(action) },
+        active = active,
+    )
+}
+
+private fun PlayerCustomAction.plainIcon(state: PlayerUiState, active: Boolean): ImageVector = when (this) {
+    PlayerCustomAction.LIKE -> if (active) ReferenceIcons.HeartFilled else ReferenceIcons.Heart
+    PlayerCustomAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
+    PlayerCustomAction.LYRICS -> ReferenceIcons.LyricsQuote
+    PlayerCustomAction.QUEUE -> ReferenceIcons.Queue
+    PlayerCustomAction.SHUFFLE -> ReferenceIcons.Shuffle
+    PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else ReferenceIcons.Repeat
+    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Rounded.Comment
+}
+
+@Composable
+private fun SectionSeparator(model: SkinModel, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = model.showSectionSeparator && !model.lyricsInRegion,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+    ) {
+        HorizontalDivider(modifier.fillMaxWidth(), thickness = 1.dp, color = playerInk.copy(alpha = 0.18f))
+    }
+}
+
+@Composable
+private fun OneLineLyric(model: SkinModel, color: Color, modifier: Modifier = Modifier) {
+    val line = model.currentLyricLine?.takeIf { it.text.isNotBlank() }
+    val visible = model.showOneLineLyric && !model.showLyrics && model.lyricsAvailable
+    if (!visible) return
+    val base = MaterialTheme.typography.titleMedium
+    val scale = model.oneLineLyricsFontScale
+    val textStyle = remember(base, scale) {
+        base.copy(
+            fontSize = base.fontSize * scale,
+            lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * scale else base.lineHeight,
+        )
+    }
+    AnimatedContent(
+        targetState = line,
+        transitionSpec = {
+            (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
+        },
+        contentKey = { it?.startMs },
+        contentAlignment = Alignment.TopStart,
+        label = "skinOneLineLyric",
+        modifier = modifier.fillMaxWidth(),
+    ) { shown ->
+        Text(
+            text = shown?.text ?: " ",
+            style = textStyle,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            textAlign = if (model.centerTrackInfo) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Current lyric" },
+        )
+    }
+}
+
+@Composable
+private fun CoverRegion(
+    model: SkinModel,
+    callbacks: SkinCallbacks,
+    rootCoordinates: () -> LayoutCoordinates?,
+    lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
+    heroExtra: Dp,
+    cardCorner: Dp,
+    cardMaxSize: Dp,
+    cardAlignment: Alignment,
+    pausedScale: Float,
+    compactHeader: (@Composable () -> Unit)?,
+    modifier: Modifier,
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticController.current
+    val scope = rememberCoroutineScope()
+    val dragX = remember(model.song.id) { Animatable(0f) }
+    val swipeThreshold = with(density) { 88.dp.toPx() }
+    val current by rememberUpdatedState(callbacks)
+    val tapLyrics by rememberUpdatedState(model.artworkTapShowsLyrics && model.lyricsAvailable)
+    val fullBleed = model.style.coverStyle == PlayerCoverStyle.FULL_BLEED
+    Box(
+        modifier
+            .onGloballyPositioned { coordinates ->
+                val root = rootCoordinates() ?: return@onGloballyPositioned
+                if (!root.isAttached || !coordinates.isAttached) return@onGloballyPositioned
+                val bottomPx = root.localPositionOf(coordinates, Offset(0f, coordinates.size.height.toFloat())).y
+                current.onHeroBottom(with(density) { bottomPx.toDp() } + heroExtra)
+            }
+            .pointerInput(model.song.id, model.lyricsInRegion) {
+                if (model.lyricsInRegion) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var horizontal: Boolean? = null
+                    var dx = 0f
+                    var dy = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        dx = change.position.x - down.position.x
+                        dy = change.position.y - down.position.y
+                        if (horizontal == null && (abs(dx) > viewConfiguration.touchSlop || abs(dy) > viewConfiguration.touchSlop)) {
+                            horizontal = abs(dx) > abs(dy)
+                            if (horizontal == false && dy > 0f) break
+                        }
+                        if (horizontal != null) {
+                            change.consume()
+                            if (horizontal == true) scope.launch { dragX.snapTo(dx) }
+                        }
+                    }
+                    when {
+                        horizontal == true && dx < -swipeThreshold -> { haptic.raindropSplashClean(); current.onSkipNext() }
+                        horizontal == true && dx > swipeThreshold -> { haptic.raindropSplashClean(); current.onSkipPrevious() }
+                        horizontal == false && dy < -swipeThreshold -> { haptic.quickClick(); current.onOpenQueue() }
+                        horizontal == null && tapLyrics -> current.onToggleLyrics()
+                    }
+                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) }
+                }
+            },
+    ) {
+        Crossfade(targetState = model.lyricsInRegion, animationSpec = tween(280), label = "skinCoverOrLyrics") { lyrics ->
+            if (lyrics) {
+                Column(Modifier.fillMaxSize()) {
+                    compactHeader?.let {
+                        it()
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    lyricsPanel(Modifier.fillMaxWidth().weight(1f), Color.Transparent, model.lyricsLook, model.lyricsFontScale)
+                }
+            } else if (!fullBleed) {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = cardAlignment) {
+                    val side = (minOf(maxWidth, maxHeight) - 6.dp).coerceIn(0.dp, cardMaxSize)
+                    val playingScale by animateFloatAsState(
+                        if (model.state.isPlaying) 1f else pausedScale,
+                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                        label = "skinCardScale",
+                    )
+                    val shape = RoundedCornerShape(cardCorner)
+                    ArtworkImage(
+                        model = model.song.artworkUri,
+                        contentDescription = "Album art for ${model.song.title}",
+                        shape = shape,
+                        crossfade = false,
+                        requestSizePx = with(density) { side.roundToPx() },
+                        modifier = Modifier
+                            .size(side)
+                            .expandedPlayerArtwork()
+                            .graphicsLayer {
+                                scaleX = playingScale
+                                scaleY = playingScale
+                                translationX = dragX.value
+                                rotationZ = dragX.value / 80f
+                                shadowElevation = (if (model.state.isPlaying) 28.dp else 12.dp).toPx()
+                                this.shape = shape
+                                clip = true
+                            },
+                    )
+                }
+            } else {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+}

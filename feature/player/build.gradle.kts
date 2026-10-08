@@ -11,6 +11,7 @@ dependencies {
     implementation(project(":core:playback"))
     implementation(project(":core:playback"))
     implementation(libs.bundles.media3)
+    implementation(libs.kyant.backdrop)
     implementation(project(":feature:lyrics"))
 
     androidTestImplementation(libs.compose.ui.test.junit4)

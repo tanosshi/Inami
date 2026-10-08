@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.feature.player.PlayerAppearanceViewModel
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.model.AppSettings
 
@@ -36,9 +37,11 @@ fun PlayerLookRoute(
     onOpenProgressStyles: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     playerViewModel: PlayerViewModel = hiltViewModel(),
+    appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val palette by appearanceViewModel.previewPalette.collectAsStateWithLifecycle()
     var undoSnapshot by remember { mutableStateOf<AppSettings?>(null) }
     fun rememberUndo() { undoSnapshot = settings }
     PlayerLookScreen(
@@ -47,13 +50,16 @@ fun PlayerLookRoute(
         songArtist = playerState.currentSong?.artist ?: "Hatsune Miku",
         artworkUri = playerState.currentSong?.artworkUri,
         contentPadding = contentPadding,
+        palette = palette,
         onOpenProgressStyles = onOpenProgressStyles,
         canUndo = undoSnapshot != null,
         onUndo = {
             undoSnapshot?.let(settingsViewModel::restorePlayerLook)
             undoSnapshot = null
         },
-        onLayoutChange = { rememberUndo(); settingsViewModel.applyPlayerLayout(it) },
+        onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
+        onPresetSelected = { rememberUndo(); settingsViewModel.applyPlayerLookPreset(it) },
+        onStyleChange = { transform -> rememberUndo(); settingsViewModel.updatePlayerStyle(transform) },
         onTopBarStyleChange = { rememberUndo(); settingsViewModel.setPlayerTopBarStyle(it) },
         onActionPositionChange = { action, position -> rememberUndo(); settingsViewModel.setPlayerActionPosition(action, position) },
         onMoveAction = { action, direction -> rememberUndo(); settingsViewModel.movePlayerAction(action, direction) },
@@ -65,6 +71,7 @@ fun PlayerLookRoute(
         onPlayAnimateRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonAnimateRadius(it) },
         onPlayPlayingRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonPlayingRadiusDp(it) },
         onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
+        onOneLineLyricSizeChange = { rememberUndo(); settingsViewModel.setPlayerOneLineLyricsFontScalePercent(it) },
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
         onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },

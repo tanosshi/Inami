@@ -47,6 +47,9 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.PlayerLookPreset
+import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.withPlayerLookOf
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
@@ -363,39 +366,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
     fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
-        settingsRepository.setDefaultPlayerLayout(snapshot.defaultPlayerLayout)
-        settingsRepository.setPlayerTopBarStyle(snapshot.playerTopBarStyle)
-        settingsRepository.setPlayerTopShowBack(snapshot.playerTopShowBack)
-        settingsRepository.setPlayerTopShowSongProperties(snapshot.playerTopShowSongProperties)
-        settingsRepository.setPlayerTopShowSleepTimer(snapshot.playerTopShowSleepTimer)
-        settingsRepository.setPlayerTopShowLyrics(snapshot.playerTopShowLyrics)
-        settingsRepository.setPlayerTopShowQueue(snapshot.playerTopShowQueue)
-        settingsRepository.setPlayerShowShuffle(snapshot.playerShowShuffle)
-        settingsRepository.setPlayerShowRepeat(snapshot.playerShowRepeat)
-        settingsRepository.setPlayerShowLike(snapshot.playerShowLike)
-        settingsRepository.setPlayerShowLyrics(snapshot.playerShowLyrics)
-        settingsRepository.setPlayerCommentButtonEnabled(snapshot.playerCommentButtonEnabled)
-        settingsRepository.setPlayerBottomPrefAutoArtworkFallback(snapshot.playerBottomPrefAutoArtworkFallback)
-        settingsRepository.setPlayerLikePosition(snapshot.playerLikePosition)
-        settingsRepository.setPlayerSleepTimerPosition(snapshot.playerSleepTimerPosition)
-        settingsRepository.setPlayerLyricsPosition(snapshot.playerLyricsPosition)
-        settingsRepository.setPlayerQueuePosition(snapshot.playerQueuePosition)
-        settingsRepository.setPlayerShufflePosition(snapshot.playerShufflePosition)
-        settingsRepository.setPlayerRepeatPosition(snapshot.playerRepeatPosition)
-        settingsRepository.setPlayerCommentsPosition(snapshot.playerCommentsPosition)
-        settingsRepository.setPlayerArtworkTapShowsLyrics(snapshot.playerArtworkTapShowsLyrics)
-        settingsRepository.setPlayerAlwaysShowLyrics(snapshot.playerAlwaysShowLyrics)
-        settingsRepository.setPlayerCenterTrackInfo(snapshot.playerCenterTrackInfo)
-        settingsRepository.setPlayerPlayButtonCornerRadiusDp(snapshot.playerPlayButtonCornerRadiusDp)
-        settingsRepository.setPlayerShowSectionSeparator(snapshot.playerShowSectionSeparator)
-        settingsRepository.setPlayerActionOrder(snapshot.playerActionOrder)
-        settingsRepository.setPlayerPlayButtonWide(snapshot.playerPlayButtonWide)
-        settingsRepository.setPlayerPlayButtonAnimateRadius(snapshot.playerPlayButtonAnimateRadius)
-        settingsRepository.setPlayerPlayButtonPlayingRadiusDp(snapshot.playerPlayButtonPlayingRadiusDp)
-        settingsRepository.setPlayerShowOneLineLyric(snapshot.playerShowOneLineLyric)
-        settingsRepository.setProgressBarStyle(snapshot.progressBarStyle)
-        settingsRepository.setFluidProgressEnabled(snapshot.fluidProgressEnabled)
-        settingsRepository.setUiPreset(snapshot.uiPreset)
+        settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
+    }
+
+    fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
+        settingsRepository.updatePlayerLook(preset::applyTo)
+    }
+
+    fun updatePlayerStyle(transform: (PlayerStyle) -> PlayerStyle) = launchUpdate {
+        settingsRepository.updatePlayerLook { it.copy(playerStyle = transform(it.playerStyle)) }
     }
     fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
         launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
@@ -408,31 +387,6 @@ class SettingsViewModel @Inject constructor(
     fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         launchUpdate { settingsRepository.setDefaultPlayerLayout(layout) }
 
-    /** Moves every action to [layout]'s default slot while keeping which actions the user has hidden. */
-    fun applyPlayerLayout(layout: DefaultPlayerLayout) = launchUpdate {
-        val classic = layout == DefaultPlayerLayout.CLASSIC
-        val commentsPosition = when {
-            !settings.value.playerCommentButtonEnabled -> PlayerActionPosition.HIDDEN
-            classic -> PlayerActionPosition.TRACK_INFO
-            else -> PlayerActionPosition.BOTTOM
-        }
-        val utilityPosition = if (classic) PlayerActionPosition.TOP_BAR else PlayerActionPosition.BOTTOM
-        settingsRepository.setUiPreset(UiPreset.DEFAULT)
-        settingsRepository.setDefaultPlayerLayout(layout)
-        settingsRepository.setPlayerActionOrder(PlayerCustomAction.entries)
-        settingsRepository.setPlayerTopBarStyle(PlayerTopBarStyle.ACTIONS)
-        settingsRepository.setProgressBarStyle(if (classic) ProgressBarStyle.CAPSULE else ProgressBarStyle.SPLIT_MARKER)
-        settingsRepository.setFluidProgressEnabled(classic)
-        settingsRepository.setPlayerLikePosition(if (classic) PlayerActionPosition.TRACK_INFO else PlayerActionPosition.TRANSPORT_START)
-        settingsRepository.setPlayerSleepTimerPosition(utilityPosition)
-        settingsRepository.setPlayerLyricsPosition(utilityPosition)
-        settingsRepository.setPlayerQueuePosition(utilityPosition)
-        settingsRepository.setPlayerShufflePosition(if (classic) PlayerActionPosition.TRANSPORT_START else PlayerActionPosition.BOTTOM)
-        settingsRepository.setPlayerRepeatPosition(PlayerActionPosition.TRANSPORT_END)
-        settingsRepository.setPlayerCommentsPosition(commentsPosition)
-        settingsRepository.setPlayerCenterTrackInfo(!classic)
-        settingsRepository.setPlayerPlayButtonCornerRadiusDp(if (classic) 36 else 20)
-    }
     fun setFluidProgressEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setFluidProgressEnabled(enabled) }
 
@@ -1000,7 +954,6 @@ class SettingsViewModel @Inject constructor(
         _userMessage.value = null
     }
 
-
     fun openBackupSheet() {
         _showBackupSheet.value = true
         _backupUiState.value = BackupUiState.LoadingExport
@@ -1069,7 +1022,6 @@ class SettingsViewModel @Inject constructor(
             }
         }
     }
-
 
     private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }
@@ -1161,4 +1113,3 @@ sealed interface CrossSyncUiState {
     data class Complete(val report: CrossSyncReport) : CrossSyncUiState
     data class Error(val message: String) : CrossSyncUiState
 }
-

@@ -277,6 +277,7 @@ class LyricsViewModelTest {
         override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
         override suspend fun setSoulseekUsername(username: String) = Unit
         override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit
+        override suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) = Unit
         override suspend fun setDefaultPlayerLayout(
             layout: com.tanos.inami.model.DefaultPlayerLayout,
         ) = Unit

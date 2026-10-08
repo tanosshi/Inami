@@ -71,7 +71,8 @@ internal fun artworkSizeBucket(requestSizePx: Int?): Int = when (requestSizePx ?
     in Int.MIN_VALUE..96 -> 96
     in 97..192 -> 192
     in 193..384 -> 384
-    else -> 512
+    in 385..768 -> 512
+    else -> 1024
 }
 
 private const val DEFAULT_ARTWORK_SIZE_PX = 192

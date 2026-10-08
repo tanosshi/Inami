@@ -66,6 +66,7 @@ fun PlaybackProgressBar(
     roundedTrackWidth: Dp = 7.dp,
     roundedThumbRadius: Dp = 7.dp,
     waveform: WaveformData? = null,
+    ribbonColors: RibbonColors? = null,
     modifier: Modifier = Modifier,
 ) {
     val enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
@@ -115,6 +116,11 @@ fun PlaybackProgressBar(
         if (interactionFraction == selected) interactionFraction = null
     }
 
+    val slimExpansion by animateFloatAsState(
+        targetValue = if (isPointerHeld || isScrubbing) 1f else 0f,
+        animationSpec = InamiMotion.current.fastSpatial(),
+        label = "slimExpansion",
+    )
     val waveStyleActive = effectiveStyle == ProgressBarStyle.WAVY
     val waveAmplitude by animateFloatAsState(
         targetValue = if (waveStyleActive && isPlaying && !isPointerHeld && !isScrubbing) 1f else 0f,
@@ -134,6 +140,18 @@ fun PlaybackProgressBar(
         }
     }
     val wavePath = remember { Path() }
+    val ribbonActive = effectiveStyle == ProgressBarStyle.RIBBON
+    val ribbonClock = rememberEasedClock(
+        running = ribbonActive && isPlaying && !isPointerHeld && !isScrubbing,
+        wrapSeconds = RibbonClockWrap,
+    )
+    val ribbonAmplitude by animateFloatAsState(
+        targetValue = if (isPointerHeld || isScrubbing) 0f else 1f,
+        animationSpec = tween(180),
+        label = "ribbonAmplitude",
+    )
+    val ribbon = remember(activeColor, ribbonColors) { ribbonColors ?: RibbonColors.of(activeColor) }
+    val ribbonPaths = remember { RibbonPaths() }
 
     var lastDragFraction by remember { mutableFloatStateOf(fraction) }
     val haptics = LocalHapticController.current
@@ -358,6 +376,24 @@ fun PlaybackProgressBar(
                     cornerRadius = CornerRadius(markerWidth / 2f),
                 )
             }
+            ProgressBarStyle.SLIM -> {
+                val thickness = SlimTrackHeight.toPx() + (SlimTrackHeightActive - SlimTrackHeight).toPx() * slimExpansion
+                val radius = CornerRadius(thickness / 2f)
+                val top = centerY - thickness / 2f
+                drawRoundRect(inactiveColor, Offset(0f, top), Size(size.width, thickness), radius)
+                if (activeX > 0f) {
+                    drawRoundRect(activeColor, Offset(0f, top), Size(activeX.coerceAtLeast(thickness), thickness), radius)
+                }
+            }
+            ProgressBarStyle.RIBBON -> drawRibbonWaves(
+                paths = ribbonPaths,
+                fraction = animatedFraction,
+                centerY = centerY + RibbonRise.toPx() / 2f,
+                clock = ribbonClock.floatValue,
+                amplitude = ribbonAmplitude,
+                colors = ribbon,
+                inactive = inactiveColor,
+            )
             ProgressBarStyle.WAVEFORM -> {
                 val waveformData = waveform
                 val amps = waveformData?.amplitudes ?: placeholderWaveform()
@@ -397,6 +433,8 @@ fun PlaybackProgressBar(
 }
 
 private val MinimumProgressBarTouchHeight = 48.dp
+private val SlimTrackHeight = 6.dp
+private val SlimTrackHeightActive = 12.dp
 // From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
 // enlarged for a touch seek bar; that sizing is Inami's own decision, not an M3 value.
 private val WaveWavelength = 40.dp

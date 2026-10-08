@@ -32,6 +32,9 @@ import com.tanos.inami.feature.lyrics.LyricsViewModel
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.playback.analysis.WaveformData
+import com.tanos.inami.playback.audio.AndroidOutputRoute
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.PlayerStyle
 
 @Composable
 fun PlayerScreen(
@@ -78,10 +81,15 @@ fun PlayerScreen(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
+    playerStyle: PlayerStyle = PlayerStyle(),
     viewModel: PlayerViewModel = hiltViewModel(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
+    appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val palette by appearanceViewModel.palette.collectAsStateWithLifecycle()
+    val audioQuality by appearanceViewModel.audioQuality.collectAsStateWithLifecycle()
+    val outputRoute by appearanceViewModel.outputRoute.collectAsStateWithLifecycle()
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
@@ -137,6 +145,10 @@ fun PlayerScreen(
         animationSpeed = animationSpeed,
         showSectionSeparator = showSectionSeparator,
         actionOrder = actionOrder,
+        playerStyle = playerStyle,
+        palette = palette,
+        audioQuality = audioQuality,
+        outputRoute = outputRoute,
         onPlayPause = { haptic.successPulse(); viewModel.playPause() },
         onSkipNext = viewModel::skipToNext,
         onSkipPrevious = viewModel::skipToPrevious,
@@ -168,6 +180,8 @@ fun PlayerScreen(
             onRemove = viewModel::removeQueueItem,
             onRetryRadio = viewModel::retrySongRadio,
             onKeepPlaying = viewModel::dismissSongRadio,
+            onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
+            onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
         )
     }
 }
@@ -235,6 +249,10 @@ internal fun PlayerScreenContent(
     lyricsAvailable: Boolean = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id),
     currentLyricLine: com.tanos.inami.model.LyricLine? = rememberCurrentLyricLine(),
     lyricsSourceReport: com.tanos.inami.model.LyricsSourceReport? = null,
+    playerStyle: PlayerStyle = PlayerStyle(),
+    palette: ArtworkPalette? = null,
+    audioQuality: AudioQuality? = null,
+    outputRoute: AndroidOutputRoute? = null,
 ) {
     val configuration = LocalConfiguration.current
     NowPlayingScreen(
@@ -304,6 +322,10 @@ internal fun PlayerScreenContent(
         platformBackHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
         landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
         availableHeightDp = configuration.screenHeightDp.toFloat(),
+        style = playerStyle,
+        palette = palette,
+        audioQuality = audioQuality,
+        outputRoute = outputRoute,
         modifier = modifier,
     )
 

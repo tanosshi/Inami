@@ -1,0 +1,599 @@
+package com.tanos.inami.feature.player.style
+
+// Desktop-class player controls adapted from BitChord (GPL-3.0).
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.player.AudioQuality
+import com.tanos.inami.feature.player.formatTime
+import com.tanos.inami.model.QualityBadgeStyle
+import com.tanos.inami.playback.audio.AndroidOutputRoute
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    onValueChangeFinished: (() -> Unit)? = null,
+    idleHeight: Dp = 7.dp,
+    activeHeight: Dp = 12.dp,
+    enabled: Boolean = true,
+    label: String = "Seek",
+    activeColor: Color = playerInk.copy(alpha = 0.92f),
+    inactiveColor: Color = playerInk.copy(alpha = 0.26f),
+) {
+    var dragging by remember { mutableStateOf(false) }
+    val height by animateDpAsState(
+        targetValue = if (dragging) activeHeight else idleHeight,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "thinSliderHeight",
+    )
+    val change by rememberUpdatedState(onValueChange)
+    val finished by rememberUpdatedState(onValueChangeFinished)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(activeHeight + 22.dp)
+            .semantics {
+                contentDescription = label
+                progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
+                if (enabled) {
+                    setProgress { target ->
+                        change(target.coerceIn(0f, 1f))
+                        finished?.invoke()
+                        true
+                    }
+                }
+            }
+            .then(
+                if (!enabled) {
+                    Modifier
+                } else {
+                    Modifier.pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            dragging = true
+                            change((down.position.x / size.width).coerceIn(0f, 1f))
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!pointer.pressed) {
+                                    pointer.consume()
+                                    break
+                                }
+                                if (pointer.positionChanged()) {
+                                    change((pointer.position.x / size.width).coerceIn(0f, 1f))
+                                    pointer.consume()
+                                }
+                            }
+                            dragging = false
+                            finished?.invoke()
+                        }
+                    }
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            val radius = CornerRadius(size.height / 2f)
+            drawRoundRect(color = inactiveColor, cornerRadius = radius)
+            val filled = size.width * value.coerceIn(0f, 1f)
+            if (filled > 0f) {
+                drawRoundRect(
+                    color = if (enabled) activeColor else activeColor.copy(alpha = 0.4f),
+                    size = Size(filled.coerceAtLeast(size.height).coerceAtMost(size.width), size.height),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AppleScrubber(
+    progress: Float,
+    positionMs: Long,
+    durationMs: Long,
+    remainingTime: Boolean,
+    onSeekFraction: (Float) -> Unit,
+    centerLabel: @Composable BoxScope.() -> Unit = {},
+) {
+    var scrub by remember { mutableStateOf<Float?>(null) }
+    val shown = scrub ?: progress
+    val shownMs = if (scrub != null && durationMs > 0L) (durationMs * shown).toLong() else positionMs
+    Column(Modifier.fillMaxWidth()) {
+        ThinSlider(
+            value = shown,
+            onValueChange = { scrub = it },
+            onValueChangeFinished = {
+                scrub?.let(onSeekFraction)
+                scrub = null
+            },
+            enabled = durationMs > 0L,
+        )
+        Box(Modifier.fillMaxWidth().offset(y = (-9).dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val timeStyle = MaterialTheme.typography.labelMedium
+                Text(formatTime(shownMs), style = timeStyle, color = playerInk.copy(alpha = 0.55f))
+                Text(
+                    text = if (remainingTime) "-" + formatTime((durationMs - shownMs).coerceAtLeast(0L)) else formatTime(durationMs),
+                    style = timeStyle,
+                    color = playerInk.copy(alpha = 0.55f),
+                )
+            }
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { centerLabel() }
+        }
+    }
+}
+
+@Composable
+internal fun AppleQualityLabel(quality: AudioQuality?, badgeStyle: QualityBadgeStyle, modifier: Modifier = Modifier) {
+    val text = quality?.label(badgeStyle) ?: return
+    AnimatedContent(
+        targetState = text to quality.lossless,
+        transitionSpec = {
+            ((slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut()))
+                .using(SizeTransform(clip = false))
+        },
+        contentAlignment = Alignment.Center,
+        label = "appleQualityLabel",
+        modifier = modifier,
+    ) { (shownText, confirmed) ->
+        AppleQualityLabelContent(shownText, confirmed)
+    }
+}
+
+@Composable
+private fun AppleQualityLabelContent(text: String, confirmed: Boolean) {
+    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(
+            Icons.Rounded.Headphones,
+            contentDescription = null,
+            tint = playerInk.copy(alpha = if (confirmed) 0.7f else 0.45f),
+            modifier = Modifier.size(13.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        val style = MaterialTheme.typography.labelMedium.let {
+            it.copy(fontWeight = FontWeight.SemiBold, fontSize = (it.fontSize.value + 1).sp)
+        }
+        if (confirmed) {
+            ShimmerText(text, style)
+        } else {
+            Text(text, style = style, color = playerInk.copy(alpha = 0.45f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+internal fun ShimmerText(text: String, style: TextStyle, modifier: Modifier = Modifier, baseAlpha: Float = 0.55f) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val progress = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(3_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "shimmerProgress",
+    )
+    val ink = playerInk
+    val base = ink.copy(alpha = baseAlpha)
+    Text(
+        text = text,
+        style = style,
+        color = ink,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val band = size.width * 0.6f
+                val center = -band + progress.value * (size.width + 2 * band)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(0f to base, 0.5f to ink, 1f to base),
+                        start = Offset(center - band, 0f),
+                        end = Offset(center + band, 0f),
+                    ),
+                    blendMode = BlendMode.SrcIn,
+                )
+            },
+    )
+}
+
+@Composable
+internal fun AppleTransportRow(
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    previousEnabled: Boolean,
+    nextEnabled: Boolean,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    seekGlyphs: Boolean,
+    circlePlay: Boolean,
+    startAction: (@Composable () -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
+) {
+    val haptic = LocalHapticController.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+        startAction?.invoke()
+        TransportGlyph(
+            icon = if (seekGlyphs) ReferenceIcons.Previous else Icons.Rounded.SkipPrevious,
+            label = "Previous",
+            size = 40.dp,
+            touch = 56.dp,
+            heightScale = 0.85f,
+            enabled = previousEnabled,
+        ) {
+            haptic.raindropSplashClean()
+            onPrevious()
+        }
+        if (isLoading) {
+            Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = playerInk, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+            }
+        } else if (circlePlay) {
+            Box(
+                Modifier
+                    .size(62.dp)
+                    .clip(CircleShape)
+                    .background(playerInk)
+                    .clickable(onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onPlayPause),
+                contentAlignment = Alignment.Center,
+            ) {
+                Crossfade(targetState = isPlaying, label = "applePlayCircle") { playing ->
+                    Icon(
+                        if (playing) ReferenceIcons.Pause else ReferenceIcons.Play,
+                        contentDescription = if (playing) "Pause" else "Play",
+                        tint = playerPaper,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
+            }
+        } else {
+            TransportGlyph(
+                icon = if (isPlaying) ReferenceIcons.Pause else ReferenceIcons.Play,
+                label = if (isPlaying) "Pause" else "Play",
+                size = 54.dp,
+                touch = 72.dp,
+                onClick = onPlayPause,
+            )
+        }
+        TransportGlyph(
+            icon = if (seekGlyphs) ReferenceIcons.Next else Icons.Rounded.SkipNext,
+            label = "Next",
+            size = 40.dp,
+            touch = 56.dp,
+            heightScale = 0.85f,
+            enabled = nextEnabled,
+        ) {
+            haptic.raindropSplashClean()
+            onNext()
+        }
+        endAction?.invoke()
+    }
+}
+
+@Composable
+private fun TransportGlyph(
+    icon: ImageVector,
+    label: String,
+    size: Dp,
+    touch: Dp,
+    enabled: Boolean = true,
+    heightScale: Float = 1f,
+    onClick: () -> Unit,
+) {
+    val alpha by animateFloatAsState(if (enabled) 1f else 0.3f, label = "transportGlyphAlpha")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "transportGlyphPress")
+    Box(
+        modifier = Modifier
+            .size(touch)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(targetState = icon, animationSpec = tween(140), label = "transportGlyph") { glyph ->
+            Icon(
+                imageVector = glyph,
+                contentDescription = null,
+                tint = playerInk.copy(alpha = alpha),
+                modifier = Modifier
+                    .size(size)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale * heightScale
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AppleVolumeRow() {
+    val volume = rememberSystemVolume()
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shown = dragging ?: (volume.level / volume.max.toFloat())
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = playerInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        ThinSlider(
+            value = shown,
+            onValueChange = {
+                dragging = it
+                volume.set((it * volume.max).roundToInt())
+            },
+            onValueChangeFinished = { dragging = null },
+            idleHeight = 6.dp,
+            activeHeight = 10.dp,
+            enabled = !volume.fixed,
+            label = "Volume",
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = playerInk.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+internal fun CircleGlyph(icon: ImageVector, contentDescription: String, onClick: () -> Unit, active: Boolean = false) {
+    val haptic = LocalHapticController.current
+    val discAlpha by animateFloatAsState(if (active) 0.34f else 0.18f, label = "circleGlyphDisc")
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(playerInk.copy(alpha = discAlpha))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                haptic.quickClick()
+                onClick()
+            }
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(targetState = icon, animationSpec = tween(180), label = "circleGlyph") { glyph ->
+            Icon(glyph, contentDescription = null, tint = playerInk, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+internal fun BottomGlyph(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    enabled: Boolean = true,
+    badge: ImageVector? = null,
+) {
+    val haptic = LocalHapticController.current
+    Box(
+        Modifier
+            .size(BottomActionSize)
+            .clip(CircleShape)
+            .background(if (highlighted) playerInk.copy(alpha = 0.20f) else Color.Transparent)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled) {
+                haptic.quickClick()
+                onClick()
+            }
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = playerInk.copy(alpha = if (!enabled) 0.3f else if (highlighted) 1f else 0.75f),
+            modifier = Modifier.size(26.dp),
+        )
+        if (badge != null) {
+            Box(
+                Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(playerInk.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(badge, contentDescription = null, tint = playerPaper, modifier = Modifier.size(11.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ControlPill(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier.height(BottomActionSize).clip(CircleShape).background(playerInk.copy(alpha = 0.12f)),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+internal fun PillDivider() {
+    Box(Modifier.width(1.dp).fillMaxHeight().background(playerInk.copy(alpha = 0.20f)))
+}
+
+@Composable
+internal fun PillSegment(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    iconSize: Dp = 23.dp,
+    width: Dp = 64.dp,
+) {
+    val haptic = LocalHapticController.current
+    Box(
+        Modifier
+            .width(width)
+            .height(BottomActionSize)
+            .background(if (highlighted) playerInk.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                haptic.quickClick()
+                onClick()
+            }
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = playerInk.copy(alpha = if (highlighted) 1f else 0.75f), modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+internal fun OutputCaption(route: AndroidOutputRoute, onClick: () -> Unit) {
+    Crossfade(targetState = route.caption(), label = "outputCaption") { caption ->
+        Text(
+            text = caption,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = playerInk.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(0.65f).clickable(onClick = onClick),
+        )
+    }
+}
+
+@Composable
+internal fun MarqueeText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    startDelayMillis: Long = 0L,
+    onOverflowChange: (Boolean) -> Unit = {},
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    if (!enabled) {
+        Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
+    BoxWithConstraints(modifier.clipToBounds()) {
+        val maxWidthPx = constraints.maxWidth
+        val layout = remember(text, style, maxWidthPx) { measurer.measure(text = text, style = style, maxLines = 1, softWrap = false) }
+        val overflowing = layout.size.width > maxWidthPx
+        LaunchedEffect(overflowing) { onOverflowChange(overflowing) }
+        val travelPx = if (overflowing) layout.size.width + with(density) { MarqueeGap.roundToPx() } else 0
+        val offsetX = remember { Animatable(0f) }
+        LaunchedEffect(text, travelPx, startDelayMillis) {
+            offsetX.snapTo(0f)
+            if (travelPx <= 0) return@LaunchedEffect
+            val pxPerMs = with(density) { MarqueeDpPerSec.dp.toPx() } / 1000f
+            val scrollMs = (travelPx / pxPerMs).roundToInt().coerceAtLeast(400)
+            delay(MarqueeRestMs + startDelayMillis)
+            while (true) {
+                offsetX.animateTo(-travelPx.toFloat(), tween(scrollMs, easing = LinearEasing))
+                offsetX.snapTo(0f)
+                delay(MarqueeRestMs)
+            }
+        }
+        Row(
+            Modifier
+                .wrapContentWidth(align = Alignment.Start, unbounded = true)
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) },
+        ) {
+            Text(text, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            if (overflowing) {
+                Spacer(Modifier.width(MarqueeGap))
+                Text(text, style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            }
+        }
+    }
+}
+
+internal val BottomActionSize = 44.dp
+private val MarqueeGap = 48.dp
+private const val MarqueeDpPerSec = 26f
+private const val MarqueeRestMs = 3_000L
