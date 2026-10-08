@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -47,22 +48,28 @@ internal data class BackdropColors(val edges: List<Color>, val deep: Color, val 
 @Composable
 internal fun rememberBackdropColors(palette: ArtworkPalette?): BackdropColors {
     val seed = MaterialTheme.colorScheme.primary
-    val fallbackEdge = lerp(seed, Color.Black, 0.62f)
-    val fallbackDeep = lerp(seed, Color.Black, 0.86f)
     val spec = InamiMotion.current.slowEffects<Color>()
 
     @Composable
     fun animated(target: Color, label: String): Color = animateColorAsState(target, spec, label = label).value
 
-    val edges = palette?.edgeColors?.takeIf { it.size == 3 }?.map { Color(it).deepened(EdgeMaxLuminance) }
+    val target = remember(palette, seed) {
+        val fallbackEdge = lerp(seed, Color.Black, 0.62f)
+        val edges = palette?.edgeColors?.takeIf { it.size == 3 }?.map { Color(it).deepened(EdgeMaxLuminance) }
+        BackdropColors(
+            edges = edges ?: listOf(fallbackEdge, fallbackEdge, fallbackEdge),
+            deep = palette?.deepColor?.let { Color(it).deepened(DeepMaxLuminance) } ?: lerp(seed, Color.Black, 0.86f),
+            accent = palette?.accentColor?.let(::Color) ?: seed,
+        )
+    }
     return BackdropColors(
         edges = listOf(
-            animated(edges?.get(0) ?: fallbackEdge, "backdropEdgeStart"),
-            animated(edges?.get(1) ?: fallbackEdge, "backdropEdgeCenter"),
-            animated(edges?.get(2) ?: fallbackEdge, "backdropEdgeEnd"),
+            animated(target.edges[0], "backdropEdgeStart"),
+            animated(target.edges[1], "backdropEdgeCenter"),
+            animated(target.edges[2], "backdropEdgeEnd"),
         ),
-        deep = animated(palette?.deepColor?.let { Color(it).deepened(DeepMaxLuminance) } ?: fallbackDeep, "backdropDeep"),
-        accent = animated(palette?.accentColor?.let(::Color) ?: seed, "backdropAccent"),
+        deep = animated(target.deep, "backdropDeep"),
+        accent = animated(target.accent, "backdropAccent"),
     )
 }
 

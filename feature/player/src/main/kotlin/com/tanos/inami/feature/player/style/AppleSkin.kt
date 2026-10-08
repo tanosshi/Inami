@@ -95,6 +95,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
+import com.tanos.inami.feature.player.livePlaybackPositionMs
+import com.tanos.inami.feature.player.playbackFraction
 import com.tanos.inami.feature.player.formatTime
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.playback.audio.AndroidOutputRoute
@@ -183,7 +185,6 @@ internal fun ThinSlider(
 
 @Composable
 internal fun AppleScrubber(
-    progress: Float,
     positionMs: Long,
     durationMs: Long,
     remainingTime: Boolean,
@@ -191,8 +192,9 @@ internal fun AppleScrubber(
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
-    val shown = scrub ?: progress
-    val shownMs = if (scrub != null && durationMs > 0L) (durationMs * shown).toLong() else positionMs
+    val livePositionMs = livePlaybackPositionMs(positionMs)
+    val shown = scrub ?: playbackFraction(livePositionMs, durationMs)
+    val shownMs = if (scrub != null && durationMs > 0L) (durationMs * shown).toLong() else livePositionMs
     Column(Modifier.fillMaxWidth()) {
         ThinSlider(
             value = shown,

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,7 +87,8 @@ fun PlayerScreen(
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.screenState.collectAsStateWithLifecycle()
+    val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
     val palette by appearanceViewModel.palette.collectAsStateWithLifecycle()
     val audioQuality by appearanceViewModel.audioQuality.collectAsStateWithLifecycle()
     val outputRoute by appearanceViewModel.outputRoute.collectAsStateWithLifecycle()
@@ -102,74 +104,76 @@ fun PlayerScreen(
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
     LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.screenTransition() }
 
-    PlayerScreenContent(
-        uiState = uiState,
-        lyricsSourceReport = lyricsSourceReport,
-        showSleepSheet = showSleepSheet,
-        onShowSleepSheetChange = {
-            if (it) viewModel.onSleepTimerOpened()
-            showSleepSheet = it
-        },
-        commentButtonEnabled = commentButtonEnabled,
-        onOpenComments = onOpenComments,
-        showBack = showBack,
-        showSongProperties = showSongProperties,
-        showSleepTimer = showSleepTimer,
-        showLyrics = showLyrics,
-        showQueue = showQueue,
-        showShuffle = showShuffle,
-        showRepeat = showRepeat,
-        showLike = showLike,
-        autoArtworkFallback = autoArtworkFallback,
-        topBarStyle = topBarStyle,
-        likePosition = likePosition,
-        sleepTimerPosition = sleepTimerPosition,
-        lyricsPosition = lyricsPosition,
-        queuePosition = queuePosition,
-        shufflePosition = shufflePosition,
-        repeatPosition = repeatPosition,
-        commentsPosition = commentsPosition,
-        artworkTapShowsLyrics = artworkTapShowsLyrics,
-        playerSwipeMode = playerSwipeMode,
-        waveform = waveform,
-        alwaysShowLyrics = alwaysShowLyrics,
-        centerTrackInfo = centerTrackInfo,
-        playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-        playButtonWide = playButtonWide,
-        playButtonAnimateRadius = playButtonAnimateRadius,
-        playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-        showOneLineLyric = showOneLineLyric,
-        lyricsLook = lyricsLook,
-        lyricsFontScale = lyricsFontScale,
-        oneLineLyricsFontScale = oneLineLyricsFontScale,
-        animationSpeed = animationSpeed,
-        showSectionSeparator = showSectionSeparator,
-        actionOrder = actionOrder,
-        playerStyle = playerStyle,
-        palette = palette,
-        audioQuality = audioQuality,
-        outputRoute = outputRoute,
-        onPlayPause = { haptic.successPulse(); viewModel.playPause() },
-        onSkipNext = viewModel::skipToNext,
-        onSkipPrevious = viewModel::skipToPrevious,
-        onSeekFraction = viewModel::seekToFraction,
-        onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
-        onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
-        onToggleLike = { haptic.successPulse(); viewModel.toggleLike() },
-        onStartSleepTimer = viewModel::startSleepTimer,
-        onStartEndOfTrack = viewModel::startSleepTimerEndOfTrack,
-        onExtend = viewModel::extendSleepTimer,
-        onCancelSleepTimer = viewModel::cancelSleepTimer,
-        onNavigateUp = onNavigateUp,
-        onOpenQueue = { showQueueSheet = true },
-        onOpenLyrics = onOpenLyrics,
-        onOpenSongOptions = onOpenSongOptions,
-        progressBarStyle = progressBarStyle,
-        progressBarStateStyles = progressBarStateStyles,
-        defaultPlayerLayout = defaultPlayerLayout,
-        fluidProgressEnabled = fluidProgressEnabled,
-        modifier = modifier,
-    )
+    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs) {
+        PlayerScreenContent(
+            uiState = uiState,
+            lyricsSourceReport = lyricsSourceReport,
+            showSleepSheet = showSleepSheet,
+            onShowSleepSheetChange = {
+                if (it) viewModel.onSleepTimerOpened()
+                showSleepSheet = it
+            },
+            commentButtonEnabled = commentButtonEnabled,
+            onOpenComments = onOpenComments,
+            showBack = showBack,
+            showSongProperties = showSongProperties,
+            showSleepTimer = showSleepTimer,
+            showLyrics = showLyrics,
+            showQueue = showQueue,
+            showShuffle = showShuffle,
+            showRepeat = showRepeat,
+            showLike = showLike,
+            autoArtworkFallback = autoArtworkFallback,
+            topBarStyle = topBarStyle,
+            likePosition = likePosition,
+            sleepTimerPosition = sleepTimerPosition,
+            lyricsPosition = lyricsPosition,
+            queuePosition = queuePosition,
+            shufflePosition = shufflePosition,
+            repeatPosition = repeatPosition,
+            commentsPosition = commentsPosition,
+            artworkTapShowsLyrics = artworkTapShowsLyrics,
+            playerSwipeMode = playerSwipeMode,
+            waveform = waveform,
+            alwaysShowLyrics = alwaysShowLyrics,
+            centerTrackInfo = centerTrackInfo,
+            playButtonCornerRadiusDp = playButtonCornerRadiusDp,
+            playButtonWide = playButtonWide,
+            playButtonAnimateRadius = playButtonAnimateRadius,
+            playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
+            showOneLineLyric = showOneLineLyric,
+            lyricsLook = lyricsLook,
+            lyricsFontScale = lyricsFontScale,
+            oneLineLyricsFontScale = oneLineLyricsFontScale,
+            animationSpeed = animationSpeed,
+            showSectionSeparator = showSectionSeparator,
+            actionOrder = actionOrder,
+            playerStyle = playerStyle,
+            palette = palette,
+            audioQuality = audioQuality,
+            outputRoute = outputRoute,
+            onPlayPause = { haptic.successPulse(); viewModel.playPause() },
+            onSkipNext = viewModel::skipToNext,
+            onSkipPrevious = viewModel::skipToPrevious,
+            onSeekFraction = viewModel::seekToFraction,
+            onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
+            onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
+            onToggleLike = { haptic.successPulse(); viewModel.toggleLike() },
+            onStartSleepTimer = viewModel::startSleepTimer,
+            onStartEndOfTrack = viewModel::startSleepTimerEndOfTrack,
+            onExtend = viewModel::extendSleepTimer,
+            onCancelSleepTimer = viewModel::cancelSleepTimer,
+            onNavigateUp = onNavigateUp,
+            onOpenQueue = { showQueueSheet = true },
+            onOpenLyrics = onOpenLyrics,
+            onOpenSongOptions = onOpenSongOptions,
+            progressBarStyle = progressBarStyle,
+            progressBarStateStyles = progressBarStateStyles,
+            defaultPlayerLayout = defaultPlayerLayout,
+            fluidProgressEnabled = fluidProgressEnabled,
+            modifier = modifier,
+        )
+    }
 
     if (showQueueSheet) {
         QueueSheet(

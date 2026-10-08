@@ -15,6 +15,7 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.tanos.inami.feature.player.style.LocalGlassBackdrop
@@ -426,7 +427,7 @@ fun NowPlayingScreen(
                 colors = backdropColors,
                 focusLyrics = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
                 animate = style.animatedBackdrop && animationSpeed != AnimationSpeed.NONE,
-                running = state.isPlaying,
+                running = state.isPlaying && LocalWindowInfo.current.isWindowFocused,
                 heroBottom = if (fullBleed) heroBottom else 0.dp,
                 glassSource = glassSource,
             )
@@ -689,7 +690,6 @@ fun NowPlayingScreen(
                         if (showSectionSeparator) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         Spacer(Modifier.height(16.dp))
                         SeekBar(
-                            progressFraction = state.progressFraction,
                             positionMs = state.positionMs,
                             durationMs = state.durationMs,
                             onSeekFraction = onSeekFraction,
@@ -1036,7 +1036,6 @@ fun NowPlayingScreen(
                 Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
 
                 SeekBar(
-                    progressFraction = state.progressFraction,
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     onSeekFraction = onSeekFraction,
@@ -1234,7 +1233,6 @@ private fun FullscreenLyrics(
                 lyricsFontScale,
             )
             SeekBar(
-                progressFraction = state.progressFraction,
                 positionMs = state.positionMs,
                 durationMs = state.durationMs,
                 onSeekFraction = onSeekFraction,
@@ -1274,7 +1272,6 @@ private fun FullscreenLyrics(
 
 @Composable
 private fun SeekBar(
-    progressFraction: Float,
     positionMs: Long,
     durationMs: Long,
     onSeekFraction: (Float) -> Unit,
@@ -1288,11 +1285,12 @@ private fun SeekBar(
     centerContent: @Composable () -> Unit = {},
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
-    val sliderValue = scrubFraction ?: progressFraction
+    val livePositionMs = livePlaybackPositionMs(positionMs)
+    val sliderValue = scrubFraction ?: playbackFraction(livePositionMs, durationMs)
     val shownPositionMs = if (scrubFraction != null && durationMs > 0L) {
         (durationMs * sliderValue).toLong()
     } else {
-        positionMs
+        livePositionMs
     }
 
     Column(modifier = modifier.fillMaxWidth()) {

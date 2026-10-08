@@ -58,12 +58,7 @@ data class PlayerUiState(
             is SongRadioState.Failed -> "Couldn’t build Song Radio · keep playing"
         }
 
-    val progressFraction: Float
-        get() = if (durationMs > 0L) {
-            (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
+    val progressFraction: Float get() = playbackFraction(positionMs, durationMs)
 
     val hasNext: Boolean
         get() = when (repeatMode) {

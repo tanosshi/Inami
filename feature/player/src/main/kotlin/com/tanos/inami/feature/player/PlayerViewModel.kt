@@ -75,17 +75,31 @@ class PlayerViewModel @Inject constructor(
             playerController.positionState,
             sleepTimerController.state,
         ) { structural, position, sleepTimer ->
-            val playback = structural.copy(positionMs = position.positionMs)
-            PlayerUiState(
-                playback = playback,
-                sleepTimer = sleepTimer,
-                isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
-            )
+            playerUiState(structural.copy(positionMs = position.positionMs), sleepTimer)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = PlayerUiState(),
         )
+
+    val screenState: StateFlow<PlayerUiState> =
+        combine(playerController.state, sleepTimerController.state) { playback, sleepTimer -> playerUiState(playback, sleepTimer) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = PlayerUiState(),
+            )
+
+    val positionMs: StateFlow<Long> =
+        playerController.positionState
+            .map { it.positionMs }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    private fun playerUiState(playback: PlaybackState, sleepTimer: SleepTimerState): PlayerUiState = PlayerUiState(
+        playback = playback,
+        sleepTimer = sleepTimer,
+        isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
+    )
 
     /** True whenever there is a current song; lets the host place the [MiniPlayer] unconditionally. */
     val hasNowPlaying: StateFlow<Boolean> =

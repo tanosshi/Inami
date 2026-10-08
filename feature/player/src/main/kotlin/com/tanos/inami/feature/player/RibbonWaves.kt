@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.sin
 
 @Composable
@@ -73,6 +74,36 @@ class RibbonColors internal constructor(
 internal class RibbonPaths {
     val layers = List(3) { Path() }
     val clip = Path()
+    private var strokeDensity = 0f
+    private var strokes = emptyList<Stroke>()
+
+    fun strokes(density: Float): List<Stroke> {
+        if (density != strokeDensity) {
+            strokeDensity = density
+            strokes = RibbonStrokeWidthsDp.map { Stroke(it * density, cap = StrokeCap.Round, join = StrokeJoin.Round) }
+        }
+        return strokes
+    }
+
+    private var brushColors: RibbonColors? = null
+    private var brushEnd = 0f
+    private var brushes = emptyList<Brush>()
+
+    fun brushes(colors: RibbonColors, end: Float): List<Brush> {
+        val snappedEnd = ceil(end).coerceAtLeast(1f)
+        if (colors !== brushColors || snappedEnd != brushEnd) {
+            brushColors = colors
+            brushEnd = snappedEnd
+            fun gradient(first: Color, second: Color) = Brush.horizontalGradient(listOf(first, second), 0f, snappedEnd)
+            brushes = listOf(
+                gradient(colors.back.first, colors.back.second),
+                gradient(colors.middle.first, colors.middle.second),
+                gradient(colors.lead.first, colors.lead.second),
+                gradient(colors.lead.first.copy(alpha = 1f), colors.lead.second.copy(alpha = 1f)),
+            )
+        }
+        return brushes
+    }
 }
 
 internal fun DrawScope.drawRibbonWaves(
@@ -114,13 +145,13 @@ internal fun DrawScope.drawRibbonWaves(
                 }
                 path.lineTo(thumbX, top)
             }
-            val active = thumbX.coerceAtLeast(1f)
-            fun brush(pair: Pair<Color, Color>) = Brush.horizontalGradient(listOf(pair.first, pair.second), 0f, active)
-            drawPath(paths.layers[0], brush(colors.back), style = Stroke(1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(paths.layers[1], brush(colors.middle), style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(paths.layers[2], brush(colors.lead), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val brushes = paths.brushes(colors, thumbX)
+            val strokes = paths.strokes(density)
+            drawPath(paths.layers[0], brushes[0], style = strokes[0])
+            drawPath(paths.layers[1], brushes[1], style = strokes[1])
+            drawPath(paths.layers[2], brushes[2], style = strokes[2])
             drawLine(
-                Brush.horizontalGradient(listOf(colors.lead.first.copy(alpha = 1f), colors.lead.second.copy(alpha = 1f)), 0f, active),
+                brushes[3],
                 Offset(0f, centerY),
                 Offset(thumbX, centerY),
                 track,
@@ -150,6 +181,7 @@ internal val RibbonRise = 15.dp
 private val RibbonTrack = 4.5.dp
 private val RibbonCalm = 1.2.dp
 private val RibbonThumb = 7.5.dp
+private val RibbonStrokeWidthsDp = listOf(1f, 1.2f, 1.6f)
 private const val TwoPi = (2 * PI).toFloat()
 
 private fun smootherstep(t: Float): Float {
