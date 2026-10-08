@@ -22,6 +22,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             var firstFrameReady by remember { mutableStateOf(false) }
             InamiAppContent(
+                modifier = Modifier.semantics { testTagsAsResourceId = true },
                 notificationAction = notificationAction.value,
                 onNotificationActionConsumed = { notificationAction.value = null },
                 onFirstFrameRendered = {

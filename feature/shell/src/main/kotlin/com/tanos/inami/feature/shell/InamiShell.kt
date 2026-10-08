@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import com.tanos.inami.designsystem.component.LocalNowPlaying
 import com.tanos.inami.feature.shell.nav.DetachBackHandlersWhile
@@ -1096,38 +1097,42 @@ private fun ShellMiniPlayer(
     selectionActive: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    when (preset) {
-        UiPreset.DEFAULT -> MiniPlayerBar(
-            state = state,
-            onPlayPause = viewModel::playPause,
-            onSkipNext = viewModel::skipNext,
-            onSkipPrevious = viewModel::skipPrevious,
-            onClick = onClick,
-            selectionActive = selectionActive,
-        )
-        UiPreset.SPOTIFY -> SpotifyMiniPlayer(
-            state = state,
-            onPlayPause = viewModel::playPause,
-            onSkipNext = viewModel::skipNext,
-            onSkipPrevious = viewModel::skipPrevious,
-            onClick = onClick,
-        )
-        UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
-            state = state,
-            onPlayPause = viewModel::playPause,
-            onSkipNext = viewModel::skipNext,
-            onSkipPrevious = viewModel::skipPrevious,
-            onClick = onClick,
-        )
-        UiPreset.SAMSUNG_MUSIC -> SamsungMiniPlayer(
-            state = state,
-            onPlayPause = viewModel::playPause,
-            onSkipNext = viewModel::skipNext,
-            onSkipPrevious = viewModel::skipPrevious,
-            onClick = onClick,
-        )
+    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG)) {
+        when (preset) {
+            UiPreset.DEFAULT -> MiniPlayerBar(
+                state = state,
+                onPlayPause = viewModel::playPause,
+                onSkipNext = viewModel::skipNext,
+                onSkipPrevious = viewModel::skipPrevious,
+                onClick = onClick,
+                selectionActive = selectionActive,
+            )
+            UiPreset.SPOTIFY -> SpotifyMiniPlayer(
+                state = state,
+                onPlayPause = viewModel::playPause,
+                onSkipNext = viewModel::skipNext,
+                onSkipPrevious = viewModel::skipPrevious,
+                onClick = onClick,
+            )
+            UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
+                state = state,
+                onPlayPause = viewModel::playPause,
+                onSkipNext = viewModel::skipNext,
+                onSkipPrevious = viewModel::skipPrevious,
+                onClick = onClick,
+            )
+            UiPreset.SAMSUNG_MUSIC -> SamsungMiniPlayer(
+                state = state,
+                onPlayPause = viewModel::playPause,
+                onSkipNext = viewModel::skipNext,
+                onSkipPrevious = viewModel::skipPrevious,
+                onClick = onClick,
+            )
+        }
     }
 }
+
+const val MINI_PLAYER_TEST_TAG = "mini_player"
 
 private val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
 
