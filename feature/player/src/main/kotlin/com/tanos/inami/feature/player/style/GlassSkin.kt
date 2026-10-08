@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
+import com.tanos.inami.feature.player.livePlaybackPositionMs
+import com.tanos.inami.feature.player.playbackFraction
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.player.RibbonColors
 import com.tanos.inami.feature.player.formatTime
@@ -130,7 +132,6 @@ internal fun StyledSeekBar(
     style: ProgressBarStyle,
     stateStyles: ProgressBarStateStyles,
     fluid: Boolean,
-    progress: Float,
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
@@ -142,8 +143,10 @@ internal fun StyledSeekBar(
     centerLabel: @Composable () -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
+    val livePositionMs = livePlaybackPositionMs(positionMs)
+    val progress = playbackFraction(livePositionMs, durationMs)
     val fraction = (scrub ?: progress).coerceIn(0f, 1f)
-    val shownMs = if (scrub != null && durationMs > 0L) (durationMs * fraction).toLong() else positionMs
+    val shownMs = if (scrub != null && durationMs > 0L) (durationMs * fraction).toLong() else livePositionMs
     val overArtwork = LocalPlayerStyle.current.immersive
     val ribbon = remember(primary, secondary, tertiary, overArtwork) {
         if (overArtwork) {

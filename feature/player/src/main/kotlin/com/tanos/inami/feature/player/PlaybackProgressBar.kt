@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -83,7 +84,8 @@ fun PlaybackProgressBar(
     val modelJumped = fraction < previousModelFraction ||
         abs(fraction - previousModelFraction) >= SEEK_JUMP_THRESHOLD
     val renderedTarget = interactionFraction ?: fraction
-    val shouldSnap = isScrubbing || interactionFraction != null || modelJumped
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val shouldSnap = isScrubbing || interactionFraction != null || modelJumped || !windowFocused
     val animatedFraction by animateFloatAsState(
         targetValue = renderedTarget,
         animationSpec = if (fluid && !shouldSnap) {
@@ -128,8 +130,8 @@ fun PlaybackProgressBar(
         label = "waveAmplitude",
     )
     val wavePhase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(waveStyleActive, isPlaying) {
-        if (!waveStyleActive || !isPlaying) return@LaunchedEffect
+    LaunchedEffect(waveStyleActive, isPlaying, windowFocused) {
+        if (!waveStyleActive || !isPlaying || !windowFocused) return@LaunchedEffect
         var lastFrame = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->
@@ -142,7 +144,7 @@ fun PlaybackProgressBar(
     val wavePath = remember { Path() }
     val ribbonActive = effectiveStyle == ProgressBarStyle.RIBBON
     val ribbonClock = rememberEasedClock(
-        running = ribbonActive && isPlaying && !isPointerHeld && !isScrubbing,
+        running = ribbonActive && isPlaying && windowFocused && !isPointerHeld && !isScrubbing,
         wrapSeconds = RibbonClockWrap,
     )
     val ribbonAmplitude by animateFloatAsState(

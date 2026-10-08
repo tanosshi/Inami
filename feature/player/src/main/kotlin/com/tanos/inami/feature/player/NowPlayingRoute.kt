@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +46,8 @@ fun NowPlayingRoute(
     viewModel: PlayerViewModel = hiltViewModel(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState by viewModel.screenState.collectAsStateWithLifecycle()
+    val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
@@ -62,53 +64,55 @@ fun NowPlayingRoute(
         }
     }
 
-    Box(modifier) {
-        NowPlayingScreen(
-            state = uiState,
-            onNavigateUp = onNavigateUp,
-            onOpenQueue = onOpenQueue,
-            onOpenLyrics = onOpenLyrics,
-            progressBarStyle = progressBarStyle,
-            progressBarStateStyles = progressBarStateStyles,
-            defaultPlayerLayout = defaultPlayerLayout,
-            fluidProgressEnabled = fluidProgressEnabled,
-            playerSwipeMode = playerSwipeMode,
-            waveform = waveform,
-            lyricsAvailable = lyricsAvailable,
-            currentLyricLine = currentLyricLine,
-            lyricsSourceReport = lyricsSourceReport,
-            lyricsPanel = { panelModifier, containerColor, look, fontScale ->
-                EmbeddedLyricsPanel(
-                    modifier = panelModifier,
-                    containerColor = containerColor,
-                    look = look,
-                    fontScale = fontScale,
-                )
-            },
-            platformBackHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
-            landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
-            availableHeightDp = configuration.screenHeightDp.toFloat(),
-            onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
-            onSkipNext = viewModel::skipToNext,
-            onSkipPrevious = viewModel::skipToPrevious,
-            onSeekFraction = viewModel::seekToFraction,
-            onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
-            onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
-            onToggleLike = { haptic.raindropSplashClean(); viewModel.toggleLike() },
-            onOpenSleepTimer = {
-                haptic.raindropSplashClean()
-                viewModel.onSleepTimerOpened()
-                showSleepSheet = true
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-        )
+    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs) {
+        Box(modifier) {
+            NowPlayingScreen(
+                state = uiState,
+                onNavigateUp = onNavigateUp,
+                onOpenQueue = onOpenQueue,
+                onOpenLyrics = onOpenLyrics,
+                progressBarStyle = progressBarStyle,
+                progressBarStateStyles = progressBarStateStyles,
+                defaultPlayerLayout = defaultPlayerLayout,
+                fluidProgressEnabled = fluidProgressEnabled,
+                playerSwipeMode = playerSwipeMode,
+                waveform = waveform,
+                lyricsAvailable = lyricsAvailable,
+                currentLyricLine = currentLyricLine,
+                lyricsSourceReport = lyricsSourceReport,
+                lyricsPanel = { panelModifier, containerColor, look, fontScale ->
+                    EmbeddedLyricsPanel(
+                        modifier = panelModifier,
+                        containerColor = containerColor,
+                        look = look,
+                        fontScale = fontScale,
+                    )
+                },
+                platformBackHandler = { enabled, onBack -> BackHandler(enabled = enabled, onBack = onBack) },
+                landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                availableHeightDp = configuration.screenHeightDp.toFloat(),
+                onPlayPause = { haptic.raindropSplashClean(); viewModel.playPause() },
+                onSkipNext = viewModel::skipToNext,
+                onSkipPrevious = viewModel::skipToPrevious,
+                onSeekFraction = viewModel::seekToFraction,
+                onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
+                onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
+                onToggleLike = { haptic.raindropSplashClean(); viewModel.toggleLike() },
+                onOpenSleepTimer = {
+                    haptic.raindropSplashClean()
+                    viewModel.onSleepTimerOpened()
+                    showSleepSheet = true
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+            )
+        }
     }
 
     if (showSleepSheet) {

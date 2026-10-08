@@ -317,7 +317,6 @@ private fun GlassPortrait(
                     style = model.progressBarStyle,
                     stateStyles = model.progressBarStateStyles,
                     fluid = model.fluidProgress,
-                    progress = state.progressFraction,
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
@@ -536,7 +535,6 @@ private fun PlainPortrait(
             }
             if (model.progressBarStyle == ProgressBarStyle.SLIM) {
                 AppleScrubber(
-                    progress = state.progressFraction,
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     remainingTime = style.remainingTime,
@@ -547,7 +545,6 @@ private fun PlainPortrait(
                     style = model.progressBarStyle,
                     stateStyles = model.progressBarStateStyles,
                     fluid = model.fluidProgress,
-                    progress = state.progressFraction,
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
