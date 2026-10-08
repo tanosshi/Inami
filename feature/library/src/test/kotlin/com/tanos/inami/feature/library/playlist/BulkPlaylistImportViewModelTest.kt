@@ -139,6 +139,10 @@ class BulkPlaylistImportViewModelTest {
             downloadRepository = downloads,
             crossSyncTrackDownloader = crossSyncDownloads,
             resolveController = mockk<PlaylistResolveController>(relaxed = true),
+            libraryRepository = mockk<com.tanos.inami.data.LibraryRepository>(relaxed = true),
+            missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {
+                every { states } returns MutableStateFlow(emptyMap())
+            },
         )
         return Fixture(viewModel, playlists, youtube, downloads, crossSyncDownloads)
     }

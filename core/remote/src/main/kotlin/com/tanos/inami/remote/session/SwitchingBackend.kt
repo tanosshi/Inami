@@ -107,6 +107,9 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override fun observePlaylists() = active.follow { it.playlists.observePlaylists() }
     override fun observePlaylist(playlistId: Long) = active.follow { it.playlists.observePlaylist(playlistId) }
     override fun observePlaylistTracks(playlistId: Long) = active.follow { it.playlists.observePlaylistTracks(playlistId) }
+    override fun observeUnavailableSongIds(playlistId: Long) = active.follow { it.playlists.observeUnavailableSongIds(playlistId) }
+    override suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long) =
+        current.replaceMissingSong(missingSongId, replacementSongId)
     override fun observeCrossSyncLinks() = active.follow { it.playlists.observeCrossSyncLinks() }
     override fun observeCrossSyncOnlineTracks(localPlaylistId: Long) = active.follow { it.playlists.observeCrossSyncOnlineTracks(localPlaylistId) }
     override fun observePendingCrossSyncDownloads(playlistId: Long) = active.follow { it.playlists.observePendingCrossSyncDownloads(playlistId) }

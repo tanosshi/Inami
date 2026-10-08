@@ -391,7 +391,7 @@ internal fun RecentlyAddedRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
 
 /** Artwork with text below; the artwork itself carries the press feedback instead of a rectangular ripple. */
 @Composable
-private fun MediaTile(
+internal fun MediaTile(
     width: Dp,
     description: String,
     onClick: () -> Unit,

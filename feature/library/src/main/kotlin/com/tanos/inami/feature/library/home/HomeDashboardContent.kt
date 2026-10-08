@@ -74,6 +74,8 @@ fun HomeDashboardContent(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    lastFm: LastFmHomeUiState? = null,
+    lastFmActions: LastFmHomeActions? = null,
 ) {
     val haptic = LocalHapticController.current
     val pullState = rememberPullToRefreshState()
@@ -189,6 +191,62 @@ fun HomeDashboardContent(
                         }
                     }
                 }
+            }
+            if (lastFm != null && lastFmActions != null && lastFm.enabled && state.isLoaded) {
+                lastFmSections(lastFm, lastFmActions)
+            }
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
+    val feed = state.feed
+    if (!state.connected) {
+        item(key = "lastfm-connect") { LastFmConnectCard(actions.onConnect, Modifier.homeSection(this)) }
+        return
+    }
+    item(key = "lastfm-summary") { LastFmSummaryCard(state, actions, Modifier.homeSection(this)) }
+    feed.nowPlaying?.let { track ->
+        item(key = "lastfm-now") { LastFmNowScrobbling(track, actions, Modifier.homeSection(this)) }
+    }
+    if (!feed.hasContent() && feed.isLoading) {
+        item(key = "lastfm-loading") {
+            HomeSection(title = "Recently scrobbled", modifier = Modifier.homeSection(this)) { LastFmLoadingRow() }
+        }
+        return
+    }
+    if (feed.recentTracks.isNotEmpty()) {
+        item(key = "lastfm-recent") {
+            HomeSection(title = "Recently scrobbled", subtitle = "Straight from your Last.fm history", modifier = Modifier.homeSection(this)) {
+                LastFmRecentRow(feed.recentTracks, actions, state.resolvingKeys)
+            }
+        }
+    }
+    if (feed.weeklyTracks.isNotEmpty()) {
+        item(key = "lastfm-week-tracks") {
+            HomeSection(title = "On repeat this week", modifier = Modifier.homeSection(this)) {
+                LastFmTopTracksRow(feed.weeklyTracks, actions, state.resolvingKeys, ranked = true)
+            }
+        }
+    }
+    if (feed.weeklyArtists.isNotEmpty()) {
+        item(key = "lastfm-week-artists") {
+            HomeSection(title = "Your week on Last.fm", subtitle = "Most scrobbled artists", modifier = Modifier.homeSection(this)) {
+                LastFmArtistsRow(feed.weeklyArtists, actions)
+            }
+        }
+    }
+    if (feed.discover.isNotEmpty()) {
+        item(key = "lastfm-discover") {
+            HomeSection(title = "Discover via Last.fm", subtitle = "Similar to what you've been playing", modifier = Modifier.homeSection(this)) {
+                LastFmDiscoverRow(feed.discover, actions, state.resolvingKeys)
+            }
+        }
+    }
+    if (feed.lovedTracks.isNotEmpty()) {
+        item(key = "lastfm-loved") {
+            HomeSection(title = "Loved on Last.fm", modifier = Modifier.homeSection(this)) {
+                LastFmTopTracksRow(feed.lovedTracks, actions, state.resolvingKeys, ranked = false)
             }
         }
     }

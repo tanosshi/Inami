@@ -11,6 +11,8 @@ enum class LastFmRecommendationMode {
     IMPORTED_DATA,
     CONNECTED_ACCOUNT,
     CONNECTED_AND_IMPORTED,
+
+    SIMILARITY_ONLY,
 }
 
 enum class RecommendationSource {
@@ -156,6 +158,9 @@ data class LastFmSignalBundle(
     val topArtists: Set<String> = emptySet(),
     val topTracks: Set<LastFmTrackIdentity> = emptySet(),
     val recentTracks: Set<LastFmTrackIdentity> = emptySet(),
+    val lovedTracks: Set<LastFmTrackIdentity> = emptySet(),
+    val similarTracks: Map<LastFmTrackIdentity, Float> = emptyMap(),
+    val similarArtists: Map<String, Float> = emptyMap(),
 )
 
 data class RecommendationSession(

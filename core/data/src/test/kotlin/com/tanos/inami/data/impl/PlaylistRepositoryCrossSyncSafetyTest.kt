@@ -21,6 +21,7 @@ class PlaylistRepositoryCrossSyncSafetyTest {
             context = mockk<Context>(relaxed = true),
             playlistDao = playlistDao,
             songDao = songDao,
+            settingsRepository = mockk(relaxed = true),
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
 

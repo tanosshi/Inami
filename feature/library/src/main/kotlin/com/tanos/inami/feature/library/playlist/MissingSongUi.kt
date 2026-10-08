@@ -1,0 +1,123 @@
+package com.tanos.inami.feature.library.playlist
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.data.MissingSongRecoveryState
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.InamiMotion
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PlaylistRefreshBox(
+    isRefreshing: Boolean,
+    onRefresh: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (onRefresh == null) {
+        Box(modifier) { content() }
+        return
+    }
+    val haptic = LocalHapticController.current
+    val pullState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            haptic.pullRefreshRelease()
+            onRefresh()
+        },
+        modifier = modifier,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.LoadingIndicator(
+                state = pullState,
+                isRefreshing = isRefreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        },
+    ) {
+        content()
+    }
+}
+
+internal fun missingSongStatusText(recovery: MissingSongRecoveryState?): String = when (recovery) {
+    null -> "Not in your library · hold for options"
+    MissingSongRecoveryState.Searching -> "Looking for a copy…"
+    is MissingSongRecoveryState.Downloading -> recovery.progress
+        ?.let { "Downloading · ${(it * 100).roundToInt()}%" }
+        ?: "Starting download…"
+    MissingSongRecoveryState.Adding -> "Adding back to your playlists…"
+    is MissingSongRecoveryState.Failed -> recovery.reason
+}
+
+internal val MissingSongRecoveryState?.isRecovering: Boolean
+    get() = this != null && this !is MissingSongRecoveryState.Failed
+
+@Composable
+internal fun MissingSongStatusLine(recovery: MissingSongRecoveryState?, modifier: Modifier = Modifier) {
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = missingSongStatusText(recovery),
+        transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
+        label = "missingSongStatus",
+        modifier = modifier,
+    ) { text ->
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = when (recovery) {
+                is MissingSongRecoveryState.Failed, null -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.primary
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun MissingSongIndicator(recovery: MissingSongRecoveryState?, modifier: Modifier = Modifier) {
+    val indicatorModifier = modifier.padding(horizontal = 8.dp).size(24.dp)
+    when (recovery) {
+        is MissingSongRecoveryState.Downloading -> {
+            val progress = recovery.progress
+            if (progress != null) {
+                CircularWavyProgressIndicator(progress = { progress }, modifier = indicatorModifier)
+            } else {
+                CircularWavyProgressIndicator(modifier = indicatorModifier)
+            }
+        }
+        MissingSongRecoveryState.Searching,
+        MissingSongRecoveryState.Adding,
+        -> CircularWavyProgressIndicator(modifier = indicatorModifier)
+        is MissingSongRecoveryState.Failed, null -> Icon(
+            imageVector = Icons.Filled.ErrorOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = indicatorModifier,
+        )
+    }
+}

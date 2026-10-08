@@ -5,6 +5,7 @@ import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
@@ -12,6 +13,10 @@ interface PlaylistRepository {
     fun observePlaylist(playlistId: Long): Flow<Playlist?>
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Song>>
+
+    fun observeUnavailableSongIds(playlistId: Long): Flow<Set<Long>> = flowOf(emptySet())
+
+    suspend fun replaceMissingSong(missingSongId: Long, replacementSongId: Long): Int = 0
 
     fun observeCrossSyncLinks(): Flow<List<CrossSyncPlaylistLink>>
 

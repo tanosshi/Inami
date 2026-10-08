@@ -447,6 +447,11 @@ fun SongPropertiesScreen(
                     }
                 }
             }
+            state.artist?.takeIf { it.isNotBlank() }?.let { artist ->
+                item(key = "lastfm-track") {
+                    com.tanos.inami.feature.library.lastfm.LastFmTrackCard(artist = artist, title = state.title, inset = 0.dp)
+                }
+            }
             if (state.isLocalFile && songId != null) {
                 item(key = "true-song-check") {
                     Column(
