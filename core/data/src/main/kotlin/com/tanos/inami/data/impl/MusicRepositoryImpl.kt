@@ -40,6 +40,8 @@ import kotlinx.coroutines.CoroutineScope
 import com.tanos.inami.model.LibraryFolder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.tanos.inami.data.internal.AlbumMerging
 import kotlinx.coroutines.flow.flow
 import com.tanos.inami.data.RecyclingBinRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -138,14 +140,25 @@ internal class MusicRepositoryImpl @Inject constructor(
         songIds.mapNotNull { id -> rowsById[id]?.toSong() }
     }
 
-    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> =
-        albumDao.observeAll()
-            .map { rows -> rows.map(AlbumWithCountsRow::toAlbum) }
+    private val mergedAlbums: Flow<List<Album>> =
+        combine(albumDao.observeAll(), artistDao.observeAll()) { rows, artists ->
+            AlbumMerging.merge(
+                albums = rows.map(AlbumWithCountsRow::toAlbum),
+                artistSongCounts = artists.associate { it.name.trim().lowercase() to it.trackCount },
+                artistIdsByName = artists.associate { it.name.trim().lowercase() to it.id },
+            )
+        }
             .flowOn(defaultDispatcher)
+            .shareIn(applicationScope, SharingStarted.WhileSubscribed(MERGED_ALBUMS_STOP_TIMEOUT_MS), replay = 1)
+
+    override fun observeAlbums(sortOrder: SortOrder): Flow<List<Album>> = mergedAlbums
 
     override fun observeRecentlyAddedAlbums(limit: Int): Flow<List<Album>> =
-        albumDao.observeRecentlyAdded(limit.coerceAtLeast(0))
-            .map { rows -> rows.map(AlbumWithCountsRow::toAlbum) }
+        combine(albumDao.observeRecentlyAdded(limit.coerceAtLeast(0)), mergedAlbums) { recent, merged ->
+            val mergedById = HashMap<Long, Album>()
+            merged.forEach { album -> album.mergedIds.forEach { id -> mergedById[id] = album } }
+            recent.map { row -> mergedById[row.id] ?: row.toAlbum() }.distinctBy(Album::id)
+        }
             .flowOn(defaultDispatcher)
 
     override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
@@ -182,7 +195,12 @@ internal class MusicRepositoryImpl @Inject constructor(
             .flowOn(defaultDispatcher)
 
     override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
-        songDao.observeByAlbum(albumId)
+        mergedAlbums
+            .map { merged -> AlbumMerging.memberIds(albumId, merged) }
+            .distinctUntilChanged()
+            .flatMapLatest { ids ->
+                if (ids.size == 1) songDao.observeByAlbum(ids.first()) else songDao.observeByAlbums(ids)
+            }
             .map { rows -> rows.map { it.toSong() } }
             .flowOn(defaultDispatcher)
 
@@ -326,7 +344,6 @@ internal class MusicRepositoryImpl @Inject constructor(
     }
 }
 
-
 private fun AlbumWithCountsRow.toAlbum(): Album = Album(
     id = id,
     name = name,
@@ -390,5 +407,6 @@ internal fun List<SongEntity>.displayAlbumName(): String =
 internal fun List<SongEntity>.displayAlbumArtistName(): String =
     firstNotNullOfOrNull { it.artist.trim().takeIf(String::isNotBlank) }.orEmpty()
 
+private const val MERGED_ALBUMS_STOP_TIMEOUT_MS = 5_000L
 private const val UNKNOWN_ARTIST = "Unknown Artist"
 private const val UNKNOWN_ALBUM = "Unknown Album"

@@ -102,6 +102,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE albumId = :albumId AND isDeleted = 0 AND isUnavailable = 0 ORDER BY discNumber, trackNumber")
     fun observeByAlbum(albumId: Long): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM songs WHERE albumId IN (:albumIds) AND isDeleted = 0 AND isUnavailable = 0 ORDER BY discNumber, trackNumber, title COLLATE NOCASE")
+    fun observeByAlbums(albumIds: List<Long>): Flow<List<SongEntity>>
+
     @Query("SELECT * FROM songs WHERE artistId = :artistId AND isDeleted = 0 AND isUnavailable = 0 ORDER BY title COLLATE NOCASE ASC")
     fun observeByArtist(artistId: Long): Flow<List<SongEntity>>
 

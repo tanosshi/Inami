@@ -137,8 +137,13 @@ private fun List<Song>.toArtistAlbums(artistId: Long): List<Album> =
     groupBy { it.album.trim().lowercase().ifBlank { "<unknown>" } }
         .map { (key, songs) ->
             val first = songs.first()
+            val storedAlbumId = songs.mapNotNull(Song::albumId)
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key
             Album(
-                id = key.hashCode().toLong(),
+                id = storedAlbumId ?: key.hashCode().toLong(),
                 name = first.album.ifBlank { "<unknown>" },
                 artistId = artistId,
                 artistName = first.artist,

@@ -71,6 +71,7 @@ fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     sampleRate = sampleRate,
     discNumber = discNumber ?: 0,
     dateAddedSec = dateAddedSec,
+    albumId = albumId,
 )
 
 fun Song.toEntity(): SongEntity = SongEntity(
