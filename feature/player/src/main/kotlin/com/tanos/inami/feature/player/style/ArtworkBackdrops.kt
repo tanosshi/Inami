@@ -32,7 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,9 +43,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -60,9 +63,11 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -184,6 +189,18 @@ private fun fluidBlurSigma(width: Float, height: Float, extraBlur: Boolean): Flo
 private class AgslFluidRenderer {
     private val shader = RuntimeShader(FLUID_AGSL)
     private val paint = Paint()
+    private var currentSource: Bitmap? = null
+    private var currentShader: BitmapShader? = null
+    private var previousSource: Bitmap? = null
+    private var previousShader: BitmapShader? = null
+
+    private fun currentShaderFor(bitmap: Bitmap): BitmapShader =
+        currentShader?.takeIf { currentSource === bitmap }
+            ?: BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { currentSource = bitmap; currentShader = it }
+
+    private fun previousShaderFor(bitmap: Bitmap): BitmapShader =
+        previousShader?.takeIf { previousSource === bitmap }
+            ?: BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { previousSource = bitmap; previousShader = it }
 
     fun render(
         canvas: android.graphics.Canvas,
@@ -197,8 +214,8 @@ private class AgslFluidRenderer {
         extraBlur: Boolean,
     ) {
         val copies = fluidCopies(width, height, seconds, seed)
-        shader.setInputShader("curArt", BitmapShader(current, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
-        shader.setInputShader("prevArt", BitmapShader(previous, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
+        shader.setInputShader("curArt", currentShaderFor(current))
+        shader.setInputShader("prevArt", previousShaderFor(previous))
         shader.setFloatUniform("curArtSize", current.width.toFloat(), current.height.toFloat())
         shader.setFloatUniform("prevArtSize", previous.width.toFloat(), previous.height.toFloat())
         shader.setFloatUniform("fade", fade)
@@ -278,58 +295,63 @@ internal fun FluidArtworkBackground(
     LaunchedEffect(rate) {
         snapshotFlow { rate.value > 0f }.distinctUntilChanged().collectLatest { moving ->
             if (!moving) return@collectLatest
-            var last = 0L
-            var elapsed = 0f
-            var advanced = 0f
+            var last = withFrameNanos { it }
             while (true) {
+                delay(FrameDelayMs)
                 withFrameNanos { now ->
-                    if (last != 0L) {
-                        val step = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f)
-                        elapsed += step
-                        advanced += step * rate.value
-                    }
+                    seconds += ((now - last) / 1_000_000_000f).coerceIn(0f, 0.1f) * rate.value
                     last = now
-                }
-                if (elapsed >= FrameSeconds) {
-                    seconds += advanced
-                    elapsed = 0f
-                    advanced = 0f
                 }
             }
         }
     }
 
+    // Rendered and blurred at 1/FluidDownscale, then upscaled; heavily blurred, so it looks the same.
+    val fluidLayer = rememberGraphicsLayer()
     Box(modifier) {
         if (appear.value < 1f || current == null) fallback()
         if (current != null) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = appear.value
-                        val sigma = fluidBlurSigma(size.width, size.height, extraBlur)
-                        renderEffect = runCatching {
-                            RenderEffect.createBlurEffect(sigma, sigma, Shader.TileMode.CLAMP).asComposeRenderEffect()
+                    .graphicsLayer { alpha = appear.value }
+                    .drawWithCache {
+                        val small = IntSize(
+                            ceil(size.width / FluidDownscale).toInt().coerceAtLeast(1),
+                            ceil(size.height / FluidDownscale).toInt().coerceAtLeast(1),
+                        )
+                        val radius = fluidBlurSigma(size.width, size.height, extraBlur) / FluidDownscale
+                        fluidLayer.renderEffect = runCatching {
+                            RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).asComposeRenderEffect()
                         }.getOrNull()
-                    }
-                    .drawBehind {
-                        val cur = current ?: return@drawBehind
-                        val prv = previous ?: cur
-                        if (renderer != null) {
-                            drawIntoCanvas { canvas ->
-                                renderer.render(canvas.nativeCanvas, size.width, size.height, seconds, seed, cur, prv, crossfade.value, extraBlur)
-                            }
-                        } else {
-                            val image = cur.asImageBitmap()
-                            fluidCopies(size.width, size.height, seconds, seed).forEach { copy ->
-                                rotate(Math.toDegrees(copy.angle.toDouble()).toFloat(), Offset(copy.centreX, copy.centreY)) {
-                                    drawImage(
-                                        image = image,
-                                        dstOffset = IntOffset((copy.centreX - copy.side / 2f).toInt(), (copy.centreY - copy.side / 2f).toInt()),
-                                        dstSize = IntSize(copy.side.toInt(), copy.side.toInt()),
-                                    )
+                        val upscaleX = size.width / small.width
+                        val upscaleY = size.height / small.height
+                        onDrawBehind {
+                            val cur = current ?: return@onDrawBehind
+                            val prv = previous ?: cur
+                            val t = seconds
+                            val fade = crossfade.value
+                            fluidLayer.record(small) {
+                                val w = small.width.toFloat()
+                                val h = small.height.toFloat()
+                                if (renderer != null) {
+                                    drawIntoCanvas { canvas ->
+                                        renderer.render(canvas.nativeCanvas, w, h, t, seed, cur, prv, fade, extraBlur)
+                                    }
+                                } else {
+                                    val image = cur.asImageBitmap()
+                                    fluidCopies(w, h, t, seed).forEach { copy ->
+                                        rotate(Math.toDegrees(copy.angle.toDouble()).toFloat(), Offset(copy.centreX, copy.centreY)) {
+                                            drawImage(
+                                                image = image,
+                                                dstOffset = IntOffset((copy.centreX - copy.side / 2f).toInt(), (copy.centreY - copy.side / 2f).toInt()),
+                                                dstSize = IntSize(copy.side.toInt(), copy.side.toInt()),
+                                            )
+                                        }
+                                    }
                                 }
                             }
+                            scale(upscaleX, upscaleY, pivot = Offset.Zero) { drawLayer(fluidLayer) }
                         }
                     },
             )
@@ -662,7 +684,9 @@ private const val BlurSigmaMax = 360f
 private const val FluidTexturePx = 256
 private const val FluidCrossfadeMs = 1400
 private const val FluidAppearMs = 800
-private const val FrameSeconds = 1f / 30f
+// 25 ms plus the next vsync gives ~30 fps at 60, 90 and 120 Hz.
+private const val FrameDelayMs = 25L
+private const val FluidDownscale = 8f
 private const val FluidSettleMs = 1600
 private const val FluidResumeMs = 900
 private const val MeshCacheEntries = 64

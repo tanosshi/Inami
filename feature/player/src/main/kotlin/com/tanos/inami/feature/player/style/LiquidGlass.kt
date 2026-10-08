@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -88,7 +89,9 @@ internal fun Modifier.liquidGlass(
     val scope = rememberCoroutineScope()
     val press = remember(scope) { GlassPress(scope) }
     val scrim = playerPaper
+    // Own layer: drawBackdrop re-records and re-blurs whenever its parent layer redraws.
     return this
+        .graphicsLayer {}
         .drawBackdrop(
             backdrop = backdrop,
             shape = { shape },
