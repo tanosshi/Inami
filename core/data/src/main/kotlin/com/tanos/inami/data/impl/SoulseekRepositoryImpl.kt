@@ -272,12 +272,13 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             }
         val tokens = SoulseekMatching.tokenize("$artist $title")
         val ranked = results.items.sortedByDescending { SoulseekMatching.score(it, tokens, preferLossless) }
-        val best = ranked.firstOrNull { item ->
+        val confident = ranked.filter { item ->
             SoulseekMatching.isAcceptableFormat(item, preferLossless) &&
                 SoulseekMatching.matchRatio(item, tokens) >= SoulseekMatching.CONFIDENT_RATIO
         }
+        val best = confident.firstOrNull()
         Log.i(TAG, "rankMatches query=\"$query\" items=${ranked.size} best=${best != null} users=${results.userCount}")
-        return SoulseekRanked(query = query, items = ranked, best = best)
+        return SoulseekRanked(query = query, items = ranked, best = best, alternates = confident)
     }
 
     private companion object {

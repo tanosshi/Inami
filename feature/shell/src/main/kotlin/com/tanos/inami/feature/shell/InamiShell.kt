@@ -115,7 +115,6 @@ import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
-import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.ResolveProgress
@@ -258,7 +257,6 @@ private fun InamiShellContent(
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
-    var showTrueSongs by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(backStack.topLevelRoute) {
         showFullPlayer = false
@@ -303,7 +301,6 @@ private fun InamiShellContent(
     LaunchedEffect(showMetadataInspector) { if (showMetadataInspector) haptic.screenTransition() }
     LaunchedEffect(showMetadataEnricherSettings) { if (showMetadataEnricherSettings) haptic.screenTransition() }
     LaunchedEffect(showRecyclingBin) { if (showRecyclingBin) haptic.screenTransition() }
-    LaunchedEffect(showTrueSongs) { if (showTrueSongs) haptic.screenTransition() }
 
     RuntimePermissionOnboarding(
         playbackActive = miniPlayerActive,
@@ -570,7 +567,7 @@ private fun InamiShellContent(
     val overlayScreens: @Composable () -> Unit = {
         var overlayMiniPlayerHeight by remember { mutableStateOf(0.dp) }
         val overlayMiniPlayerVisible = miniPlayerActive && !showFullPlayer && (
-            showSettings || showRecyclingBin || showTrueSongs || showFloatingLyricsCustomizer ||
+            showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
                 showMetadataInspector || showMetadataEnricherSettings || showEqualizer || showUiPresets ||
                 showProgressStyles || showNotificationStyle || showPlayerLook || showLogs || showBpmPredictor ||
                 showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources
@@ -651,7 +648,6 @@ private fun InamiShellContent(
                     onOpenTelemetry = { showTelemetry = true },
                     onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                     onOpenRecyclingBin = { showRecyclingBin = true },
-                    onOpenTrueSongs = { showTrueSongs = true },
                 )
             }
         }
@@ -660,13 +656,6 @@ private fun InamiShellContent(
             BackHandler { showRecyclingBin = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
-            }
-        }
-
-        AnimatedScreen(visible = showTrueSongs) {
-            BackHandler { showTrueSongs = false }
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                TrueSongsScreen(onNavigateUp = { showTrueSongs = false })
             }
         }
 
