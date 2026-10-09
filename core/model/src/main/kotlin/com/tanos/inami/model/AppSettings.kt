@@ -170,6 +170,8 @@ data class AppSettings(
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",
     val scrobblingEnabled: Boolean = false,
+    val lastFm: LastFmPreferences = LastFmPreferences(),
+    val homeLayout: HomeLayout = HomeLayout(),
     val replaceSettingsWithProfile: Boolean = false,
     val engagePublishEnabled: Boolean = false,
     val appFunctionsEnabled: Boolean = false,

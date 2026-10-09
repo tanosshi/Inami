@@ -25,6 +25,7 @@ fun HomeDashboardScreen(
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val layout by viewModel.layout.collectAsStateWithLifecycle()
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
@@ -45,15 +46,7 @@ fun HomeDashboardScreen(
             onConnect = onConnectLastFm,
         )
     }
-    HomeDashboardContent(
-        state = HomeDashboardState(
-            recentSongs = state.recentSongs,
-            suggestions = state.suggestions,
-            topArtists = state.topArtists.map { HomeDashboardArtist(it.id, it.name, it.artworkUri, it.playCount) },
-            genreTags = state.genreTags,
-            isRefreshing = state.isRefreshing,
-            isLoaded = state.isLoaded,
-        ),
+    val actions = HomeDashboardActions(
         onSongClick = onSongClick,
         onArtistClick = onArtistClick,
         onOpenRecentlyAdded = onOpenRecentlyAdded,
@@ -62,6 +55,7 @@ fun HomeDashboardScreen(
         onOpenFavourites = onOpenFavourites,
         onGenreClick = onGenreClick,
         onOpenGenres = onOpenGenres,
+        onOpenPlaylist = onOpenPlaylist,
         onRefresh = {
             viewModel.refresh()
             lastFmViewModel.refresh()

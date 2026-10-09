@@ -183,6 +183,9 @@ fun HomeScreen(
         contentPadding = contentPadding,
         onOpenArtistByName = { name -> onOpenArtist(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
         onConnectLastFm = com.tanos.inami.feature.shell.nav.LocalLastFmConnectRequest.current,
+        onOpenPlaylist = { playlist ->
+            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+        },
     )
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Palette
@@ -58,7 +59,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCategory>) {
     APPEARANCE(
         "Appearance",
-        listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION),
+        listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION, SettingsCategory.HOME),
     ),
     PLAYBACK(
         "Playback & audio",
@@ -250,6 +251,7 @@ fun InamiSettingsIntroCard(
 fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (category) {
     SettingsCategory.PERSONALIZATION -> Icons.Filled.Palette
     SettingsCategory.THEME -> Icons.Filled.Tune
+    SettingsCategory.HOME -> Icons.Filled.Home
     SettingsCategory.PLAYBACK -> Icons.Filled.Bedtime
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow
