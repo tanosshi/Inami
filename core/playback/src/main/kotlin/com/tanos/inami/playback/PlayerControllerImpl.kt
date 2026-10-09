@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import java.util.IdentityHashMap
@@ -106,7 +107,8 @@ class PlayerControllerImpl @Inject constructor(
     private var radioRefillJob: Job? = null
     private var lastRadioRefillAttemptMs: Long = 0L
     private var streamPreloadAnchorMediaId: String? = null
-    private var crossfadeTargetMediaId: String? = null
+    private var crossfadeTarget: CrossfadeTarget? = null
+    private val crossfadeTargetMediaId: String? get() = crossfadeTarget?.mediaId
     private var pendingStreamMediaId: String? = null
     /** Play here's resolver; another device's songs never open without it (I01). */
     @Volatile private var remoteSources: PlaybackSourceResolver? = null
@@ -231,7 +233,7 @@ class PlayerControllerImpl @Inject constructor(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             resetStreamPreload()
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
-            if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
+            if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTarget = null
             val keepFallbackNotice = mediaItem?.let(::localSongId) == insertedFallbackLocalSongId
             if (!keepFallbackNotice) insertedFallbackLocalSongId = null
             val keepSkipNotice = mediaItem != null && mediaItem.mediaId == skippedToMediaId
@@ -282,7 +284,7 @@ class PlayerControllerImpl @Inject constructor(
 
     private val sessionListener = object : MediaController.Listener {
         override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
-            crossfadeTargetMediaId = extras.getString(CROSSFADE_TARGET_MEDIA_ID)
+            crossfadeTarget = extras.crossfadeTarget()
             pushState(controller)
         }
     }
@@ -321,7 +323,7 @@ class PlayerControllerImpl @Inject constructor(
             val c = future.await()
             controller = c
             c.addListener(listener)
-            crossfadeTargetMediaId = c.sessionExtras.getString(CROSSFADE_TARGET_MEDIA_ID)
+            crossfadeTarget = c.sessionExtras.crossfadeTarget()
             pushState(c)
             observeActiveSong(c.currentMediaItem)
             pendingControllerActions.toList().also { pendingControllerActions.clear() }
@@ -513,7 +515,8 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun seekTo(positionMs: Long) = ensureConnected {
-        it.seekTo(positionMs)
+        val fadeTargetIndex = it.audibleCrossfadeTargetIndex()
+        if (fadeTargetIndex != null) it.seekTo(fadeTargetIndex, positionMs) else it.seekTo(positionMs)
         publishPosition(it, positionMs)
     }
 
@@ -569,7 +572,7 @@ class PlayerControllerImpl @Inject constructor(
                 resetStreamPreload()
                 resetSmartFallbackPreparation(resetSession = true)
                 pendingStreamMediaId = null
-                crossfadeTargetMediaId = null
+                crossfadeTarget = null
                 player.playWhenReady = false
                 player.stop()
                 player.clearMediaItems()
@@ -902,6 +905,9 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = isBufferingNow,
         )
         val publishedBuffering = if (isStream) visibleStreamBuffering else isBufferingNow
+        val fadeTarget = crossfadeTarget?.takeIf {
+            displayedIndex != player.currentMediaItemIndex && displayedItem?.mediaId == it.mediaId
+        }
 
         _state.value = _state.value.copy(
             currentSong = displayedItem?.let { queueSongs[it] ?: it.toSong() },
@@ -911,8 +917,8 @@ class PlayerControllerImpl @Inject constructor(
             isPlaying = player.isPlaying,
             isBuffering = isBufferingNow,
             isBufferingIndicatorVisible = publishedBuffering,
-            positionMs = player.currentPosition.coerceAtLeast(0L),
-            durationMs = player.duration.coerceAtLeast(0L),
+            positionMs = fadeTarget?.positionAt(SystemClock.elapsedRealtime()) ?: player.currentPosition.coerceAtLeast(0L),
+            durationMs = fadeTarget?.durationMs?.takeIf { it > 0L } ?: player.duration.coerceAtLeast(0L),
             repeatMode = player.repeatMode.toDomainRepeat(),
             shuffleEnabled = player.shuffleModeEnabled,
             playbackError = if (player.playbackState == Player.STATE_READY) null else _state.value.playbackError,
@@ -986,6 +992,12 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
+    /** Index of the crossfade's incoming song while it plays on the service's overlap player, not this one. */
+    private fun Player.audibleCrossfadeTargetIndex(): Int? {
+        val target = crossfadeTarget?.takeIf { currentMediaItem?.mediaId != it.mediaId } ?: return null
+        return displayedMediaItemIndex(target.mediaId).takeIf { it != currentMediaItemIndex }
+    }
+
         return resolveDisplayedMediaItemIndex(
             currentIndex = currentMediaItemIndex,
             mediaIds = (0 until mediaItemCount).map { getMediaItemAt(it).mediaId },
@@ -1011,9 +1023,12 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
         _positionState.value = PlaybackPositionState(
-            positionMs = (explicitPositionMs ?: player.currentPosition).coerceAtLeast(0L),
-            bufferedPositionMs = player.bufferedPosition.coerceAtLeast(0L),
-            sampledAtElapsedRealtimeMs = android.os.SystemClock.elapsedRealtime(),
+        val nowMs = SystemClock.elapsedRealtime()
+        val fadeTarget = crossfadeTarget?.takeIf { explicitPositionMs == null && player.audibleCrossfadeTargetIndex() != null }
+        val positionMs = (explicitPositionMs ?: fadeTarget?.positionAt(nowMs) ?: player.currentPosition).coerceAtLeast(0L)
+            positionMs = positionMs,
+            bufferedPositionMs = if (fadeTarget != null) positionMs else player.bufferedPosition.coerceAtLeast(0L),
+            sampledAtElapsedRealtimeMs = nowMs,
         )
     }
 
