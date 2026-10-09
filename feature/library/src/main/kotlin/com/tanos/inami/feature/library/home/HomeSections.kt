@@ -482,7 +482,7 @@ internal fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
                 contentDescription = "Loading home"
                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             }
-            .graphicsLayer { alpha = if (motion.enabled) pulse.value else 0.75f },
+            .graphicsLayer { alpha = if (motion.decorative) pulse.value else 0.75f },
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

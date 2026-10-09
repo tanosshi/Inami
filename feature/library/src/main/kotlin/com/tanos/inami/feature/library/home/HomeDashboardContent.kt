@@ -30,27 +30,37 @@ import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.app.LocalBackendUiPolicy
+import com.tanos.inami.feature.library.model.UiState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Immutable
 
-@Immutable
-data class HomeDashboardArtist(
-    val id: Long,
-    val name: String,
-    val artworkUri: String?,
-    val playCount: Int,
+class HomeDashboardActions(
+    val onSongClick: (Long) -> Unit,
+    val onArtistClick: (Long) -> Unit,
+    val onOpenRecentlyAdded: () -> Unit,
+    val onOpenRecentlyPlayed: () -> Unit,
+    val onOpenMostPlayed: () -> Unit,
+    val onOpenFavourites: () -> Unit,
+    val onGenreClick: (Long, String) -> Unit,
+    val onOpenGenres: () -> Unit,
+    val onOpenPlaylist: (Playlist) -> Unit,
+    val onRefresh: () -> Unit,
+    val onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
+    val onOpenOnThisDay: () -> Unit = {},
 )
 
+/** On this day and Rediscover; null while another device's library is shown, since the history is this phone's. */
 @Immutable
-data class HomeDashboardState(
-    val recentSongs: List<Song> = emptyList(),
-    val suggestions: List<Song> = emptyList(),
-    val topArtists: List<HomeDashboardArtist> = emptyList(),
-    val genreTags: List<GenreCloudTag> = emptyList(),
-    val isRefreshing: Boolean = false,
-    val isLoaded: Boolean = false,
-) {
-    val isLibraryEmpty: Boolean
-        get() = suggestions.isEmpty() && recentSongs.isEmpty() && topArtists.isEmpty()
-}
+class HomeMemoriesState(
+    val onThisDay: UiState<OnThisDayUi>,
+    val rediscover: UiState<List<RediscoverItem>>,
+    val onHideRediscover: (RediscoverItem) -> Unit,
+)
+
+private val HomeUiState.isLibraryEmpty: Boolean
+    get() = suggestions.isEmpty() && recentSongs.isEmpty() && topArtists.isEmpty() && quickPicks.isEmpty()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -62,8 +72,11 @@ fun HomeDashboardContent(
     contentPadding: PaddingValues = PaddingValues(),
     lastFm: LastFmHomeUiState? = null,
     lastFmActions: LastFmHomeActions? = null,
+    memories: HomeMemoriesState? = null,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     val haptic = LocalHapticController.current
+    val localMemories = memories.takeUnless { LocalBackendUiPolicy.current.remote }
     val pullState = rememberPullToRefreshState()
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
@@ -127,14 +140,145 @@ fun HomeDashboardContent(
                     homeSection(section, state, layout.showPlaceholders, actions, lastFm, lastFmActions, localMemories)
                 }
             }
-            if (lastFm != null && lastFmActions != null && lastFm.enabled && state.isLoaded) {
-                lastFmSections(lastFm, lastFmActions)
-            }
+        }
+        if (snackbarHostState != null) {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = contentPadding.calculateBottomPadding()),
+            )
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
+private fun LazyListScope.shortcuts(actions: HomeDashboardActions) {
+    item(key = "home-shortcuts") {
+        HomeShortcutRow(
+            onOpenRecentlyPlayed = actions.onOpenRecentlyPlayed,
+            onOpenRecentlyAdded = actions.onOpenRecentlyAdded,
+            onOpenMostPlayed = actions.onOpenMostPlayed,
+            onOpenFavourites = actions.onOpenFavourites,
+            modifier = Modifier.homeSection(this).padding(horizontal = HomeEdgePadding - 4.dp),
+        )
+    }
+}
+
+private fun LazyListScope.homeSection(
+    section: HomeSection,
+    state: HomeUiState,
+    showPlaceholders: Boolean,
+    actions: HomeDashboardActions,
+    lastFm: LastFmHomeUiState?,
+    lastFmActions: LastFmHomeActions?,
+    memories: HomeMemoriesState?,
+) {
+    if (section == HomeSection.SHORTCUTS) {
+        shortcuts(actions)
+        return
+    }
+    if (section == HomeSection.LAST_FM) {
+        if (lastFm != null && lastFmActions != null && lastFm.enabled) lastFmSections(lastFm, lastFmActions)
+        return
+    }
+    if (section == HomeSection.ON_THIS_DAY || section == HomeSection.REDISCOVER) {
+        // Still computing: showing a placeholder for a moment only to replace it reads as a flicker.
+        if (memories == null || memories.isLoading(section)) return
+    }
+    val availability = homeSectionAvailability(section, state, lastFm, memories)
+    if (!availability.ready) {
+        // A half-empty speed dial looks broken, so it only appears once it can fill a page.
+        if (showPlaceholders && section != HomeSection.SPEED_DIAL) {
+            item(key = "home-placeholder-${section.name}") {
+                HomeSectionPlaceholder(section, availability.hint, Modifier.homeSection(this))
+            }
+        }
+        return
+    }
+    item(key = "home-${section.name}") {
+        val modifier = Modifier.homeSection(this)
+        when (section) {
+            HomeSection.MADE_FOR_YOU -> HomeSection(
+                title = "Made for you",
+                subtitle = if (state.blendsLastFm) "From your plays here and on Last.fm" else "From what you play the most",
+                modifier = modifier,
+            ) { SuggestionCarousel(state.suggestions, actions.onSongClick) }
+            HomeSection.SPEED_DIAL -> HomeSection(
+                title = "Speed dial",
+                subtitle = "The songs you reach for most",
+                modifier = modifier,
+            ) { SpeedDialPager(state.speedDial, actions.onSongClick) }
+            HomeSection.QUICK_PLAYLISTS -> HomeSection(title = "Your playlists", modifier = modifier) {
+                QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
+            }
+            HomeSection.TOP_ARTISTS -> HomeSection(
+                title = "Top artists",
+                subtitle = if (state.artistsBlendLastFm) "Ranked by your plays here and on Last.fm" else null,
+                modifier = modifier,
+            ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
+            HomeSection.YOUR_TASTE -> HomeGenreTagCloudSection(
+                tags = state.genreTags,
+                onGenreClick = { tag -> actions.onGenreClick(tag.genreId, tag.name) },
+                onSeeAllClick = actions.onOpenGenres,
+                modifier = modifier,
+            )
+            HomeSection.QUICK_PICKS -> HomeSection(
+                title = "Quick picks",
+                subtitle = "Played recently, ready to go again",
+                actionLabel = "History",
+                onAction = actions.onOpenRecentlyPlayed,
+                modifier = modifier,
+            ) { QuickPicksRow(state.quickPicks, actions.onSongClick) }
+            HomeSection.RECENTLY_ADDED -> HomeSection(
+                title = "Recently added",
+                actionLabel = "See all",
+                onAction = actions.onOpenRecentlyAdded,
+                modifier = modifier,
+            ) { RecentlyAddedRow(state.recentSongs, actions.onSongClick) }
+            HomeSection.ON_THIS_DAY -> (memories?.onThisDay as? UiState.Content)?.data?.let { memory ->
+                OnThisDayCard(
+                    memory = memory,
+                    onOpen = actions.onOpenOnThisDay,
+                    onPlay = { actions.onPlaySongs(memory.songs, null) },
+                    modifier = modifier,
+                )
+            }
+            HomeSection.REDISCOVER -> {
+                val memo = memories ?: return@item
+                val items = memo.rediscoverItems() ?: return@item
+                val songs = items.map(RediscoverItem::song)
+                HomeSection(
+                    title = "Rediscover",
+                    subtitle = if (items.any(RediscoverItem::fromLastFm)) {
+                        "Old favourites from here and Last.fm"
+                    } else {
+                        "Old favourites you haven't played in a while"
+                    },
+                    actionLabel = "Play mix",
+                    onAction = { actions.onPlaySongs(songs, null) },
+                    modifier = modifier,
+                ) {
+                    RediscoverRow(
+                        items = items,
+                        onPlayFrom = { songId -> actions.onPlaySongs(songs, songId) },
+                        onHide = memo.onHideRediscover,
+                    )
+                }
+            }
+            HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
+        }
+    }
+}
+
+internal fun HomeMemoriesState.rediscoverItems(): List<RediscoverItem>? = (rediscover as? UiState.Content)?.data
+
+private fun HomeMemoriesState.isLoading(section: HomeSection): Boolean = when (section) {
+    HomeSection.ON_THIS_DAY -> onThisDay is UiState.Loading
+    HomeSection.REDISCOVER -> rediscover is UiState.Loading
+    else -> false
+}
+
+private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
     val feed = state.feed
     val covers = state.localCovers
     if (!state.connected) {

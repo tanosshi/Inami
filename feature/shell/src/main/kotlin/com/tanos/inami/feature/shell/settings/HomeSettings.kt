@@ -24,6 +24,10 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Replay
+import com.tanos.inami.feature.library.home.HomeMemoriesState
+import com.tanos.inami.feature.library.home.ListeningMemoriesViewModel
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -106,13 +110,17 @@ internal fun HomeSettingsContent(
     viewModel: HomeSettingsViewModel = hiltViewModel(),
     homeViewModel: HomeViewModel = hiltViewModel(),
     lastFmHomeViewModel: LastFmHomeViewModel = hiltViewModel(),
+    memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
 ) {
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val lastFmState by lastFmHomeViewModel.uiState.collectAsStateWithLifecycle()
+    val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
+    val rediscover by memoriesViewModel.rediscover.collectAsStateWithLifecycle()
     val sections = layout.ordered
-    val availability = remember(sections, homeState, lastFmState) {
-        sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState) }
+    val availability = remember(sections, homeState, lastFmState, onThisDay, rediscover) {
+        val memories = HomeMemoriesState(onThisDay, rediscover, onHideRediscover = {})
+        sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories) }
     }
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
@@ -305,6 +313,8 @@ private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, lo
 
 private fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
+    HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
+    HomeSection.REDISCOVER -> Icons.Rounded.Replay
     HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
     HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
     HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome

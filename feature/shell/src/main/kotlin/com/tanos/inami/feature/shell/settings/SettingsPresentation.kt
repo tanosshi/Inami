@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 
 enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCategory>) {
@@ -122,7 +123,7 @@ fun InamiSettingsCategoryRow(
     val isLast = group == null || index == group.members.lastIndex
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val cornerSpring = spring<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+    val cornerSpring = spring<Dp>(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = Spring.StiffnessMediumLow)
     val innerCorner by animateDpAsState(
         targetValue = if (pressed) PressedInnerCorner else GroupInnerCorner,
         animationSpec = cornerSpring,

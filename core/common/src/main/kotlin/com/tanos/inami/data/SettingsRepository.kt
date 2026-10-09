@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
@@ -68,6 +69,7 @@ interface SettingsRepository {
     suspend fun setFluidProgressEnabled(enabled: Boolean)
     suspend fun setAnimationSpeed(speed: AnimationSpeed)
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)
+    suspend fun setReduceMotion(mode: ReduceMotion)
     suspend fun setCornerRadiusDp(dp: Int?)
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
     suspend fun setExpressiveVibrationsEnabled(enabled: Boolean)

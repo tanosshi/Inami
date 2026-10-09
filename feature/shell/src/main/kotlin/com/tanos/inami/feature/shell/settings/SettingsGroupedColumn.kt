@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 
 /** How [SettingsGroupedColumn] treats a direct child; set with [Modifier.settingsRole]. */
@@ -116,7 +117,7 @@ internal fun rememberSettingsCardSurface(): SettingsCardSurface {
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner = animateDpAsState(
         targetValue = if (pressed) PressedInnerCorner else CardInnerCorner,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
         label = "settingsCardInnerCorner",
     )
     return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }

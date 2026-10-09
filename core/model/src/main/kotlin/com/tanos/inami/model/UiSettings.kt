@@ -9,6 +9,14 @@ enum class AnimationSpeed {
     SLOW,
 }
 
+/** Whether motion stays expressive or turns calm: no overshoot, no looping decoration, quieter transitions. */
+@Serializable
+enum class ReduceMotion {
+    SYSTEM,
+    ON,
+    OFF,
+}
+
 @Serializable
 enum class TabIndicatorStyle {
     UNDERLINE,

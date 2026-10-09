@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.nav
 
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,6 +44,7 @@ import com.tanos.inami.feature.shell.screens.MostPlayedScreen
 import com.tanos.inami.feature.shell.screens.PushedFavouritesScreen
 import com.tanos.inami.feature.shell.screens.PushedGenresScreen
 import com.tanos.inami.feature.shell.screens.RecentlyAddedRoute
+import com.tanos.inami.feature.shell.screens.OnThisDayRoute
 import com.tanos.inami.feature.shell.screens.RecentlyPlayedScreen
 import com.tanos.inami.feature.shell.screens.PlaylistCrossSyncScreen
 import com.tanos.inami.feature.shell.screens.PlaylistDetailScreen
@@ -81,7 +83,7 @@ fun InamiNavDisplay(
     onOpenSettings: () -> Unit = {},
     onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
-    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
+    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
     val twoPane = supportsTwoPane()
     val tracker = rememberNavMotionTracker(backStack)
     val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
@@ -111,6 +113,7 @@ fun InamiNavDisplay(
                     onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
                     onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
                     onOpenRecentlyAdded = { backStack.openHomeDestination(RecentlyAdded) },
+                    onOpenOnThisDay = { backStack.openHomeDestination(OnThisDay) },
                     onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
                     onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
                     onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
@@ -342,6 +345,12 @@ fun InamiNavDisplay(
                     onOpenArtist = { backStack.add(ArtistDetail(it.toString())) },
                     onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
                     onOpenProperties = { backStack.add(SongProperties(it)) },
+                )
+            }
+            entry<OnThisDay> {
+                OnThisDayRoute(
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
                 )
             }
             entry<RecentlyAdded> {

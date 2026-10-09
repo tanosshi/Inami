@@ -64,6 +64,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
 import com.tanos.inami.feature.player.livePlaybackPositionMs
@@ -94,7 +95,7 @@ internal fun GlassCircleButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed) 0.82f else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        spring(dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
         label = "glassButtonScale",
     )
     val content by animateColorAsState(
@@ -242,12 +243,12 @@ private fun GlassPlayButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed) 0.88f else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        spring(dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
         label = "glassPlayScale",
     )
     val corner by animateDpAsState(
         shapeCorner.coerceIn(0.dp, 38.dp),
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        spring(dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
         label = "glassPlayCorner",
     )
     val shapeWidth by animateDpAsState(if (shapeWide) 112.dp else 76.dp, label = "glassPlayWidth")
@@ -281,10 +282,11 @@ private fun GlassPlayButton(
                 LoadingIndicator(modifier = Modifier.size(if (bare) 44.dp else 28.dp), color = playerInk)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    val glyphDamping = InamiMotion.current.damping(0.7f)
                     AnimatedContent(
                         targetState = isPlaying,
                         transitionSpec = {
-                            (fadeIn(tween(120)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = 500f), initialScale = 0.7f)) togetherWith
+                            (fadeIn(tween(120)) + scaleIn(spring(dampingRatio = glyphDamping, stiffness = 500f), initialScale = 0.7f)) togetherWith
                                 (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.7f))
                         },
                         label = "glassPlayIcon",
@@ -313,7 +315,7 @@ private fun GlassPlayButton(
 private fun GlassGlyphButton(icon: ImageVector, description: String, size: Dp, enabled: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.82f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "glassGlyphPress")
+    val scale by animateFloatAsState(if (pressed) 0.82f else 1f, spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = 500f), label = "glassGlyphPress")
     val alpha by animateFloatAsState(if (enabled) 0.96f else 0.35f, label = "glassGlyphAlpha")
     Box(
         Modifier
@@ -346,7 +348,7 @@ internal fun GlassModeButton(
     val haptic = LocalHapticController.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "modePress")
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = 500f), label = "modePress")
     val content by animateColorAsState(
         when {
             !enabled -> playerInk.copy(alpha = 0.35f)

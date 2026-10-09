@@ -171,6 +171,7 @@ fun keyId(key: NavKey): String = when (key) {
     MostPlayed -> "mostPlayed"
     RecentlyPlayed -> "recentlyPlayed"
     RecentlyAdded -> "recentlyAdded"
+    OnThisDay -> "onThisDay"
     FavouritesDetail -> "favouritesDetail"
     GenresDetail -> "genresDetail"
     FolderPicker -> "folderPicker"
@@ -267,6 +268,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "mostPlayed" -> MostPlayed
     id == "recentlyPlayed" -> RecentlyPlayed
     id == "recentlyAdded" -> RecentlyAdded
+    id == "onThisDay" -> OnThisDay
     id == "favouritesDetail" -> FavouritesDetail
     id == "genresDetail" -> GenresDetail
     id == "folderPicker" -> FolderPicker

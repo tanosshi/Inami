@@ -6,6 +6,7 @@ import com.tanos.inami.data.internal.CustomProviderSecretStore
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.withoutStoredHeaders
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
@@ -118,6 +119,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setFluidProgressEnabled(enabled) }
     override suspend fun setAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setAnimationSpeed(speed) }
     override suspend fun setVendorAnimationSpeed(speed: AnimationSpeed) = store.edit { it.setVendorAnimationSpeed(speed) }
+    override suspend fun setReduceMotion(mode: ReduceMotion) = store.edit { it.setReduceMotion(mode) }
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
     override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         store.edit { it.setTabIndicatorStyle(style) }

@@ -471,6 +471,7 @@ fun SettingsRoute(
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
             onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
+            onReduceMotionChange = viewModel::setReduceMotion,
             onEnabledTabsChange = viewModel::setEnabledTabs,
             onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
             onOpenUiPresets = onOpenUiPresets,

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.player
 
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -625,7 +626,7 @@ fun NowPlayingScreen(
                         song,
                         isPreview,
                     ) { song, artworkPreview ->
-                    val landscapeMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
+                    val landscapeMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
                     AnimatedContent(
                         targetState = showLyrics && !artworkPreview,
                         modifier = Modifier.fillMaxSize(),
@@ -792,7 +793,7 @@ fun NowPlayingScreen(
                 baseLyricsLineHeightSp = baseLyricsLineHeightSp,
                 measuredGapDp = measuredGapDp,
             )
-            val playerMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
+            val playerMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
             val adaptiveSpatial: FiniteAnimationSpec<Float> =
                 if (hasCompletedFirstMeasurement) playerMotion.fastSpatial() else snap()
             val adaptiveEffects: FiniteAnimationSpec<Float> =

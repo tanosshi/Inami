@@ -25,6 +25,14 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ToggleButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
+import com.tanos.inami.designsystem.LocalReducedMotion
+import com.tanos.inami.model.ReduceMotion
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -72,12 +80,14 @@ internal fun PersonalizationSettingsContent(
     cornerRadiusDp: Int?,
     tabIndicatorStyle: TabIndicatorStyle,
     expressiveVibrations: Boolean,
+    reduceMotion: ReduceMotion,
     onOpenUiPresets: () -> Unit,
     onAppFontChange: (AppFont) -> Unit,
     onCornerRadiusChange: (Int?) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
     onManageTabs: () -> Unit,
     onExpressiveVibrationsChange: (Boolean) -> Unit,
+    onReduceMotionChange: (ReduceMotion) -> Unit,
 ) {
     SettingsSubheader("Style")
     SettingsNavigationRow(
@@ -109,6 +119,63 @@ internal fun PersonalizationSettingsContent(
         checked = expressiveVibrations,
         onCheckedChange = onExpressiveVibrationsChange,
     )
+    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ReduceMotionCard(selected: ReduceMotion, onSelect: (ReduceMotion) -> Unit) {
+    val haptic = LocalHapticController.current
+    val calmNow = LocalReducedMotion.current
+    val subtitle = when (selected) {
+        ReduceMotion.SYSTEM -> if (calmNow) {
+            "Following Android's Remove animations, which is on: motion is calm."
+        } else {
+            "Following Android's Remove animations, which is off: motion is expressive."
+        }
+        ReduceMotion.ON -> "Calm motion: no bounce, no looping decoration, quieter transitions."
+        ReduceMotion.OFF -> "Expressive springs and ambient motion, whatever Android is set to."
+    }
+    val options = ReduceMotion.entries
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsTitleRow(title = "Reduce motion", subtitle = subtitle)
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            options.forEachIndexed { index, mode ->
+                ToggleButton(
+                    checked = mode == selected,
+                    onCheckedChange = {
+                        if (mode != selected) {
+                            haptic.quickClick()
+                            onSelect(mode)
+                        }
+                    },
+                    shapes = when (index) {
+                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .semantics { role = Role.RadioButton },
+                ) {
+                    Text(
+                        when (mode) {
+                            ReduceMotion.SYSTEM -> "System"
+                            ReduceMotion.ON -> "On"
+                            ReduceMotion.OFF -> "Off"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

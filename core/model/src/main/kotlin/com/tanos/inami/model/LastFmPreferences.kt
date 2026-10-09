@@ -52,4 +52,5 @@ enum class LastFmSurface(val label: String, val description: String) {
     FAVOURITES("Favourites", "Show tracks you loved on Last.fm"),
     MOST_PLAYED("Most played", "Show your Last.fm top tracks"),
     RECENTLY_PLAYED("Recently played", "Show your recent scrobbles"),
+    MEMORIES("On this day & Rediscover", "Bring your downloaded scrobble history into Home's memories"),
 }

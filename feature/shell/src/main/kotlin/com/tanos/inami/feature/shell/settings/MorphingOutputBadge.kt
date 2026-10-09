@@ -84,7 +84,7 @@ internal fun MorphingOutputBadge(
     val swell = remember { mutableFloatStateOf(0f) }
     val currentLevel by rememberUpdatedState(level)
     val spin by animateFloatAsState(
-        targetValue = if (active && motion.enabled) DEGREES_PER_SECOND else 0f,
+        targetValue = if (active && motion.decorative) DEGREES_PER_SECOND else 0f,
         animationSpec = motion.slowSpatial(),
         label = "badgeSpin",
     )
@@ -103,15 +103,15 @@ internal fun MorphingOutputBadge(
     LaunchedEffect(shapes) {
         progress.snapTo(1f)
     }
-    LaunchedEffect(active, shapes, motion.enabled) {
-        if (!active || !motion.enabled || shapes.size < 2) return@LaunchedEffect
+    LaunchedEffect(active, shapes, motion.decorative) {
+        if (!active || !motion.decorative || shapes.size < 2) return@LaunchedEffect
         while (true) {
             delay(MORPH_INTERVAL_MS)
             morphTo((shapeIndex + 1) % shapes.size)
         }
     }
-    LaunchedEffect(active, motion.enabled) {
-        if (!motion.enabled) return@LaunchedEffect
+    LaunchedEffect(active, motion.decorative) {
+        if (!motion.decorative) return@LaunchedEffect
         var last = 0L
         // Frame loop runs while playing and until the spin and swell have settled afterwards.
         while (active || currentSpin > 0.01f || swell.floatValue > 0.001f) {

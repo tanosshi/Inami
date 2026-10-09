@@ -40,8 +40,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,14 +207,18 @@ internal fun LastFmNowScrobbling(
 
 @Composable
 private fun EqualiserBars() {
-    val transition = rememberInfiniteTransition(label = "lastFmEq")
-    val phases = (0 until 3).map { index ->
-        transition.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(420 + index * 130, easing = LinearEasing), RepeatMode.Reverse),
-            label = "eq$index",
-        )
+    val phases: List<State<Float>> = if (InamiMotion.current.decorative) {
+        val transition = rememberInfiniteTransition(label = "lastFmEq")
+        (0 until 3).map { index ->
+            transition.animateFloat(
+                initialValue = 0.3f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(420 + index * 130, easing = LinearEasing), RepeatMode.Reverse),
+                label = "eq$index",
+            )
+        }
+    } else {
+        remember { CalmEqualiserLevels.map(::mutableFloatStateOf) }
     }
     val color = MaterialTheme.colorScheme.onPrimaryContainer
     Row(Modifier.height(22.dp).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
@@ -221,6 +228,8 @@ private fun EqualiserBars() {
         }
     }
 }
+
+private val CalmEqualiserLevels = listOf(0.55f, 0.9f, 0.7f)
 
 @Composable
 internal fun LastFmRecentRow(

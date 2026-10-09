@@ -146,6 +146,9 @@ data object RecentlyPlayed : NavKey
 @Serializable
 data object RecentlyAdded : NavKey
 
+@Serializable
+data object OnThisDay : NavKey
+
 /** Favourites opened as a pushed screen (with a back bar) rather than as a top-level tab. */
 @Serializable
 data object FavouritesDetail : NavKey

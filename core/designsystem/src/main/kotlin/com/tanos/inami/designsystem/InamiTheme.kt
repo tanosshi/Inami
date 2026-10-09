@@ -52,6 +52,7 @@ fun InamiTheme(
         typographyOverride = inamiTypography(preset.typography, settings.appFont, settings.uiPreset),
         hapticController = hapticController,
         animationSpeed = settings.animationSpeed,
+        reducedMotion = rememberReducedMotion(settings.reduceMotion),
         content = content,
     )
 }
@@ -82,6 +83,7 @@ fun InamiTheme(
     typographyOverride: Typography? = null,
     hapticController: HapticController = rememberHapticController(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    reducedMotion: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
@@ -104,10 +106,11 @@ fun InamiTheme(
         LocalThemePreset provides preset,
         LocalHapticController provides hapticController,
         LocalAnimationSpeed provides animationSpeed,
+        LocalReducedMotion provides reducedMotion,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
             typography = typographyOverride ?: preset.typography,
             shapes = cornerRadiusDp?.let(::shapesFromRadius) ?: preset.shapes,
             content = content,

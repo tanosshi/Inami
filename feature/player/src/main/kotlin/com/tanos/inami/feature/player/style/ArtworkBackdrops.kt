@@ -4,6 +4,7 @@ package com.tanos.inami.feature.player.style
 // BitChord (GPL-3.0). Both projects share Inami's licence.
 
 import android.graphics.Bitmap
+import com.tanos.inami.designsystem.InamiMotion
 import android.graphics.BitmapShader
 import android.graphics.Paint
 import android.graphics.RenderEffect
@@ -287,9 +288,10 @@ internal fun FluidArtworkBackground(
         if (current != null) appear.animateTo(1f, tween(FluidAppearMs))
     }
 
-    val rate = remember { Animatable(if (running) 1f else 0f) }
-    LaunchedEffect(running) {
-        rate.animateTo(if (running) 1f else 0f, tween(if (running) FluidResumeMs else FluidSettleMs, easing = FastOutSlowInEasing))
+    val flowing = running && InamiMotion.current.decorative
+    val rate = remember { Animatable(if (flowing) 1f else 0f) }
+    LaunchedEffect(flowing) {
+        rate.animateTo(if (flowing) 1f else 0f, tween(if (flowing) FluidResumeMs else FluidSettleMs, easing = FastOutSlowInEasing))
     }
     var seconds by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(rate) {

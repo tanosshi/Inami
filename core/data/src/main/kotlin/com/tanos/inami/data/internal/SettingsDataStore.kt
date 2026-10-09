@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
@@ -129,6 +130,7 @@ internal class SettingsDataStore(
         fun setVendorAnimationSpeed(speed: AnimationSpeed) {
             prefs[Keys.VENDOR_ANIMATION_SPEED] = speed.name
         }
+        fun setReduceMotion(mode: ReduceMotion) { prefs[Keys.REDUCE_MOTION] = mode.name }
         fun setCornerRadiusDp(dp: Int?) {
             if (dp == null) prefs.remove(Keys.CORNER_RADIUS) else prefs[Keys.CORNER_RADIUS] = dp
         }
@@ -572,6 +574,7 @@ internal class SettingsDataStore(
         val FLUID_PROGRESS = booleanPreferencesKey("fluid_progress")
         val ANIMATION_SPEED = stringPreferencesKey("animation_speed")
         val VENDOR_ANIMATION_SPEED = stringPreferencesKey("vendor_animation_speed")
+        val REDUCE_MOTION = stringPreferencesKey("reduce_motion")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
         val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
@@ -619,6 +622,7 @@ internal class SettingsDataStore(
                 this[Keys.VENDOR_ANIMATION_SPEED],
                 defaults.vendorAnimationSpeed,
             ),
+            reduceMotion = enumOrDefault(this[Keys.REDUCE_MOTION], defaults.reduceMotion),
             cornerRadiusDp = this[Keys.CORNER_RADIUS],
             tabIndicatorStyle = enumOrDefault(
                 this[Keys.TAB_INDICATOR_STYLE],

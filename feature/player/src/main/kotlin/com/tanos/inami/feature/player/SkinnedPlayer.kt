@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
@@ -743,6 +744,7 @@ private fun CoverRegion(
     val haptic = LocalHapticController.current
     val scope = rememberCoroutineScope()
     val dragX = remember(model.song.id) { Animatable(0f) }
+    val returnDamping = InamiMotion.current.damping(0.7f)
     val swipeThreshold = with(density) { 88.dp.toPx() }
     val current by rememberUpdatedState(callbacks)
     val tapLyrics by rememberUpdatedState(model.artworkTapShowsLyrics && model.lyricsAvailable)
@@ -783,7 +785,7 @@ private fun CoverRegion(
                         horizontal == false && dy < -swipeThreshold -> { haptic.quickClick(); current.onOpenQueue() }
                         horizontal == null && tapLyrics -> current.onToggleLyrics()
                     }
-                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)) }
+                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = returnDamping, stiffness = Spring.StiffnessMediumLow)) }
                 }
             },
     ) {
@@ -801,7 +803,10 @@ private fun CoverRegion(
                     val side = (minOf(maxWidth, maxHeight) - 6.dp).coerceIn(0.dp, cardMaxSize)
                     val playingScale by animateFloatAsState(
                         if (model.state.isPlaying) 1f else pausedScale,
-                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                        spring(
+                            dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy),
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
                         label = "skinCardScale",
                     )
                     val shape = RoundedCornerShape(cardCorner)
