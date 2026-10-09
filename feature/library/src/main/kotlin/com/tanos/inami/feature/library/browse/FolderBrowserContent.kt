@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.Icon
@@ -33,6 +34,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongPagingRequest
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.flowOf
 
@@ -88,6 +90,7 @@ fun FolderBrowserContent(
     val selected = navigation.selected
     val pages = remember(music, selected) { music.pagedFolders(selected) }.collectAsLazyPagingItems()
     val folder by remember(music, selected) { selected?.let(music::observeFolder) ?: flowOf(null) }.collectAsState(null)
+    val folderListState = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = navigation::root, shapes = ButtonDefaults.shapes()) { Text("Folders") }
@@ -108,7 +111,12 @@ fun FolderBrowserContent(
             EmptyState(emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
             return@Column
         }
-        LazyColumn((if (selected == null) Modifier.weight(1f) else Modifier.heightIn(max = 220.dp)).fillMaxWidth()) {
+        LazyColumn(
+            modifier = (if (selected == null) Modifier.weight(1f) else Modifier.heightIn(max = 220.dp))
+                .fillMaxWidth()
+                .scrollTopFade(folderListState),
+            state = folderListState,
+        ) {
             items(pages.itemCount, key = pages.itemKey { it.id }) { index ->
                 val child = pages[index] ?: return@items
                 ListItem(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ButtonDefaults
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
 import kotlinx.coroutines.delay
 
 /** Raw dump of every locally collected counter, with a deliberate 5-tap reset. */
@@ -78,11 +80,14 @@ fun TelemetryRoute(
             }
             OutlinedButton(onClick = viewModel::refresh, shapes = ButtonDefaults.shapes()) { Text("Refresh") }
         }
+        val listState = rememberLazyListState()
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .scrollTopFade(listState)
                 .horizontalScroll(rememberScrollState()),
+            state = listState,
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             items(report.lines()) { line ->

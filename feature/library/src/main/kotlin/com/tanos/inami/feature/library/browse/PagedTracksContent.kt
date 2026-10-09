@@ -47,6 +47,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemContentType
 import androidx.paging.compose.itemKey
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.SongListItem
 
 @Composable
@@ -140,7 +141,9 @@ private fun PagedTrackList(
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollTopFade(listState, contentPadding.calculateTopPadding()),
                 state = listState,
                 contentPadding = contentPadding,
             ) {

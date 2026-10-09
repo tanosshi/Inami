@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.pressScale
 import androidx.compose.foundation.LocalIndication
@@ -289,7 +290,9 @@ fun InamiAlbumsContent(
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 168.dp),
                 state = gridState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollTopFade(gridState, contentPadding.calculateTopPadding()),
                 contentPadding = gridPadding,
             ) {
                 items(albums, key = Album::id) { album ->
@@ -383,7 +386,13 @@ fun InamiArtistsContent(
             contentPadding = contentPadding,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollTopFade(listState, contentPadding.calculateTopPadding()),
+                contentPadding = contentPadding,
+            ) {
                 items(artists, key = Artist::id) { artist ->
                     val haptic = LocalHapticController.current
                     IconRow(

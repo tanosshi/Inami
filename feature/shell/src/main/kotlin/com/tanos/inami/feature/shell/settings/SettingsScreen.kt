@@ -25,6 +25,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.LocalIndication
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.shell.nav.passTouchesThroughWhile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -586,12 +587,14 @@ fun SettingsScreen(
                                 visibleCategory == selectedCategory
                             },
                         ) {
+                        val paneListState = rememberLazyListState()
                         LazyColumn(
-                            state = rememberLazyListState(),
+                            state = paneListState,
                             modifier = paneModifier
                                 .fillMaxWidth()
                                 .padding(contentPadding)
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp)
+                                .scrollTopFade(paneListState),
                             contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(if (visibleCategory == null) 0.dp else 16.dp),
                         ) {

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.scrollTopFade
 
 @Composable
 internal fun SettingsSearchActionRow(
@@ -90,11 +92,14 @@ internal fun SettingsSearchContent(
         focusRequester.requestFocus()
     }
 
+    val listState = rememberLazyListState()
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .padding(contentPadding)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .scrollTopFade(listState),
+        state = listState,
         contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

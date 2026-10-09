@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -39,6 +40,7 @@ import com.tanos.inami.data.TranslationBatchItem
 import com.tanos.inami.data.TranslationBatchStatus
 import com.tanos.inami.data.TranslationItemState
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.scrollTopFade
 import java.text.DateFormat
 import java.util.Date
 
@@ -95,8 +97,10 @@ fun TranslationProgressScreen(
                     )
                 }
             }
+            val listState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().scrollTopFade(listState),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 items(items, key = { it.songId }) { item ->

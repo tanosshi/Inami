@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.tanos.inami.common.userMessage
 
 import androidx.compose.animation.AnimatedContent
@@ -63,6 +64,7 @@ import com.tanos.inami.data.TrueSongVerdict
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -179,9 +181,11 @@ private fun TrueSongsContent(
     onResolve: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(320.dp),
-        modifier = modifier,
+        modifier = modifier.scrollTopFade(gridState),
+        state = gridState,
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

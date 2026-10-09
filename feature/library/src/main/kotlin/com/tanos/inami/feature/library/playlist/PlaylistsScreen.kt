@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.browse.LibraryStateHost
@@ -231,7 +232,9 @@ fun PlaylistsScreen(
                     ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .scrollTopFade(listState),
                         contentPadding = listPadding,
                     ) {
                         items(
