@@ -18,23 +18,11 @@ _Merging everything what's perfect together_
 
 ## 📦 Features
 
-| Feature                          | Priority     |
-| -------------------------------- | ------------ |
-| Music player                     | ✅ **Done**  |
-| Database                         | ✅ **Done**  |
-| Folder scanner                   | ✅ **Done**  |
-| Metadata reader                  | ✅ **Done**  |
-| Miniplayer                       | ✅ **Done**  |
-| Proper Landscape UI              | 🟡 **Doing** |
-| Sync colors based on album cover | ✅ **Done**  |
-| Wallpaper accent color           | ✅ **Done**  |
-| Better Headset support           | ✅ **Done**  |
-| Music notification               | ✅ **Done**  |
-| Sleep timer                      | ✅ **Done**  |
-| Lyrics screen, Load lyrics       | ✅ **Done**  |
-| Edit tag/ID3 in app              | ✅ **Done**  |
-| Playlist builder                 | ✅ **Done**  |
-| Settings                         | ✅ **Done**  |
+| Feature                          | Priority        |
+| -------------------------------- | --------------- |
+| Proper Landscape UI              | 🟡 **Almost**    |
+| Sync colors based on album cover | 🟡 **Cleaning** |
+| Edit tag/ID3 in app              | 🟡 **Doing**    |
 
 ## 🎯 Extra Feature Roadmap
 
@@ -42,37 +30,36 @@ _Merging everything what's perfect together_
 
 <div align="center">
 
-| Feature                                                 | Importance       | Completion      |
-| ------------------------------------------------------- | ---------------- | --------------- |
-| Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**     |
-| Search and stream music                                 | 🔴 **Important** | ✅ **Done**     |
-| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**     |
-| Equalizer                                               | 🔴 **Important** | ✅ **Done**     |
-| Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**  |
-| Tag cloud feature (In home)                             | 🔴 **Important** | 🟡 **Function** |
-| Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**  |
-| Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**  |
-| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🩶 **Waiting**  |
-| Gapless playback                                        | 🟡 **High**      | ✅ **Done**     |
-| (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**  |
-| Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**  |
-| Control music from PC/web                               | 🟡 **High**      | 🟡 **PC done**  |
-| Automatic word for word lyrics (waveform predict)       | 🟡 **High**      | 🔄 **Scrap?**   |
-| Plugins                                                 | 🟡 **High**      | 🔄 **Planned**  |
-| Volume normalizing                                      | 🟡 **High**      | ✅ **Done**     |
-| Smart playlists                                         | 🟢 **Low**       | 🔄 **Planned**  |
-| Integration with Last.fm                                | 🟢 **Low**       | 🟡 **Almost**   |
-| View local most played artist/track                     | 🟢 **Low**       | 🟡 **Function** |
-| Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**  |
-| Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**  |
-| Automatic sleep timer                                   | 🟢 **Low**       | 🟡 **Almost**   |
-| Floating lyrics                                         | 🟢 **Low**       | ✅ **Done**     |
-| Comments                                                | 🟢 **Low**       | ✅ **Done**     |
-| Copy music link; even when offline.                     | 🟢 **Low**       | 🔄 **Planned**  |
-| Squiggly line in notification                           | 🟢 **Low**       | 🔄 **Planned**  |
-| Airbuds™ (app) support (Challenging)                    | 🟢 **Low**       | 🔄 **Planned**  |
-| Directly output to DAC                                  | 🟢 **Low**       | 🔄 **Planned**  |
-| Discord Rich Presence (Battery consuming)               | 🟢 **Lowest**    | 🔄 **Deciding** |
+| Feature                                                 | Importance       | Completion       |
+| ------------------------------------------------------- | ---------------- | ---------------- |
+| Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**      |
+| Search and stream music                                 | 🔴 **Important** | ✅ **Done**      |
+| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**      |
+| Equalizer                                               | 🔴 **Important** | ✅ **Done**      |
+| Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**   |
+| Tag cloud feature (In home)                             | 🔴 **Important** | ✅ **Done**      |
+| Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**   |
+| Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**   |
+| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🩶 **Waiting**   |
+| Gapless playback                                        | 🟡 **High**      | ✅ **Done**      |
+| (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**   |
+| Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**   |
+| Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**   |
+| Word-by-word lyrics                                     | 🟡 **High**      | 🔄 **Planned**   |
+| Plugins                                                 | 🟡 **High**      | 🔄 **Planned**   |
+| Volume normalizing                                      | 🟡 **High**      | ✅ **Done**      |
+| Smart playlists                                         | 🟢 **Low**       | 🟡 **Almost**    |
+| Integration with Last.fm                                | 🟢 **Low**       | 🟡 **Half done** |
+| View local most played artist/track                     | 🟢 **Low**       | ✅ **Done**      |
+| Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**   |
+| Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**   |
+| Automatic sleep timer                                   | 🟢 **Low**       | 🟡 **Almost**    |
+| Floating lyrics                                         | 🟢 **Low**       | ✅ **Done**      |
+| Comments                                                | 🟢 **Low**       | ✅ **Done**      |
+| Copy music link; even when offline.                     | 🟢 **Low**       | 🔄 **Planned**   |
+| Airbuds™ (app) support (Challenging)                    | 🟢 **Low**       | 🔄 **Planned**   |
+| Directly output to DAC                                  | 🟢 **Low**       | ✅ **Done**      |
+| Discord Rich Presence                                   | 🟢 **Lowest**    | 🔄 **Planned**   |
 
 ## </div>
 
