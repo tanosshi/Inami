@@ -146,7 +146,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 secondary.volumeNormalizer.onNewSong()
                 applyGainFor(item, secondary.gainProcessor, updateLoudnessEnhancer = false)
             },
-            onTargetChanged = { mediaId -> session?.setCrossfadeTarget(mediaId) },
+            onTargetChanged = { target -> session?.setCrossfadeTarget(target) },
             // "End of current track" must pause at the natural track boundary — the next song
             // may not start playing early on the overlap player.
             isSuppressed = { sleepTimer.state.value is SleepTimerState.EndOfTrack },

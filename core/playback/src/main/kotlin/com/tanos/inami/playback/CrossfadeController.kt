@@ -26,7 +26,7 @@ class CrossfadeController(
     private val scope: CoroutineScope,
     private val secondaryFactory: () -> InamiPlayer,
     private val onSecondaryPrepared: (InamiPlayer, MediaItem) -> Unit = { _, _ -> },
-    private val onTargetChanged: (String?) -> Unit = {},
+    private val onTargetChanged: (CrossfadeTarget?) -> Unit = {},
     /** When true the crossfade must stand down (e.g. sleep timer armed for end of track). */
     private val isSuppressed: () -> Boolean = { false },
 ) {
@@ -46,6 +46,7 @@ class CrossfadeController(
 
     private var fading = false
     private var announcedMediaId: String? = null
+    private var announcedWhilePlaying = false
     private var handoffTransitionRequested = false
     private var fadeStartedAtMs = 0L
     private var activeFadeDurationMs = 0L
@@ -289,11 +290,24 @@ class CrossfadeController(
         fading = true
         handoffTransitionRequested = false
         announcedMediaId = primedMediaId
-        onTargetChanged(announcedMediaId)
         overlap.volume = 0f
         overlap.playWhenReady = true
+        announceTarget(overlap)
         trace("fade started durationMs=$activeFadeDurationMs target=$primedMediaId")
         updateFade()
+    }
+
+    private fun announceTarget(overlap: ExoPlayer) {
+        val mediaId = announcedMediaId ?: return
+        announcedWhilePlaying = overlap.isPlaying
+        onTargetChanged(
+            CrossfadeTarget(
+                mediaId = mediaId,
+                positionMs = overlap.currentPosition.coerceAtLeast(0L),
+                sampledAtElapsedRealtimeMs = SystemClock.elapsedRealtime(),
+                durationMs = overlap.duration.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(0L) ?: 0L,
+            ),
+        )
     }
 
     private fun updateFade() {
@@ -310,6 +324,9 @@ class CrossfadeController(
             stopOverlap(restorePrimaryVolume = true)
             return
         }
+
+        // Re-anchor once audio actually flows so the app's clock excludes the overlap's start-up latency.
+        if (!announcedWhilePlaying && overlap.isPlaying) announceTarget(overlap)
 
         val elapsedMs = (SystemClock.elapsedRealtime() - fadeStartedAtMs).coerceAtLeast(0L)
         val fraction = CrossfadeTrigger.progress(elapsedMs, activeFadeDurationMs)
@@ -537,6 +554,7 @@ class CrossfadeController(
         primedMediaId = null
         if (announcedMediaId != null) {
             announcedMediaId = null
+            announcedWhilePlaying = false
             onTargetChanged(null)
         }
         trace("handoff audible ramp complete; cleanup scheduled generation=$handoffGeneration")
@@ -651,6 +669,7 @@ class CrossfadeController(
 
         if (announcedMediaId != null) {
             announcedMediaId = null
+            announcedWhilePlaying = false
             onTargetChanged(null)
         }
 
