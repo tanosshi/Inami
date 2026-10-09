@@ -7,18 +7,19 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * The buds report a gravity-aligned world orientation with Y vertical and an arbitrary, drifting
- * heading. In the user's recording, forward derived from a chin-down nod put the right tilt on the
- * negative forward axis, which matches a left-handed (Unity-style) Y-up frame. Samples are mirrored
- * across Z into a right-handed Y-up frame here and nowhere else, so flipping [MIRROR_Z] is the single
- * switch if a device ever shows the avatar turning the wrong way.
+ * The buds report the world's orientation in the bud frame (world → bud) in a gravity-aligned frame
+ * whose +X points up; the heading is arbitrary and drifts. Verified on a Buds4 Pro: head turns spin
+ * about world X within a few degrees whatever the head pose, nods and tilts stay horizontal, and a
+ * chin-down nod puts the right tilt on +forward with plain right-handed math. Samples are inverted to
+ * bud → world and turned so up becomes +Y here and nowhere else.
  */
 object BudsWorldFrame {
-    const val MIRROR_Z: Boolean = true
     val UP: Vec3 = Vec3.UNIT_Y
 
-    fun fromBuds(raw: Quaternion): Quaternion =
-        if (MIRROR_Z) Quaternion(-raw.x, -raw.y, raw.z, raw.w) else raw
+    /** Rotates the buds' X-up world onto a Y-up one (+90° about Z). */
+    private val X_UP_TO_Y_UP = Quaternion.fromAxisAngle(Vec3.UNIT_Z, Math.PI / 2)
+
+    fun fromBuds(raw: Quaternion): Quaternion = (X_UP_TO_Y_UP * raw.conjugate()).normalized()
 }
 
 /** Head rotation from neutral in degrees: Turn right, Nod chin-down and Tilt right are positive. */
@@ -33,6 +34,12 @@ data class HeadAngles(val turn: Double, val nod: Double, val tilt: Double) {
  * looks along −Z. `budToHead` is the bud's orientation in that frame, which is also the fit.
  */
 object HeadFrame {
+
+    /**
+     * A Buds4 Pro fit synced from the user's recording. Used before the first sync so the avatar
+     * already moves the right way; a sync replaces it with the real fit.
+     */
+    val TYPICAL_BUD_TO_HEAD: Quaternion = Quaternion(0.2153, -0.3186, -0.9221, 0.0431).normalized()
 
     /**
      * Builds `budToHead` from a still, upright, straight-ahead pose and the peak of a chin-down nod,

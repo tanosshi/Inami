@@ -10,11 +10,11 @@ class BudsProtocolTest {
 
     @Test
     fun `attach keep-alive and detach encode to the recorded bytes`() {
-        assertArrayEquals(hex("fd 04 00 7c 01 15 5d dd"), BudsProtocol.setSpatialAudio(true))
+        assertArrayEquals(hex("fd 04 00 7c 01 15 5d dd"), BudsProtocol.encodeFrame(BudsProtocol.MSG_SET_SPATIAL_AUDIO, byteArrayOf(1)))
         assertArrayEquals(hex("fd 04 00 c3 00 07 43 dd"), BudsProtocol.spatialControl(BudsProtocol.CONTROL_ATTACH))
         assertArrayEquals(hex("fd 04 00 c3 04 83 03 dd"), BudsProtocol.spatialControl(BudsProtocol.CONTROL_KEEP_ALIVE))
         assertArrayEquals(hex("fd 04 00 c3 01 26 53 dd"), BudsProtocol.spatialControl(BudsProtocol.CONTROL_DETACH))
-        assertArrayEquals(hex("fd 04 00 7c 00 34 4d dd"), BudsProtocol.setSpatialAudio(false))
+        assertArrayEquals(hex("fd 04 00 7c 00 34 4d dd"), BudsProtocol.encodeFrame(BudsProtocol.MSG_SET_SPATIAL_AUDIO, byteArrayOf(0)))
     }
 
     @Test

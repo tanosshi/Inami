@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.StoredQuaternion
-import com.tanos.inami.playback.headgesture.AttachMode
 import com.tanos.inami.playback.headgesture.BluetoothAvailability
 import com.tanos.inami.playback.headgesture.BudsDevice
 import com.tanos.inami.playback.headgesture.BudsHeadTracker
@@ -56,7 +55,6 @@ enum class FixKind(val label: String) {
     REFRESH("Refresh device info"),
     RECONNECT("Reconnect to your buds"),
     RESTART("Restart head tracking"),
-    ALTERNATIVE_ATTACH("Try the other way to start tracking"),
 }
 
 enum class FixStatus { PENDING, RUNNING, DONE, FAILED, SKIPPED }
@@ -167,7 +165,6 @@ class HeadGesturesViewModel @Inject constructor(
         fixJob?.cancel()
         _fixRun.value = null
         tracker.release(OWNER)
-        tracker.setAttachMode(AttachMode.AUTO)
         _hasSamples.value = false
     }
 
@@ -235,16 +232,11 @@ class HeadGesturesViewModel @Inject constructor(
                         REFRESH_WAIT_MS
                     }
                     FixKind.RECONNECT -> {
-                        tracker.setAttachMode(AttachMode.AUTO)
                         tracker.restart()
                         RECONNECT_WAIT_MS
                     }
                     FixKind.RESTART -> {
-                        tracker.setAttachMode(AttachMode.CONTROL_ONLY)
-                        ATTACH_WAIT_MS
-                    }
-                    FixKind.ALTERNATIVE_ATTACH -> {
-                        tracker.setAttachMode(AttachMode.WITH_SPATIAL_FLAG)
+                        tracker.reattach()
                         ATTACH_WAIT_MS
                     }
                 }
@@ -258,7 +250,6 @@ class HeadGesturesViewModel @Inject constructor(
                 run = run.mark(kind, FixStatus.FAILED)
                 _fixRun.value = run
             }
-            tracker.setAttachMode(AttachMode.AUTO)
             _fixRun.value = run.copy(finished = true, fixed = false)
         }
     }
@@ -290,13 +281,9 @@ class HeadGesturesViewModel @Inject constructor(
     }
 
     private fun createPose(sample: HeadSample, fit: StoredQuaternion?): HeadPose {
-        val pose = if (fit != null) {
-            val budToHead = fit.toQuaternion()
-            HeadPose(budToHead, HeadFrame.heading(HeadFrame.headOrientation(sample.orientation, budToHead)))
-        } else {
-            // Unsynced: the first sample is "straight ahead". Turns read right; nod and tilt may mix.
-            HeadPose(sample.orientation, 0.0)
-        }
+        // Until the first sync a typical Buds4 Pro fit stands in, so the avatar already moves the right way.
+        val budToHead = fit?.toQuaternion() ?: HeadFrame.TYPICAL_BUD_TO_HEAD
+        val pose = HeadPose(budToHead, HeadFrame.heading(HeadFrame.headOrientation(sample.orientation, budToHead)))
         headPose = pose
         poseFit = fit
         return pose

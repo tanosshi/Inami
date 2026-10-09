@@ -88,8 +88,6 @@ class BudsHeadTrackerImpl @Inject constructor(
             ?: list.firstOrNull()
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
-    private val mutableAttachMode = MutableStateFlow(AttachMode.AUTO)
-    override val attachMode: StateFlow<AttachMode> = mutableAttachMode.asStateFlow()
 
     private val ownerStreams = LinkedHashMap<String, Boolean>()
     private val mutableOwners = MutableStateFlow<Set<String>>(emptySet())
@@ -99,6 +97,7 @@ class BudsHeadTrackerImpl @Inject constructor(
 
     private val demand = MutableStateFlow(Demand())
     private val restartToken = MutableStateFlow(0)
+    private val reattachToken = MutableStateFlow(0)
     private val permissionToken = MutableStateFlow(0)
 
     private val stats = LinkStats()
@@ -106,7 +105,6 @@ class BudsHeadTrackerImpl @Inject constructor(
     private val writeLock = Any()
 
     @Volatile private var attached = false
-    @Volatile private var spatialFlagSent = false
     @Volatile private var attachedAtMs = 0L
     @Volatile private var lastSampleAtMs = 0L
 
@@ -181,6 +179,10 @@ class BudsHeadTrackerImpl @Inject constructor(
         restartToken.update { it + 1 }
     }
 
+    override fun reattach() {
+        reattachToken.update { it + 1 }
+    }
+
     @SuppressLint("MissingPermission")
     override fun refreshDeviceInfo() {
         val address = device.value?.address ?: return
@@ -193,10 +195,6 @@ class BudsHeadTrackerImpl @Inject constructor(
             noteError("Bad address $address")
         }
         restart()
-    }
-
-    override fun setAttachMode(mode: AttachMode) {
-        mutableAttachMode.value = mode
     }
 
     override fun rawFrameLog(): String = frameLog.dump()
@@ -291,7 +289,6 @@ class BudsHeadTrackerImpl @Inject constructor(
         stats.reset()
         frameLog.markSession()
         attached = false
-        spatialFlagSent = false
         lastSampleAtMs = 0L
         mutableState.value = HeadTrackerState.Connected(target, null)
         val output = socket.outputStream
@@ -315,8 +312,8 @@ class BudsHeadTrackerImpl @Inject constructor(
                 }
             }
             launch {
-                combine(demand.map { it.stream }.distinctUntilChanged(), mutableAttachMode) { stream, mode -> stream to mode }
-                    .collectLatest { (stream, mode) -> controlStream(output, stream, mode) }
+                combine(demand.map { it.stream }.distinctUntilChanged(), reattachToken) { stream, _ -> stream }
+                    .collectLatest { stream -> controlStream(output, stream) }
             }
             val reader = FrameReader()
             val buffer = ByteArray(READ_BUFFER_BYTES)
@@ -329,27 +326,17 @@ class BudsHeadTrackerImpl @Inject constructor(
         }
     }
 
-    private suspend fun controlStream(output: OutputStream, stream: Boolean, mode: AttachMode) {
+    private suspend fun controlStream(output: OutputStream, stream: Boolean) {
         if (attached) detach(output)
         if (!stream) return
-        attach(output, withSpatialFlag = mode == AttachMode.WITH_SPATIAL_FLAG)
+        attach(output)
         while (true) {
             delay(BudsProtocol.KEEP_ALIVE_INTERVAL_MS)
             write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_KEEP_ALIVE))
-            val silent = lastSampleAtMs < attachedAtMs
-            if (mode == AttachMode.AUTO && !spatialFlagSent && silent &&
-                SystemClock.elapsedRealtime() - attachedAtMs > AUTO_FALLBACK_MS
-            ) {
-                attach(output, withSpatialFlag = true)
-            }
         }
     }
 
-    private fun attach(output: OutputStream, withSpatialFlag: Boolean) {
-        if (withSpatialFlag) {
-            write(output, BudsProtocol.setSpatialAudio(true))
-            spatialFlagSent = true
-        }
+    private fun attach(output: OutputStream) {
         write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_ATTACH))
         attachedAtMs = SystemClock.elapsedRealtime()
         attached = true
@@ -358,11 +345,6 @@ class BudsHeadTrackerImpl @Inject constructor(
     private fun detach(output: OutputStream) {
         attached = false
         write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_DETACH))
-        // Only undo the spatial-audio flag if Inami set it, so 360 Audio isn't switched off otherwise.
-        if (spatialFlagSent) {
-            write(output, BudsProtocol.setSpatialAudio(false))
-            spatialFlagSent = false
-        }
     }
 
     private fun write(output: OutputStream, frame: ByteArray) {
@@ -403,7 +385,7 @@ class BudsHeadTrackerImpl @Inject constructor(
     private fun publishDiagnostics(target: BudsDevice) {
         val now = SystemClock.elapsedRealtime()
         val rate = stats.rateHz(now)
-        mutableDiagnostics.update { stats.snapshot(now, rate, spatialFlagSent, it.lastError) }
+        mutableDiagnostics.update { stats.snapshot(now, rate, it.lastError) }
         val streaming = attached && lastSampleAtMs >= attachedAtMs && now - lastSampleAtMs < STREAM_TIMEOUT_MS
         mutableState.value = when {
             streaming -> HeadTrackerState.Streaming(target, rate)
@@ -475,7 +457,6 @@ class BudsHeadTrackerImpl @Inject constructor(
 
     private companion object {
         val BACKOFF_MS = longArrayOf(2_000L, 5_000L, 15_000L, 60_000L)
-        const val AUTO_FALLBACK_MS = 5_000L
         const val STREAM_TIMEOUT_MS = 3_000L
         const val DIAGNOSTICS_INTERVAL_MS = 250L
         const val READ_BUFFER_BYTES = 1_024
@@ -545,7 +526,7 @@ private class LinkStats {
     fun rateHz(now: Long): Float = sampleTimes.count { it > 0 && now - it < 1_000 }.toFloat()
 
     @Synchronized
-    fun snapshot(now: Long, rate: Float, spatialFlagSent: Boolean, lastError: String?): HeadTrackerDiagnostics {
+    fun snapshot(now: Long, rate: Float, lastError: String?): HeadTrackerDiagnostics {
         val oldest = now / 1000 - bucketSecond.size
         var frames = 0
         var dropped = 0
@@ -565,7 +546,6 @@ private class LinkStats {
             wearing = wearing,
             sensorStuckAtMs = sensorStuckAtMs,
             lastCalibrationEvent = lastCalibrationEvent,
-            spatialFlagSent = spatialFlagSent,
             lastAck = lastAck,
             lastError = lastError,
         )

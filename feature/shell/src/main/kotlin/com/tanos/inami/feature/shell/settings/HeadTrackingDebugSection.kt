@@ -7,12 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -22,10 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -34,7 +29,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.feature.shell.headgestures.shareHeadTrackingLog
-import com.tanos.inami.playback.headgesture.AttachMode
 import com.tanos.inami.playback.headgesture.BudsDevice
 import com.tanos.inami.playback.headgesture.BudsHeadTracker
 import com.tanos.inami.playback.headgesture.HeadSample
@@ -65,7 +59,6 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
     val device by viewModel.device.collectAsStateWithLifecycle()
     val sample by viewModel.latest.collectAsStateWithLifecycle()
     val zero by viewModel.zero.collectAsStateWithLifecycle()
-    val spatialFlag by viewModel.spatialFlag.collectAsStateWithLifecycle()
     val holding by viewModel.holding.collectAsStateWithLifecycle()
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refresh()
@@ -109,15 +102,6 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
             OutlinedButton(onClick = viewModel::disconnect, enabled = holding != null, shapes = ButtonDefaults.shapes()) {
                 Text("Disconnect")
             }
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .toggleable(value = spatialFlag, role = Role.Checkbox, onValueChange = viewModel::setSpatialFlag),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = spatialFlag, onCheckedChange = null)
-            Text("Send SET_SPATIAL_AUDIO on attach")
         }
         Text(describe(state, diagnostics), style = mono)
         Text(describeSample(sample, zero), style = mono)
@@ -177,8 +161,7 @@ private fun describe(state: HeadTrackerState, diagnostics: HeadTrackerDiagnostic
         ),
     )
     appendLine(
-        "Last ack: " + (diagnostics.lastAck?.let { String.format(Locale.US, "0x%02x", it) } ?: "-") +
-            " · SET_SPATIAL_AUDIO sent: " + (if (diagnostics.spatialFlagSent) "yes" else "no"),
+        "Last ack: " + (diagnostics.lastAck?.let { String.format(Locale.US, "0x%02x", it) } ?: "-"),
     )
     append("Last error: " + (diagnostics.lastError ?: "-"))
 }
@@ -223,23 +206,16 @@ class HeadTrackingDebugViewModel @Inject constructor(
     private val _zero = MutableStateFlow<Quaternion?>(null)
     val zero: StateFlow<Quaternion?> = _zero.asStateFlow()
 
-    private val _spatialFlag = MutableStateFlow(false)
-    val spatialFlag: StateFlow<Boolean> = _spatialFlag.asStateFlow()
-
     /** Null while the panel doesn't hold the link; otherwise whether it's streaming. */
     private val _holding = MutableStateFlow<Boolean?>(null)
     val holding: StateFlow<Boolean?> = _holding.asStateFlow()
 
     /** The panel may outlive its screen (activity-scoped), so visibility drives the link instead. */
     fun onShown() {
-        tracker.setAttachMode(if (_spatialFlag.value) AttachMode.WITH_SPATIAL_FLAG else AttachMode.CONTROL_ONLY)
         tracker.refresh()
     }
 
-    fun onHidden() {
-        disconnect()
-        tracker.setAttachMode(AttachMode.AUTO)
-    }
+    fun onHidden() = disconnect()
 
     fun hasPermission() = tracker.hasPermission()
 
@@ -258,11 +234,6 @@ class HeadTrackingDebugViewModel @Inject constructor(
         _holding.value = null
     }
 
-    fun setSpatialFlag(enabled: Boolean) {
-        _spatialFlag.value = enabled
-        tracker.setAttachMode(if (enabled) AttachMode.WITH_SPATIAL_FLAG else AttachMode.CONTROL_ONLY)
-    }
-
     fun setZero() {
         _zero.value = latest.value?.orientation
     }
@@ -276,7 +247,6 @@ class HeadTrackingDebugViewModel @Inject constructor(
 
     override fun onCleared() {
         tracker.release(OWNER)
-        tracker.setAttachMode(AttachMode.AUTO)
     }
 
     private companion object {

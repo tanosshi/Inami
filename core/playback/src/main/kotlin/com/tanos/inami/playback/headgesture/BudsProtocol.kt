@@ -69,9 +69,6 @@ object BudsProtocol {
         return frame
     }
 
-    fun setSpatialAudio(enabled: Boolean): ByteArray =
-        encodeFrame(MSG_SET_SPATIAL_AUDIO, byteArrayOf(if (enabled) 1 else 0))
-
     fun spatialControl(command: Int): ByteArray =
         encodeFrame(MSG_SPATIAL_CONTROL, byteArrayOf(command.toByte()))
 

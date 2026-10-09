@@ -48,13 +48,6 @@ sealed interface HeadTrackerState {
 /** One orientation sample. [orientation] is in the right-handed world frame (see [BudsWorldFrame]). */
 data class HeadSample(val timeMs: Long, val orientation: Quaternion, val raw: Quaternion)
 
-enum class AttachMode {
-    /** CONTROL attach first; adds SET_SPATIAL_AUDIO only if no data arrives. */
-    AUTO,
-    CONTROL_ONLY,
-    WITH_SPATIAL_FLAG,
-}
-
 data class HeadTrackerDiagnostics(
     val framesById: Map<Int, Int> = emptyMap(),
     val totalFrames: Int = 0,
@@ -67,13 +60,13 @@ data class HeadTrackerDiagnostics(
     val wearing: Boolean? = null,
     val sensorStuckAtMs: Long? = null,
     val lastCalibrationEvent: Int? = null,
-    val spatialFlagSent: Boolean = false,
     val lastAck: Int? = null,
     val lastError: String? = null,
 )
 
 /**
- * The single owner of the RFCOMM link to the buds. Clients [acquire] it while they need data and
+ * The single owner of the RFCOMM link to the buds. Streaming starts with SPATIAL_AUDIO_CONTROL attach
+ * alone: SET_SPATIAL_AUDIO is never sent, because it switches the user's 360 Audio setting. Clients [acquire] it while they need data and
  * [release] it afterwards; the link closes when nobody holds it. Never runs I/O on the caller.
  */
 interface BudsHeadTracker {
@@ -85,7 +78,6 @@ interface BudsHeadTracker {
 
     /** The saved buds if present, otherwise the best candidate. */
     val device: StateFlow<BudsDevice?>
-    val attachMode: StateFlow<AttachMode>
     val owners: StateFlow<Set<String>>
 
     fun hasPermission(): Boolean
@@ -103,10 +95,11 @@ interface BudsHeadTracker {
     /** Drops the connection and retries immediately, resetting the backoff. */
     fun restart()
 
+    /** Detaches and attaches again on the open connection. */
+    fun reattach()
+
     /** Asks the buds for fresh service records, since the UUID cache can be stale. */
     fun refreshDeviceInfo()
-
-    fun setAttachMode(mode: AttachMode)
 
     /** The last ~2,000 raw frames as `"%10.4f >> fd 29 …"` lines (>> from buds, << to buds). */
     fun rawFrameLog(): String
