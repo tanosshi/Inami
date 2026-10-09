@@ -123,6 +123,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.MiniSongSwipePreview
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
@@ -876,6 +877,7 @@ fun YtmPlayerSheetContent(
                         contentDescription = null,
                         modifier = Modifier.size(320.dp),
                         shape = RoundedCornerShape(12.dp),
+                        requestSizePx = HERO_ARTWORK_REQUEST_PX,
                     )
                 }
 
@@ -1622,6 +1624,7 @@ fun SamsungPlayerSheetContent(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(26.dp),
+                    requestSizePx = HERO_ARTWORK_REQUEST_PX,
                 )
             }
 
@@ -1811,6 +1814,7 @@ private fun PresetCoverSwipePreview(song: Song, shape: RoundedCornerShape) {
         modifier = Modifier.fillMaxSize(),
         shape = shape,
         crossfade = false,
+        requestSizePx = HERO_ARTWORK_REQUEST_PX,
     )
 }
 

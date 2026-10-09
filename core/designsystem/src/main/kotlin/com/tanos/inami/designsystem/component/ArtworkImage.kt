@@ -87,6 +87,9 @@ internal fun artworkSizeBucket(requestSizePx: Int?): Int = when (requestSizePx ?
 
 private const val DEFAULT_ARTWORK_SIZE_PX = 192
 
+/** Full-player covers; the default bucket is sized for list rows and looks soft at hero size. */
+const val HERO_ARTWORK_REQUEST_PX = 1024
+
 @Composable
 fun DefaultArtworkFallback(modifier: Modifier = Modifier) {
     Box(
