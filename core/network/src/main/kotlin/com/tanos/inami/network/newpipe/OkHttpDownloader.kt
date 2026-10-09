@@ -50,6 +50,7 @@ class OkHttpDownloader(
         }
 
         val latestUrl = response.request.url.toString()
+        YouTubeCommentAvatars.record(latestUrl, responseBodyToReturn)
         return Response(
             response.code,
             response.message,
