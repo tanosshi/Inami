@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
@@ -299,8 +301,10 @@ fun MetadataEnricherSettingsScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val listState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).scrollTopFade(listState),
+                state = listState,
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {

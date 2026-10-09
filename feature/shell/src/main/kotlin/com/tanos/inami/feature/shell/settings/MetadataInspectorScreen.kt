@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +47,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.toJson
+import com.tanos.inami.designsystem.component.scrollTopFade
 
 @Composable
 fun MetadataInspectorScreen(
@@ -87,8 +89,10 @@ fun MetadataInspectorScreen(
             onClearLog = viewModel::clearLog,
         )
 
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().scrollTopFade(listState),
+            state = listState,
             contentPadding = PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -87,6 +88,7 @@ import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.data.MetadataFileApplyPhase
 import com.tanos.inami.data.MetadataFileApplyState
 import com.tanos.inami.data.EnrichmentRunState
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.Song
 import coil3.compose.AsyncImage
 
@@ -152,8 +154,10 @@ fun EnrichmentProgressScreen(
             }
         },
     ) { padding ->
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).scrollTopFade(listState),
+            state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -349,8 +353,10 @@ private fun FileApplyProgressScreen(
             )
         },
     ) { padding ->
+        val listState = rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).scrollTopFade(listState),
+            state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
         ) {
             if (currentSong != null) {

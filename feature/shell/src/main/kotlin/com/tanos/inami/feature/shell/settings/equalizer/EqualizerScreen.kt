@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.EqualizerBand
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.EqualizerUiMode
@@ -167,8 +169,10 @@ fun EqualizerScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             val horizontalPadding = if (maxWidth >= 840.dp) 48.dp else 16.dp
+            val listState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.fillMaxSize().widthIn(max = 1_100.dp),
+                modifier = Modifier.fillMaxSize().widthIn(max = 1_100.dp).scrollTopFade(listState),
+                state = listState,
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,

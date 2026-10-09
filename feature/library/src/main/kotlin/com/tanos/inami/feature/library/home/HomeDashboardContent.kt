@@ -25,6 +25,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.model.HomeLayout
+import com.tanos.inami.model.HomeSection
+import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
 
 @Immutable
@@ -97,7 +101,7 @@ fun HomeDashboardContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = contentPadding.calculateTopPadding())
-                .topFadingEdge(TopFadeHeight) { topFade },
+                .scrollTopFade(listState),
             contentPadding = listPadding,
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SectionSpacing),

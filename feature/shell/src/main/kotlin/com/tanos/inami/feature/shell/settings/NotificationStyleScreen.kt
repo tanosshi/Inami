@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -39,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.normalizeNotificationPlayerActions
 
@@ -66,8 +68,10 @@ private fun NotificationStyleScreen(
 ) {
     val enabled = normalizeNotificationPlayerActions(actions)
     val ordered = enabled + NotificationPlayerAction.entries.filterNot(enabled::contains)
+    val listState = rememberLazyListState()
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.scrollTopFade(listState, contentPadding.calculateTopPadding()),
+        state = listState,
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

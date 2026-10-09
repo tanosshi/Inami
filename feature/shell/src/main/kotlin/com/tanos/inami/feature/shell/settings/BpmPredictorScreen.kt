@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PlayArrow
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.playback.analysis.BpmAnalyzer
 
 @Composable
@@ -66,8 +68,10 @@ fun BpmPredictorRoute(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val songListState = rememberLazyListState()
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).scrollTopFade(songListState),
+                    state = songListState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(songs, key = { it.id }) { song ->
@@ -134,8 +138,10 @@ fun BpmPredictorRoute(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val windowListState = rememberLazyListState()
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).scrollTopFade(windowListState),
+                    state = windowListState,
                     contentPadding = PaddingValues(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {

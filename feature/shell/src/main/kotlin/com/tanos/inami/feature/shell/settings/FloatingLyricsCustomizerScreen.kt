@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsOverlayContent
 import com.tanos.inami.feature.lyrics.overlay.toFloatingLyricsStyle
 import com.tanos.inami.model.AppSettings
@@ -72,10 +73,12 @@ fun FloatingLyricsCustomizerScreen(
     }
     val window = (demoIndex until demoIndex + style.lineCount).map { DEMO[it % DEMO.size] }
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .scrollTopFade(scrollState, contentPadding.calculateTopPadding())
+            .verticalScroll(scrollState)
             .padding(
                 top = contentPadding.calculateTopPadding(),
                 bottom = contentPadding.calculateBottomPadding() + 24.dp,

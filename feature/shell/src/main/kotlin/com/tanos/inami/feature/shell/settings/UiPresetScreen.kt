@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.UiPreset
 
 private data class UiPresetMeta(
@@ -131,11 +133,14 @@ fun UiPresetRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .padding(contentPadding)
-            .padding(16.dp),
+            .padding(16.dp)
+            .scrollTopFade(listState),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

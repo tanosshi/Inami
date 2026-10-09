@@ -21,6 +21,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Genre
 
@@ -63,7 +64,9 @@ private fun GenresContent(
             ) {
                 LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scrollTopFade(listState, contentPadding.calculateTopPadding()),
                 contentPadding = contentPadding,
             ) {
                 items(genres, key = { it.id }) { genre ->

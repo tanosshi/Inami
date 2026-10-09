@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
@@ -38,6 +39,7 @@ import com.tanos.inami.data.ResolveItem
 import com.tanos.inami.data.ResolveItemState
 import com.tanos.inami.data.ResolveStatus
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.scrollTopFade
 import java.text.DateFormat
 import java.util.Date
 
@@ -70,8 +72,10 @@ fun ResolveProgressScreen(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
+            val listState = rememberLazyListState()
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().scrollTopFade(listState),
+                state = listState,
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
                 items(items, key = { it.id }) { item ->

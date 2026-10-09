@@ -34,6 +34,7 @@ import androidx.paging.compose.itemKey
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.model.Album
@@ -158,7 +159,13 @@ private fun FavouritesContent(
             hint = "Like a playlist, album, or song to collect it here. Tracks you love on Last.fm show up too.",
             modifier = modifier,
         )
-        else -> LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
+        else -> LazyColumn(
+            modifier = modifier
+                .fillMaxSize()
+                .scrollTopFade(listState, contentPadding.calculateTopPadding()),
+            state = listState,
+            contentPadding = contentPadding,
+        ) {
             if (playlists.isNotEmpty()) {
                 item(key = "playlist_header", contentType = "header") { FavouriteSectionHeader("Playlists") }
                 items(
