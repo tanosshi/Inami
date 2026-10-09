@@ -58,7 +58,11 @@ class BoundedRetryInterceptor(
                 operation = operation,
                 statusCode = response.code,
                 retryAfterMillis = retryAfterMillis,
-            ).failureOrNull() ?: return response
+            ).failureOrNull()?.let { mapped ->
+                // YouTube's 429 is its captcha wall ("unusual traffic"), not a busy server: waiting inside the call
+                // only burns the caller's timeout and keeps the address flagged longer. Fail now and cool down.
+                if (response.code == 429 && YouTubeDns.isYouTubeHost(provider)) mapped.copy(retrySafe = false) else mapped
+            } ?: return response
 
             val decision = policy.decide(attempt, failure)
             if (!decision.shouldRetry) {

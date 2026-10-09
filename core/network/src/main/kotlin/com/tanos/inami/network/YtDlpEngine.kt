@@ -39,6 +39,8 @@ data class YtDlpInfo(
     val audioBitrateKbps: Int?,
     val audioCodec: String?,
     val thumbnailUrl: String?,
+    /** Headers yt-dlp says [url] must be fetched with; they depend on which YouTube client produced it. */
+    val httpHeaders: Map<String, String> = emptyMap(),
 )
 
 data class YtDlpPlaylistEntry(

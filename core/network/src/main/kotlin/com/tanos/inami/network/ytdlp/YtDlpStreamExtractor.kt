@@ -41,7 +41,7 @@ class YtDlpStreamExtractor @Inject constructor(
             mimeType = null,
             bitrateKbps = audioBitrateKbps,
             isLossless = audioCodec?.contains("flac", ignoreCase = true) == true,
-            httpHeaders = streamPlaybackHeaders(),
+            httpHeaders = httpHeaders.ifEmpty { streamPlaybackHeaders() },
             expiresAtMillis = expiryFromUrl(resolvedUrl),
             backend = StreamSource.YT_DLP,
         )

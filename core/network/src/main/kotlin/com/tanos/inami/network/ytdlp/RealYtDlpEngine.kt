@@ -18,6 +18,8 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
@@ -81,25 +83,30 @@ class RealYtDlpEngine @Inject constructor(
             Log.i(TAG, "yt-dlp getInfo starting")
             ensureYoutubeDl()?.let { return@withContext it }
             val requestOptions = currentRequestOptions()
-            val result = runCatchingEngine("getInfo") {
-                val request = YoutubeDLRequest(sourceUrl).apply {
-                    addOption("-f", "bestaudio/best")
-                    addOption("--no-playlist")
-                    applyRequestOptions(sourceUrl, requestOptions)
+            // Signed out first: once cookies are passed yt-dlp drops every client that cannot carry them, visionos
+            // included, and visionos is the YouTube client still served without a PO token.
+            val result = withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = false) { useCookies ->
+                runCatchingEngine("getInfo") {
+                    val request = YoutubeDLRequest(sourceUrl).apply {
+                        addOption("-f", "bestaudio/best")
+                        addOption("--no-playlist")
+                        applyRequestOptions(sourceUrl, requestOptions, useCookies)
+                    }
+                    val info = YoutubeDL.getInstance().getInfo(request)
+                    val formats = info.formats.orEmpty()
+                    val selected = formats.firstOrNull { it.url != null && it.url == info.url }
+                        ?: formats.lastOrNull()
+                    YtDlpInfo(
+                        url = info.url,
+                        title = info.title,
+                        uploader = info.uploader,
+                        durationSec = info.duration.takeIf { it > 0 }?.toLong(),
+                        audioBitrateKbps = selected?.abr?.takeIf { it > 0 }?.toInt(),
+                        audioCodec = selected?.acodec,
+                        thumbnailUrl = info.thumbnail,
+                        httpHeaders = (info.httpHeaders ?: selected?.httpHeaders).orEmpty(),
+                    )
                 }
-                val info = YoutubeDL.getInstance().getInfo(request)
-                val formats = info.formats.orEmpty()
-                val selected = formats.firstOrNull { it.url != null && it.url == info.url }
-                    ?: formats.lastOrNull()
-                YtDlpInfo(
-                    url = info.url,
-                    title = info.title,
-                    uploader = info.uploader,
-                    durationSec = info.duration.takeIf { it > 0 }?.toLong(),
-                    audioBitrateKbps = selected?.abr?.takeIf { it > 0 }?.toInt(),
-                    audioCodec = selected?.acodec,
-                    thumbnailUrl = info.thumbnail,
-                )
             }
             val elapsedMs = SystemClock.elapsedRealtime() - startedAt
             when (result) {
@@ -122,7 +129,7 @@ class RealYtDlpEngine @Inject constructor(
                 addOption("--dump-single-json")
                 addOption("--ignore-errors")
                 if (!cookieHeader.isNullOrBlank()) addOption("--add-header", "Cookie:$cookieHeader")
-                applyRequestOptions(sourceUrl, requestOptions)
+                applyRequestOptions(sourceUrl, requestOptions, useCookies = true)
             }
             val output = YoutubeDL.getInstance().execute(request).out.orEmpty()
             val root = playlistJson.parseToJsonElement(output) as? JsonObject
@@ -155,51 +162,55 @@ class RealYtDlpEngine @Inject constructor(
         offlineError()?.let { return@withContext it }
         ensureInit()?.let { return@withContext it }
         val requestOptions = currentRequestOptions()
-        try {
-            val processDir = File(outputDir, processId).apply { mkdirs() }
-            val request = YoutubeDLRequest(sourceUrl).apply {
-                addOption("-x")
-                addOption("--audio-format", audioFormat) // mp3 | flac
-                addOption("--audio-quality", "0")         // best VBR for mp3
-                addOption("--embed-metadata")
-                if (embedThumbnail) addOption("--embed-thumbnail")
-                addOption("--continue")                   // resume support
-                addOption("--no-overwrites")
-                addOption("--no-playlist")
-                addOption("--print", "after_move:filepath")
-                addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
-                applyRequestOptions(sourceUrl, requestOptions)
-            }
-            val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
-                val normalizedProgress = if (progress > 1f) progress / 100f else progress
-                onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
-            }
-            val reportedFile = response.out
-                ?.lineSequence()
-                ?.map(String::trim)
-                ?.filter(String::isNotBlank)
-                ?.map(::File)
-                ?.lastOrNull { file ->
-                    file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
+        // Signed in first so a linked YouTube Music account keeps its formats; signed out if that session is the
+        // one YouTube bot-checks.
+        withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = true) { useCookies ->
+            try {
+                val processDir = File(outputDir, processId).apply { mkdirs() }
+                val request = YoutubeDLRequest(sourceUrl).apply {
+                    addOption("-x")
+                    addOption("--audio-format", audioFormat) // mp3 | flac
+                    addOption("--audio-quality", "0")         // best VBR for mp3
+                    addOption("--embed-metadata")
+                    if (embedThumbnail) addOption("--embed-thumbnail")
+                    addOption("--continue")                   // resume support
+                    addOption("--no-overwrites")
+                    addOption("--no-playlist")
+                    addOption("--print", "after_move:filepath")
+                    addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
+                    applyRequestOptions(sourceUrl, requestOptions, useCookies)
                 }
-            val outputFile = reportedFile
-                ?: processDir.walkTopDown()
-                    .filter { file ->
+                val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
+                    val normalizedProgress = if (progress > 1f) progress / 100f else progress
+                    onProgress(normalizedProgress.coerceIn(0f, 1f), etaSec, line)
+                }
+                val reportedFile = response.out
+                    ?.lineSequence()
+                    ?.map(String::trim)
+                    ?.filter(String::isNotBlank)
+                    ?.map(::File)
+                    ?.lastOrNull { file ->
                         file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
                     }
-                    .maxByOrNull(File::lastModified)
-                ?: error(
-                    "yt-dlp completed but produced no .$audioFormat file in ${processDir.absolutePath}",
-                )
-            YtDlpResult.Ok(outputFile.absolutePath)
-        } catch (cancel: YoutubeDL.CanceledException) {
-            YtDlpResult.Err("Download cancelled", cancel)
-        } catch (cancel: CancellationException) {
-            cancel(processId)
-            throw cancel
-        } catch (t: Throwable) {
-            Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
-            YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
+                val outputFile = reportedFile
+                    ?: processDir.walkTopDown()
+                        .filter { file ->
+                            file.isFile && file.extension.equals(audioFormat, ignoreCase = true)
+                        }
+                        .maxByOrNull(File::lastModified)
+                    ?: error(
+                        "yt-dlp completed but produced no .$audioFormat file in ${processDir.absolutePath}",
+                    )
+                YtDlpResult.Ok(outputFile.absolutePath)
+            } catch (cancel: YoutubeDL.CanceledException) {
+                YtDlpResult.Err("Download cancelled", cancel)
+            } catch (cancel: CancellationException) {
+                cancel(processId)
+                throw cancel
+            } catch (t: Throwable) {
+                Log.w(TAG, "yt-dlp download failed (${t.javaClass.simpleName})")
+                YtDlpResult.Err(t.message ?: "yt-dlp download failed", t)
+            }
         }
     }
 
@@ -263,14 +274,40 @@ class RealYtDlpEngine @Inject constructor(
     private fun YoutubeDLRequest.applyRequestOptions(
         sourceUrl: String,
         options: YtDlpRequestOptions,
+        useCookies: Boolean,
     ) {
+        // youtubedl-android passes --no-cache-dir otherwise, so every run re-downloads YouTube's player JS and
+        // re-solves its challenges in QuickJS.
+        addOption("--cache-dir", File(context.cacheDir, "yt-dlp/cache").absolutePath)
         if (isYouTubeSource(sourceUrl)) {
             if (YouTubeDns.hasIpv4Path()) addOption("--force-ipv4")
             options.youtubeCookieHeader
-                ?.takeIf(String::isNotBlank)
+                ?.takeIf { useCookies && it.isNotBlank() }
                 ?.let { addOption("--cookies", prepareYouTubeCookieFile(it).absolutePath) }
         }
         addCustomArguments(options.customArguments)
+    }
+
+    /**
+     * Runs [block] signed in or out as [preferCookies] asks, then once more the other way if YouTube bot-checks the
+     * first attempt and a YouTube Music session is linked: signed out can use visionos, signed in carries the
+     * account's standing, and YouTube may let either one through.
+     */
+    private suspend fun <T> withYouTubeAuthFallback(
+        sourceUrl: String,
+        options: YtDlpRequestOptions,
+        preferCookies: Boolean,
+        block: suspend (useCookies: Boolean) -> YtDlpResult<T>,
+    ): YtDlpResult<T> {
+        val first = block(preferCookies)
+        val retry = first is YtDlpResult.Err &&
+            first.message.contains("not a bot", ignoreCase = true) &&
+            !options.youtubeCookieHeader.isNullOrBlank() &&
+            isYouTubeSource(sourceUrl)
+        if (!retry) return first
+        currentCoroutineContext().ensureActive()
+        Log.i(TAG, "YouTube bot-checked yt-dlp; retrying ${if (preferCookies) "signed out" else "signed in"}")
+        return block(!preferCookies)
     }
 
     private fun prepareYouTubeCookieFile(cookieHeader: String): File = synchronized(youtubeCookieLock) {
