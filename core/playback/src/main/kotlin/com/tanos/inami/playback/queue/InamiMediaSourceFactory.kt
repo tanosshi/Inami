@@ -6,11 +6,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
-import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -23,6 +21,7 @@ import java.util.concurrent.TimeUnit
 class InamiMediaSourceFactory(
     context: Context,
     private val okHttpClient: OkHttpClient,
+    private val streamCache: Cache,
 ) : MediaSource.Factory {
 
     private val localDataSourceFactory = DefaultDataSource.Factory(context)
@@ -37,11 +36,6 @@ class InamiMediaSourceFactory(
         )
     }
     private val extractorsFactory = InamiExtractorsFactory()
-    private val streamCache = SimpleCache(
-        context.cacheDir.resolve("media_stream_cache"),
-        LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES),
-        StandaloneDatabaseProvider(context),
-    )
 
     private var loadErrorHandlingPolicy:
         androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy? = null
@@ -104,6 +98,5 @@ class InamiMediaSourceFactory(
 
     companion object {
         const val HEADER_PREFIX = "http_header:"
-        const val STREAM_CACHE_BYTES = 512L * 1024L * 1024L
     }
 }
