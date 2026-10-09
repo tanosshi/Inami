@@ -67,6 +67,8 @@ import com.tanos.inami.data.impl.TrueSongRepositoryImpl
 import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
 import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
 import com.tanos.inami.network.ytdlp.YtDlpRequestOptionsProvider
+import com.tanos.inami.data.impl.StreamingFallbackSettingsProviderImpl
+import com.tanos.inami.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.data.internal.JAudioTaggerTagWriter
 import com.tanos.inami.data.internal.TagWriter
 import dagger.Binds
@@ -183,6 +185,11 @@ internal interface DataModule {
     fun bindYtDlpRequestOptionsProvider(
         impl: YtDlpRequestOptionsProviderImpl,
     ): YtDlpRequestOptionsProvider
+
+    @Binds @Singleton
+    fun bindStreamingFallbackSettingsProvider(
+        impl: StreamingFallbackSettingsProviderImpl,
+    ): StreamingFallbackSettingsProvider
 
     @Binds @Singleton
     fun bindTrueSongRepository(impl: TrueSongRepositoryImpl): TrueSongRepository

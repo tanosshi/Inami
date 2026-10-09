@@ -45,7 +45,7 @@ class YtDlpAutoUpdaterTest {
         updater.onExtractionFailed()
         runCurrent()
 
-        coVerify(exactly = 1) { engine.selfUpdate() }
+        coVerify(exactly = 1) { engine.selfUpdate(any()) }
         coVerify { settings.setYtDlpEngineInfo("2026.08.19", any()) }
     }
 
@@ -57,16 +57,16 @@ class YtDlpAutoUpdaterTest {
 
         updater.onExtractionFailed()
         runCurrent()
-        coVerify(exactly = 0) { engine.selfUpdate() }
+        coVerify(exactly = 0) { engine.selfUpdate(any()) }
 
         state.value = AppSettings()
         updater.onExtractionFailed()
         runCurrent()
-        coVerify(exactly = 1) { engine.selfUpdate() }
+        coVerify(exactly = 1) { engine.selfUpdate(any()) }
     }
 
     private fun engine(): YtDlpEngine = mockk(relaxed = true) {
-        coEvery { selfUpdate() } returns YtDlpResult.Ok("DONE")
+        coEvery { selfUpdate(any()) } returns YtDlpResult.Ok("DONE")
         coEvery { version() } returns "2026.08.19"
     }
 

@@ -42,7 +42,9 @@ internal class YtDlpAutoUpdater @Inject constructor(
     }
 
     suspend fun update(): YtDlpResult<String> = updateLock.withLock {
-        engine.selfUpdate().also { result ->
+        val nightly = runCatching { settingsRepository.observeSettings().first().streamingFallbacks.ytDlpNightly }
+            .getOrDefault(false)
+        engine.selfUpdate(nightly).also { result ->
             if (result is YtDlpResult.Ok) {
                 val version = runCatching { engine.version() }.getOrNull()
                 settingsRepository.setYtDlpEngineInfo(version, System.currentTimeMillis())

@@ -21,6 +21,7 @@ import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
@@ -160,6 +161,11 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.updateExternalAudio(transform) }
     override suspend fun setNetworking(settings: NetworkingSettings) =
         store.edit { it.setNetworking(settings) }
+    override suspend fun setStreamingFallbacks(settings: StreamingFallbackSettings) =
+        store.edit { it.setStreamingFallbacks(settings) }
+    override suspend fun updateStreamingFallbacks(
+        transform: (StreamingFallbackSettings) -> StreamingFallbackSettings,
+    ) = store.edit { it.updateStreamingFallbacks(transform) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
 

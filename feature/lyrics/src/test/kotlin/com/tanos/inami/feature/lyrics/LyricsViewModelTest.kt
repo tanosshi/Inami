@@ -333,5 +333,6 @@ class LyricsViewModelTest {
         override suspend fun setEqualizer(settings: com.tanos.inami.model.EqualizerAppSettings) = Unit
         override suspend fun setExternalAudio(settings: com.tanos.inami.model.ExternalAudioSettings) = Unit
         override suspend fun setNetworking(settings: com.tanos.inami.model.NetworkingSettings) = Unit
+        override suspend fun setStreamingFallbacks(settings: com.tanos.inami.model.StreamingFallbackSettings) = Unit
     }
 }

@@ -16,6 +16,7 @@ import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
@@ -94,6 +95,11 @@ interface SettingsRepository {
     suspend fun updateExternalAudio(transform: (ExternalAudioSettings) -> ExternalAudioSettings) =
         setExternalAudio(transform(observeSettings().first().externalAudio))
     suspend fun setNetworking(settings: NetworkingSettings)
+    suspend fun setStreamingFallbacks(settings: StreamingFallbackSettings)
+
+    /** Read-modify-write inside one DataStore transaction, so rapid toggles never undo each other. */
+    suspend fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =
+        setStreamingFallbacks(transform(observeSettings().first().streamingFallbacks))
     suspend fun setRecycleBinRetentionDays(days: Int)
 
     suspend fun setPlaylistShowCovers(enabled: Boolean)
