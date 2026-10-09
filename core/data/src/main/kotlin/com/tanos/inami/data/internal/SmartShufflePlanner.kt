@@ -1,6 +1,7 @@
 package com.tanos.inami.data.internal
 
 import com.tanos.inami.data.SmartShuffleHistoryItem
+import com.tanos.inami.data.SmartShuffleLoudness
 import com.tanos.inami.data.SmartShufflePlan
 import com.tanos.inami.data.SmartShufflePlanRequest
 import com.tanos.inami.data.SmartShuffleQueueItem
@@ -23,6 +24,7 @@ internal object SmartShufflePlanner {
         transitionsFromSeed: Map<Long, SmartShuffleTransitionEntity>,
         generatedAtEpochMs: Long,
         habits: SmartShuffleHabits = SmartShuffleHabits.NONE,
+        relatedSongIds: Set<Long> = signalsBySongId.keys,
     ): SmartShufflePlan {
         require(request.queue.map { it.queueIndex }.distinct().size == request.queue.size) {
             "Queue indices must be unique"
@@ -49,11 +51,15 @@ internal object SmartShufflePlanner {
         val smartEligible = request.queue.filter {
             it.queueIndex !in emitted && it.isPlayable && !it.isUnavailable
         }
-        val candidatePool = boundedCandidatePool(smartEligible, signalsBySongId, request.seed)
+        val candidatePool = boundedCandidatePool(smartEligible, relatedSongIds, request.seed)
         val random = Random(request.seed)
+        val intensities = HashMap<Int, SmartShuffleIntensity>()
+        val intensityFor = { item: SmartShuffleQueueItem ->
+            intensities.getOrPut(item.queueIndex) { measureIntensity(item, item.localSongId?.let(signalsBySongId::get)) }
+        }
         val recent = RecentContext(request.recentHistory)
-        byIndex[request.currentQueueIndex]?.let(recent::add)
-        pinned.mapNotNull(byIndex::get).forEach(recent::add)
+        byIndex[request.currentQueueIndex]?.let { recent.add(it, intensityFor(it)) }
+        pinned.mapNotNull(byIndex::get).forEach { recent.add(it, intensityFor(it)) }
         val originalSeedSongId = byIndex[request.currentQueueIndex]?.localSongId
         val remaining = candidatePool.toMutableList()
         val selected = ArrayList<Int>(minOf(SMART_WINDOW_SIZE, remaining.size))
@@ -71,11 +77,12 @@ internal object SmartShufflePlanner {
                 random = random,
                 nowEpochMs = generatedAtEpochMs,
                 habits = habits,
+                intensityFor = intensityFor,
             ) ?: break
             selected += choice.item.queueIndex
             reasons[choice.item.queueIndex] = choice.reason
             remaining.removeAll { it.queueIndex == choice.item.queueIndex }
-            recent.add(choice.item)
+            recent.add(choice.item, intensityFor(choice.item))
         }
 
         emitted += selected
@@ -108,12 +115,17 @@ internal object SmartShufflePlanner {
         randomSeed: Long,
         nowEpochMs: Long,
         habits: SmartShuffleHabits = SmartShuffleHabits.NONE,
+        seedSignals: SmartShuffleSignalCandidate? = null,
     ): SmartShuffleSignalCandidate? {
         if (candidates.isEmpty()) return null
         val queueCandidates = candidates.mapIndexed { index, candidate -> candidate.toQueueItem(index) }
         val signals = candidates.associateBy(SmartShuffleSignalCandidate::songId)
-        val recent = RecentContext(recentHistory).apply { add(seed) }
-        return choose(seed, queueCandidates, signals, transitions, recent, Random(randomSeed), nowEpochMs, habits)
+        val intensities = HashMap<Int, SmartShuffleIntensity>()
+        val intensityFor = { item: SmartShuffleQueueItem ->
+            intensities.getOrPut(item.queueIndex) { measureIntensity(item, item.localSongId?.let(signals::get)) }
+        }
+        val recent = RecentContext(recentHistory).apply { add(seed, measureIntensity(seed, seedSignals)) }
+        return choose(seed, queueCandidates, signals, transitions, recent, Random(randomSeed), nowEpochMs, habits, intensityFor)
             ?.item
             ?.localSongId
             ?.let(signals::get)
@@ -121,11 +133,10 @@ internal object SmartShufflePlanner {
 
     private fun boundedCandidatePool(
         eligible: List<SmartShuffleQueueItem>,
-        signalsBySongId: Map<Long, SmartShuffleSignalCandidate>,
+        relatedIds: Set<Long>,
         seed: Long,
     ): List<SmartShuffleQueueItem> {
         if (eligible.size <= MAX_CANDIDATE_COUNT) return eligible
-        val relatedIds = signalsBySongId.keys
         val selected = LinkedHashMap<Int, SmartShuffleQueueItem>(MAX_CANDIDATE_COUNT)
         eligible.forEach { item ->
             if (item.localSongId in relatedIds && selected.size < MAX_CANDIDATE_COUNT) {
@@ -151,7 +162,9 @@ internal object SmartShufflePlanner {
         random: Random,
         nowEpochMs: Long,
         habits: SmartShuffleHabits,
+        intensityFor: (SmartShuffleQueueItem) -> SmartShuffleIntensity,
     ): ScoredChoice? {
+        val reference = recent.referenceIntensity()
         val scored = candidates.map { candidate ->
             score(
                 habits = habits,
@@ -162,9 +175,10 @@ internal object SmartShufflePlanner {
                 transition = candidate.localSongId?.let(transitions::get),
                 recent = recent,
                 nowEpochMs = nowEpochMs,
+                shift = SmartShuffleIntensityRules.shift(reference, intensityFor(candidate)),
             )
         }
-        val valid = (0..3).firstNotNullOfOrNull { relaxation ->
+        val valid = (0..MAX_RELAXATION).firstNotNullOfOrNull { relaxation ->
             scored.filter { it.allowedAtRelaxation(relaxation) }.takeIf(List<ScoredChoice>::isNotEmpty)
         }.orEmpty()
         if (valid.isEmpty()) return null
@@ -190,6 +204,7 @@ internal object SmartShufflePlanner {
         transition: SmartShuffleTransitionEntity?,
         recent: RecentContext,
         nowEpochMs: Long,
+        shift: IntensityShift,
     ): ScoredChoice {
         val contributions = buildList {
             transitionScore(transition)?.let { add(Signal(TRANSITION_WEIGHT, it, SmartShuffleReason.TRANSITION)) }
@@ -246,11 +261,13 @@ internal object SmartShufflePlanner {
                 (if (sameAlbumPrevious) SAME_ALBUM_PENALTY else 0.0)
         return ScoredChoice(
             item = candidate,
-            score = (positive - repetitionPenalty - recencyPenalty - skipPenalty - skipRatePenalty).coerceIn(0.0, 1.0),
+            score = (positive - repetitionPenalty - recencyPenalty - skipPenalty - skipRatePenalty - shift.penalty)
+                .coerceIn(0.0, 1.0),
             reason = primaryReason,
             recentTrack = recent.containsSong(candidate.localSongId),
             sameArtistRecent = sameArtistRecent,
             sameAlbumPrevious = sameAlbumPrevious,
+            jarring = shift.jarring,
         )
     }
 
@@ -259,6 +276,13 @@ internal object SmartShufflePlanner {
         if (positive <= 0.0 && it.earlySkipTransitions <= 0) null else {
             (positive / (positive + it.earlySkipTransitions + 1.0)).coerceIn(0.0, 1.0)
         }
+    }
+
+    private fun measureIntensity(item: SmartShuffleQueueItem, signals: SmartShuffleSignalCandidate?): SmartShuffleIntensity {
+        val loudness = item.loudnessLufs ?: signals?.trackGainDb?.let(SmartShuffleLoudness::fromReplayGain)
+        val namedGenres = item.genres.filterNot { it.startsWith("#") }
+        val genres = signals?.genreNames?.let { namedGenres + it } ?: namedGenres
+        return SmartShuffleIntensity(loudness, SmartShuffleIntensityRules.energyTier(genres))
     }
 
     private fun seedGenres(item: SmartShuffleQueueItem, signals: SmartShuffleSignalCandidate?): Set<String>? =
@@ -351,11 +375,14 @@ internal object SmartShufflePlanner {
         val recentTrack: Boolean,
         val sameArtistRecent: Boolean,
         val sameAlbumPrevious: Boolean,
+        val jarring: Boolean,
     ) {
+        // A jarring jump in loudness or energy is the last rule to give way.
         fun allowedAtRelaxation(level: Int): Boolean = when (level) {
-            0 -> !recentTrack && !sameArtistRecent && !sameAlbumPrevious
-            1 -> !recentTrack && !sameArtistRecent
-            2 -> !recentTrack
+            0 -> !jarring && !recentTrack && !sameArtistRecent && !sameAlbumPrevious
+            1 -> !jarring && !recentTrack && !sameArtistRecent
+            2 -> !jarring && !recentTrack
+            3 -> !jarring
             else -> true
         }
     }
@@ -364,11 +391,23 @@ internal object SmartShufflePlanner {
         private val songIds = history.takeLast(RECENT_TRACK_WINDOW).mapNotNullTo(ArrayDeque()) { it.localSongId }
         private val artists = history.takeLast(5).mapTo(ArrayDeque()) { it.primaryArtist?.trim()?.lowercase() }
         private val albums = history.takeLast(2).mapTo(ArrayDeque()) { it.album?.trim()?.lowercase() }
+        private val intensities = ArrayDeque<SmartShuffleIntensity>(INTENSITY_WINDOW)
         var lastQueueItem: SmartShuffleQueueItem? = null
             private set
 
-        fun add(item: SmartShuffleQueueItem) {
+        /** The closest known loudness and energy, so one unknown song doesn't erase the context. */
+        fun referenceIntensity(): SmartShuffleIntensity {
+            if (intensities.isEmpty()) return SmartShuffleIntensity.UNKNOWN
+            return SmartShuffleIntensity(
+                loudnessLufs = intensities.lastOrNull { it.loudnessLufs != null }?.loudnessLufs,
+                energyTier = intensities.lastOrNull { it.energyTier != null }?.energyTier,
+            )
+        }
+
+        fun add(item: SmartShuffleQueueItem, intensity: SmartShuffleIntensity) {
             lastQueueItem = item
+            intensities += intensity
+            while (intensities.size > INTENSITY_WINDOW) intensities.removeFirst()
             item.localSongId?.let {
                 songIds += it
                 while (songIds.size > RECENT_TRACK_WINDOW) songIds.removeFirst()
@@ -413,6 +452,8 @@ internal object SmartShufflePlanner {
     private const val MAX_EARLY_SKIP_PENALTY = 0.25
     private const val RECENCY_PENALTY_WINDOW_MS = 30L * 24 * 60 * 60 * 1_000
     private const val RECENT_TRACK_WINDOW = 20
+    private const val INTENSITY_WINDOW = 3
+    private const val MAX_RELAXATION = 4
     private const val TOP_CANDIDATE_COUNT = 12
     private const val SOFTMAX_TEMPERATURE = 0.18
     private const val EXPLORATION_CHANCE = 0.05

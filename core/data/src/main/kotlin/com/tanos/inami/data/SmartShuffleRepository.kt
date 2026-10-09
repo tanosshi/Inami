@@ -55,7 +55,16 @@ data class SmartShuffleQueueItem(
     val isPlayable: Boolean,
     val isUnavailable: Boolean,
     val wasManuallyPinned: Boolean,
+    /** Approximate integrated loudness in LUFS, from ReplayGain or a sampled estimate. */
+    val loudnessLufs: Double? = null,
 )
+
+object SmartShuffleLoudness {
+    /** ReplayGain 2.0 normalizes to -18 LUFS, so a track's gain is its distance from that. */
+    private const val REPLAY_GAIN_REFERENCE_LUFS = -18.0
+
+    fun fromReplayGain(trackGainDb: Double): Double = REPLAY_GAIN_REFERENCE_LUFS - trackGainDb
+}
 
 data class SmartShuffleHistoryItem(
     val localSongId: Long?,

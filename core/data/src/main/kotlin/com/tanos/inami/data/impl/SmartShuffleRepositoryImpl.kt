@@ -31,6 +31,8 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
         val current = request.queue.firstOrNull { it.queueIndex == request.currentQueueIndex }
             ?: throw IllegalArgumentException("Current queue index is missing")
         val signals = loadSignals(current, request.seed)
+        val relatedSongIds = signals.keys.toSet()
+        enrichQueueSignals(request, signals)
         val transitions = current.localSongId?.let { signalStore.transitionsFrom(it) }.orEmpty()
         val queueSongIds = request.queue.asSequence()
             .filter { it.isPlayable && !it.isUnavailable }
@@ -43,6 +45,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
             transitionsFromSeed = transitions,
             generatedAtEpochMs = System.currentTimeMillis(),
             habits = loadHabits(queueSongIds + signals.keys),
+            relatedSongIds = relatedSongIds,
         )
     }
 
@@ -79,6 +82,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
             randomSeed = request.seed,
             nowEpochMs = System.currentTimeMillis(),
             habits = loadHabits(filtered.map { it.songId }),
+            seedSignals = request.primarySeed.localSongId?.let { signalStore.candidate(it) },
         ) ?: return SmartShuffleFallbackResult.NoPlayableLocalSong
         return SmartShuffleFallbackResult.Found(
             localSongId = selected.songId,
@@ -116,10 +120,34 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
         }
     }
 
+    /**
+     * Album and playlist queues are mostly songs the related-candidate search never returns, so
+     * load their own signals too (genres, loudness, playlists) instead of planning them blind.
+     */
+    private suspend fun enrichQueueSignals(
+        request: SmartShufflePlanRequest,
+        signals: MutableMap<Long, SmartShuffleSignalCandidate>,
+    ) {
+        val missing = request.queue.asSequence()
+            .filter { it.isPlayable && !it.isUnavailable }
+            .mapNotNull { it.localSongId }
+            .filterNot(signals::containsKey)
+            .distinct()
+            .take(MAX_ENRICHED_QUEUE_SONGS + 1)
+            .toList()
+        if (missing.isEmpty() || missing.size > MAX_ENRICHED_QUEUE_SONGS) return
+        try {
+            signalStore.candidatesFor(missing).forEach { signals[it.songId] = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
+
     private suspend fun loadSignals(
         current: com.tanos.inami.data.SmartShuffleQueueItem,
         seed: Long,
-    ): Map<Long, SmartShuffleSignalCandidate> {
+    ): MutableMap<Long, SmartShuffleSignalCandidate> {
         val candidates = signalStore.candidates(current, seed)
         val result = candidates.associateByTo(linkedMapOf(), SmartShuffleSignalCandidate::songId)
         current.localSongId?.let { songId ->
@@ -141,5 +169,6 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
     private companion object {
         const val MAX_HABIT_SONGS = 2_000
         const val MIN_PLAYS_FOR_SKIP_RATE = 3
+        const val MAX_ENRICHED_QUEUE_SONGS = 600
     }
 }
