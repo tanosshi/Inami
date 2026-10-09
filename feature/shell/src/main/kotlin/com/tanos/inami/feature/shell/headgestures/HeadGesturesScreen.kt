@@ -106,10 +106,21 @@ fun HeadGesturesRoute(
     var view by rememberSaveable { mutableStateOf(StageView.LIVE) }
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    val needsAttention = compatibility !is Compatibility.Live || fixRun != null
+    var showStatus by rememberSaveable { mutableStateOf(needsAttention && compatibility !is Compatibility.Connecting) }
+    LaunchedEffect(needsAttention, fixRun != null) {
+        if (!needsAttention) {
+            showStatus = false
+        } else if (!showStatus) {
+            if (fixRun == null) delay(STATUS_DELAY_MS)
+            showStatus = true
+        }
+    }
     var budsHighlighted by remember(targetSettingId) { mutableStateOf(targetSettingId in BUDS_GROUP_TARGETS) }
+    val motion = InamiMotion.current
     val highlightAlpha by animateFloatAsState(
         if (budsHighlighted) 1f else 0f,
-        InamiMotion.current.effects(),
+        motion.effects(),
         label = "headGestureSearchTarget",
     )
 
@@ -226,11 +237,24 @@ fun HeadGesturesRoute(
             }
         }
         val details: LazyListScope.() -> Unit = {
-            item(key = "compatibility") {
-                HeadCompatibilityCard(compatibility, fixRun, viewModel.pose, actions)
+            if (showStatus) {
+                item(key = "compatibility") {
+                    HeadCompatibilityCard(
+                        compatibility,
+                        fixRun,
+                        viewModel.pose,
+                        actions,
+                        Modifier.animateItem(
+                            fadeInSpec = motion.effects(),
+                            placementSpec = motion.spatial(),
+                            fadeOutSpec = motion.fastEffects(),
+                        ),
+                    )
+                }
             }
             item(key = "sync") {
                 HeadSyncCard(
+                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null),
                     sync = sync,
                     synced = synced,
                     live = compatibility.isLive,
@@ -241,7 +265,7 @@ fun HeadGesturesRoute(
             }
             item(key = "buds") {
                 SettingsGroupedColumn(
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha), RoundedCornerShape(28.dp)),
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha), RoundedCornerShape(28.dp)),
                 ) {
                     SettingsSubheader("Your buds")
                     SettingsNavigationRow(
@@ -278,7 +302,7 @@ fun HeadGesturesRoute(
         val listState = rememberLazyListState()
         LaunchedEffect(targetSettingId) {
             if (budsHighlighted) {
-                listState.animateScrollToItem(if (twoPane) 2 else 3)
+                listState.animateScrollToItem((if (twoPane) 1 else 2) + if (showStatus) 1 else 0)
                 delay(SEARCH_HIGHLIGHT_MS)
                 budsHighlighted = false
             }
@@ -327,10 +351,12 @@ fun HeadGesturesRoute(
 
 private val BUDS_GROUP_TARGETS = setOf("HEAD_GESTURE_RESYNC", "HEAD_GESTURE_DIAGNOSTICS")
 private const val SEARCH_HIGHLIGHT_MS = 2_400L
+private const val STATUS_DELAY_MS = 2_000L
 
 private fun Compatibility.subtitle(): String = when (this) {
     is Compatibility.Live -> "Listening to ${device.name}"
     is Compatibility.Patchy -> "Listening to ${device.name}, signal patchy"
+    is Compatibility.OneBud -> "Listening to ${device.name} with one bud"
     is Compatibility.Connecting -> if (reconnecting) "Reconnecting…" else "Connecting to ${device.name}…"
     Compatibility.NoBuds -> "Buds not connected"
     Compatibility.BluetoothOff -> "Bluetooth is off"

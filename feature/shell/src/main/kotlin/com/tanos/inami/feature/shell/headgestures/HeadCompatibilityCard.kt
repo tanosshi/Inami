@@ -63,7 +63,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.roundToInt
@@ -86,21 +89,54 @@ private data class CompatibilityCopy(
     val icon: ImageVector,
     val title: String,
     val body: String,
-    val error: Boolean,
+    val tone: Tone,
 )
+
+private enum class Tone { NEUTRAL, WARNING, ERROR }
+
+private class ToneColors(val container: Color, val content: Color, val badge: Color, val onBadge: Color)
+
+/**
+ * Material has no warning role, so amber is mixed a little toward the dynamic primary to sit in the
+ * user's palette while still reading as "careful", not "broken".
+ */
+@Composable
+private fun toneColors(tone: Tone): ToneColors {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.surface.luminance() < 0.5f
+    return when (tone) {
+        Tone.ERROR -> ToneColors(colors.errorContainer, colors.onErrorContainer, colors.error, colors.onError)
+        Tone.NEUTRAL -> ToneColors(colors.surfaceContainerHigh, colors.onSurface, colors.secondaryContainer, colors.onSecondaryContainer)
+        Tone.WARNING -> if (dark) {
+            ToneColors(
+                container = lerp(Color(0xFF4A3500), colors.primaryContainer, 0.12f),
+                content = Color(0xFFFFDEA8),
+                badge = lerp(Color(0xFFFFB94C), colors.primary, 0.1f),
+                onBadge = Color(0xFF432C00),
+            )
+        } else {
+            ToneColors(
+                container = lerp(Color(0xFFFFE6B3), colors.primaryContainer, 0.12f),
+                content = Color(0xFF3D2A00),
+                badge = lerp(Color(0xFF8B5D00), colors.primary, 0.1f),
+                onBadge = Color.White,
+            )
+        }
+    }
+}
 
 private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
     Compatibility.NoHardware -> CompatibilityCopy(
         Icons.Filled.BluetoothDisabled,
         "This device can't talk to earbuds.",
         "Head gestures need Bluetooth, which this device doesn't have.",
-        error = false,
+        tone = Tone.NEUTRAL,
     )
     Compatibility.BluetoothOff -> CompatibilityCopy(
         Icons.Filled.BluetoothDisabled,
         "Bluetooth is off.",
         "Turn it on and I'll look for your buds.",
-        error = true,
+        tone = Tone.ERROR,
     )
     is Compatibility.PermissionMissing -> CompatibilityCopy(
         Icons.Filled.Bluetooth,
@@ -110,25 +146,25 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
         } else {
             "It's only used to talk to buds you've already paired. No scanning, no location."
         },
-        error = true,
+        tone = Tone.ERROR,
     )
     Compatibility.NoBuds -> CompatibilityCopy(
         Icons.Filled.Headphones,
         "Put your buds in.",
         "Put your buds in and I'll find your head. They need to be paired and connected.",
-        error = false,
+        tone = Tone.NEUTRAL,
     )
     is Compatibility.Connecting -> CompatibilityCopy(
         Icons.Filled.BluetoothSearching,
         if (reconnecting) "Reconnecting to ${device.name}…" else "Saying hi to ${device.name}…",
         "Opening the head-tracking line.",
-        error = false,
+        tone = Tone.NEUTRAL,
     )
     is Compatibility.Unsupported -> CompatibilityCopy(
         Icons.Filled.SpatialAudioOff,
         "These earbuds don't share head tracking.",
         "${device.name} didn't answer on Samsung's head-tracking line. Device info can be out of date, so refresh it first.",
-        error = true,
+        tone = Tone.ERROR,
     )
     is Compatibility.Busy -> CompatibilityCopy(
         Icons.Filled.Earbuds,
@@ -138,7 +174,7 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
         } else {
             "Galaxy Wearable may be using it right now. Try again in a moment."
         },
-        error = true,
+        tone = Tone.ERROR,
     )
     is Compatibility.NoData -> CompatibilityCopy(
         Icons.Filled.SpatialTracking,
@@ -148,26 +184,32 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
             true -> "Both buds are in. Restarting head tracking usually wakes the sensor."
             null -> "Wear both buds, then restart head tracking."
         },
-        error = true,
+        tone = Tone.ERROR,
     )
     is Compatibility.SensorStuck -> CompatibilityCopy(
         Icons.Filled.SensorsOff,
         "The motion sensor got stuck.",
         "Take your buds out, put them back in, then restart head tracking.",
-        error = true,
+        tone = Tone.ERROR,
     )
     is Compatibility.Patchy -> CompatibilityCopy(
         Icons.Filled.NetworkCheck,
         "Signal is patchy.",
         "Only ${rateHz.roundToInt()} updates a second${if (dropRatio > 0f) ", ${(dropRatio * 100).roundToInt()}% dropped" else ""}. " +
             "Keep your phone closer, out of a back pocket.",
-        error = false,
+        tone = Tone.WARNING,
+    )
+    is Compatibility.OneBud -> CompatibilityCopy(
+        Icons.Filled.Earbuds,
+        "One bud in · less precise",
+        "I can still follow your head, but gestures are steadier with both buds in.",
+        tone = Tone.WARNING,
     )
     is Compatibility.Live -> CompatibilityCopy(
         Icons.Filled.SpatialTracking,
         "Head tracking is live · ${rateHz.roundToInt()}/s",
         "That's you! Try looking around.",
-        error = false,
+        tone = Tone.NEUTRAL,
     )
 }
 
@@ -183,12 +225,9 @@ internal fun HeadCompatibilityCard(
     val colors = MaterialTheme.colorScheme
     val motion = InamiMotion.current
     val copy = compatibility.presentation()
-    val container by androidx.compose.animation.animateColorAsState(
-        if (copy.error) colors.errorContainer else colors.surfaceContainerHigh,
-        motion.effects(),
-        label = "compatibilityContainer",
-    )
-    val content = if (copy.error) colors.onErrorContainer else colors.onSurface
+    val tone = toneColors(copy.tone)
+    val container by animateColorAsState(tone.container, motion.effects(), label = "compatibilityContainer")
+    val content by animateColorAsState(tone.content, motion.effects(), label = "compatibilityContent")
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -235,7 +274,7 @@ internal fun HeadCompatibilityCard(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StatusBadge(compatibility: Compatibility, copy: CompatibilityCopy, pose: StateFlow<StagePose>) {
-    val colors = MaterialTheme.colorScheme
+    val tone = toneColors(copy.tone)
     when (compatibility) {
         is Compatibility.Connecting -> LoadingIndicator(Modifier.size(48.dp))
         is Compatibility.Live -> LivePulse(pose)
@@ -243,7 +282,7 @@ private fun StatusBadge(compatibility: Compatibility, copy: CompatibilityCopy, p
             Modifier
                 .size(48.dp)
                 .background(
-                    if (copy.error) colors.error else colors.secondaryContainer,
+                    tone.badge,
                     MaterialShapes.Cookie9Sided.toShape(),
                 ),
             contentAlignment = Alignment.Center,
@@ -251,7 +290,7 @@ private fun StatusBadge(compatibility: Compatibility, copy: CompatibilityCopy, p
             Icon(
                 copy.icon,
                 contentDescription = null,
-                tint = if (copy.error) colors.onError else colors.onSecondaryContainer,
+                tint = tone.onBadge,
             )
         }
     }
@@ -300,7 +339,7 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (compatibility) {
-            Compatibility.NoHardware, is Compatibility.Live, is Compatibility.Connecting -> Unit
+            Compatibility.NoHardware, is Compatibility.Live, is Compatibility.Connecting, is Compatibility.OneBud -> Unit
             Compatibility.BluetoothOff -> PrimaryAction("Turn on", tap(actions.enableBluetooth))
             is Compatibility.PermissionMissing -> if (compatibility.permanentlyDenied) {
                 PrimaryAction("Open app settings", tap(actions.openAppSettings))
