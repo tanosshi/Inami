@@ -131,6 +131,7 @@ enum class SmartShuffleReason {
     YEAR,
     DURATION,
     AFFINITY,
+    TIME_OF_DAY,
     DISCOVERY,
     RECENCY_FALLBACK,
 }

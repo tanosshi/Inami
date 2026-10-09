@@ -18,6 +18,7 @@ import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.ListeningMemoriesRepository
 import com.tanos.inami.data.ListeningHabitsRepository
+import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.PlaylistRepository
@@ -51,6 +52,7 @@ import com.tanos.inami.data.impl.MusicRepositoryImpl
 import com.tanos.inami.data.impl.MusicMercyRepositoryImpl
 import com.tanos.inami.data.impl.ListeningMemoriesRepositoryImpl
 import com.tanos.inami.data.impl.ListeningHabitsRepositoryImpl
+import com.tanos.inami.data.impl.AutoPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.impl.TelemetryRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
@@ -104,6 +106,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindListeningHabitsRepository(impl: ListeningHabitsRepositoryImpl): ListeningHabitsRepository
+
+    @Binds @Singleton
+    fun bindAutoPlaylistRepository(impl: AutoPlaylistRepositoryImpl): AutoPlaylistRepository
 
     @Binds @Singleton
     fun bindSongRepository(impl: SongRepositoryImpl): SongRepository

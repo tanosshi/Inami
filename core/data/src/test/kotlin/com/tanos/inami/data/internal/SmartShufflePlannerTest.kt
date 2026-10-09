@@ -166,6 +166,34 @@ class SmartShufflePlannerTest {
         assertEquals(3L, selected?.songId)
     }
 
+    @Test
+    fun songsUsuallyPlayedNowAreChosenMoreOften() {
+        val queue = listOf(item(0, artist = "Seed", album = "S"), item(1, artist = "B", album = "X"), item(2, artist = "C", album = "Y"))
+        val habits = SmartShuffleHabits(timeAffinity = mapOf(3L to 1.0), skipRates = emptyMap(), skipAware = false)
+
+        val picksOfHabitSong = (1L..400L).count { seed ->
+            SmartShufflePlanner.plan(request(queue, seed = seed), emptyMap(), emptyMap(), NOW, habits)
+                .orderedQueueIndices[1] == 2
+        }
+
+        assertTrue("picked $picksOfHabitSong of 400", picksOfHabitSong > 240)
+    }
+
+    @Test
+    fun skipAwareRankingAvoidsSongsThatAreUsuallySkipped() {
+        val queue = listOf(item(0, artist = "Seed", album = "S"), item(1, artist = "B", album = "X"), item(2, artist = "C", album = "Y"))
+        val skipped = SmartShuffleHabits(timeAffinity = emptyMap(), skipRates = mapOf(3L to 1.0), skipAware = true)
+        val ignored = skipped.copy(skipAware = false)
+
+        fun picksOfSkippedSong(habits: SmartShuffleHabits) = (1L..400L).count { seed ->
+            SmartShufflePlanner.plan(request(queue, seed = seed), emptyMap(), emptyMap(), NOW, habits)
+                .orderedQueueIndices[1] == 2
+        }
+
+        assertTrue(picksOfSkippedSong(skipped) < 100)
+        assertTrue(picksOfSkippedSong(ignored) > 120)
+    }
+
     private fun request(
         queue: List<SmartShuffleQueueItem>,
         current: Int = 0,
