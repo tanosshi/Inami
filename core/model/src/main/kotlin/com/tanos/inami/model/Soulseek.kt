@@ -38,6 +38,7 @@ data class SoulseekRanked(
     val query: String,
     val items: List<SoulseekSearchItem>,
     val best: SoulseekSearchItem?,
+    val alternates: List<SoulseekSearchItem> = emptyList(),
 )
 
 @Serializable

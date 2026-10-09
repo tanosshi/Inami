@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,6 +45,15 @@ data class SoulseekPickerState(
     val query: String,
     val items: List<SoulseekSearchItem>,
     val isSearching: Boolean,
+)
+
+enum class SoulseekTransferPhase { SEARCHING, DOWNLOADING, SAVED, FAILED }
+
+data class SoulseekTransfer(
+    val id: Long,
+    val title: String,
+    val phase: SoulseekTransferPhase,
+    val message: String? = null,
 )
 
 @Singleton
@@ -71,8 +81,36 @@ class SoulseekDownloadController @Inject constructor(
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
+    private val transferIds = AtomicLong(0L)
+    private val _transfers = MutableStateFlow<List<SoulseekTransfer>>(emptyList())
+
+    /** Searches and downloads this controller runs, newest last; finished ones stay until dismissed. */
+    val transfers: StateFlow<List<SoulseekTransfer>> = _transfers.asStateFlow()
+
     fun consumeStatus() {
         _status.value = null
+    }
+
+    fun dismissFinishedTransfers() {
+        _transfers.update { list ->
+            list.filter { it.phase == SoulseekTransferPhase.SEARCHING || it.phase == SoulseekTransferPhase.DOWNLOADING }
+        }
+    }
+
+    private fun beginTransfer(title: String, phase: SoulseekTransferPhase): Long {
+        val id = transferIds.incrementAndGet()
+        _transfers.update { it + SoulseekTransfer(id, title, phase) }
+        return id
+    }
+
+    private fun updateTransfer(id: Long, phase: SoulseekTransferPhase?, message: String? = null) {
+        _transfers.update { list ->
+            if (phase == null) {
+                list.filterNot { it.id == id }
+            } else {
+                list.map { if (it.id == id) it.copy(phase = phase, message = message) else it }
+            }
+        }
     }
 
     fun dismiss() {
@@ -222,13 +260,14 @@ class SoulseekDownloadController @Inject constructor(
                 _status.value = "Soulseek download failed: missing search result details"
                 return null
             }
-            downloadSoulseekItem(track.title, item, current.downloadTreeUri)
+            downloadSoulseekItem(track.title, item, current.downloadTreeUri, beginTransfer(track.title, SoulseekTransferPhase.DOWNLOADING))
             return null
         }
         if (current.streamLikeDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
             return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
         }
         _status.value = "Searching Soulseek for \"${track.title}\"..."
+        val transferId = beginTransfer(track.title, SoulseekTransferPhase.SEARCHING)
         val (normalizedArtist, normalizedTitle) = SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
             track.title,
@@ -248,9 +287,10 @@ class SoulseekDownloadController @Inject constructor(
         }
         val selected = ranked.best ?: ranked.items.firstOrNull().takeIf { pickFirstMatch }
         if (selected != null) {
-            downloadSoulseekItem(track.title, selected, current.downloadTreeUri)
+            downloadSoulseekItem(track.title, selected, current.downloadTreeUri, transferId)
             return null
         }
+        updateTransfer(transferId, phase = null)
         if (fallbackToYtDlpIfNoMatch) {
             return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
         }
@@ -280,16 +320,33 @@ class SoulseekDownloadController @Inject constructor(
         val current = _picker.value ?: return
         _picker.value = null
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
-        downloadSoulseekItem(current.track.title, item, destTreeUri)
+        downloadSoulseekItem(current.track.title, item, destTreeUri, beginTransfer(current.track.title, SoulseekTransferPhase.DOWNLOADING))
     }
 
-    private suspend fun downloadSoulseekItem(title: String, item: SoulseekSearchItem, destTreeUri: String?) {
+    private suspend fun downloadSoulseekItem(
+        title: String,
+        item: SoulseekSearchItem,
+        destTreeUri: String?,
+        transferId: Long,
+    ) {
         _status.value = "Downloading \"$title\" from Soulseek..."
-        val result = runCatching { soulseek.get().download(item, destTreeUri) }.getOrNull()
-        _status.value = if (result?.ok == true) {
-            "Saved \"$title\" from Soulseek"
+        updateTransfer(transferId, SoulseekTransferPhase.DOWNLOADING)
+        val result = try {
+            soulseek.get().download(item, destTreeUri)
+        } catch (cancelled: CancellationException) {
+            updateTransfer(transferId, phase = null)
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Soulseek download threw", error)
+            null
+        }
+        if (result?.ok == true) {
+            _status.value = "Saved \"$title\" from Soulseek"
+            updateTransfer(transferId, SoulseekTransferPhase.SAVED)
         } else {
-            "Soulseek download failed: ${result?.message ?: "error"}"
+            val reason = result?.message ?: "error"
+            _status.value = "Soulseek download failed: $reason"
+            updateTransfer(transferId, SoulseekTransferPhase.FAILED, reason)
         }
         PlaybackHaptics.playCastSearch(context)
     }

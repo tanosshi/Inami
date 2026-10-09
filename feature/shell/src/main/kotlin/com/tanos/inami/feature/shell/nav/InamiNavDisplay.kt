@@ -63,7 +63,6 @@ import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
-import com.tanos.inami.feature.shell.settings.TrueSongsScreen
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
@@ -213,10 +212,6 @@ fun InamiNavDisplay(
                 SongPropertiesScreen(
                     songId = key.songId,
                     onNavigateUp = { onNavigateBack() },
-                    onOpenReplacement = { replacementId ->
-                        backStack.removeLast()
-                        backStack.add(SongProperties(replacementId))
-                    },
                 )
             }
             entry<OnlineSongProperties> { key ->
@@ -399,7 +394,6 @@ fun InamiNavDisplay(
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
-                    onOpenTrueSongs = { backStack.add(TrueSongs) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenCategory = { category, targetSettingId ->
@@ -426,16 +420,12 @@ fun InamiNavDisplay(
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
-                    onOpenTrueSongs = { backStack.add(TrueSongs) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                 )
             }
             entry<RecyclingBin> {
                 RecyclingBinScreen(onNavigateUp = { onNavigateBack() })
-            }
-            entry<TrueSongs> {
-                TrueSongsScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<CrossSyncing> {
                 CrossSyncingScreen(onNavigateUp = { onNavigateBack() })
@@ -469,7 +459,10 @@ fun InamiNavDisplay(
                 )
             }
             entry<HigherQualitySongs> {
-                HigherQualitySongsScreen(onNavigateUp = { onNavigateBack() })
+                HigherQualitySongsScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenSettingsCategory = { backStack.add(SettingsCategoryDetail(it)) },
+                )
             }
             entry<ResolveProgress> {
                 ResolveProgressScreen(onNavigateUp = { onNavigateBack() })

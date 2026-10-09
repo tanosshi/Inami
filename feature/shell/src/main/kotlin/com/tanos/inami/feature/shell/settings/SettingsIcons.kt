@@ -92,7 +92,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Usb
-import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Animation
@@ -249,7 +248,6 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Notification style" to { Icons.Filled.Notifications },
     "Customize floating lyrics" to { Icons.Filled.PictureInPictureAlt },
     "Music folders" to { Icons.Filled.Folder },
-    "True songs" to { Icons.Filled.Verified },
     "Redownload songs in a higher quality" to { Icons.Filled.HighQuality },
     "Lyrics providers" to { Icons.Filled.Source },
     "Export synced lyrics" to { Icons.Filled.IosShare },

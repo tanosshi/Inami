@@ -45,7 +45,6 @@ class NavigationLogicTest {
             MetadataInspector,
             MetadataEnricherSettings,
             RecyclingBin,
-            TrueSongs,
             CrossSyncing,
             SmartPlaylistEditor(null),
             SmartPlaylistEditor(9),

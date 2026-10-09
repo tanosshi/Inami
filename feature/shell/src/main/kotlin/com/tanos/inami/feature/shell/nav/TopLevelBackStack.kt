@@ -157,7 +157,6 @@ fun keyId(key: NavKey): String = when (key) {
     MetadataEnricherSettings -> "metadataEnricherSettings"
     EqualizerSettings -> "equalizerSettings"
     RecyclingBin -> "recyclingBin"
-    TrueSongs -> "trueSongs"
     CrossSyncing -> "crossSyncing"
     is SmartPlaylistEditor -> "smartEditor:${key.id ?: ""}"
     is SongProperties -> "songProps:${key.songId}"
@@ -248,7 +247,6 @@ fun resolveKey(id: String): NavKey? = when {
     id == "metadataEnricherSettings" -> MetadataEnricherSettings
     id == "equalizerSettings" -> EqualizerSettings
     id == "recyclingBin" -> RecyclingBin
-    id == "trueSongs" -> TrueSongs
     id == "crossSyncing" -> CrossSyncing
     id.startsWith("smartEditor:") -> SmartPlaylistEditor(id.removePrefix("smartEditor:").toLongOrNull())
     id.startsWith("songProps:") -> id.removePrefix("songProps:").toLongOrNull()?.let(::SongProperties)

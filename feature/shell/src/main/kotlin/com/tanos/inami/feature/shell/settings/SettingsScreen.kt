@@ -384,7 +384,6 @@ fun SettingsScreen(
     onOpenEnrichmentProgress: () -> Unit = {},
     onApplyEnrichedFiles: () -> Unit = {},
     onOpenSpecificEnrichment: () -> Unit = {},
-    onOpenTrueSongs: () -> Unit = {},
     onScrobblingChange: (Boolean) -> Unit = {},
     onReplaceSettingsWithProfileChange: (Boolean) -> Unit = {},
     onSoulseekSearchEnabledChange: (Boolean) -> Unit = {},
@@ -992,15 +991,9 @@ fun SettingsScreen(
                 onClick = onOpenLibrarySources,
             )
             SettingsActionRow(
-                title = "True songs",
-                subtitle = "Find local songs whose duration does not match iTunes or YouTube Music.",
-                actionLabel = "Check",
-                onClick = onOpenTrueSongs,
-            )
-            SettingsActionRow(
                 title = "Redownload songs in a higher quality",
-                subtitle = "Find lower-quality files and replace them with enriched lossless Soulseek downloads.",
-                actionLabel = "Scan",
+                subtitle = "Swap lossy files for lossless Soulseek copies with your tags kept.",
+                actionLabel = "Open",
                 onClick = onOpenHigherQualitySongs,
             )
             SwitchRow(
