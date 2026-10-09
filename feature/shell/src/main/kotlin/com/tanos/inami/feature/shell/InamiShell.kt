@@ -118,6 +118,7 @@ import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
+import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.HigherQualitySongs
@@ -252,6 +253,8 @@ private fun InamiShellContent(
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
+    var showHeadGestures by rememberSaveable { mutableStateOf(false) }
+    var headGesturesTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
     var showRecommendationAnalysis by rememberSaveable { mutableStateOf(false) }
     var showTelemetry by rememberSaveable { mutableStateOf(false) }
@@ -575,7 +578,8 @@ private fun InamiShellContent(
             showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
                 showMetadataInspector || showMetadataEnricherSettings || showEqualizer || showUiPresets ||
                 showProgressStyles || showNotificationStyle || showPlayerLook || showLogs || showBpmPredictor ||
-                showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources
+                showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources ||
+                showHeadGestures
             )
         CompositionLocalProvider(
             LocalOverlayBottomClearance provides if (overlayMiniPlayerVisible) overlayMiniPlayerHeight else 0.dp,
@@ -648,6 +652,10 @@ private fun InamiShellContent(
                     },
                     onOpenLogs = { showLogs = true },
                     onOpenDebug = { showDebug = true },
+                    onOpenHeadGestures = { target ->
+                        headGesturesTarget = target
+                        showHeadGestures = true
+                    },
                     onOpenBpmPredictor = { showBpmPredictor = true },
                     onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
                     onOpenTelemetry = { showTelemetry = true },
@@ -684,6 +692,13 @@ private fun InamiShellContent(
             BackHandler { showMetadataEnricherSettings = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 MetadataEnricherSettingsRoute(onNavigateUp = { showMetadataEnricherSettings = false })
+            }
+        }
+
+        AnimatedScreen(visible = showHeadGestures) {
+            BackHandler { showHeadGestures = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                HeadGesturesRoute(onNavigateUp = { showHeadGestures = false }, targetSettingId = headGesturesTarget)
             }
         }
 

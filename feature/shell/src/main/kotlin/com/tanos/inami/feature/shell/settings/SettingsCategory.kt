@@ -27,6 +27,10 @@ enum class SettingsCategory(
         title = "External Audio",
         description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
     ),
+    HEAD_GESTURES(
+        title = "Head gestures",
+        description = "Nod or tilt with Galaxy Buds to control music",
+    ),
     PLAYER(
         title = "Player",
         description = "Now-playing layout, notification, lyrics and gestures",

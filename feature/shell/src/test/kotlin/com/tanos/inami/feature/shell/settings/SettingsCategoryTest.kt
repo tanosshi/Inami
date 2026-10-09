@@ -23,6 +23,7 @@ class SettingsCategoryTest {
                 "Home",
                 "Playback",
                 "External Audio",
+                "Head gestures",
                 "Player",
                 "Library",
                 "Metadata",

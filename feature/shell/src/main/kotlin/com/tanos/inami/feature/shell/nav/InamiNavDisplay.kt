@@ -66,6 +66,7 @@ import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
+import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import androidx.compose.material3.MaterialTheme
 import com.tanos.inami.model.AnimationSpeed
@@ -396,6 +397,7 @@ fun InamiNavDisplay(
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
+                    onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -422,7 +424,14 @@ fun InamiNavDisplay(
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
+                    onOpenHeadGestures = {
+                        if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
+                        backStack.add(HeadGestures(it))
+                    },
                 )
+            }
+            entry<HeadGestures> { key ->
+                HeadGesturesRoute(onNavigateUp = { onNavigateBack() }, targetSettingId = key.targetSettingId)
             }
             entry<RecyclingBin> {
                 RecyclingBinScreen(onNavigateUp = { onNavigateBack() })

@@ -239,6 +239,7 @@ fun SettingsRoute(
     onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
     onOpenRecyclingBin: () -> Unit = {},
+    onOpenHeadGestures: (String?) -> Unit = {},
     openYouTubeMusicLoginInitially: Boolean = false,
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
@@ -417,7 +418,14 @@ fun SettingsRoute(
             onSearchActiveChange = onSearchActiveChange,
             selectedCategory = selectedCategory,
             selectedSettingId = selectedSettingId,
-            onOpenCategory = onOpenCategory,
+            // Head gestures is a full screen of its own rather than a category list.
+            onOpenCategory = { category, targetSettingId ->
+                if (category == SettingsCategory.HEAD_GESTURES) {
+                    onOpenHeadGestures(targetSettingId)
+                } else {
+                    onOpenCategory(category, targetSettingId)
+                }
+            },
             onNavigateUp = onNavigateUp,
             allowTwoPane = allowTwoPane,
             dynamicColorSupported = isDynamicColorSupported,

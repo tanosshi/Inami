@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SpatialTracking
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
@@ -889,6 +890,15 @@ fun SettingsScreen(
             title = "External Audio",
         ) {
             ExternalAudioCategoryContent()
+        }
+
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Head gestures") {
+            SettingsNavigationRow(
+                icon = Icons.Filled.SpatialTracking,
+                title = "Head gestures",
+                subtitle = "Nod or tilt with Galaxy Buds to control music.",
+                onClick = { onOpenCategory(SettingsCategory.HEAD_GESTURES, null) },
+            )
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {

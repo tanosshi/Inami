@@ -39,6 +39,9 @@ data class SettingsCategoryDetail(
 ) : NavKey
 
 @Serializable
+data class HeadGestures(val targetSettingId: String? = null) : NavKey
+
+@Serializable
 data object PlayerLook : NavKey
 
 @Serializable
