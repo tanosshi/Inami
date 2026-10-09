@@ -96,6 +96,7 @@ internal fun HeadStage(
     view: StageView,
     demonstrateNod: Boolean,
     fit: Quaternion?,
+    triggerDegrees: () -> Float,
     onRecenter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -218,6 +219,8 @@ internal fun HeadStage(
             geometry.paint(
                 lineColor = colors.outlineVariant.toArgb(),
                 trailColor = colors.primary.toArgb(),
+                bandColor = colors.primary.copy(alpha = 0.22f).toArgb(),
+                triggerDegrees = triggerDegrees(),
                 broken = stageMood == StageMood.ERROR,
                 marchPhase = if (decorative && stageMood != StageMood.ERROR) clock.floatValue * 18f else 0f,
             )
@@ -408,10 +411,15 @@ private class StageGeometry(private val density: Float) {
     private var marchStep = 0
     private var lineColor = 0
     private var trailColor = 0
+    private var bandColor = 0
+    private var triggerDegrees = 0f
+    private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
 
-    fun paint(lineColor: Int, trailColor: Int, broken: Boolean, marchPhase: Float) {
+    fun paint(lineColor: Int, trailColor: Int, bandColor: Int, triggerDegrees: Float, broken: Boolean, marchPhase: Float) {
         this.lineColor = lineColor
         this.trailColor = trailColor
+        this.bandColor = bandColor
+        this.triggerDegrees = triggerDegrees
         this.broken = broken
         marchStep = ((marchPhase.toInt() % MARCH_STEPS) + MARCH_STEPS) % MARCH_STEPS
     }
@@ -428,6 +436,18 @@ private class StageGeometry(private val density: Float) {
             linePaint.color = lineColor
             linePaint.alpha = alphaByte
             linePaint.pathEffect = if (broken) brokenEffect else marchEffects[marchStep]
+            if (ring.kind != RingKind.TURN) {
+                bandPaint.strokeWidth = density * 10f
+                bandPaint.color = bandColor
+                bandPaint.alpha = (android.graphics.Color.alpha(bandColor) * alpha).toInt()
+                val start = ring.indexOf(triggerDegrees)
+                ring.buildPath(path, front, start, Ring.POINTS - 1)
+                canvas.drawPath(path, bandPaint)
+                if (ring.kind == RingKind.TILT) {
+                    ring.buildPath(path, front, 0, ring.indexOf(-triggerDegrees))
+                    canvas.drawPath(path, bandPaint)
+                }
+            }
             ring.buildPath(path, front, 0, Ring.POINTS - 1)
             canvas.drawPath(path, linePaint)
             arrowPaint.strokeWidth = linePaint.strokeWidth

@@ -74,6 +74,7 @@ internal enum class SettingsSearchId {
     HEAD_GESTURES,
     HEAD_GESTURE_RESYNC,
     HEAD_GESTURE_DIAGNOSTICS,
+    HEAD_GESTURE_SENSITIVITY,
 }
 
 internal data class SettingsSearchEntry(
@@ -167,6 +168,12 @@ internal val settingsSearchEntries = listOf(
         "Head gestures",
         "Head gestures",
         "Nod or tilt your head with Galaxy Buds to skip songs and control music.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HEAD_GESTURE_SENSITIVITY,
+        "Head gestures",
+        "Sensitivity",
+        "Choose how far you tilt or nod before a head gesture counts, from Relaxed to Precise.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.HEAD_GESTURE_RESYNC,

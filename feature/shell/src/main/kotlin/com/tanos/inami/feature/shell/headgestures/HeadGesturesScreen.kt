@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -82,6 +83,7 @@ import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
 import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
 import com.tanos.inami.feature.shell.settings.SettingsSubheader
+import com.tanos.inami.playback.headgesture.HeadGestureSensitivity
 import com.tanos.inami.playback.headgesture.HeadSync
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,6 +108,9 @@ fun HeadGesturesRoute(
     var view by rememberSaveable { mutableStateOf(StageView.LIVE) }
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
+    // Read only inside the Stage's draw, so dragging never recomposes this screen.
+    val sensitivityPreview = remember { mutableStateOf<Float?>(null) }
+    val savedSensitivity by rememberUpdatedState(settings.sensitivity)
     val needsAttention = compatibility !is Compatibility.Live || fixRun != null
     var showStatus by rememberSaveable { mutableStateOf(needsAttention && compatibility !is Compatibility.Connecting) }
     LaunchedEffect(needsAttention, fixRun != null) {
@@ -116,12 +121,17 @@ fun HeadGesturesRoute(
             showStatus = true
         }
     }
-    var budsHighlighted by remember(targetSettingId) { mutableStateOf(targetSettingId in BUDS_GROUP_TARGETS) }
+    var highlightedKey by remember(targetSettingId) { mutableStateOf(SEARCH_TARGET_ITEMS[targetSettingId]) }
     val motion = InamiMotion.current
-    val highlightAlpha by animateFloatAsState(
-        if (budsHighlighted) 1f else 0f,
+    val budsHighlight by animateFloatAsState(
+        if (highlightedKey == "buds") 1f else 0f,
         motion.effects(),
-        label = "headGestureSearchTarget",
+        label = "headGestureBudsTarget",
+    )
+    val sensitivityHighlight by animateFloatAsState(
+        if (highlightedKey == "sensitivity") 1f else 0f,
+        motion.effects(),
+        label = "headGestureSensitivityTarget",
     )
 
     LifecycleStartEffect(viewModel) {
@@ -222,6 +232,9 @@ fun HeadGesturesRoute(
                     view = view,
                     demonstrateNod = demonstrateNod,
                     fit = fit,
+                    triggerDegrees = {
+                        HeadGestureSensitivity.triggerDegrees(sensitivityPreview.value ?: savedSensitivity).toFloat()
+                    },
                     onRecenter = viewModel::recenter,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -252,6 +265,16 @@ fun HeadGesturesRoute(
                     )
                 }
             }
+            item(key = "sensitivity") {
+                HeadSensitivityCard(
+                    sensitivity = settings.sensitivity,
+                    onPreview = { sensitivityPreview.value = it },
+                    onCommit = viewModel::setSensitivity,
+                    modifier = Modifier
+                        .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
+                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), RoundedCornerShape(28.dp)),
+                )
+            }
             item(key = "sync") {
                 HeadSyncCard(
                     modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null),
@@ -265,7 +288,7 @@ fun HeadGesturesRoute(
             }
             item(key = "buds") {
                 SettingsGroupedColumn(
-                    Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha), RoundedCornerShape(28.dp)),
+                    Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), RoundedCornerShape(28.dp)),
                 ) {
                     SettingsSubheader("Your buds")
                     SettingsNavigationRow(
@@ -301,11 +324,11 @@ fun HeadGesturesRoute(
 
         val listState = rememberLazyListState()
         LaunchedEffect(targetSettingId) {
-            if (budsHighlighted) {
-                listState.animateScrollToItem((if (twoPane) 1 else 2) + if (showStatus) 1 else 0)
-                delay(SEARCH_HIGHLIGHT_MS)
-                budsHighlighted = false
-            }
+            val key = highlightedKey ?: return@LaunchedEffect
+            val order = listOfNotNull("stage".takeIf { !twoPane }, "compatibility".takeIf { showStatus }, "sensitivity", "sync", "buds")
+            listState.animateScrollToItem(order.indexOf(key).coerceAtLeast(0))
+            delay(SEARCH_HIGHLIGHT_MS)
+            highlightedKey = null
         }
         if (twoPane) {
             Row(Modifier.fillMaxSize().padding(padding)) {
@@ -349,7 +372,11 @@ fun HeadGesturesRoute(
     }
 }
 
-private val BUDS_GROUP_TARGETS = setOf("HEAD_GESTURE_RESYNC", "HEAD_GESTURE_DIAGNOSTICS")
+private val SEARCH_TARGET_ITEMS = mapOf(
+    "HEAD_GESTURE_SENSITIVITY" to "sensitivity",
+    "HEAD_GESTURE_RESYNC" to "buds",
+    "HEAD_GESTURE_DIAGNOSTICS" to "buds",
+)
 private const val SEARCH_HIGHLIGHT_MS = 2_400L
 private const val STATUS_DELAY_MS = 2_000L
 

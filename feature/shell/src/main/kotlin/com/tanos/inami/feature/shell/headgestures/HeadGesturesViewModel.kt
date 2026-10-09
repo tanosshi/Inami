@@ -184,6 +184,12 @@ class HeadGesturesViewModel @Inject constructor(
 
     fun restartTracking() = tracker.restart()
 
+    fun setSensitivity(value: Float) {
+        viewModelScope.launch {
+            settingsRepository.updateHeadGestures { it.copy(sensitivity = value.coerceIn(0f, 1f)) }
+        }
+    }
+
     fun rawFrameLog(): String = tracker.rawFrameLog()
 
     fun refreshDeviceInfo() = tracker.refreshDeviceInfo()
