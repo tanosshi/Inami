@@ -14,6 +14,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,7 @@ import androidx.core.view.WindowCompat
 import com.tanos.inami.designsystem.theme.LocalThemePreset
 import com.tanos.inami.designsystem.theme.ResolvedThemePreset
 import com.tanos.inami.designsystem.theme.ThemePresets
+import com.tanos.inami.designsystem.theme.animateColorScheme
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ThemeMode
@@ -89,16 +91,17 @@ fun InamiTheme(
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
 
     val context = LocalContext.current
-    val baseScheme: ColorScheme = if (customSeedColor != null) {
-        ThemePresets.schemeFromSeed(customSeedColor, dark = darkTheme)
-    } else if (wantDynamic) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        preset.scheme(darkTheme)
-    }
-
-    val colorScheme: ColorScheme =
+    val targetScheme: ColorScheme = remember(customSeedColor, wantDynamic, preset, darkTheme, amoledDark, context) {
+        val baseScheme = if (customSeedColor != null) {
+            ThemePresets.schemeFromSeed(customSeedColor, dark = darkTheme)
+        } else if (wantDynamic) {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            preset.scheme(darkTheme)
+        }
         if (darkTheme && amoledDark) ThemePresets.toAmoled(baseScheme) else baseScheme
+    }
+    val colorScheme = animateColorScheme(targetScheme, durationMillis = schemeTransitionMillis(animationSpeed))
 
     ApplySystemBarIcons(darkTheme)
 
@@ -116,6 +119,12 @@ fun InamiTheme(
             content = content,
         )
     }
+}
+
+private fun schemeTransitionMillis(speed: AnimationSpeed): Int = when (speed) {
+    AnimationSpeed.NONE -> 0
+    AnimationSpeed.FAST -> 450
+    AnimationSpeed.SLOW -> 700
 }
 
 @Composable
