@@ -61,8 +61,8 @@ internal fun rememberPlayerBackdrop(): LayerBackdrop = com.kyant.backdrop.backdr
 internal fun Modifier.glassSource(backdrop: LayerBackdrop?): Modifier =
     if (backdrop == null) this else this.layerBackdrop(backdrop)
 
-private class GlassPress(private val scope: CoroutineScope) {
-    private val spec = spring(dampingRatio = 0.5f, stiffness = 300f, visibilityThreshold = 0.001f)
+private class GlassPress(private val scope: CoroutineScope, damping: Float) {
+    private val spec = spring(dampingRatio = damping, stiffness = 300f, visibilityThreshold = 0.001f)
     private val animation = Animatable(0f, 0.001f)
     val progress: Float get() = animation.value
     var touch by mutableStateOf(Offset.Zero)
@@ -87,7 +87,8 @@ internal fun Modifier.liquidGlass(
     val backdrop = LocalGlassBackdrop.current
     if (backdrop == null) return this.clip(shape).background(fallback, shape)
     val scope = rememberCoroutineScope()
-    val press = remember(scope) { GlassPress(scope) }
+    val damping = com.tanos.inami.designsystem.InamiMotion.current.damping(0.5f)
+    val press = remember(scope, damping) { GlassPress(scope, damping) }
     val scrim = playerPaper
     // Own layer: drawBackdrop re-records and re-blurs whenever its parent layer redraws.
     return this

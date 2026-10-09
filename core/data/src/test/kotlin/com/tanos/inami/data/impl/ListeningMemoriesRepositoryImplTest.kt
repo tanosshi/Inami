@@ -1,0 +1,186 @@
+package com.tanos.inami.data.impl
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.tanos.inami.data.MusicMercyRepository
+import com.tanos.inami.data.MusicMercyResult
+import com.tanos.inami.data.MusicMercySelection
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.LastFmSessionStore
+import com.tanos.inami.database.DormantSongRow
+import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.OnThisDayPlayRow
+import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.LastFmPreferences
+import com.tanos.inami.model.LastFmProfile
+import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.NetworkingSettings
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ListeningMemoriesRepositoryImplTest {
+
+    @Test
+    fun `a full day stays on the exact date`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        val days = slot<List<String>>()
+        coEvery { fixture.playStats.playsOnDates(capture(days), any()) } returns List(6) { play(songId = it.toLong(), year = 2024) }
+
+        val memory = fixture.repository.onThisDay(DATE, ZoneOffset.UTC)
+
+        assertFalse(memory.widened)
+        assertEquals(listOf("10-09"), days.captured)
+        assertEquals(6, memory.local.size)
+    }
+
+    @Test
+    fun `a sparse day widens to the days around it`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.playsOnDates(listOf("10-09"), any()) } returns listOf(play(1, 2024))
+        coEvery { fixture.playStats.playsOnDates(match { it.size == 7 }, any()) } returns
+            List(4) { play(it.toLong(), 2023) }
+
+        val memory = fixture.repository.onThisDay(DATE, ZoneOffset.UTC)
+
+        assertTrue(memory.widened)
+        assertEquals(4, memory.local.size)
+        coVerify { fixture.playStats.playsOnDates(listOf("10-06", "10-07", "10-08", "10-09", "10-10", "10-11", "10-12"), any()) }
+    }
+
+    @Test
+    fun `plays from the last months never count as memories`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        val before = slot<Long>()
+        coEvery { fixture.playStats.playsOnDates(any(), capture(before)) } returns emptyList()
+
+        fixture.repository.onThisDay(DATE, ZoneOffset.UTC)
+
+        assertTrue(before.captured <= DATE.minusDays(300).atStartOfDay(ZoneOffset.UTC).toEpochSecond())
+    }
+
+    @Test
+    fun `rediscover drops hidden and recently heard songs and prefers the stronger source`() = runTest {
+        val fixture = Fixture(this.testScheduler, hidden = "2")
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns listOf(
+            dormant(1, plays = 40),
+            dormant(2, plays = 30),
+            dormant(3, plays = 3),
+        )
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns listOf(1L)
+        coEvery { fixture.mercy.dailySelection(USER, any()) } returns selection(
+            mercy(songId = 3, confidence = 99.0),
+            mercy(songId = 4, confidence = 80.0, unavailable = true),
+        )
+
+        val picks = fixture.repository.rediscoveries(NOW)
+
+        assertEquals(listOf(3L), picks.map { it.songId })
+        assertTrue(picks.single().fromLastFm)
+    }
+
+    @Test
+    fun `last fm history stays out when its memories surface is hidden`() = runTest {
+        val fixture = Fixture(this.testScheduler, hiddenSurfaces = setOf(LastFmSurface.MEMORIES))
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns listOf(dormant(1, plays = 10))
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+
+        val picks = fixture.repository.rediscoveries(NOW)
+
+        assertEquals(listOf(1L), picks.map { it.songId })
+        coVerify(exactly = 0) { fixture.mercy.dailySelection(any(), any()) }
+    }
+
+    private class Fixture(
+        scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+        hidden: String? = null,
+        hiddenSurfaces: Set<LastFmSurface> = emptySet(),
+    ) {
+        val playStats = mockk<PlayStatsDao>()
+        val historyDao = mockk<LastFmHistoryDao>()
+        val mercy = mockk<MusicMercyRepository>()
+        private val preferences = mockk<SharedPreferences>(relaxed = true) {
+            every { getString("hidden_rediscoveries", null) } returns hidden
+        }
+        private val context = mockk<Context> {
+            every { getSharedPreferences(any(), any()) } returns preferences
+        }
+        private val sessionStore = mockk<LastFmSessionStore> {
+            every { profile } returns MutableStateFlow(LastFmProfile(username = USER, sessionKey = "key"))
+        }
+        private val settings = mockk<SettingsRepository> {
+            every { observeSettings() } returns MutableStateFlow(
+                AppSettings(
+                    networking = NetworkingSettings(lastFmTrackingEnabled = true),
+                    lastFm = LastFmPreferences(hiddenSurfaces = hiddenSurfaces),
+                ),
+            )
+        }
+
+        init {
+            coEvery { historyDao.dayBucketsOn(any(), any()) } returns emptyList()
+        }
+
+        val repository = ListeningMemoriesRepositoryImpl(
+            playStatsDao = playStats,
+            historyDao = historyDao,
+            mercy = mercy,
+            sessionStore = sessionStore,
+            settingsRepository = settings,
+            context = context,
+            ioDispatcher = StandardTestDispatcher(scheduler),
+        )
+    }
+
+    private fun play(songId: Long, year: Int) = OnThisDayPlayRow(songId, year, playCount = 2, lastPlayedSec = 0L)
+
+    private fun dormant(songId: Long, plays: Int) =
+        DormantSongRow(songId, plays, lastPlayedSec = NOW - 200L * DAY, activeDays = 6)
+
+    private fun mercy(songId: Long, confidence: Double, unavailable: Boolean = false) = MusicMercyResult(
+        trackKey = "track-$songId",
+        title = "Track $songId",
+        artist = "Artist $songId",
+        album = null,
+        confidence = confidence,
+        lastPlayedEpochSec = NOW - 300L * DAY,
+        totalScrobbles = 50,
+        historicalStrength = 1.0,
+        regularity = 1.0,
+        dormancy = 1.0,
+        listeningDrop = 1.0,
+        lovedSignal = 1.0,
+        penalties = 0.0,
+        localSongId = songId,
+        localUnavailable = unavailable,
+    )
+
+    private fun selection(vararg results: MusicMercyResult) = MusicMercySelection(
+        username = USER,
+        aggregateVersion = 1,
+        candidateCount = results.size,
+        seed = 1L,
+        calculationTimeMs = 0L,
+        results = results.toList(),
+        filteringReasons = emptyMap(),
+    )
+
+    private companion object {
+        const val USER = "listener"
+        const val DAY = 86_400L
+        const val NOW = 1_760_000_000L
+        val DATE: LocalDate = LocalDate.of(2025, 10, 9)
+    }
+}

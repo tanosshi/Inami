@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.feature.library.home.OnThisDayScreen
 import com.tanos.inami.feature.library.home.RecentlyAddedScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 
@@ -19,6 +20,22 @@ fun RecentlyAddedRoute(
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     RecentlyAddedScreen(
+        onNavigateUp = onNavigateUp,
+        onPlayFrom = { songs, songId -> handoff.playPlaylist(songs, songId) },
+        onShuffle = handoff::shufflePlaylist,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+    )
+}
+
+@Composable
+fun OnThisDayRoute(
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    handoff: LibraryHandoffViewModel = hiltViewModel(),
+) {
+    OnThisDayScreen(
         onNavigateUp = onNavigateUp,
         onPlayFrom = { songs, songId -> handoff.playPlaylist(songs, songId) },
         onShuffle = handoff::shufflePlaylist,

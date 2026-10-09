@@ -182,6 +182,14 @@ interface LastFmHistoryDao {
 
     @Query(
         """
+        SELECT * FROM lastfm_track_buckets
+        WHERE username = :username COLLATE NOCASE AND period = 'DAY' AND bucketStart IN (:epochDays)
+        """,
+    )
+    suspend fun dayBucketsOn(username: String, epochDays: List<Long>): List<LastFmTrackBucketEntity>
+
+    @Query(
+        """
         UPDATE lastfm_track_aggregates SET
             activeDayCount = :activeDayCount,
             activeWeekCount = :activeWeekCount,

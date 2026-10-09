@@ -320,6 +320,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setAppFont(s.appFont)
                 settingsRepository.setAnimationSpeed(s.animationSpeed)
                 settingsRepository.setVendorAnimationSpeed(s.vendorAnimationSpeed)
+                settingsRepository.setReduceMotion(s.reduceMotion)
                 settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
                 settingsRepository.setEnabledTabs(s.enabledTabs)
@@ -429,7 +430,7 @@ internal class SyncRepositoryImpl @Inject constructor(
         BackupSettingsGroup.APPEARANCE -> setOf(
             "navMode", "themeMode", "themePresetId", "useDynamicColor", "amoledDark",
             "customSeedColor", "colorSource", "launcherIconId", "appDisplayNameOverride",
-            "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "cornerRadiusDp",
+            "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "reduceMotion", "cornerRadiusDp",
             "tabIndicatorStyle", "enabledTabs",
         )
         BackupSettingsGroup.PLAYER -> setOf(

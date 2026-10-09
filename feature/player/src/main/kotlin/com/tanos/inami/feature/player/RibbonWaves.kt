@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.player
 
 import androidx.compose.animation.core.Animatable
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -34,9 +35,10 @@ import kotlin.math.sin
 @Composable
 internal fun rememberEasedClock(running: Boolean, wrapSeconds: Float, stopMs: Int = 1_100, startMs: Int = 700): FloatState {
     val clock = remember { mutableFloatStateOf(0f) }
-    val rate = remember { Animatable(if (running) 1f else 0f) }
-    LaunchedEffect(running) {
-        rate.animateTo(if (running) 1f else 0f, tween(if (running) startMs else stopMs, easing = FastOutSlowInEasing))
+    val moving = running && InamiMotion.current.decorative
+    val rate = remember { Animatable(if (moving) 1f else 0f) }
+    LaunchedEffect(moving) {
+        rate.animateTo(if (moving) 1f else 0f, tween(if (moving) startMs else stopMs, easing = FastOutSlowInEasing))
     }
     LaunchedEffect(rate) {
         snapshotFlow { rate.value > 0f }.distinctUntilChanged().collectLatest { moving ->

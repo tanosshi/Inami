@@ -221,6 +221,7 @@ class LyricsViewModelTest {
         override suspend fun setFluidProgressEnabled(enabled: Boolean) = Unit
         override suspend fun setAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
         override suspend fun setVendorAnimationSpeed(speed: com.tanos.inami.model.AnimationSpeed) = Unit
+        override suspend fun setReduceMotion(mode: com.tanos.inami.model.ReduceMotion) = Unit
         override suspend fun setCornerRadiusDp(dp: Int?) = Unit
         override suspend fun setTabIndicatorStyle(
             style: com.tanos.inami.model.TabIndicatorStyle,

@@ -36,6 +36,9 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.material.icons.rounded.Replay
+import com.tanos.inami.feature.library.model.UiState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -76,8 +79,17 @@ fun homeSectionAvailability(
     section: HomeSection,
     state: HomeUiState,
     lastFm: LastFmHomeUiState?,
+    memories: HomeMemoriesState? = null,
 ): HomeSectionAvailability = when (section) {
     HomeSection.SHORTCUTS -> HomeSectionAvailability(true, "Always available")
+    HomeSection.ON_THIS_DAY -> HomeSectionAvailability(
+        memories?.onThisDay is UiState.Content,
+        "What you play today comes back here on the same date next year.",
+    )
+    HomeSection.REDISCOVER -> HomeSectionAvailability(
+        (memories?.rediscoverItems()?.size ?: 0) >= MIN_REDISCOVER,
+        "Songs you loved but haven't played for three months come back here.",
+    )
     HomeSection.MADE_FOR_YOU -> HomeSectionAvailability(
         state.suggestions.isNotEmpty(),
         "Play a few songs and picks from what you love land here.",
@@ -116,6 +128,8 @@ fun homeSectionAvailability(
 internal val HomeSection.icon: ImageVector
     get() = when (this) {
         HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
+        HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
+        HomeSection.REDISCOVER -> Icons.Rounded.Replay
         HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
         HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
         HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome
@@ -374,3 +388,4 @@ private const val MIN_QUICK_PLAYLISTS = 2
 private const val MIN_TOP_ARTISTS = 3
 private const val MIN_TASTE_GENRES = 6
 private const val MIN_QUICK_PICKS = 3
+private const val MIN_REDISCOVER = 3

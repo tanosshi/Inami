@@ -95,6 +95,7 @@ import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ColorScheme
@@ -163,6 +164,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Material You dynamic color" to { Icons.Filled.ColorLens },
     "Sync theme to album cover" to { Icons.Filled.Album },
     "Expressive vibrations" to { Icons.Filled.Vibration },
+    "Reduce motion" to { Icons.Filled.Animation },
     "Gapless playback" to { Icons.Filled.LinearScale },
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
     "Crossfade" to { Icons.Filled.SwapHoriz },

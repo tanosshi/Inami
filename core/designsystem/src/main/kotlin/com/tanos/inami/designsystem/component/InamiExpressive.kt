@@ -98,7 +98,7 @@ fun NowPlayingBars(
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
     val nowPlaying = LocalNowPlaying.current
-    val animate = if (nowPlaying.songId != null) nowPlaying.isPlaying else playing
+    val animate = (if (nowPlaying.songId != null) nowPlaying.isPlaying else playing) && InamiMotion.current.decorative
     val heights: List<State<Float>> = if (animate) {
         val transition = rememberInfiniteTransition(label = "nowPlayingBars")
         NowPlayingBarPeriods.mapIndexed { index, period ->

@@ -170,7 +170,61 @@ interface PlayStatsDao {
 
     @Query("DELETE FROM play_events WHERE songId = :songId")
     suspend fun clearForSong(songId: Long)
+
+    /** Emits whenever a play is recorded; cheap enough to drive recomputation of derived views. */
+    @Query("SELECT COALESCE(MAX(id), 0) FROM play_events")
+    fun observeLatestEventId(): Flow<Long>
+
+    /** Plays on the given local `MM-dd` dates before [beforeSec], per year and song, newest year first. */
+    @Query(
+        """
+        SELECT p.songId AS songId,
+               CAST(strftime('%Y', p.playedAtSec, 'unixepoch', 'localtime') AS INTEGER) AS year,
+               COUNT(p.id) AS playCount, MAX(p.playedAtSec) AS lastPlayedSec
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId AND s.isDeleted = 0
+        WHERE p.playedAtSec < :beforeSec
+          AND strftime('%m-%d', p.playedAtSec, 'unixepoch', 'localtime') IN (:monthDays)
+        GROUP BY year, p.songId
+        ORDER BY year DESC, playCount DESC, lastPlayedSec DESC
+        """,
+    )
+    suspend fun playsOnDates(monthDays: List<String>, beforeSec: Long): List<OnThisDayPlayRow>
+
+    /** Songs played often on several days that have not been touched, even skipped, since [dormantBeforeSec]. */
+    @Query(
+        """
+        SELECT p.songId AS songId,
+               SUM(CASE WHEN p.completed = 1 THEN 1 ELSE 0 END) AS playCount,
+               MAX(p.playedAtSec) AS lastPlayedSec,
+               COUNT(DISTINCT p.playedAtSec / 86400) AS activeDays
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId AND s.isDeleted = 0 AND s.isUnavailable = 0
+        GROUP BY p.songId
+        HAVING playCount >= :minPlays AND activeDays >= :minActiveDays AND lastPlayedSec < :dormantBeforeSec
+        ORDER BY playCount DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun dormantFavourites(minPlays: Int, minActiveDays: Int, dormantBeforeSec: Long, limit: Int): List<DormantSongRow>
+
+    @Query("SELECT DISTINCT songId FROM play_events WHERE songId IN (:songIds) AND playedAtSec >= :sinceSec")
+    suspend fun songsPlayedSince(songIds: List<Long>, sinceSec: Long): List<Long>
 }
+
+data class OnThisDayPlayRow(
+    val songId: Long,
+    val year: Int,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+)
+
+data class DormantSongRow(
+    val songId: Long,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+    val activeDays: Int,
+)
 
 data class SongPlayCountRow(
     val songId: Long,

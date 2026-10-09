@@ -42,6 +42,7 @@ data class AppSettings(
     val fluidProgressEnabled: Boolean = true,
     val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     val vendorAnimationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val expressiveVibrationsEnabled: Boolean = false,

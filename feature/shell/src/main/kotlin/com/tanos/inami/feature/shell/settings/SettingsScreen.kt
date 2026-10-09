@@ -366,6 +366,7 @@ fun SettingsScreen(
     onCornerRadiusChange: (Int?) -> Unit = {},
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
     onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
+    onReduceMotionChange: (com.tanos.inami.model.ReduceMotion) -> Unit = {},
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
     onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
@@ -696,12 +697,14 @@ fun SettingsScreen(
                 cornerRadiusDp = settings.cornerRadiusDp,
                 tabIndicatorStyle = settings.tabIndicatorStyle,
                 expressiveVibrations = settings.expressiveVibrationsEnabled,
+                reduceMotion = settings.reduceMotion,
                 onOpenUiPresets = onOpenUiPresets,
                 onAppFontChange = onAppFontChange,
                 onCornerRadiusChange = onCornerRadiusChange,
                 onTabIndicatorStyleChange = onTabIndicatorStyleChange,
                 onManageTabs = { showManageTabs = true },
                 onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
+                onReduceMotionChange = onReduceMotionChange,
             )
         }
 

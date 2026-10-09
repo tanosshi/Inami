@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalReducedMotion
 import com.tanos.inami.model.AnimationSpeed
 
 @Composable
@@ -43,7 +44,7 @@ fun WorkflowStatusCard(
     indeterminateProgress: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed)
+    val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -111,7 +112,7 @@ fun WorkflowSection(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(InamiMotion(MaterialTheme.motionScheme, animationSpeed).spatial()),
+            .animateContentSize(InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current).spatial()),
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {

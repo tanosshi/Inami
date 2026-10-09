@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
 import com.tanos.inami.feature.player.livePlaybackPositionMs
@@ -119,7 +120,10 @@ internal fun ThinSlider(
     var dragging by remember { mutableStateOf(false) }
     val height by animateDpAsState(
         targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(
+            dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy),
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "thinSliderHeight",
     )
     val change by rememberUpdatedState(onValueChange)
@@ -260,6 +264,10 @@ private fun AppleQualityLabelContent(text: String, confirmed: Boolean) {
 
 @Composable
 internal fun ShimmerText(text: String, style: TextStyle, modifier: Modifier = Modifier, baseAlpha: Float = 0.55f) {
+    if (!InamiMotion.current.decorative) {
+        Text(text, style = style, color = playerInk, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        return
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val progress = transition.animateFloat(
         initialValue = 0f,
@@ -380,7 +388,7 @@ private fun TransportGlyph(
     val alpha by animateFloatAsState(if (enabled) 1f else 0.3f, label = "transportGlyphAlpha")
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "transportGlyphPress")
+    val scale by animateFloatAsState(if (pressed) 0.84f else 1f, spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = 500f), label = "transportGlyphPress")
     Box(
         modifier = Modifier
             .size(touch)

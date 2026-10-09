@@ -165,9 +165,12 @@ fun HomeScreen(
     onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onOpenOnThisDay: () -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     HomeDashboardScreen(
+        onPlaySongs = { songs, songId -> handoff.playPlaylist(songs, songId) },
+        onOpenOnThisDay = onOpenOnThisDay,
         onSongClick = { songId ->
             handoff.playSong(songId)
             onSongClick(songId)

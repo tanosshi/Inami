@@ -130,8 +130,9 @@ fun PlaybackProgressBar(
         label = "waveAmplitude",
     )
     val wavePhase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(waveStyleActive, isPlaying, windowFocused) {
-        if (!waveStyleActive || !isPlaying || !windowFocused) return@LaunchedEffect
+    val waveFlows = InamiMotion.current.decorative
+    LaunchedEffect(waveStyleActive, isPlaying, windowFocused, waveFlows) {
+        if (!waveStyleActive || !isPlaying || !windowFocused || !waveFlows) return@LaunchedEffect
         var lastFrame = withFrameNanos { it }
         while (true) {
             withFrameNanos { now ->

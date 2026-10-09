@@ -1736,16 +1736,20 @@ private fun OnlineTrackSkeletonRow(
     index: Int,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "online skeleton")
-    val alpha by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 640, delayMillis = index * 60),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "skeleton alpha",
-    )
+    val alpha = if (InamiMotion.current.decorative) {
+        val pulse by rememberInfiniteTransition(label = "online skeleton").animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 640, delayMillis = index * 60),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "skeleton alpha",
+        )
+        pulse
+    } else {
+        0.4f
+    }
     val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
     Row(
         modifier = modifier

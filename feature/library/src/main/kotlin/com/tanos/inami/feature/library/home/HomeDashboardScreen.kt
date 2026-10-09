@@ -6,6 +6,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.tanos.inami.model.Song
 
 @Composable
 fun HomeDashboardScreen(
@@ -21,9 +27,35 @@ fun HomeDashboardScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onOpenArtistByName: (String) -> Unit = {},
     onConnectLastFm: () -> Unit = {},
+    onOpenPlaylist: (com.tanos.inami.model.Playlist) -> Unit = {},
+    onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
+    onOpenOnThisDay: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
+    memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
 ) {
+    val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
+    val rediscover by memoriesViewModel.rediscover.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(memoriesViewModel) {
+        memoriesViewModel.eventFlow.collect { event ->
+            when (event) {
+                is MemoriesEvent.Hidden -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "${event.title} won't be suggested again",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) memoriesViewModel.undoHide(event.songId)
+                }
+                is MemoriesEvent.Failed -> snackbarHostState.showSnackbar(event.message)
+                is MemoriesEvent.Saved -> Unit
+            }
+        }
+    }
+    val memories = remember(onThisDay, rediscover, memoriesViewModel) {
+        HomeMemoriesState(onThisDay, rediscover, memoriesViewModel::hide)
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
@@ -59,11 +91,21 @@ fun HomeDashboardScreen(
         onRefresh = {
             viewModel.refresh()
             lastFmViewModel.refresh()
+            memoriesViewModel.refresh()
         },
+        onPlaySongs = onPlaySongs,
+        onOpenOnThisDay = onOpenOnThisDay,
+    )
+    HomeDashboardContent(
+        state = state,
+        layout = layout,
+        actions = actions,
         modifier = modifier,
         contentPadding = contentPadding,
         lastFm = lastFmState,
         lastFmActions = lastFmActions,
+        memories = memories,
+        snackbarHostState = snackbarHostState,
     )
 }
 
