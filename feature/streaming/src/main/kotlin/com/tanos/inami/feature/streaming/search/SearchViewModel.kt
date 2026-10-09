@@ -750,7 +750,8 @@ class SearchViewModel @Inject constructor(
         const val PLAYLIST_RESULT_LIMIT = 8
         const val MAX_PRERESOLVE_COUNT = 24
         const val STOP_TIMEOUT_MS = 5_000L
-        const val RESOLVE_TIMEOUT_MS = 45_000L
+        // Room for the slowest extractor (yt-dlp, 30 s) plus the streaming fallbacks that run after it.
+        const val RESOLVE_TIMEOUT_MS = 75_000L
         val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
     }
 

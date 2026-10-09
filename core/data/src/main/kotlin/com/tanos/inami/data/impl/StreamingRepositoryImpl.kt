@@ -17,6 +17,9 @@ import com.tanos.inami.data.internal.SearchMetadataResolver
 import com.tanos.inami.data.internal.SearchResultRanking
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.data.internal.YtDlpAutoUpdater
+import com.tanos.inami.data.internal.firstByPriority
+import com.tanos.inami.data.internal.rankStandIns
+import com.tanos.inami.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
@@ -27,8 +30,11 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.invidious.InvidiousClient
+import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
@@ -54,6 +60,7 @@ import java.util.Collections
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -68,6 +75,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val itunesLookup: ItunesLookup,
     private val searchMetadata: SearchMetadataResolver,
     private val ytDlpUpdater: YtDlpAutoUpdater,
+    private val invidiousClient: InvidiousClient,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -432,7 +440,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
             val settings = settingsRepository.observeSettings().first()
             val providerEnabled = when (track.backend) {
-                StreamSource.SOUNDCLOUD -> settings.soundCloudSearchEnabled
+                // SoundCloud stand-ins for YouTube songs must keep playing when the SoundCloud chip is off.
+                StreamSource.SOUNDCLOUD ->
+                    settings.soundCloudSearchEnabled || settings.streamingFallbacks.soundCloudFallback
                 else -> settings.streamingEnabled
             }
             if (!providerEnabled) {
@@ -461,7 +471,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (ordered.isEmpty()) {
                 return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
             }
-            val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled && onlyBackend == null
+            val fallbacks = settings.streamingFallbacks
+            val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
+                onlyBackend == null && fallbacks.youTubeFallbackForSoundCloud
             val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
             val primaryResult = if (knownProtected) {
                 InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
@@ -480,49 +492,116 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 protectedSoundCloudUrls += track.sourceUrl
             }
 
-            if (canFallBack) {
-                val searchQuery = listOfNotNull(
-                    track.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) },
-                    track.title.takeIf { it.isNotBlank() },
-                ).joinToString(" ").ifBlank { track.title }
-
-                if (searchQuery.isNotBlank()) {
-                    Log.i(
-                        TAG,
-                        "SoundCloud direct resolve failed for ${track.sourceId}, attempting YouTube fallback search for \"$searchQuery\"",
-                    )
-                    val fallbackTrack = runCatching {
-                        val activeExtractors = searchOrder.filter { it.backend == StreamSource.NEWPIPE }
-                        activeExtractors.firstOrNull()?.search(searchQuery, limit = 5)?.firstOrNull()
-                    }.onFailure { error ->
-                        if (error is CancellationException) throw error
-                        Log.w(TAG, "YouTube fallback search failed for ${track.sourceId}", error)
-                    }.getOrNull()
-                    if (fallbackTrack == null) Log.w(TAG, "YouTube fallback found no match for ${track.sourceId}")
-
-                    if (fallbackTrack != null) {
-                        val ytExtractors = resolveOrder.filter {
-                            it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.YT_DLP
-                        }
-                        val fallbackResult = resolveFastest(fallbackTrack, ytExtractors)
-                        if (fallbackResult is InamiResult.Error) {
-                            Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", fallbackResult.throwable)
-                        }
-                        if (fallbackResult is InamiResult.Success) {
-                            Log.i(
-                                TAG,
-                                "Successfully resolved SoundCloud track \"${track.title}\" (${track.sourceId}) via YouTube fallback",
-                            )
-                            return@withContext InamiResult.Success(
-                                fallbackResult.data.copy(sourceUrl = fallbackTrack.sourceUrl),
-                            )
-                        }
-                    }
-                }
+            // Prefetches only warm the cache; the real play runs the fallbacks if it still needs them.
+            val standIn = when {
+                onlyBackend != null -> null
+                canFallBack -> youTubeStandInFor(track, fallbacks)
+                track.backend.isYouTube() -> youTubeFallbacks(track, fallbacks, allowSoundCloud = true)
+                else -> null
+            }
+            if (standIn != null) {
+                // Cached under the song's own URL so replays skip the sources that just failed.
+                streamCache[track.sourceUrl] = standIn
+                return@withContext InamiResult.Success(standIn)
             }
 
             primaryResult
         }
+
+    /** A SoundCloud song SoundCloud cannot stream (DRM, region): its YouTube upload, or that upload's own fallbacks. */
+    private suspend fun youTubeStandInFor(
+        track: RemoteTrack,
+        fallbacks: StreamingFallbackSettings,
+    ): StreamResult? {
+        val searchQuery = standInQuery(track) ?: return null
+        Log.i(
+            TAG,
+            "SoundCloud direct resolve failed for ${track.sourceId}, attempting YouTube fallback search for \"$searchQuery\"",
+        )
+        val youTubeTrack = try {
+            withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) {
+                searchOrder.firstOrNull { it.backend == StreamSource.NEWPIPE }?.search(searchQuery, limit = 5)?.firstOrNull()
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "YouTube fallback search failed for ${track.sourceId}", error)
+            null
+        }
+        if (youTubeTrack == null) {
+            Log.w(TAG, "YouTube fallback found no match for ${track.sourceId}")
+            return null
+        }
+        val ytExtractors = resolveOrder.filter {
+            it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.YT_DLP
+        }
+        val resolved = when (val result = resolveFastest(youTubeTrack, ytExtractors)) {
+            is InamiResult.Success -> result.data
+            is InamiResult.Error -> {
+                Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", result.throwable)
+                youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false)
+            }
+            InamiResult.Loading -> null
+        } ?: return null
+        Log.i(TAG, "Successfully resolved SoundCloud track \"${track.title}\" (${track.sourceId}) via YouTube fallback")
+        return resolved.copy(sourceUrl = youTubeTrack.sourceUrl)
+    }
+
+    /**
+     * Last resorts once every extractor failed on a YouTube song: Invidious relays that exact upload from another
+     * address, and SoundCloud may hold the same recording. Both start together; Invidious wins whenever it works.
+     */
+    private suspend fun youTubeFallbacks(
+        track: RemoteTrack,
+        fallbacks: StreamingFallbackSettings,
+        allowSoundCloud: Boolean,
+    ): StreamResult? {
+        val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
+        val names = mutableListOf<String>()
+        val stages = buildList<suspend () -> StreamResult?> {
+            if (fallbacks.invidiousFallback && videoId != null) {
+                names += "Invidious"
+                add {
+                    withTimeoutOrNull(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
+                        invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                    }
+                }
+            }
+            if (allowSoundCloud && fallbacks.soundCloudFallback) {
+                names += "SoundCloud"
+                add { soundCloudStandInFor(track) }
+            }
+        }
+        if (stages.isEmpty()) return null
+        return firstByPriority(stages) { index, error ->
+            Log.w(TAG, "${names[index]} fallback failed for ${track.sourceId}", error)
+        }?.also { Log.i(TAG, "Resolved ${track.sourceId} via ${it.sourceUrl ?: "Invidious"} after every extractor failed") }
+    }
+
+    /** The closest SoundCloud upload of [track], resolved; tries the two best matches before giving up. */
+    private suspend fun soundCloudStandInFor(track: RemoteTrack): StreamResult? {
+        val soundCloud = extractors.firstOrNull { it.backend == StreamSource.SOUNDCLOUD } ?: return null
+        val query = standInQuery(track) ?: return null
+        return withTimeoutOrNull(SOUNDCLOUD_FALLBACK_TIMEOUT_MS) {
+            val candidates = rankStandIns(track, soundCloud.search(query, STAND_IN_SEARCH_LIMIT))
+            if (candidates.isEmpty()) Log.i(TAG, "No SoundCloud upload matches ${track.sourceId} closely enough")
+            for (candidate in candidates.take(STAND_IN_ATTEMPTS)) {
+                val stream = try {
+                    soundCloud.resolve(candidate).requirePlayableUrl()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    Log.w(TAG, "SoundCloud stand-in ${candidate.sourceId} failed for ${track.sourceId}", error)
+                    continue
+                }
+                Log.i(TAG, "Playing SoundCloud upload \"${candidate.title}\" in place of ${track.sourceId}")
+                return@withTimeoutOrNull stream.copy(sourceUrl = candidate.sourceUrl)
+            }
+            null
+        }
+    }
+
+    private fun StreamSource.isYouTube(): Boolean = this == StreamSource.NEWPIPE || this == StreamSource.YT_DLP
 
     override suspend fun resolveToSpec(
         track: RemoteTrack,
@@ -699,7 +778,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "StreamingRepository"
-        const val SEARCH_BACKEND_TIMEOUT_MS = 10_000L
+        // NewPipe gives its regular YouTube search 6 s of this before retrying on YouTube Music.
+        const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
         const val SOULSEEK_SEARCH_SETTLE_MS = 600L
         const val SOULSEEK_SEARCH_LIMIT = 50
@@ -709,6 +789,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
+        const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 15_000L
+        const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 12_000L
+        const val STAND_IN_SEARCH_LIMIT = 8
+        const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
         const val STREAM_CACHE_CAP = 12
     }

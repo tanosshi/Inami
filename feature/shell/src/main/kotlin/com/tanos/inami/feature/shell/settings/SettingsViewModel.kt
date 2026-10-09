@@ -46,6 +46,7 @@ import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
+import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
@@ -457,6 +458,9 @@ class SettingsViewModel @Inject constructor(
 
     private fun updateNetworking(transform: NetworkingSettings.() -> NetworkingSettings) =
         launchUpdate { settingsRepository.setNetworking(settings.value.networking.transform()) }
+
+    fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =
+        launchUpdate { settingsRepository.updateStreamingFallbacks(transform) }
 
     fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setLastFmRecommendationImprovementEnabled(enabled) }

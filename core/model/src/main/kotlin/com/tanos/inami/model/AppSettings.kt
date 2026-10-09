@@ -22,6 +22,31 @@ data class NetworkingSettings(
     val onlineSongPreloadingEnabled: Boolean = true,
 )
 
+/**
+ * What Inami may try when a song's own source cannot play it. Every fallback is tried in order and only after the
+ * one before it failed, so a song plays from its original source whenever that source works.
+ */
+@Serializable
+data class StreamingFallbackSettings(
+    /** Asks YouTube as its visionOS app when NewPipe's regular clients are refused. */
+    val directClientFallback: Boolean = true,
+    /** Repeats a refused YouTube search on YouTube Music. */
+    val youTubeMusicSearchFallback: Boolean = true,
+    /** Streams YouTube through Invidious instances, so YouTube never sees this device's address. Off by default
+     *  because the chosen instance learns what is played. */
+    val invidiousFallback: Boolean = false,
+    /** Invidious instance URLs separated by commas or new lines; blank uses the public instance directory. */
+    val invidiousInstances: String = "",
+    /** Plays the closest SoundCloud upload of a song no YouTube source can play. */
+    val soundCloudFallback: Boolean = true,
+    /** Looks for a SoundCloud song on YouTube when SoundCloud cannot stream it. */
+    val youTubeFallbackForSoundCloud: Boolean = true,
+    /** Moves on to the next song quietly when no source can play the current one. */
+    val skipUnplayable: Boolean = true,
+    /** Updates yt-dlp from nightly builds, which carry YouTube fixes days before stable releases. */
+    val ytDlpNightly: Boolean = false,
+)
+
 @Serializable
 data class AppSettings(
     val navMode: NavMode = NavMode.TOP_AUXIO,
@@ -148,6 +173,7 @@ data class AppSettings(
     val legalDisclaimerAccepted: Boolean = false,
 
     val networking: NetworkingSettings = NetworkingSettings(),
+    val streamingFallbacks: StreamingFallbackSettings = StreamingFallbackSettings(),
     val soulseekSearchEnabled: Boolean = false,
     val soundCloudSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,

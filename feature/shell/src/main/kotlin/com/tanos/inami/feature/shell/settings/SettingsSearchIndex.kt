@@ -64,6 +64,13 @@ internal enum class SettingsSearchId {
     REMOTE_SHARING,
     REMOTE_AUDIO_SHARING,
     REMOTE_REQUIRE_APPROVAL,
+    VISIONOS_FALLBACK,
+    YOUTUBE_MUSIC_SEARCH_FALLBACK,
+    SOUNDCLOUD_FALLBACK,
+    INVIDIOUS_FALLBACK,
+    YT_DLP_NIGHTLY,
+    YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
+    SKIP_UNPLAYABLE,
 }
 
 internal data class SettingsSearchEntry(
@@ -451,6 +458,48 @@ internal val settingsSearchEntries = listOf(
         "Remote",
         "Require approval for new devices",
         "Allow each new device here, with the same code shown on both devices.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.VISIONOS_FALLBACK,
+        "Providers",
+        "visionOS client fallback",
+        "When YouTube asks NewPipe to prove it is not a bot, ask again as YouTube's visionOS app.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK,
+        "Providers",
+        "YouTube Music search fallback",
+        "Repeat a refused YouTube search on YouTube Music.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOUNDCLOUD_FALLBACK,
+        "Providers",
+        "SoundCloud fallback",
+        "Play the closest SoundCloud upload when no YouTube source can play a song.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.INVIDIOUS_FALLBACK,
+        "Providers",
+        "Invidious fallback",
+        "Stream YouTube through Invidious instances so YouTube never sees your address.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YT_DLP_NIGHTLY,
+        "Providers",
+        "yt-dlp nightly builds",
+        "Update yt-dlp from nightly builds, which get YouTube fixes days before stable releases.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
+        "Providers",
+        "YouTube fallback for SoundCloud",
+        "Look for a SoundCloud song on YouTube when SoundCloud can't stream it.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SKIP_UNPLAYABLE,
+        "Providers",
+        "Skip songs that can't play",
+        "Move on to the next song with a notice when no source can play one.",
     ),
 )
 

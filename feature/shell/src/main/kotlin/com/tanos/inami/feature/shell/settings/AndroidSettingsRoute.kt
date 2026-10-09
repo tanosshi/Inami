@@ -508,6 +508,7 @@ fun SettingsRoute(
             onTranslationsEnabledChange = viewModel::setTranslationsEnabled,
             onSingleTranslationEngineChange = viewModel::setSingleTranslationEngine,
             onOnlineSongPreloadingChange = viewModel::setOnlineSongPreloadingEnabled,
+            onStreamingFallbacksChange = viewModel::updateStreamingFallbacks,
             onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
             onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,

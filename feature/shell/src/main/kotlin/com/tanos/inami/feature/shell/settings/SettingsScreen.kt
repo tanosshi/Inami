@@ -176,6 +176,7 @@ import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
+import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
@@ -396,6 +397,7 @@ fun SettingsScreen(
     onTranslationsEnabledChange: (Boolean) -> Unit = {},
     onSingleTranslationEngineChange: (Boolean) -> Unit = {},
     onOnlineSongPreloadingChange: (Boolean) -> Unit = {},
+    onStreamingFallbacksChange: ((StreamingFallbackSettings) -> StreamingFallbackSettings) -> Unit = {},
     onAutoplaySimilarSongsChange: (Boolean) -> Unit = {},
     onLastFmRecommendationImprovementChange: (Boolean) -> Unit = {},
     onStrictYouTubeSearchChange: (Boolean) -> Unit = {},
@@ -1386,6 +1388,12 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+            if (settings.streamingEnabled || settings.soundCloudSearchEnabled) {
+                StreamingFallbackSettingsRows(
+                    settings = settings,
+                    onChange = onStreamingFallbacksChange,
+                )
             }
         }
 
@@ -2594,6 +2602,107 @@ fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
 
 private const val FADE_THROUGH_ENTER_MS = 420
 private const val FADE_THROUGH_DELAY_MS = 60
+
+@Composable
+private fun StreamingFallbackSettingsRows(
+    settings: AppSettings,
+    onChange: ((StreamingFallbackSettings) -> StreamingFallbackSettings) -> Unit,
+) {
+    val fallbacks = settings.streamingFallbacks
+    SettingsSubheader("Fallbacks")
+    if (settings.streamingEnabled) {
+        SwitchRow(
+            title = "visionOS client fallback",
+            subtitle = "When YouTube asks NewPipe to prove it is not a bot, ask again as YouTube's visionOS app.",
+            checked = fallbacks.directClientFallback,
+            onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
+        )
+        SwitchRow(
+            title = "YouTube Music search fallback",
+            subtitle = "Repeat a refused YouTube search on YouTube Music.",
+            checked = fallbacks.youTubeMusicSearchFallback,
+            onCheckedChange = { enabled -> onChange { it.copy(youTubeMusicSearchFallback = enabled) } },
+        )
+        SwitchRow(
+            title = "SoundCloud fallback",
+            subtitle = "Play the closest SoundCloud upload when no YouTube source can play a song. " +
+                "Only uploads with the same title, artist and length are used.",
+            checked = fallbacks.soundCloudFallback,
+            onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
+        )
+        SwitchRow(
+            title = "Invidious fallback",
+            subtitle = "Stream YouTube through Invidious instances so YouTube never sees your address. " +
+                "The instance can see what you play.",
+            checked = fallbacks.invidiousFallback,
+            onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
+        )
+        AnimatedVisibility(
+            visible = fallbacks.invidiousFallback,
+            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
+                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+            exit = fadeOut(InamiMotion.current.effects()) +
+                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
+        ) {
+            InvidiousInstancesField(
+                value = fallbacks.invidiousInstances,
+                onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
+            )
+        }
+        SwitchRow(
+            title = "yt-dlp nightly builds",
+            subtitle = "Update yt-dlp from nightly builds, which get YouTube fixes days before stable releases. " +
+                "Applies from the next update.",
+            checked = fallbacks.ytDlpNightly,
+            onCheckedChange = { enabled -> onChange { it.copy(ytDlpNightly = enabled) } },
+        )
+    }
+    if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
+        SwitchRow(
+            title = "YouTube fallback for SoundCloud",
+            subtitle = "Look for a SoundCloud song on YouTube when SoundCloud can't stream it.",
+            checked = fallbacks.youTubeFallbackForSoundCloud,
+            onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
+        )
+    }
+    SwitchRow(
+        title = "Skip songs that can't play",
+        subtitle = "Move on to the next song with a notice when no source can play one, instead of stopping.",
+        checked = fallbacks.skipUnplayable,
+        onCheckedChange = { enabled -> onChange { it.copy(skipUnplayable = enabled) } },
+    )
+}
+
+@Composable
+private fun InvidiousInstancesField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    var draft by remember(value) { mutableStateOf(value) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            leadingIcon = { Icon(Icons.Filled.Cloud, contentDescription = null) },
+            modifier = Modifier.weight(1f),
+            label = { Text("Invidious instances") },
+            supportingText = {
+                Text("Separate addresses with commas or new lines. Leave empty to use the public instance list.")
+            },
+            minLines = 1,
+            maxLines = 4,
+        )
+        TextButton(
+            onClick = { onValueChange(draft.trim()) },
+            enabled = draft.trim() != value,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Apply") }
+    }
+}
 
 @Composable
 private fun YtDlpCustomArgumentsField(

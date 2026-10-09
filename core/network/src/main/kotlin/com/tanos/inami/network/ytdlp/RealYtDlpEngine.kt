@@ -56,12 +56,13 @@ class RealYtDlpEngine @Inject constructor(
         YtDlpResult.Ok(Unit)
     }
 
-    override suspend fun selfUpdate(): YtDlpResult<String> = withContext(ioDispatcher) {
+    override suspend fun selfUpdate(nightly: Boolean): YtDlpResult<String> = withContext(ioDispatcher) {
         offlineError()?.let { return@withContext it }
         ensureYoutubeDl()?.let { return@withContext it }
-        Log.i(TAG, "yt-dlp selfUpdate starting")
+        Log.i(TAG, "yt-dlp selfUpdate starting (${if (nightly) "nightly" else "stable"})")
         val result = runCatchingEngine("selfUpdate") {
-            val status = YoutubeDL.getInstance().updateYoutubeDL(context)
+            val channel = if (nightly) YoutubeDL.UpdateChannel.NIGHTLY else YoutubeDL.UpdateChannel.STABLE
+            val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
             Log.i(TAG, "yt-dlp updateYoutubeDL returned: $status")
             status?.toString() ?: "UP_TO_DATE"
         }

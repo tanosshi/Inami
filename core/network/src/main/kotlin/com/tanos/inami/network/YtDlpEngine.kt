@@ -6,7 +6,8 @@ interface YtDlpEngine {
     /** Idempotent, off-main-thread init of the yt-dlp/FFmpeg/aria2c native runtime. */
     suspend fun init(): YtDlpResult<Unit>
 
-    suspend fun selfUpdate(): YtDlpResult<String>
+    /** Replaces the yt-dlp binary with the latest stable release, or the latest nightly build when [nightly]. */
+    suspend fun selfUpdate(nightly: Boolean = false): YtDlpResult<String>
 
     suspend fun version(): String?
 

@@ -124,6 +124,9 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var smartShuffleEnabled: Boolean = false
     @Volatile private var onlineSongPreloadingEnabled: Boolean = true
     @Volatile private var offlineMode: Boolean = false
+    @Volatile private var skipUnplayableStreams: Boolean = true
+    private var skippedToMediaId: String? = null
+    private var consecutiveUnplayableSkips = 0
 
     private val scope = appScope + mainDispatcher
 
@@ -149,6 +152,7 @@ class PlayerControllerImpl @Inject constructor(
                 smartShuffleEnabled = settings.smartShuffleEnabled
                 onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
                 offlineMode = settings.networking.offlineMode
+                skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
                 if (!onlineSongPreloadingEnabled || offlineMode) resetStreamPreload()
                 if (!smartShuffleEnabled) resetSmartFallbackPreparation()
@@ -162,7 +166,10 @@ class PlayerControllerImpl @Inject constructor(
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (player.playbackState == Player.STATE_READY) streamRecoveryMediaId = null
+            if (player.playbackState == Player.STATE_READY) {
+                streamRecoveryMediaId = null
+                consecutiveUnplayableSkips = 0
+            }
             pushState(player)
             improveStreamArtwork(player)
             manageTicker(player)
@@ -197,6 +204,7 @@ class PlayerControllerImpl @Inject constructor(
                 reResolveCurrentStream()
                 return
             }
+            if (skipUnplayableStream(liveController, mediaItem)) return
             recoverFailedRemote(
                 player = liveController,
                 failedIndex = liveController.currentMediaItemIndex,
@@ -211,9 +219,11 @@ class PlayerControllerImpl @Inject constructor(
             if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTargetMediaId = null
             val keepFallbackNotice = mediaItem?.let(::localSongId) == insertedFallbackLocalSongId
             if (!keepFallbackNotice) insertedFallbackLocalSongId = null
+            val keepSkipNotice = mediaItem != null && mediaItem.mediaId == skippedToMediaId
+            if (!keepSkipNotice) skippedToMediaId = null
             _state.value = _state.value.copy(
                 playbackError = null,
-                playbackNotice = _state.value.playbackNotice.takeIf { keepFallbackNotice },
+                playbackNotice = _state.value.playbackNotice.takeIf { keepFallbackNotice || keepSkipNotice },
             )
             observeActiveSong(mediaItem)
             if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
@@ -671,6 +681,7 @@ class PlayerControllerImpl @Inject constructor(
                             _state.value = _state.value.copy(
                                 playbackError = "Stream refresh returned the same unplayable media URL.",
                             )
+                            controller?.let { liveController -> skipUnplayableStream(liveController, item) }
                             return@launch
                         }
                         controller?.let { ctrl ->
@@ -691,6 +702,7 @@ class PlayerControllerImpl @Inject constructor(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
                         )
                         controller?.let { liveController ->
+                            if (skipUnplayableStream(liveController, item)) return@let
                             recoverFailedRemote(
                                 player = liveController,
                                 failedIndex = index,
@@ -709,6 +721,7 @@ class PlayerControllerImpl @Inject constructor(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
                     )
                     controller?.let { liveController ->
+                        if (skipUnplayableStream(liveController, item)) return@let
                         recoverFailedRemote(
                             player = liveController,
                             failedIndex = index,
@@ -1259,6 +1272,41 @@ class PlayerControllerImpl @Inject constructor(
         return null
     }
 
+    /**
+     * No source could play this online song: move on to the next one with a notice instead of stopping on an error.
+     * Smart Shuffle's local stand-in takes precedence, and a run of dead songs stops after a few skips so a queue of
+     * broken links cannot loop forever.
+     */
+    private fun skipUnplayableStream(player: Player, failedItem: MediaItem): Boolean {
+        if (
+            !skipUnplayableStreams ||
+            isSmartFallbackActive(player) ||
+            MediaItemMapper.sourceOf(failedItem) != SongSource.STREAM ||
+            player.currentMediaItem?.mediaId != failedItem.mediaId ||
+            !player.hasNextMediaItem() ||
+            consecutiveUnplayableSkips >= MAX_CONSECUTIVE_UNPLAYABLE_SKIPS
+        ) {
+            return false
+        }
+        consecutiveUnplayableSkips++
+        val title = failedItem.mediaMetadata.title?.toString()?.takeIf(String::isNotBlank)
+        val nextIndex = player.nextMediaItemIndex
+        skippedToMediaId = player.getMediaItemAt(nextIndex).mediaId
+        if (pendingStreamMediaId == failedItem.mediaId) pendingStreamMediaId = null
+        _state.value = _state.value.copy(
+            playbackError = null,
+            playbackNotice = if (title != null) {
+                "Skipped \u201c$title\u201d because no source could play it."
+            } else {
+                "Skipped a song no source could play."
+            },
+        )
+        player.seekTo(nextIndex, 0L)
+        player.prepare()
+        player.play()
+        return true
+    }
+
     private fun recoverFailedRemote(
         player: Player,
         failedIndex: Int,
@@ -1582,6 +1630,7 @@ class PlayerControllerImpl @Inject constructor(
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
         const val MAX_LOCAL_FALLBACK_ATTEMPTS = 4
         const val MAX_SMART_SHUFFLE_HISTORY = 100
+        const val MAX_CONSECUTIVE_UNPLAYABLE_SKIPS = 5
         const val SMART_SHUFFLE_FALLBACK_MESSAGE =
             "The online song was unavailable, so Smart Shuffle continued with a local track."
         val ARTIST_SEPARATORS = Regex("[,;&/]")
