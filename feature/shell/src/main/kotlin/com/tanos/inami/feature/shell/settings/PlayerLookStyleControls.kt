@@ -38,6 +38,7 @@ import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.QualityBadgePosition
+import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import kotlin.math.roundToInt
@@ -270,6 +271,26 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
                 }
             },
             onSelect = { position -> onStyleChange { it.copy(qualityBadgePosition = position) } },
+        )
+        LookChoice(
+            title = "Quality tag look",
+            options = QualityBadgeLook.entries,
+            selected = style.qualityBadgeLook,
+            label = {
+                when (it) {
+                    QualityBadgeLook.MATCH_BUTTONS -> "Buttons"
+                    QualityBadgeLook.CHIP -> "Chip"
+                    QualityBadgeLook.GLASS -> "Glass"
+                    QualityBadgeLook.TEXT -> "Text"
+                }
+            },
+            onSelect = { look -> onStyleChange { it.copy(qualityBadgeLook = look) } },
+            supporting = when (style.qualityBadgeLook) {
+                QualityBadgeLook.MATCH_BUTTONS -> "Follows the buttons style"
+                QualityBadgeLook.CHIP -> "A tonal tag"
+                QualityBadgeLook.GLASS -> "A frosted glass pill"
+                QualityBadgeLook.TEXT -> "Bare text with a headphone glyph"
+            },
         )
     }
 }

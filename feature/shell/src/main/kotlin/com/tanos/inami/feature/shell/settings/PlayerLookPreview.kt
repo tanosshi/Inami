@@ -70,6 +70,7 @@ import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerTitleSize
 import com.tanos.inami.model.QualityBadgePosition
+import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.feature.player.style.PlayerStylePreviewSurface
@@ -125,7 +126,7 @@ internal fun PlayerLookPreview(
         QualityBadgeStyle.DETAILED -> "FLAC 24/96kHz"
     }
     val badgeAt: @Composable (QualityBadgePosition) -> Unit = { position ->
-        if (badgeLabel != null && style.qualityBadgePosition == position) PreviewBadge(badgeLabel, style.controlStyle)
+        if (badgeLabel != null && style.qualityBadgePosition == position) PreviewBadge(badgeLabel, style.resolvedQualityBadgeLook(position))
     }
     BoxWithConstraints(modifier) {
         val coverHeight = (maxWidth * (1f - style.coverFadePercent / 200f) - 64.dp).coerceAtLeast(120.dp)
@@ -454,19 +455,21 @@ private fun PreviewSkip(icon: ImageVector, controls: PlayerControlStyle) {
 }
 
 @Composable
-private fun PreviewBadge(label: String, controls: PlayerControlStyle) {
-    val shape = RoundedCornerShape(if (controls == PlayerControlStyle.GLASS) 50 else 6)
+private fun PreviewBadge(label: String, look: QualityBadgeLook) {
+    val shape = RoundedCornerShape(if (look == QualityBadgeLook.GLASS) 50 else 6)
     Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
+        fontWeight = if (look == QualityBadgeLook.TEXT) FontWeight.SemiBold else null,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         modifier = Modifier
             .then(
-                if (controls == PlayerControlStyle.GLASS) {
-                    Modifier.playerGlass(shape)
-                } else {
-                    Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
+                when (look) {
+                    QualityBadgeLook.GLASS -> Modifier.playerGlass(shape)
+                    QualityBadgeLook.TEXT -> Modifier
+                    QualityBadgeLook.CHIP, QualityBadgeLook.MATCH_BUTTONS ->
+                        Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f), shape)
                 },
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),

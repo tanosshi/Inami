@@ -78,7 +78,9 @@ import androidx.core.content.ContextCompat
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
-import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.QualityBadgeLook
+import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.Song
@@ -236,19 +238,43 @@ private fun VolumeStepIcon(
     }
 }
 
+/**
+ * The quality tag in whichever look the user picked. [widePill] marks slots sized for the full liquid-glass pill;
+ * elsewhere a glass tag stays compact. Non-pill looks are centred within [modifier] by [alignment].
+ */
 @Composable
-internal fun PlayerQualityBadge(
+internal fun QualityTag(
+    quality: AudioQuality?,
+    style: PlayerStyle,
+    position: QualityBadgePosition,
+    modifier: Modifier = Modifier,
+    widePill: Boolean = false,
+    alignment: Alignment = Alignment.Center,
+) {
+    val look = style.resolvedQualityBadgeLook(position)
+    if (look == QualityBadgeLook.GLASS && widePill) {
+        GlassQualityPill(quality, style.qualityBadge, modifier)
+        return
+    }
+    Box(modifier, contentAlignment = alignment) {
+        when (look) {
+            QualityBadgeLook.TEXT -> AppleQualityLabel(quality, style.qualityBadge)
+            QualityBadgeLook.GLASS -> PlayerQualityBadge(quality, style.qualityBadge, glass = true)
+            QualityBadgeLook.CHIP, QualityBadgeLook.MATCH_BUTTONS -> PlayerQualityBadge(quality, style.qualityBadge, glass = false)
+        }
+    }
+}
+
+@Composable
+private fun PlayerQualityBadge(
     quality: AudioQuality?,
     badgeStyle: QualityBadgeStyle,
-    modifier: Modifier = Modifier,
-    pill: Boolean = false,
+    glass: Boolean,
 ) {
     val label = quality?.label(badgeStyle)
     val motion = InamiMotion.current
-    val glass = LocalPlayerStyle.current.controlStyle == PlayerControlStyle.GLASS
     androidx.compose.animation.AnimatedVisibility(
         visible = label != null,
-        modifier = modifier,
         enter = fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.9f),
         exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.9f),
     ) {
@@ -261,7 +287,6 @@ internal fun PlayerQualityBadge(
         ) { (text, lossless) ->
             Row(
                 modifier = Modifier
-                    .then(if (pill) Modifier.fillMaxWidth().heightIn(min = 52.dp) else Modifier)
                     .then(
                         if (glass) {
                             Modifier.glass(shape)
@@ -269,7 +294,7 @@ internal fun PlayerQualityBadge(
                             Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), shape)
                         },
                     )
-                    .padding(horizontal = if (glass) 14.dp else 7.dp, vertical = if (glass && !pill) 8.dp else 3.dp)
+                    .padding(horizontal = if (glass) 14.dp else 7.dp, vertical = if (glass) 8.dp else 3.dp)
                     .semantics { contentDescription = "Audio quality: $text" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
