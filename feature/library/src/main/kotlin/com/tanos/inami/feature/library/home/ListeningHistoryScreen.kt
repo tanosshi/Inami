@@ -57,6 +57,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.NowPlayingArtworkOverlay
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import androidx.compose.runtime.rememberUpdatedState
 import com.tanos.inami.feature.library.browse.LibraryEntityType
 import com.tanos.inami.feature.library.browse.LibraryFilterOption
 import com.tanos.inami.feature.library.browse.LibrarySortFilterSection
@@ -115,18 +117,28 @@ fun ListeningHistoryRoute(
             )
         },
         onRandomClick = viewModel::chooseRandom,
-        onSongClick = { onSongClick(it.songId) },
+        onSongClick = { entry -> if (entry.fromLastFm) viewModel.playLastFm(entry) else onSongClick(entry.songId) },
         onMoreClick = { entry ->
             scope.launch {
-                actionSong = viewModel.getSong(entry.songId)
-                if (actionSong == null) snackbarHostState.showSnackbar("Song is no longer available")
+                actionSong = viewModel.getSong(entry)
+                if (actionSong == null) {
+                    snackbarHostState.showSnackbar(
+                        if (entry.fromLastFm) "Not in your library. Tap it to play it online." else "Song is no longer available",
+                    )
+                }
             }
         },
+        onSourceChange = viewModel::setSource,
         onRetry = viewModel::retry,
         onHighlightFinished = viewModel::clearHighlight,
         modifier = modifier,
         contentPadding = contentPadding,
     )
+
+    val currentOnSongClick by rememberUpdatedState(onSongClick)
+    LaunchedEffect(viewModel) {
+        viewModel.localPlayRequests.collect { songId -> currentOnSongClick(songId) }
+    }
 
     LaunchedEffect(state.userMessage) {
         state.userMessage?.let {
@@ -179,6 +191,7 @@ fun ListeningHistoryScreen(
     onHighlightFinished: (String) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    onSourceChange: (HistorySource) -> Unit = {},
 ) {
     val renderedRows = remember(state.items, state.selectedDate, state.activeSort, mode) {
         historyRenderedRows(mode, state)
@@ -227,6 +240,17 @@ fun ListeningHistoryScreen(
                     modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
+            if (state.lastFmAvailable) {
+                item(key = "history-source") {
+                    InamiConnectedChoiceGroup(
+                        options = HistorySource.entries,
+                        selected = state.source,
+                        onSelect = onSourceChange,
+                        label = HistorySource::label,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
             state.selectedDate?.let { selectedDate ->
                 item(key = "active-date") {
                     Text(
@@ -257,6 +281,7 @@ fun ListeningHistoryScreen(
                         HistorySongRow(
                             entry = row.entry,
                             highlighted = state.highlightedKey == row.entry.stableKey,
+                            resolving = state.resolvingKey == row.entry.stableKey,
                             isFirst = renderedRows.getOrNull(index - 1) !is HistoryRenderedRow.Entry,
                             isLast = renderedRows.getOrNull(index + 1) !is HistoryRenderedRow.Entry,
                             onClick = { onSongClick(row.entry) },
@@ -277,6 +302,7 @@ private fun HistorySongRow(
     entry: HistoryEntryUi,
     highlighted: Boolean,
     isFirst: Boolean,
+    resolving: Boolean = false,
     isLast: Boolean,
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
@@ -321,6 +347,9 @@ private fun HistorySongRow(
                         shape = InamiArtworkShapes.thumbnail,
                         modifier = Modifier.size(56.dp),
                     )
+                }
+                if (resolving) {
+                    LoadingIndicator(modifier = Modifier.size(56.dp))
                 }
             }
             Column(modifier = Modifier.weight(1f).padding(start = 14.dp)) {

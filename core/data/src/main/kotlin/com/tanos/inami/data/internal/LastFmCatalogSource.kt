@@ -114,6 +114,32 @@ internal class LastFmCatalogSource @Inject constructor(
             )
         }
 
+    suspend fun artistTags(artist: String): List<String> =
+        cached("artistTags|${key(artist)}", InfoTtlMs) {
+            api.getArtistInfo(artist, null).artist?.tags.lastFmObjects("tag").mapNotNull { it.string("name") }.take(MaxTags)
+        }.orEmpty()
+
+    suspend fun tagTopTracks(tag: String, limit: Int): List<LastFmTrackPlayCount> =
+        cached("tagTop|${key(tag)}|$limit", SimilarTtlMs) {
+            api.getTagTopTracks(tag, limit).tracks?.track.lastFmObjects().mapNotNull { track ->
+                val name = track.string("name") ?: return@mapNotNull null
+                LastFmTrackPlayCount(
+                    name = name,
+                    artist = track["artist"].lastFmString() ?: return@mapNotNull null,
+                    playCount = 0L,
+                    artworkUrl = track["image"].lastFmImage(),
+                )
+            }
+        }.orEmpty()
+
+    suspend fun userTopTags(username: String, limit: Int): List<Pair<String, Long>> =
+        cached("userTags|$limit|${username.lowercase(Locale.ROOT)}", ChartTtlMs) {
+            api.getUserTopTags(username, limit).toptags?.tag.lastFmObjects().mapNotNull { tag ->
+                val name = tag.string("name") ?: return@mapNotNull null
+                name to (tag["count"].lastFmLong() ?: 0L)
+            }
+        }.orEmpty()
+
     suspend fun albumInfo(artist: String, album: String, username: String?): LastFmAlbumInfo? =
         cached("album|${key(artist)}|${key(album)}|${username.orEmpty().lowercase(Locale.ROOT)}", InfoTtlMs) {
             val dto = api.getAlbumInfo(artist, album, username?.takeIf(String::isNotBlank)).album ?: return@cached null

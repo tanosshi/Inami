@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.filled.Person
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -76,7 +79,9 @@ fun LastFmArtistCard(
         info.bio?.let { ExpandableText(it) }
         if (info.similar.isNotEmpty()) {
             Text("Similar artists", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-            SimilarArtists(info.similar, onOpenArtist)
+            val similar by remember(info.similar) { viewModel.similarWithPhotos(info.similar) }
+                .collectAsStateWithLifecycle(initialValue = info.similar)
+            SimilarArtists(similar, onOpenArtist)
         }
         info.url?.let { OpenOnLastFm(it) }
     }
@@ -238,7 +243,20 @@ private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (St
                 },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ArtworkImage(artist.imageUrl, null, Modifier.size(72.dp), CircleShape)
+                ArtworkImage(
+                    model = artist.imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier.size(72.dp),
+                    shape = CircleShape,
+                    fallbackIcon = {
+                        Box(
+                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Person, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    },
+                )
                 Text(
                     artist.name,
                     style = MaterialTheme.typography.labelMedium,

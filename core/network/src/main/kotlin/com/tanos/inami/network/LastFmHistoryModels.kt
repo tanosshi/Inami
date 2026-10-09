@@ -31,8 +31,12 @@ data class LastFmHistoryTrackDto(
 @Serializable
 data class LastFmHistoryNamedDto(
     @SerialName("#text") val text: String = "",
+    val name: String = "",
     val mbid: String? = null,
-)
+) {
+    /** `extended=1` sends artists as `{"name": …}` while plain pages use `{"#text": …}`. */
+    val value: String get() = text.trim().ifEmpty { name.trim() }
+}
 
 @Serializable
 data class LastFmHistoryPageAttrDto(
@@ -51,6 +55,7 @@ data class LastFmRecentTracksPage(
     val total: Long?,
     val tracks: List<LastFmScrobbleRecord>,
     val hasNowPlaying: Boolean,
+    val unreadableCount: Int = 0,
 )
 
 data class LastFmScrobbleRecord(
@@ -77,13 +82,13 @@ fun LastFmHistoryResponseDto.toRecentTracksPage(requestedUsername: String): Last
         if (track.attr?.nowplaying.equals("true", ignoreCase = true)) return@mapNotNull null
         val timestamp = track.date?.uts?.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
         val title = track.name.trim()
-        val artist = track.artist.text.trim()
+        val artist = track.artist.value
         if (title.isEmpty() || artist.isEmpty()) return@mapNotNull null
         LastFmScrobbleRecord(
             timestampEpochSec = timestamp,
             trackTitle = title,
             artistName = artist,
-            albumName = track.album.text.trim().ifEmpty { null },
+            albumName = track.album.value.ifEmpty { null },
             trackMbid = track.mbid.normalizedId(),
             artistMbid = track.artist.mbid.normalizedId(),
             albumMbid = track.album.mbid.normalizedId(),
@@ -103,6 +108,7 @@ fun LastFmHistoryResponseDto.toRecentTracksPage(requestedUsername: String): Last
         total = attributes.total?.toLongOrNull(),
         tracks = tracks,
         hasNowPlaying = nowPlaying,
+        unreadableCount = payload.tracks.count { !it.attr?.nowplaying.equals("true", ignoreCase = true) } - tracks.size,
     )
 }
 

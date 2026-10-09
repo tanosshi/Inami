@@ -1,11 +1,14 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,20 +16,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,17 +53,42 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.LastFmHistoryImportState
+import com.tanos.inami.data.LastFmImportFailure
 import com.tanos.inami.data.LastFmImportNetworkPolicy
+import com.tanos.inami.designsystem.LocalHapticController
 import java.text.NumberFormat
 
+private enum class HistoryTone { NEUTRAL, ACTIVE, SUCCESS, WARNING, ERROR }
+
+private class HistoryStatus(
+    val tone: HistoryTone,
+    val icon: ImageVector,
+    val title: String,
+    val detail: String,
+    val progress: Float? = null,
+    val indeterminate: Boolean = false,
+)
+
+private sealed interface HistoryAction {
+    data object Download : HistoryAction
+    data object Pause : HistoryAction
+    data object Resume : HistoryAction
+    data object Cancel : HistoryAction
+    data object Update : HistoryAction
+    data object Repair : HistoryAction
+    data object Restart : HistoryAction
+    data object Delete : HistoryAction
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LastFmHistorySettings(
     username: String?,
@@ -64,81 +100,70 @@ internal fun LastFmHistorySettings(
     var showDeleteConfirmation by rememberSaveable { mutableStateOf(false) }
     var showRestartConfirmation by rememberSaveable { mutableStateOf(false) }
     var showMercyDebug by rememberSaveable { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
     LaunchedEffect(username) { viewModel.load(username) }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(
-            onClick = { username?.let(viewModel::prepare) },
-            enabled = connected && username != null && !state.preparing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics {
-                    role = Role.Button
-                    stateDescription = when {
-                        !connected -> "Disabled. Last.fm is not connected"
-                        state.preparing -> "Preparing download estimate"
-                        else -> "Ready"
-                    }
-                },
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            if (state.preparing) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-                Icon(Icons.Filled.CloudDownload, contentDescription = null)
+    val run: (HistoryAction) -> Unit = { action ->
+        haptic.quickClick()
+        val user = username
+        if (user != null) {
+            when (action) {
+                HistoryAction.Download -> viewModel.prepare(user)
+                HistoryAction.Pause -> viewModel.pause(user)
+                HistoryAction.Resume -> viewModel.resume(user)
+                HistoryAction.Cancel -> viewModel.cancel(user)
+                HistoryAction.Update, HistoryAction.Repair -> viewModel.repair(user)
+                HistoryAction.Restart -> showRestartConfirmation = true
+                HistoryAction.Delete -> showDeleteConfirmation = true
             }
-            Spacer(Modifier.width(8.dp))
-            Text("Download all data")
         }
+    }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnimatedContent(
+            targetState = historyStatus(state.importState, connected, state.preparing),
+            contentKey = { it.title },
+            transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
+            label = "lastFmHistoryStatus",
+        ) { status -> HistoryStatusCard(status) }
+
+        HistoryActions(
+            state = state.importState,
+            connected = connected && username != null,
+            preparing = state.preparing,
+            onAction = run,
+        )
+
         Text(
             text = if (connected) {
-                "Download your complete Last.fm listening history to this device. This enables Music Mercy and improves listening-based features. The download may take a while, use significant data, and can be deleted later."
+                "Keeps your whole Last.fm history on this device for Music Mercy and smarter listening features. " +
+                    "Runs in the background, survives restarts and can be paused or deleted at any time."
             } else {
                 "Connect Last.fm before downloading your listening history."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
         )
 
-        AnimatedContent(
-            targetState = state.importState,
-            transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
-            label = "Last.fm history state",
-        ) { importState ->
-            HistoryStateContent(
-                state = importState,
-                onPause = { username?.let(viewModel::pause) },
-                onResume = { username?.let(viewModel::resume) },
-                onCancel = { username?.let(viewModel::cancel) },
-                onRepair = { username?.let(viewModel::repair) },
-                onRestart = { showRestartConfirmation = true },
-                onDelete = { showDeleteConfirmation = true },
-            )
-        }
-
-        OutlinedButton(
-            onClick = { showMercyDebug = true },
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text("Mercy debug")
-        }
-
-        state.errorMessage?.let { message ->
+        AnimatedVisibility(visible = state.errorMessage != null) {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = MaterialTheme.shapes.medium,
+                shape = RoundedCornerShape(16.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.errorMessage.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = viewModel::clearError, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
                 }
             }
         }
+
+        TextButton(
+            onClick = { showMercyDebug = true },
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.align(Alignment.End),
+        ) { Text("Music Mercy debug") }
     }
 
     if (state.confirmationVisible && username != null) {
@@ -183,158 +208,230 @@ internal fun LastFmHistorySettings(
     }
 }
 
-@Composable
-private fun HistoryStateContent(
-    state: LastFmHistoryImportState,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRepair: () -> Unit,
-    onRestart: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    when (state) {
-        LastFmHistoryImportState.NotDownloaded,
-        is LastFmHistoryImportState.Preparing,
-        is LastFmHistoryImportState.WaitingForNetwork,
-        -> Unit
-        is LastFmHistoryImportState.Building -> HistoryActions(
-            title = "Building Music Mercy",
-            detail = "${formatCount(state.downloaded)} scrobbles across ${state.completedChunks} chunks are being summarized locally.",
-            primaryLabel = "Pause",
-            primaryIcon = Icons.Filled.Pause,
-            onPrimary = onPause,
-            onCancel = onCancel,
+private fun historyStatus(state: LastFmHistoryImportState, connected: Boolean, preparing: Boolean): HistoryStatus = when {
+    !connected -> HistoryStatus(HistoryTone.NEUTRAL, Icons.Rounded.CloudOff, "Not connected", "Connect your Last.fm account first.")
+    preparing -> HistoryStatus(HistoryTone.ACTIVE, Icons.Rounded.HourglassTop, "Checking your account", "Counting scrobbles to estimate the download.", indeterminate = true)
+    else -> when (state) {
+        LastFmHistoryImportState.NotDownloaded -> HistoryStatus(
+            HistoryTone.NEUTRAL, Icons.Rounded.CloudDownload, "Not downloaded yet", "Your history stays on Last.fm until you download it.",
         )
-        is LastFmHistoryImportState.Downloading -> HistoryProgress(
-            title = "Downloading ${formatCount(state.downloaded)}" +
-                (state.expectedTotal?.let { " of ${formatCount(it)}" } ?: " scrobbles"),
-            downloaded = state.downloaded,
-            expected = state.expectedTotal,
-            detail = "${state.completedChunks} chunks saved • ${state.connectionLabel}",
-            primaryLabel = "Pause",
-            primaryIcon = Icons.Filled.Pause,
-            onPrimary = onPause,
-            onCancel = onCancel,
+        is LastFmHistoryImportState.Preparing -> HistoryStatus(
+            HistoryTone.ACTIVE, Icons.Rounded.HourglassTop, "Getting ready", "Starting the download in the background.", indeterminate = true,
         )
-        is LastFmHistoryImportState.Paused -> HistoryActions(
-            title = "Download paused",
-            detail = "${formatCount(state.downloaded)}" + (state.expectedTotal?.let { " of ${formatCount(it)} scrobbles saved" } ?: " scrobbles saved"),
-            primaryLabel = "Resume",
-            primaryIcon = Icons.Filled.PlayArrow,
-            onPrimary = onResume,
-            onCancel = onCancel,
+        is LastFmHistoryImportState.WaitingForNetwork -> HistoryStatus(
+            HistoryTone.WARNING, Icons.Rounded.CloudOff,
+            if (state.requiresUnmetered) "Waiting for Wi-Fi" else "Waiting for a connection",
+            "Progress is saved. The download continues as soon as the network allows.",
         )
-        is LastFmHistoryImportState.Retrying -> HistoryActions(
-            title = "Waiting to retry",
-            detail = "Saved progress is safe. Inami will retry after the temporary failure.",
-            primaryLabel = "Pause",
-            primaryIcon = Icons.Filled.Pause,
-            onPrimary = onPause,
-            onCancel = onCancel,
+        is LastFmHistoryImportState.Downloading -> HistoryStatus(
+            HistoryTone.ACTIVE, Icons.Rounded.Download,
+            "Downloading ${formatCount(state.downloaded)}" + (state.expectedTotal?.let { " of ${formatCount(it)}" } ?: " scrobbles"),
+            "${state.completedChunks} chunks saved · ${state.connectionLabel}",
+            progress = state.expectedTotal?.takeIf { it > 0 }?.let { (state.downloaded.toFloat() / it).coerceIn(0f, 1f) },
+            indeterminate = state.expectedTotal == null,
         )
-        is LastFmHistoryImportState.Partial -> HistoryManagement(
-            title = "Downloaded with missing data",
-            detail = "${formatCount(state.downloaded)} scrobbles saved • ${state.missingRanges} range needs repair",
-            onUpdate = onRepair,
-            onRestart = onRestart,
-            onDelete = onDelete,
+        is LastFmHistoryImportState.Building -> HistoryStatus(
+            HistoryTone.ACTIVE, Icons.Rounded.Sync, "Building Music Mercy",
+            "Summarising ${formatCount(state.downloaded)} scrobbles across ${state.completedChunks} chunks.", indeterminate = true,
         )
-        is LastFmHistoryImportState.Completed -> HistoryManagement(
-            title = "Complete history downloaded",
-            detail = "${formatCount(state.downloaded)} scrobbles • ${state.chunks} chunks • ${formatBytes(state.storedBytes)}",
-            onUpdate = onRepair,
-            onRestart = onRestart,
-            onDelete = onDelete,
+        is LastFmHistoryImportState.Paused -> HistoryStatus(
+            HistoryTone.WARNING, Icons.Rounded.Pause, "Paused",
+            formatCount(state.downloaded) + (state.expectedTotal?.let { " of ${formatCount(it)} scrobbles saved" } ?: " scrobbles saved"),
+            progress = state.expectedTotal?.takeIf { it > 0 }?.let { (state.downloaded.toFloat() / it).coerceIn(0f, 1f) },
         )
-        is LastFmHistoryImportState.Failed -> HistoryActions(
-            title = if (state.failure == com.tanos.inami.data.LastFmImportFailure.CANCELLED) "Download cancelled" else "Download stopped",
-            detail = "Saved chunks were preserved. ${if (state.canResume) "Resume or restart when ready." else "Review the account or app configuration."}",
-            primaryLabel = if (state.canResume) "Resume" else "Restart",
-            primaryIcon = Icons.Filled.Refresh,
-            onPrimary = if (state.canResume) onResume else onRestart,
-            onCancel = onDelete,
-            cancelLabel = "Delete",
+        is LastFmHistoryImportState.Retrying -> HistoryStatus(
+            HistoryTone.WARNING, Icons.Rounded.Refresh, "Retrying soon",
+            "${state.reason.summary()} Saved progress is safe.", indeterminate = true,
+        )
+        is LastFmHistoryImportState.Partial -> HistoryStatus(
+            HistoryTone.WARNING, Icons.Rounded.Warning, "Some scrobbles are missing",
+            "${formatCount(state.downloaded)} scrobbles saved" +
+                (state.expectedTotal?.let { " of ${formatCount(it)}" } ?: "") +
+                ". Download missing data to fill the gaps.",
+            progress = state.expectedTotal?.takeIf { it > 0 }?.let { (state.downloaded.toFloat() / it).coerceIn(0f, 1f) },
+        )
+        is LastFmHistoryImportState.Completed -> HistoryStatus(
+            HistoryTone.SUCCESS, Icons.Rounded.CheckCircle, "History is on this device",
+            "${formatCount(state.downloaded)} scrobbles · ${formatBytes(state.storedBytes)}",
+        )
+        is LastFmHistoryImportState.Failed -> HistoryStatus(
+            if (state.failure == LastFmImportFailure.CANCELLED) HistoryTone.NEUTRAL else HistoryTone.ERROR,
+            Icons.Rounded.Warning,
+            if (state.failure == LastFmImportFailure.CANCELLED) "Download cancelled" else "Download stopped",
+            "${state.failure.summary()} Saved chunks were kept.",
         )
     }
 }
 
+private fun LastFmImportFailure.summary(): String = when (this) {
+    LastFmImportFailure.OFFLINE -> "You're offline."
+    LastFmImportFailure.TIMEOUT -> "Last.fm took too long to answer."
+    LastFmImportFailure.RATE_LIMITED -> "Last.fm asked Inami to slow down."
+    LastFmImportFailure.INVALID_API_KEY -> "The Last.fm API key was rejected."
+    LastFmImportFailure.SUSPENDED_API_KEY -> "The Last.fm API key is suspended."
+    LastFmImportFailure.ACCOUNT_NOT_FOUND -> "Last.fm couldn't find this account."
+    LastFmImportFailure.ACCOUNT_CHANGED -> "The connected account changed during the download."
+    LastFmImportFailure.STORAGE_LOW -> "The device is low on storage."
+    LastFmImportFailure.STORAGE_CAP_REACHED -> "The history storage limit was reached."
+    LastFmImportFailure.CORRUPT_RESPONSE -> "Last.fm sent data Inami couldn't read."
+    LastFmImportFailure.CORRUPT_CHECKPOINT -> "Saved progress was damaged."
+    LastFmImportFailure.PERMISSION_OR_FILE_FAILURE -> "History files couldn't be written."
+    LastFmImportFailure.CANCELLED -> "You cancelled the download."
+    LastFmImportFailure.UNKNOWN_RECOVERABLE -> "Last.fm had a temporary problem."
+    LastFmImportFailure.UNKNOWN_PERMANENT -> "Something unexpected went wrong."
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HistoryProgress(
-    title: String,
-    downloaded: Long,
-    expected: Long?,
-    detail: String,
-    primaryLabel: String,
-    primaryIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    onPrimary: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        if (expected != null && expected > 0) {
-            LinearProgressIndicator(
-                progress = { downloaded.toFloat().div(expected).coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+private fun HistoryStatusCard(status: HistoryStatus) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content, accent) = when (status.tone) {
+        HistoryTone.NEUTRAL -> Triple(colors.surfaceContainerHigh, colors.onSurface, colors.secondaryContainer)
+        HistoryTone.ACTIVE -> Triple(colors.primaryContainer, colors.onPrimaryContainer, colors.primary)
+        HistoryTone.SUCCESS -> Triple(colors.secondaryContainer, colors.onSecondaryContainer, colors.secondary)
+        HistoryTone.WARNING -> Triple(colors.tertiaryContainer, colors.onTertiaryContainer, colors.tertiary)
+        HistoryTone.ERROR -> Triple(colors.errorContainer, colors.onErrorContainer, colors.error)
+    }
+    val onAccent = when (status.tone) {
+        HistoryTone.NEUTRAL -> colors.onSecondaryContainer
+        HistoryTone.ACTIVE -> colors.onPrimary
+        HistoryTone.SUCCESS -> colors.onSecondary
+        HistoryTone.WARNING -> colors.onTertiary
+        HistoryTone.ERROR -> colors.onError
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = RoundedCornerShape(28.dp),
+        color = container,
+        contentColor = content,
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(
+                    modifier = Modifier.size(52.dp).background(accent, MaterialShapes.Cookie9Sided.toShape()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (status.indeterminate && status.progress == null) {
+                        LoadingIndicator(Modifier.size(36.dp), color = onAccent)
+                    } else {
+                        Icon(status.icon, contentDescription = null, tint = onAccent)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(status.title, style = MaterialTheme.typography.titleMediumEmphasized)
+                    Text(status.detail, style = MaterialTheme.typography.bodyMedium, color = content.copy(alpha = 0.85f))
+                }
+            }
+            when {
+                status.progress != null -> LinearWavyProgressIndicator(
+                    progress = { status.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.24f),
+                )
+                status.indeterminate -> LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.24f),
+                )
+            }
         }
-        HistoryActions(
-            title = "",
-            detail = detail,
-            primaryLabel = primaryLabel,
-            primaryIcon = primaryIcon,
-            onPrimary = onPrimary,
-            onCancel = onCancel,
-        )
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HistoryActions(
-    title: String,
-    detail: String,
-    primaryLabel: String,
-    primaryIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    onPrimary: () -> Unit,
-    onCancel: () -> Unit,
-    cancelLabel: String = "Cancel",
+    state: LastFmHistoryImportState,
+    connected: Boolean,
+    preparing: Boolean,
+    onAction: (HistoryAction) -> Unit,
 ) {
+    val (primary, secondary) = when (state) {
+        LastFmHistoryImportState.NotDownloaded -> Pair(HistoryAction.Download, emptyList())
+        is LastFmHistoryImportState.Preparing, is LastFmHistoryImportState.WaitingForNetwork ->
+            Pair(null, listOf(HistoryAction.Cancel))
+        is LastFmHistoryImportState.Downloading, is LastFmHistoryImportState.Building, is LastFmHistoryImportState.Retrying ->
+            Pair(HistoryAction.Pause, listOf(HistoryAction.Cancel))
+        is LastFmHistoryImportState.Paused -> Pair(HistoryAction.Resume, listOf(HistoryAction.Cancel))
+        is LastFmHistoryImportState.Partial -> Pair(HistoryAction.Repair, listOf(HistoryAction.Restart, HistoryAction.Delete))
+        is LastFmHistoryImportState.Completed -> Pair(HistoryAction.Update, listOf(HistoryAction.Restart, HistoryAction.Delete))
+        is LastFmHistoryImportState.Failed ->
+            Pair(if (state.canResume) HistoryAction.Resume else HistoryAction.Restart, listOf(HistoryAction.Delete))
+    }
+    val enabled = connected && !preparing
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (title.isNotEmpty()) Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPrimary, shapes = ButtonDefaults.shapes()) {
-                Icon(primaryIcon, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(primaryLabel)
+        primary?.let { action ->
+            val height = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = { onAction(action) },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().height(height),
+                shapes = ButtonDefaults.shapesFor(height),
+                contentPadding = ButtonDefaults.contentPaddingFor(height),
+            ) {
+                Icon(action.icon(), contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+                Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
+                Text(action.label(), style = ButtonDefaults.textStyleFor(height))
             }
-            TextButton(onClick = onCancel, shapes = ButtonDefaults.shapes()) { Text(cancelLabel) }
+        }
+        if (secondary.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                secondary.forEach { action ->
+                    val destructive = action == HistoryAction.Delete
+                    if (destructive) {
+                        OutlinedButton(
+                            onClick = { onAction(action) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Icon(action.icon(), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text(action.label())
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { onAction(action) },
+                            enabled = enabled,
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(action.icon(), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text(action.label())
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun HistoryManagement(
-    title: String,
-    detail: String,
-    onUpdate: () -> Unit,
-    onRestart: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider()
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = onUpdate, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Download missing data") }
-            TextButton(onClick = onRestart, shapes = ButtonDefaults.shapes()) { Text("Restart") }
-            TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes()) { Icon(Icons.Filled.Delete, "Delete history") }
-        }
-    }
+private fun HistoryAction.label(): String = when (this) {
+    HistoryAction.Download -> "Download history"
+    HistoryAction.Pause -> "Pause"
+    HistoryAction.Resume -> "Resume"
+    HistoryAction.Cancel -> "Cancel"
+    HistoryAction.Update -> "Check for new scrobbles"
+    HistoryAction.Repair -> "Download missing data"
+    HistoryAction.Restart -> "Start over"
+    HistoryAction.Delete -> "Delete"
 }
 
+private fun HistoryAction.icon(): ImageVector = when (this) {
+    HistoryAction.Download -> Icons.Rounded.CloudDownload
+    HistoryAction.Pause -> Icons.Rounded.Pause
+    HistoryAction.Resume -> Icons.Rounded.PlayArrow
+    HistoryAction.Cancel -> Icons.Rounded.CloudOff
+    HistoryAction.Update -> Icons.Rounded.Sync
+    HistoryAction.Repair -> Icons.Rounded.Download
+    HistoryAction.Restart -> Icons.Rounded.Refresh
+    HistoryAction.Delete -> Icons.Rounded.Delete
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DownloadConfirmationSheet(
     username: String,
@@ -348,24 +445,34 @@ private fun DownloadConfirmationSheet(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Download complete Last.fm history?", style = MaterialTheme.typography.headlineSmall)
+            Text("Download your Last.fm history?", style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 if (state.metered) {
-                    "You are using mobile or metered data. A complete Last.fm history can require hundreds of API requests and may use a noticeable amount of your data allowance. The exact amount depends on the size of your listening history. You can continue now, wait for Wi-Fi, or require an unmetered connection before the download begins. Progress is saved, so waiting will not delete completed chunks."
+                    "You're on mobile or metered data. A full history can need hundreds of requests. You can start now, or wait for Wi-Fi; progress is always saved."
                 } else {
-                    "Inami will download the complete listening history for $username from Last.fm. Large accounts can contain tens of thousands of scrobbles, so this may take a while. The download continues in the background and can be paused or resumed. Only lightweight listening records are stored; artwork and full provider responses are not downloaded."
+                    "Inami downloads every scrobble for $username in the background. Large accounts take a while; you can pause, resume or delete it any time. Only small listening records are stored."
                 },
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            EstimateRow("Account", username)
-            EstimateRow("Reported scrobbles", state.estimate?.reportedScrobbles?.let(::formatCount) ?: "Unknown")
-            EstimateRow("Estimated requests", state.estimate?.estimatedRequests?.let { "About $it" } ?: "Unknown")
-            EstimateRow("Estimated stored size", state.estimate?.estimatedStoredBytes?.let { "About ${formatBytes(it)}" } ?: "Unknown")
-            EstimateRow("Current connection", state.connectionLabel)
+            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EstimateRow("Account", username)
+                    EstimateRow("Scrobbles", state.estimate?.reportedScrobbles?.let(::formatCount) ?: "Unknown")
+                    EstimateRow("Requests", state.estimate?.estimatedRequests?.let { "About $it" } ?: "Unknown")
+                    EstimateRow("Storage", state.estimate?.estimatedStoredBytes?.let { "About ${formatBytes(it)}" } ?: "Unknown")
+                    EstimateRow("Connection", state.connectionLabel)
+                }
+            }
             Spacer(Modifier.height(4.dp))
-            Button(onClick = onDownloadNow, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Download now") }
+            val height = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = onDownloadNow,
+                modifier = Modifier.fillMaxWidth().height(height),
+                shapes = ButtonDefaults.shapesFor(height),
+            ) { Text("Download now", style = ButtonDefaults.textStyleFor(height)) }
             OutlinedButton(onClick = onWaitForWifi, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Wait for Wi-Fi") }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Not now") }
         }
     }
 }
@@ -373,11 +480,12 @@ private fun DownloadConfirmationSheet(
 @Composable
 private fun EstimateRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodySmall)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.labelLarge)
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DestructiveHistorySheet(
     title: String,
@@ -391,9 +499,17 @@ private fun DestructiveHistorySheet(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            Text(body, style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text(actionLabel) }
+            Text(title, style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                onClick = onConfirm,
+                modifier = Modifier.fillMaxWidth(),
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(actionLabel) }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         }
     }

@@ -224,5 +224,9 @@ interface SettingsRepository {
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun setScrobblingEnabled(enabled: Boolean)
+    suspend fun setLastFmPreferences(preferences: com.tanos.inami.model.LastFmPreferences) = Unit
+    suspend fun updateLastFmPreferences(transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences) =
+        setLastFmPreferences(transform(observeSettings().first().lastFm))
+    suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = Unit
     suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
 }

@@ -8,7 +8,14 @@ import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import android.content.Context
+import com.tanos.inami.data.internal.LastFmArtworkResolver
 import com.tanos.inami.data.internal.LastFmCatalogSource
+import com.tanos.inami.data.internal.coverTarget
+import com.tanos.inami.data.internal.missingCovers
+import com.tanos.inami.data.internal.photoTarget
+import com.tanos.inami.data.internal.withPhotos
+import com.tanos.inami.data.internal.withRecentCovers
+import com.tanos.inami.data.internal.withCovers
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
 import com.tanos.inami.data.scrobble.ScrobbleSyncWorker
 import com.tanos.inami.model.LastFmAlbumInfo
@@ -29,6 +36,10 @@ import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmProfile
 import com.tanos.inami.model.LastFmRecommendationMode
 import com.tanos.inami.model.LastFmSignalBundle
+import com.tanos.inami.model.LastFmTasteArtist
+import com.tanos.inami.model.LastFmTasteProfile
+import com.tanos.inami.model.LastFmTasteTag
+import com.tanos.inami.model.LastFmTasteTrack
 import com.tanos.inami.model.LastFmTrackIdentity
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
@@ -48,6 +59,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -61,9 +73,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -77,6 +94,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val configProvider: MutableLastFmConfigProvider,
     private val deezerArtistSearchService: DeezerArtistSearchService,
     private val catalog: LastFmCatalogSource,
+    private val artworkResolver: LastFmArtworkResolver,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -93,6 +111,12 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     @Volatile
     private var signalCache: Pair<Long, LastFmSignalBundle>? = null
+
+    @Volatile
+    private var tasteCache: TasteSnapshot? = null
+    private val tasteMutex = Mutex()
+    private var feedCoverJob: Job? = null
+    private var profileCoverJob: Job? = null
 
     @Volatile
     private var pendingProfile: LastFmProfile? = null
@@ -240,7 +264,168 @@ internal class LastFmRepositoryImpl @Inject constructor(
             val feed = withContext(ioDispatcher) { buildHomeFeed(username) }
             homeFeedFetchedAt = System.currentTimeMillis()
             homeFeed.value = feed
+            fillFeedCovers(username)
         }
+    }
+
+    private fun fillFeedCovers(username: String) {
+        feedCoverJob?.cancel()
+        val missing = homeFeed.value.missingCovers()
+        if (missing.isEmpty()) return
+        feedCoverJob = applicationScope.launch(ioDispatcher) {
+            artworkResolver.resolveAll(missing) { covers ->
+                homeFeed.update { feed -> if (feed.username == username) feed.withCovers(covers) else feed }
+            }
+        }
+    }
+
+    private fun fillProfileCovers(profile: LastFmProfile) {
+        profileCoverJob?.cancel()
+        val missing = profileState.value.missingCovers()
+        if (missing.isEmpty()) return
+        profileCoverJob = applicationScope.launch(ioDispatcher) {
+            artworkResolver.resolveAll(missing) { covers ->
+                refreshMutex.withLock {
+                    if (sessionStore.profile.value?.sessionKey != profile.sessionKey) return@withLock
+                    val updated = profileState.value.withCovers(covers)
+                    profileState.value = updated
+                    profileCacheStore.read(profile.username)?.let { cached ->
+                        profileCacheStore.write(profile.username, updated, cached.remoteAvatarUrl, cached.localAvatarPath)
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun tasteProfile(force: Boolean): LastFmTasteProfile? = withContext(ioDispatcher) {
+        val username = sessionStore.profile.value?.username?.takeIf(String::isNotBlank) ?: return@withContext null
+        tasteMutex.withLock {
+            tasteCache
+                ?.takeIf { !force && it.username.equals(username, ignoreCase = true) && System.currentTimeMillis() - it.builtAt < SignalTtlMs }
+                ?.let { return@withLock it.profile }
+            val profile = buildTasteProfile(username)
+            if (!profile.isEmpty) tasteCache = TasteSnapshot(username, System.currentTimeMillis(), profile)
+            profile
+        }
+    }
+
+    override suspend fun lovedTracks(limit: Int): List<LastFmTrackPlayCount> = withContext(ioDispatcher) {
+        val username = connectedUsername() ?: return@withContext emptyList()
+        catalog.lovedTracks(username, limit)
+    }
+
+    override suspend fun topTracks(period: LastFmPeriod, limit: Int): List<LastFmTrackPlayCount> = withContext(ioDispatcher) {
+        val username = connectedUsername() ?: return@withContext emptyList()
+        catalog.topTracks(username, period, limit)
+    }
+
+    override suspend fun recentScrobbles(limit: Int): List<LastFmRecentTrack> = withContext(ioDispatcher) {
+        val username = connectedUsername() ?: return@withContext emptyList()
+        catalog.recentTracks(username, limit.coerceAtMost(MaxRecentPage))
+    }
+
+    override suspend fun tagTopTracks(tag: String, limit: Int): List<LastFmTrackPlayCount> =
+        withContext(ioDispatcher) { catalog.tagTopTracks(tag.trim(), limit) }
+
+    override fun coveredTracks(tracks: List<LastFmTrackPlayCount>): Flow<List<LastFmTrackPlayCount>> = flow {
+        val missing = tracks.filter { it.artworkUrl.isNullOrBlank() }.map { it.coverTarget() }
+        var current = tracks.withCovers(artworkResolver.cached(missing))
+        emit(current)
+        artworkResolver.resolveAll(missing) { covers ->
+            current = current.withCovers(covers)
+            emit(current)
+        }
+    }.flowOn(ioDispatcher)
+
+    override fun coveredRecent(tracks: List<LastFmRecentTrack>): Flow<List<LastFmRecentTrack>> = flow {
+        val missing = tracks.filter { it.artworkUrl.isNullOrBlank() }.map { it.coverTarget() }
+        var current = tracks.withRecentCovers(artworkResolver.cached(missing))
+        emit(current)
+        artworkResolver.resolveAll(missing) { covers ->
+            current = current.withRecentCovers(covers)
+            emit(current)
+        }
+    }.flowOn(ioDispatcher)
+
+    override fun withArtistPhotos(artists: List<LastFmSimilarArtist>): Flow<List<LastFmSimilarArtist>> = flow {
+        val missing = artists.filter { it.imageUrl.isNullOrBlank() }.map { it.photoTarget() }
+        var current = artists.withPhotos(artworkResolver.cached(missing))
+        emit(current)
+        artworkResolver.resolveAll(missing) { photos ->
+            current = current.withPhotos(photos)
+            emit(current)
+        }
+    }.flowOn(ioDispatcher)
+
+    private fun connectedUsername(): String? =
+        sessionStore.profile.value?.username?.takeIf(String::isNotBlank)
+
+    private suspend fun buildTasteProfile(username: String): LastFmTasteProfile = coroutineScope {
+        val recentTracks = async { catalog.topTracks(username, LastFmPeriod.QUARTER, TasteTrackLimit) }
+        val allTimeTracks = async { catalog.topTracks(username, LastFmPeriod.OVERALL, TasteTrackLimit) }
+        val recentArtists = async { catalog.topArtists(username, LastFmPeriod.QUARTER, TasteArtistLimit) }
+        val allTimeArtists = async { catalog.topArtists(username, LastFmPeriod.OVERALL, TasteArtistLimit) }
+        val tracks = blendCharts(recentTracks.await(), allTimeTracks.await(), { identityKey(it.artist, it.name) }, { it.playCount })
+            .map { (track, plays, weight) -> LastFmTasteTrack(track.name, track.artist, plays, weight) }
+        val artists = blendCharts(recentArtists.await(), allTimeArtists.await(), { identityKey(it.name, "") }, { it.playCount })
+            .map { (artist, plays, weight) -> LastFmTasteArtist(artist.name, plays, weight) }
+        // Last.fm has no "top genres" chart, so genres come from the tags of the artists behind the top artists and
+        // top tracks, plus any tags the listener applied themselves.
+        val trackArtistWeights = LinkedHashMap<String, Float>()
+        tracks.take(TasteTrackTagSources).forEach { track ->
+            trackArtistWeights.merge(track.artist, track.weight * TrackTagShare, Float::plus)
+        }
+        val tagSources = LinkedHashMap<String, Float>()
+        artists.take(TasteTagArtists).forEach { tagSources.merge(it.name, it.weight, Float::plus) }
+        trackArtistWeights.forEach { (artist, weight) -> tagSources.merge(artist, weight, Float::plus) }
+        val userTags = async { catalog.userTopTags(username, UserTagLimit) }
+        val permits = Semaphore(TagLookupParallelism)
+        val tagged = tagSources.entries.take(TasteTagArtists + TasteTrackTagSources).map { (artist, weight) ->
+            async { permits.withPermit { weight to catalog.artistTags(cleanArtist(artist)) } }
+        }.awaitAll()
+        val tagWeights = LinkedHashMap<String, Pair<String, Float>>()
+        fun addTag(raw: String, contribution: Float) {
+            val name = raw.trim()
+            if (name.isEmpty() || name.lowercase() in IgnoredTags || name.length > MaxTagLength) return
+            tagWeights.merge(name.lowercase(), name to contribution) { old, new -> old.first to old.second + new.second }
+        }
+        tagged.forEach { (weight, tags) ->
+            tags.forEachIndexed { index, tag -> addTag(tag, weight * (1f - index * TagRankDecay).coerceAtLeast(TagRankFloor)) }
+        }
+        val personal = userTags.await()
+        val personalMax = personal.maxOfOrNull { it.second }?.coerceAtLeast(1L)?.toFloat() ?: 1f
+        val strongestDerived = tagWeights.values.maxOfOrNull { it.second } ?: 1f
+        personal.forEach { (tag, count) -> addTag(tag, strongestDerived * UserTagShare * count / personalMax) }
+        val strongest = tagWeights.values.maxOfOrNull { it.second }?.takeIf { it > 0f } ?: 1f
+        LastFmTasteProfile(
+            tracks = tracks,
+            artists = artists,
+            tags = tagWeights.values
+                .sortedByDescending { it.second }
+                .map { (name, weight) -> LastFmTasteTag(name, weight / strongest) },
+        )
+    }
+
+    /** Recent listening leads; the all-time chart keeps long-standing favourites in the mix. */
+    private fun <T> blendCharts(
+        recent: List<T>,
+        allTime: List<T>,
+        key: (T) -> String,
+        plays: (T) -> Long,
+    ): List<Triple<T, Long, Float>> {
+        val recentMax = recent.maxOfOrNull(plays)?.coerceAtLeast(1L)?.toFloat() ?: 1f
+        val allTimeMax = allTime.maxOfOrNull(plays)?.coerceAtLeast(1L)?.toFloat() ?: 1f
+        val blended = LinkedHashMap<String, Triple<T, Long, Float>>()
+        recent.forEach { item ->
+            blended[key(item)] = Triple(item, plays(item), RecentChartWeight * plays(item) / recentMax)
+        }
+        allTime.forEach { item ->
+            val share = AllTimeChartWeight * plays(item) / allTimeMax
+            blended.merge(key(item), Triple(item, plays(item), share)) { old, _ ->
+                Triple(old.first, maxOf(old.second, plays(item)), old.third + share)
+            }
+        }
+        return blended.values.sortedByDescending { it.third }
     }
 
     private suspend fun buildHomeFeed(username: String): LastFmHomeFeed = coroutineScope {
@@ -285,7 +470,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             pendingScrobbles = pendingCount.value,
             isLoading = false,
             error = if (failed) "Couldn't reach Last.fm" else null,
-        )
+        ).let { feed -> feed.withCovers(artworkResolver.cached(feed.missingCovers())) }
     }
 
     override suspend fun requestAuthToken(): InamiResult<AuthRequest> = withContext(ioDispatcher) {
@@ -406,6 +591,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 profile = profile,
                 refresh = ProfileRefresh(it.profile, profile.avatarUrl),
             )
+            fillProfileCovers(profile)
         }
         LastFmDebugLog.i("auth/confirm", "Last.fm connected successfully as ${profile.username}")
         // Connecting an account is asking for scrobbles; turning them on here is what makes it work.
@@ -437,6 +623,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                     val refreshed = fetchProfileState(storedProfile, profileState.value)
                     if (sessionStore.profile.value?.sessionKey == storedProfile.sessionKey) {
                         profileState.value = persistProfileRefresh(storedProfile, refreshed)
+                        fillProfileCovers(storedProfile)
                     }
                     LastFmDebugLog.i("profile/refresh", "Manual refresh completed")
                     InamiResult.Success(Unit)
@@ -456,6 +643,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
             val storedProfile = sessionStore.profile.value
             pendingProfile = null
             pendingVerification = null
+            profileCoverJob?.cancel()
+            feedCoverJob?.cancel()
+            tasteCache = null
             configProvider.updateSessionKey(null)
             storedProfile?.let { profileCacheStore.clear(it.username) }
             sessionStore.clear()
@@ -489,7 +679,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
         }
 
     override suspend fun scrobble(scrobble: Scrobble): InamiResult<Unit> = withContext(ioDispatcher) {
-        if (sessionStore.profile.first() == null) {
+        val profile = sessionStore.profile.first()
+        if (profile == null) {
             LastFmDebugLog.d("scrobble/submit", "Skipped because no Last.fm session is stored")
             return@withContext InamiResult.Success(Unit)
         }
@@ -572,7 +763,6 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 pendingCount.value = 0
                 return@withLock InamiResult.Success(0)
             }
-            val oldestAccepted = System.currentTimeMillis() / 1000L - MaxScrobbleAgeSec
             LastFmDebugLog.i("scrobble/flush", "Flushing ${pending.size} queued scrobbles")
             var flushed = 0
             var lastError: Throwable? = null
@@ -601,6 +791,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
         }
     }
 
+
     private suspend fun refreshStoredProfile(profile: LastFmProfile) {
         refreshMutex.withLock {
             withContext(ioDispatcher) {
@@ -609,6 +800,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                     val refreshed = fetchProfileState(profile, profileState.value)
                     if (sessionStore.profile.value?.sessionKey == profile.sessionKey) {
                         profileState.value = persistProfileRefresh(profile, refreshed)
+                        fillProfileCovers(profile)
                         LastFmDebugLog.d("profile/background", "Background refresh applied")
                     } else {
                         LastFmDebugLog.w("profile/background", "Refresh result ignored because session changed")
@@ -766,7 +958,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             message = "Profile assembled: username=${result.username}, info=${info != null}, recent=${recent != null}, " +
                 "artists=${artists != null}, tracks=${tracks != null}, albums=${albums != null}",
         )
-        ProfileRefresh(result, remoteAvatarUrl)
+        ProfileRefresh(result.withCovers(artworkResolver.cached(result.missingCovers())), remoteAvatarUrl)
     }
 
     private fun persistProfileRefresh(
@@ -873,6 +1065,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private fun startOfTodayEpochSec(): Long =
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
 
+    private class TasteSnapshot(val username: String, val builtAt: Long, val profile: LastFmTasteProfile)
+
     private data class ProfileRefresh(
         val state: ProfileUiState,
         val remoteAvatarUrl: String?,
@@ -894,8 +1088,27 @@ internal class LastFmRepositoryImpl @Inject constructor(
         const val FlushSpacingMs = 250L
         val RetryableApiErrors = setOf(8, 9, 11, 16, 26, 29)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
-        const val RECENT_TRACK_LIMIT = 4
-        const val TOP_ITEM_LIMIT = 5
+        const val RECENT_TRACK_LIMIT = 10
+        const val TOP_ITEM_LIMIT = 10
+        const val TasteTrackLimit = 50
+        const val TasteArtistLimit = 40
+        const val TasteTagArtists = 20
+        const val MaxRecentPage = 200
+        const val TasteTrackTagSources = 15
+        const val TrackTagShare = 0.6f
+        const val UserTagLimit = 30
+        const val UserTagShare = 0.8f
+        const val MaxTagLength = 32
+        val IgnoredTags = setOf(
+            "seen live", "favorites", "favourites", "favorite", "favourite", "albums i own", "love", "loved",
+            "awesome", "beautiful", "amazing", "cool", "good", "best", "my favorite", "spotify", "youtube",
+            "under 2000 listeners", "all", "music", "check out", "to listen",
+        )
+        const val TagLookupParallelism = 3
+        const val TagRankDecay = 0.12f
+        const val TagRankFloor = 0.3f
+        const val RecentChartWeight = 0.65f
+        const val AllTimeChartWeight = 0.35f
         const val DEEZER_ARTIST_SEARCH_LIMIT = 4
         val LAST_FM_PLACEHOLDER_MARKERS = setOf(
             "2a96cbd8b46e442fc41c2b86b821562f",
