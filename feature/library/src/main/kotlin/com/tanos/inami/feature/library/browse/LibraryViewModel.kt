@@ -6,16 +6,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
-import com.tanos.inami.common.InamiResult
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.tanos.inami.data.FavoritesRepository
-import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.HabitCollectionScores
 import com.tanos.inami.data.ListeningHabitsRepository
 import com.tanos.inami.data.ListeningMoment
 import com.tanos.inami.data.MusicRepository
-import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongLibraryFilter
 import com.tanos.inami.data.SongPagingRequest
@@ -28,7 +25,6 @@ import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
-import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
@@ -42,6 +38,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,13 +52,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
-    private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val favoritesRepository: FavoritesRepository,
     private val habitsRepository: ListeningHabitsRepository,
@@ -231,25 +226,6 @@ class LibraryViewModel @Inject constructor(
             .map { it.toUiState() }
             .asUiStateFlow()
 
-    /** Persisted SAF trees + live scan progress, combined for the picker/scan UI. */
-    val scanUiState: StateFlow<ScanUiState> =
-        combine(
-            libraryRepository.observeScanState(),
-            libraryRepository.observeSafTrees(),
-            libraryRepository.observeIgnoredSafTrees(),
-        ) { scan, trees, ignoredTrees ->
-            ScanUiState(
-                scan = scan,
-                safTrees = trees,
-                ignoredSafTrees = ignoredTrees,
-            )
-        }
-            .catch { emit(ScanUiState(scan = ScanState.Error(it.userMessage ?: "Scan state unavailable"))) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanUiState())
-
-    private val _userMessage = MutableStateFlow<String?>(null)
-    val userMessage: StateFlow<String?> = _userMessage.asStateFlow()
-
     fun setSortOrder(order: SortOrder) {
         if (_sortOrder.value == order) return
         _sortOrder.value = order
@@ -293,67 +269,6 @@ class LibraryViewModel @Inject constructor(
         if (!active) _searchQuery.update { "" }
     }
 
-    fun rescan(source: ScanSource? = null) {
-        viewModelScope.launch {
-            when (val result = libraryRepository.rescan(source)) {
-                is InamiResult.Error ->
-                    _userMessage.update { result.throwable.userMessage ?: "Rescan failed" }
-                else -> Unit
-            }
-        }
-    }
-
-    fun schedulePeriodicScan() = libraryRepository.schedulePeriodicScan()
-
-    val autoRescanOnPermissionGrant: StateFlow<Boolean> =
-        settingsRepository.observeSettings()
-            .map { it.autoRescanOnPermissionGrant }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
-
-    fun setAutoRescanOnPermissionGrant(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.setAutoRescanOnPermissionGrant(enabled) }
-    }
-
-    fun addSafTree(treeUri: String) {
-        viewModelScope.launch {
-            runCatching { libraryRepository.addSafTree(treeUri) }
-                .onSuccess { rescan(ScanSource.SAF_TREE) }
-                .onFailure { error -> _userMessage.update { error.userMessage ?: "Could not add folder" } }
-        }
-    }
-
-    fun removeSafTree(treeUri: String) {
-        viewModelScope.launch { runCatching { libraryRepository.removeSafTree(treeUri) } }
-    }
-
-    fun addIgnoredSafTree(treeUri: String) {
-        viewModelScope.launch {
-            runCatching { libraryRepository.addIgnoredSafTree(treeUri) }
-                .onSuccess {
-                    _userMessage.update { "Folder ignored. Rescanning library." }
-                    rescan()
-                }
-                .onFailure { error ->
-                    _userMessage.update { error.userMessage ?: "Could not ignore folder" }
-                }
-        }
-    }
-
-    fun removeIgnoredSafTree(treeUri: String) {
-        viewModelScope.launch {
-            runCatching { libraryRepository.removeIgnoredSafTree(treeUri) }
-                .onSuccess {
-                    _userMessage.update { "Folder restored. Rescanning library." }
-                    rescan()
-                }
-                .onFailure { error ->
-                    _userMessage.update { error.userMessage ?: "Could not restore folder" }
-                }
-        }
-    }
-
-    fun consumeUserMessage() = _userMessage.update { null }
-
     fun songsInFolder(songs: List<Song>, path: String): List<Song> = songs.songsInFolder(path)
 
     private fun <T> kotlinx.coroutines.flow.Flow<UiState<T>>.asUiStateFlow(): StateFlow<UiState<T>> =
@@ -375,10 +290,3 @@ private fun LibraryFilterOption.toSongLibraryFilter(): SongLibraryFilter = when 
     LibraryFilterOption.ADDED_THIS_WEEK -> SongLibraryFilter.ADDED_THIS_WEEK
     LibraryFilterOption.DUPLICATES -> SongLibraryFilter.DUPLICATES
 }
-
-/** SAF trees + the live scan progress, surfaced together to the scan/picker UI. */
-data class ScanUiState(
-    val scan: ScanState = ScanState.Idle,
-    val safTrees: List<String> = emptyList(),
-    val ignoredSafTrees: List<String> = emptyList(),
-)

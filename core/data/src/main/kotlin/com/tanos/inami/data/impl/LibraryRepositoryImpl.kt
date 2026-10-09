@@ -279,6 +279,14 @@ internal class LibraryRepositoryImpl @Inject constructor(
         )
     }
 
+    override fun cancelPeriodicScan() {
+        workManager.get().cancelUniqueWork(LibraryScanWorker.UNIQUE_PERIODIC)
+    }
+
+    override fun observePeriodicScanScheduled(): Flow<Boolean> =
+        workManager.get().getWorkInfosForUniqueWorkFlow(LibraryScanWorker.UNIQUE_PERIODIC)
+            .map { infos -> infos.any { !it.state.isFinished } }
+
     private companion object {
         const val MEDIA_STORE_DEBOUNCE_MS = 1_500L
     }

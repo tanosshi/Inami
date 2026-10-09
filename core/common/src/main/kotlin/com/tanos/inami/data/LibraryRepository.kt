@@ -44,6 +44,10 @@ interface LibraryRepository {
 
     fun schedulePeriodicScan()
 
+    fun cancelPeriodicScan()
+
+    fun observePeriodicScanScheduled(): Flow<Boolean>
+
     suspend fun songsNeedingEnrichment(limit: Int = 200): List<Song>
 }
 
