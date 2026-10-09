@@ -37,8 +37,8 @@ class ArtistDetailViewModelTest {
             com.tanos.inami.model.RemoteTrack(sourceId = it.toString(), sourceUrl = "https://test/$it",
                 title = "Track $it", artist = "Artist", backend = com.tanos.inami.model.StreamSource.NEWPIPE)
         }
-        every { streaming.search("Artist", 5) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(5)))
         every { streaming.search("Artist", 10) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(10)))
+        every { streaming.search("Artist", 20) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(20)))
         every { streaming.searchArtists(any(), any()) } returns flowOf(com.tanos.inami.common.InamiResult.Success(emptyList()))
         coEvery { streaming.cleanTrackMetadata(any()) } answers { firstArg() }
         val player = mockk<PlayerController>(relaxed = true)
@@ -46,13 +46,13 @@ class ArtistDetailViewModelTest {
         advanceUntilIdle()
         model.load("Artist")
         advanceUntilIdle()
-        assertEquals(5, model.state.value.songs.size)
+        assertEquals(10, model.state.value.songs.size)
         assertTrue(model.state.value.hasMoreSongs)
         model.loadMoreOnlineSongs()
         advanceUntilIdle()
-        assertEquals(10, model.state.value.songs.size)
+        assertEquals(20, model.state.value.songs.size)
         model.play(model.state.value.songs[2])
-        verify { player.setPendingStreamQueue(match { it.size == 10 && it[2].sourceUrl == "https://test/3" }, 2) }
+        verify { player.setPendingStreamQueue(match { it.size == 20 && it[2].sourceUrl == "https://test/3" }, 2) }
         coVerify(exactly = 0) { streaming.resolveToSpec(any(), any()) }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +41,31 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.SongListItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.LastFmRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.LastFmTrackPlayCount
+import androidx.compose.material.icons.rounded.Favorite
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -61,6 +87,19 @@ fun FavouritesScreen(
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
+    val loved by favouritesViewModel.lastFmLoved.collectAsStateWithLifecycle()
+    val resolving by favouritesViewModel.resolvingKey.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
+    androidx.compose.runtime.LaunchedEffect(favouritesViewModel) {
+        favouritesViewModel.events.collect { event ->
+            when (event) {
+                is FavouritesEvent.PlayLocal -> currentOnSongClick(event.songId)
+                is FavouritesEvent.Message ->
+                    android.widget.Toast.makeText(context, event.text, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val albums = remember(albumsState, favoriteAlbumIds) {
         (albumsState as? UiState.Content)?.data.orEmpty().filter { it.id in favoriteAlbumIds }
@@ -82,6 +121,9 @@ fun FavouritesScreen(
         onPlaylistClick = onPlaylistClick,
         modifier = modifier,
         contentPadding = contentPadding,
+        loved = loved,
+        resolvingKey = resolving,
+        onLovedClick = favouritesViewModel::playLoved,
     )
 }
 
@@ -96,20 +138,24 @@ private fun FavouritesContent(
     onPlaylistClick: (Long) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    loved: List<LastFmTrackPlayCount> = emptyList(),
+    resolvingKey: String? = null,
+    onLovedClick: (LastFmTrackPlayCount) -> Unit = {},
 ) {
+    val nothingLocal = playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0
+    val listState = rememberLazyListState()
     when {
-        loading && playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> LoadingState(modifier)
-        songs.loadState.refresh is LoadState.Error &&
-            playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> EmptyState(
+        loading && nothingLocal && loved.isEmpty() -> LoadingState(modifier)
+        songs.loadState.refresh is LoadState.Error && nothingLocal && loved.isEmpty() -> EmptyState(
             message = "Couldn't load favourite songs",
             hint = "Your favourites are unchanged. Try loading them again.",
             actionLabel = "Retry",
             onAction = songs::retry,
             modifier = modifier,
         )
-        playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0 -> EmptyState(
+        nothingLocal && loved.isEmpty() -> EmptyState(
             message = "No favourites yet",
-            hint = "Like a playlist, album, or song to collect it here.",
+            hint = "Like a playlist, album, or song to collect it here. Tracks you love on Last.fm show up too.",
             modifier = modifier,
         )
         else -> LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
@@ -161,18 +207,79 @@ private fun FavouritesContent(
                     )
                 }
             }
+            if (loved.isNotEmpty()) {
+                item(key = "loved_header", contentType = "header") {
+                    FavouriteSectionHeader("Loved on Last.fm", subtitle = "${loved.size} tracks · tap to play")
+                }
+                items(
+                    items = loved,
+                    key = { "loved_${it.artist}|${it.name}" },
+                    contentType = { "loved" },
+                ) { track ->
+                    LovedTrackRow(
+                        track = track,
+                        resolving = resolvingKey == lovedKey(track),
+                        onClick = { onLovedClick(track) },
+                    )
+                }
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FavouriteSectionHeader(title: String) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp),
-    )
+private fun LovedTrackRow(track: LastFmTrackPlayCount, resolving: Boolean, onClick: () -> Unit) {
+    val haptic = com.tanos.inami.designsystem.LocalHapticController.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !resolving) {
+                haptic.quickClick()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+            ArtworkImage(
+                model = track.artworkUrl,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(12.dp),
+            )
+            if (resolving) androidx.compose.material3.LoadingIndicator(Modifier.size(40.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(track.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(
+                track.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        androidx.compose.material3.Icon(
+            imageVector = androidx.compose.material.icons.Icons.Rounded.Favorite,
+            contentDescription = "Loved on Last.fm",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+private fun lovedKey(track: LastFmTrackPlayCount) = "${track.artist}|${track.name}"
+
+@Composable
+private fun FavouriteSectionHeader(title: String, subtitle: String? = null) {
+    Column(Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        subtitle?.let {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @Composable
@@ -209,10 +316,65 @@ private fun FavouriteEntityRow(
     }
 }
 
+sealed interface FavouritesEvent {
+    data class PlayLocal(val songId: Long) : FavouritesEvent
+    data class Message(val text: String) : FavouritesEvent
+}
+
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FavouritesViewModel @Inject constructor(
     private val favoritesRepository: FavoritesRepository,
+    lastFmRepositoryProvider: dagger.Lazy<LastFmRepository>,
+    settingsRepository: SettingsRepository,
+    private val bridge: LastFmLibraryBridge,
+    @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+    // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
+    private val lastFmRepository =
+        viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
+    private val eventChannel = Channel<FavouritesEvent>(Channel.BUFFERED)
+    val events: Flow<FavouritesEvent> = eventChannel.receiveAsFlow()
+    val resolvingKey = MutableStateFlow<String?>(null)
+
+    val lastFmLoved: StateFlow<List<LastFmTrackPlayCount>> = combine(
+        flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
+        settingsRepository.observeSettings().map { settings ->
+            settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode &&
+                settings.lastFm.shows(LastFmSurface.FAVOURITES)
+        },
+    ) { connected, enabled -> connected && enabled }
+        .distinctUntilChanged()
+        .flatMapLatest { active ->
+            if (!active) {
+                flowOf(emptyList())
+            } else {
+                flow {
+                    val repository = lastFmRepository.await()
+                    emitAll(repository.coveredTracks(repository.lovedTracks()))
+                }.catch { emit(emptyList()) }
+            }
+        }
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun playLoved(track: LastFmTrackPlayCount) {
+        if (resolvingKey.value != null) return
+        resolvingKey.value = lovedKey(track)
+        viewModelScope.launch {
+            try {
+                when (val result = bridge.launch(track.name, track.artist)) {
+                    is LastFmLaunchResult.Local -> eventChannel.send(FavouritesEvent.PlayLocal(result.songId))
+                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotFound -> eventChannel.send(FavouritesEvent.Message("Couldn't find \"${track.name}\" to play"))
+                    LastFmLaunchResult.Failed -> eventChannel.send(FavouritesEvent.Message("Couldn't start \"${track.name}\""))
+                }
+            } finally {
+                resolvingKey.value = null
+            }
+        }
+    }
+
     val favoriteIds: StateFlow<Set<Long>> = favoritesRepository.observeFavorites().asFavoriteState()
     val favoriteAlbumIds: StateFlow<Set<Long>> = favoritesRepository.observeFavoriteAlbums().asFavoriteState()
     val favoritePlaylistIds: StateFlow<Set<Long>> = favoritesRepository.observeFavoritePlaylists().asFavoriteState()

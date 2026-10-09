@@ -694,6 +694,54 @@ class MetadataFetcher(
         )
     }
 
+    suspend fun fetchAlbumCover(
+        artist: String,
+        album: String,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+    ): String? = withContext(Dispatchers.IO) {
+        val cleanArtist = artist.unescapeHtml().trim()
+        val cleanAlbum = album.unescapeHtml().trim()
+        if (cleanAlbum.isBlank()) return@withContext null
+        val useItunes = MetadataEnricherOption.COVERS_ITUNES in options
+        val useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options
+        val found = if (useItunes || useBandcamp) {
+            artworkFetcher.fetch(cleanArtist, cleanAlbum, useItunes = useItunes, useBandcamp = useBandcamp).imageUrl
+        } else {
+            null
+        }
+        found?.takeIf(String::isNotBlank) ?: customProviders
+            .filter { it.enabled && it.category == CustomProviderCategory.COVERS }
+            .firstNotNullOfOrNull { provider ->
+                customProviderFetcher.fetch(provider, MetadataInput(title = cleanAlbum, artist = cleanArtist, album = cleanAlbum))
+                    .takeIf { it.worked }?.artworkUrl?.takeIf(String::isNotBlank)
+            }
+    }
+
+    /**
+     * One artist photo through the enabled artist-image sources: Deezer first (fast, no rate limit), then
+     * Wikimedia/Bandcamp/Tumblr through MusicBrainz relations. With neither source enabled, Deezer is still asked.
+     */
+    suspend fun fetchArtistImage(name: String, options: Set<MetadataEnricherOption>): String? = withContext(Dispatchers.IO) {
+        val artist = name.unescapeHtml().trim()
+        if (artist.isBlank()) return@withContext null
+        val useWikimedia = MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
+        val useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options || !useWikimedia
+        if (useDeezer) {
+            artistImageFetcher.fetch(name = artist, wikidataId = null, tumblrUrl = null, bandcampUrl = null, useDeezer = true)
+                .imageUrl?.takeIf(String::isNotBlank)?.let { return@withContext it }
+        }
+        if (!useWikimedia) return@withContext null
+        val relations = relationsFetcher.fetch(artist)
+        artistImageFetcher.fetch(
+            name = artist,
+            wikidataId = relations.wikidataId,
+            tumblrUrl = relations.tumblrUrl,
+            bandcampUrl = relations.bandcampUrl,
+            useDeezer = false,
+        ).imageUrl?.takeIf(String::isNotBlank)
+    }
+
     private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {
         val normalTitle = normalVersionTitle(versionTitle)
         if (normalTitle.isBlank()) return null
