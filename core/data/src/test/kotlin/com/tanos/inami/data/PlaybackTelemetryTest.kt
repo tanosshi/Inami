@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
@@ -44,6 +45,19 @@ class PlaybackTelemetryTest {
     }
 
     @Test
+    fun `offline mode queues the scrobble but announces nothing`() = runTest {
+        val fixture = fixture(true, UnconfinedTestDispatcher(testScheduler), offlineMode = true)
+        fixture.telemetry.attach(backgroundScope)
+        advanceUntilIdle()
+
+        fixture.playThrough(this, 0L..31_000L)
+
+        coVerify(exactly = 0) { fixture.lastFm.updateNowPlaying(any()) }
+        coVerify(exactly = 1) { fixture.lastFm.scrobble(any()) }
+        coVerify(exactly = 0) { fixture.lastFm.flushPendingScrobbles() }
+    }
+
+    @Test
     fun `seeking ahead does not count as listening`() = runTest {
         val fixture = fixture(true, UnconfinedTestDispatcher(testScheduler))
         fixture.telemetry.attach(backgroundScope)
@@ -83,10 +97,12 @@ class PlaybackTelemetryTest {
         }
     }
 
-    private fun fixture(scrobblingEnabled: Boolean, dispatcher: TestDispatcher): Fixture {
+    private fun fixture(scrobblingEnabled: Boolean, dispatcher: TestDispatcher, offlineMode: Boolean = false): Fixture {
         val playerState = MutableStateFlow(PlaybackState())
         val positionState = MutableStateFlow(PlaybackPositionState())
-        val settings = MutableStateFlow(AppSettings(scrobblingEnabled = scrobblingEnabled))
+        val settings = MutableStateFlow(
+            AppSettings(scrobblingEnabled = scrobblingEnabled, networking = NetworkingSettings(offlineMode = offlineMode)),
+        )
         val player = mockk<PlayerController> {
             every { state } returns playerState
             every { this@mockk.positionState } returns positionState
