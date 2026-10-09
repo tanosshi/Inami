@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Automatic sleep timer "Wi-Fi disabled" inactivity check (normal permission). -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Head gestures read Galaxy Buds head tracking over RFCOMM. No scan or location: only bonded
+         devices are used. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
 
     <application>
         <!-- The single shared Media3 service. Exported so external media controllers

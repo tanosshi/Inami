@@ -10,6 +10,8 @@ import com.tanos.inami.playback.analysis.WaveformRepository
 import com.tanos.inami.playback.analysis.WaveformRepositoryImpl
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerControllerImpl
+import com.tanos.inami.playback.headgesture.BudsHeadTracker
+import com.tanos.inami.playback.headgesture.BudsHeadTrackerImpl
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -33,6 +35,10 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindSleepTimerController(impl: SleepTimerControllerImpl): SleepTimerController
+
+    @Binds
+    @Singleton
+    abstract fun bindBudsHeadTracker(impl: BudsHeadTrackerImpl): BudsHeadTracker
 
     @Binds
     @Singleton

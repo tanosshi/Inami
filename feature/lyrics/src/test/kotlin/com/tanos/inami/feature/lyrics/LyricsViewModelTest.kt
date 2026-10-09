@@ -338,6 +338,7 @@ class LyricsViewModelTest {
         override suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
         override suspend fun setEqualizer(settings: com.tanos.inami.model.EqualizerAppSettings) = Unit
         override suspend fun setExternalAudio(settings: com.tanos.inami.model.ExternalAudioSettings) = Unit
+        override suspend fun setHeadGestures(settings: com.tanos.inami.model.HeadGestureSettings) = Unit
         override suspend fun setNetworking(settings: com.tanos.inami.model.NetworkingSettings) = Unit
         override suspend fun setStreamingFallbacks(settings: com.tanos.inami.model.StreamingFallbackSettings) = Unit
     }

@@ -21,6 +21,7 @@ import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
+import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.SyncProvider
@@ -183,6 +184,15 @@ internal class SettingsDataStore(
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<ExternalAudioSettings>(encoded) }.getOrNull() }
                 ?: AppSettings().externalAudio
             setExternalAudio(transform(current))
+        }
+        fun setHeadGestures(settings: HeadGestureSettings) {
+            prefs[Keys.HEAD_GESTURE_SETTINGS] = settingsJson.encodeToString(settings)
+        }
+        fun updateHeadGestures(transform: (HeadGestureSettings) -> HeadGestureSettings) {
+            val current = prefs[Keys.HEAD_GESTURE_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<HeadGestureSettings>(encoded) }.getOrNull() }
+                ?: AppSettings().headGestures
+            setHeadGestures(transform(current))
         }
         fun setNetworking(settings: NetworkingSettings) {
             prefs[Keys.NETWORKING_SETTINGS] = settingsJson.encodeToString(settings)
@@ -470,6 +480,7 @@ internal class SettingsDataStore(
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
+        val HEAD_GESTURE_SETTINGS = stringPreferencesKey("head_gesture_settings")
         val STREAMING_FALLBACK_SETTINGS = stringPreferencesKey("streaming_fallback_settings")
         val LISTENING_HABITS_SETTINGS = stringPreferencesKey("listening_habits_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
@@ -696,6 +707,9 @@ internal class SettingsDataStore(
             externalAudio = this[Keys.EXTERNAL_AUDIO_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<ExternalAudioSettings>(encoded) }.getOrNull() }
                 ?: defaults.externalAudio,
+            headGestures = this[Keys.HEAD_GESTURE_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<HeadGestureSettings>(encoded) }.getOrNull() }
+                ?: defaults.headGestures,
             networking = this[Keys.NETWORKING_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<NetworkingSettings>(encoded) }.getOrNull() }
                 ?: defaults.networking,

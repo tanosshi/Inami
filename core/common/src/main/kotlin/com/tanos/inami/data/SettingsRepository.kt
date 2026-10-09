@@ -8,6 +8,7 @@ import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
+import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -97,6 +98,11 @@ interface SettingsRepository {
     /** Read-modify-write inside one DataStore transaction, so rapid edits never undo each other. */
     suspend fun updateExternalAudio(transform: (ExternalAudioSettings) -> ExternalAudioSettings) =
         setExternalAudio(transform(observeSettings().first().externalAudio))
+    suspend fun setHeadGestures(settings: HeadGestureSettings)
+
+    /** Read-modify-write inside one DataStore transaction. */
+    suspend fun updateHeadGestures(transform: (HeadGestureSettings) -> HeadGestureSettings) =
+        setHeadGestures(transform(observeSettings().first().headGestures))
     suspend fun setNetworking(settings: NetworkingSettings)
     suspend fun setStreamingFallbacks(settings: StreamingFallbackSettings)
 
