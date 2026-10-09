@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,18 +147,15 @@ internal fun QueueRow(
     modifier: Modifier = Modifier,
     handle: (@Composable () -> Unit)? = null,
 ) {
-    val containerColor = if (isCurrent) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
+    val colors = MaterialTheme.colorScheme
+    val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
+    val artistColor by animateColorAsState(
+        if (isCurrent) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+        label = "queueArtist",
+    )
     Surface(
-        color = containerColor,
-        contentColor = if (isCurrent) {
-            MaterialTheme.colorScheme.onSecondaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        color = colors.surface,
+        contentColor = colors.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .semantics {
@@ -187,13 +185,14 @@ internal fun QueueRow(
                     } else {
                         MaterialTheme.typography.titleSmall
                     },
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = song.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = artistColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

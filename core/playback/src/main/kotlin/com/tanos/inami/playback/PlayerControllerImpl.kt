@@ -886,7 +886,7 @@ class PlayerControllerImpl @Inject constructor(
         val playOrder = buildList {
             val timeline = player.currentTimeline
             if (!timeline.isEmpty && displayedIndex in 0 until timeline.windowCount) {
-                var index = displayedIndex
+                var index = timeline.getFirstWindowIndex(player.shuffleModeEnabled)
                 while (index != C.INDEX_UNSET && size < timeline.windowCount) {
                     add(index)
                     index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
