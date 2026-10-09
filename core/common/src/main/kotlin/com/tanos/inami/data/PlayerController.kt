@@ -30,6 +30,9 @@ interface PlayerController {
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun play()
     fun pause()
+
+    /** Starts the current item again after a playback error. */
+    fun retryCurrent() = play()
     fun seekTo(positionMs: Long)
     fun seekToIndex(index: Int)
     fun moveQueueItem(from: Int, to: Int)

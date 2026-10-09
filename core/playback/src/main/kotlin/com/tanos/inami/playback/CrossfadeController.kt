@@ -59,6 +59,7 @@ class CrossfadeController(
     private var handoffRampMode = CrossfadeHandoffRampMode.NONE
     private var handoffStableTicks = 0
     private var handoffPrimaryAdvanceTicks = 0
+    private var handoffPrimaryAudibleSinceMs = 0L
     private var lastHandoffPrimaryPositionMs = C.TIME_UNSET
     private var lastHandoffTraceAtMs = 0L
     private var expectedPrimarySeekIndex = C.INDEX_UNSET
@@ -166,6 +167,22 @@ class CrossfadeController(
     /** True while the crossfade has effectively taken over track advancement. */
     val isAdvancing: Boolean
         get() = handoff || handoffTransitionRequested
+
+    /**
+     * Where "next" should land while a fade is audible. The listener already hears the upcoming song, so skipping
+     * means leaving it too: returns the item after the fade target, or null when the normal skip is right.
+     */
+    fun skipPastFadeTargetIndex(): Int? {
+        if (!fading || handoffTransitionRequested || handoff) return null
+        val target = primedIndex.takeIf { isPrimedTargetValid() } ?: return null
+        val next = primary.currentTimeline.takeUnless { it.isEmpty }
+            ?.getNextWindowIndex(target, primary.repeatMode.takeIf { it != Player.REPEAT_MODE_ONE } ?: Player.REPEAT_MODE_OFF, primary.shuffleModeEnabled)
+            ?: return null
+        if (next == C.INDEX_UNSET) return null
+        trace("skip during fade; skipping target index=$target to index=$next")
+        stopOverlap(restorePrimaryVolume = true)
+        return next
+    }
 
     private fun tick() {
         if (!enabled) return
@@ -347,6 +364,7 @@ class CrossfadeController(
         handoffRampMode = CrossfadeHandoffRampMode.NONE
         handoffStableTicks = 0
         handoffPrimaryAdvanceTicks = 0
+        handoffPrimaryAudibleSinceMs = 0L
         lastHandoffPrimaryPositionMs = C.TIME_UNSET
         lastHandoffTraceAtMs = 0L
         primary.volume = 0f
@@ -379,6 +397,13 @@ class CrossfadeController(
         } else {
             0
         }
+        // A freshly sought player reports READY and a moving clock before its AudioTrack is actually audible.
+        // Ramping then dips the volume for a moment, which is heard as a cut, so wait for real output first.
+        handoffPrimaryAudibleSinceMs = when {
+            handoffPrimaryAdvanceTicks == 0 -> 0L
+            handoffPrimaryAudibleSinceMs == 0L -> nowMs
+            else -> handoffPrimaryAudibleSinceMs
+        }
         lastHandoffPrimaryPositionMs = primaryPositionMs
         handoffStableTicks = if (
             primaryReady && primaryPlaying && abs(driftMs) <= CrossfadeHandoffPolicy.RAMP_START_DRIFT_MS
@@ -387,7 +412,9 @@ class CrossfadeController(
         } else {
             0
         }
-        val primaryAdvancing = handoffPrimaryAdvanceTicks >= PRIMARY_ADVANCE_TICKS_REQUIRED
+        val primaryAdvancing = handoffPrimaryAdvanceTicks >= PRIMARY_ADVANCE_TICKS_REQUIRED &&
+            handoffPrimaryAudibleSinceMs != 0L &&
+            nowMs - handoffPrimaryAudibleSinceMs >= PRIMARY_AUDIBLE_WARMUP_MS
         val timedOut = nowMs - handoffStartedAtMs >= HANDOFF_TIMEOUT_MS
         traceHandoffSample(
             nowMs = nowMs,
@@ -425,6 +452,7 @@ class CrossfadeController(
                     handoffSeekAttempts += 1
                     handoffStableTicks = 0
                     handoffPrimaryAdvanceTicks = 0
+                    handoffPrimaryAudibleSinceMs = 0L
                     lastHandoffPrimaryPositionMs = C.TIME_UNSET
                     primary.volume = 0f
                     overlap.volume = primaryBaseVolume
@@ -503,6 +531,7 @@ class CrossfadeController(
         handoffRampMode = CrossfadeHandoffRampMode.NONE
         handoffStableTicks = 0
         handoffPrimaryAdvanceTicks = 0
+        handoffPrimaryAudibleSinceMs = 0L
         lastHandoffPrimaryPositionMs = C.TIME_UNSET
         primedIndex = C.INDEX_UNSET
         primedMediaId = null
@@ -614,6 +643,7 @@ class CrossfadeController(
         handoffRampMode = CrossfadeHandoffRampMode.NONE
         handoffStableTicks = 0
         handoffPrimaryAdvanceTicks = 0
+        handoffPrimaryAudibleSinceMs = 0L
         lastHandoffPrimaryPositionMs = C.TIME_UNSET
         lastHandoffTraceAtMs = 0L
         primedIndex = C.INDEX_UNSET
@@ -646,9 +676,10 @@ class CrossfadeController(
         const val IDLE_TICK_MS = 100L
         const val FADE_TICK_MS = 32L
         const val HANDOFF_TICK_MS = 8L
-        const val HANDOFF_RAMP_MS = 96L
-        const val HANDOFF_SAFE_RAMP_MS = 160L
-        const val SECONDARY_RELEASE_GRACE_MS = 80L
+        const val HANDOFF_RAMP_MS = 140L
+        const val HANDOFF_SAFE_RAMP_MS = 220L
+        const val PRIMARY_AUDIBLE_WARMUP_MS = 300L
+        const val SECONDARY_RELEASE_GRACE_MS = 160L
         const val HANDOFF_TRACE_INTERVAL_MS = 80L
         const val HANDOFF_TIMEOUT_MS = 5_000L
         const val PRIMARY_ADVANCE_TICKS_REQUIRED = 2
